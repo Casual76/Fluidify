@@ -3173,7 +3173,7 @@ fun SquareApp(
  * cover — the palette is built for a dark page.
  */
 @Composable
-private fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
+internal fun AppBackdrop(artworkUrl: String?, alive: Boolean) {
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
     Box(
         Modifier

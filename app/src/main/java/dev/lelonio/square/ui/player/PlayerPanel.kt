@@ -73,6 +73,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import dev.lelonio.square.ui.components.LensAwake
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.compositeOver
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import androidx.compose.ui.graphics.Color
 
 /** Which panel is open below the transport controls. */
 enum class PlayerPanel {
@@ -161,33 +166,110 @@ fun PlayerPanelSection(
         // long as nothing is there to light the same row is drawn at rest, one dissolving into the other.
         var lit by remember { mutableStateOf(panel.takeIf { it in views } ?: PlayerPanel.NONE) }
         if (panel in views) lit = panel
-        androidx.compose.animation.AnimatedContent(
-            targetState = panel in views,
-            transitionSpec = {
-                androidx.compose.animation.fadeIn(dev.antigravity.fluidengine.ui.fluid.FluidMotion.fadeIn(180)) togetherWith
-                    androidx.compose.animation.fadeOut(dev.antigravity.fluidengine.ui.fluid.FluidMotion.fadeOut(180)) using null
-            },
-            label = "player-tabs",
-            modifier = Modifier.testTag("player-panel-tabs"),
-        ) { choosing ->
-            if (choosing) {
-                LensAwake {
-                    dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
-                        options = views,
-                        selected = lit,
-                        onSelect = onSelect,
-                        size = size,
-                        icon = glyph,
-                        content = glyphAlone,
-                        label = label,
-                    )
+        TabsGround {
+            androidx.compose.animation.AnimatedContent(
+                targetState = panel in views,
+                transitionSpec = {
+                    androidx.compose.animation.fadeIn(dev.antigravity.fluidengine.ui.fluid.FluidMotion.fadeIn(180)) togetherWith
+                        androidx.compose.animation.fadeOut(dev.antigravity.fluidengine.ui.fluid.FluidMotion.fadeOut(180)) using null
+                },
+                label = "player-tabs",
+                modifier = Modifier.testTag("player-panel-tabs"),
+            ) { choosing ->
+                if (choosing) {
+                    LensAwake {
+                        dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
+                            options = views,
+                            selected = lit,
+                            onSelect = onSelect,
+                            size = size,
+                            icon = glyph,
+                            content = glyphAlone,
+                            label = label,
+                        )
+                    }
+                } else {
+                    TabsAtRest(views, onSelect, label, size, glyph, glyphAlone)
                 }
-            } else {
-                TabsAtRest(views, onSelect, label, size, glyph, glyphAlone)
             }
         }
     }
 }
+
+/**
+ * What the engine's glass tabs refract, darker right behind them where it has to be (A-3, A-9).
+ *
+ * The face of the chosen one is a fixed grey of the engine's, and by night the glass around it comes out that very
+ * grey over a white sleeve, now that the page under one is as dark as its words ask: the choice was left to a
+ * shade in a word. And over a white Canvas the other words were at 3:1. The page is not the engine's to change and
+ * the glass is not the app's: what is between the two is this shade, seen by the tabs and by nothing else, and as
+ * light as it can be. To be taken away when the engine keeps the two apart by itself (asked for in the report).
+ */
+@Composable
+internal fun TabsGround(content: @Composable () -> Unit) {
+    val defaults = dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+    val ground = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+        ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
+    val dark = defaults.isDarkSurface()
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val stacked = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass.current
+    val film = (if (stacked) defaults.stackedContentTint() else defaults.contentTint()).overlay
+    val ink = MaterialTheme.colorScheme.onSurface
+    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current
+    val cover = dev.lelonio.square.ui.theme.LocalPageTone.current
+    val wanted = remember(dark, amoled, film, ink, picture, cover) {
+        // The light end of what is there: the clip under its veil, or the cover under the middle of the page's.
+        val page = picture?.lightest ?: cover?.let { dev.lelonio.square.ui.theme.coverPages(it, dark, amoled)[3] }
+        if (dark && page != null) tabsShade(page, film, ink) else 0f
+    }
+    val amount = androidx.compose.animation.core.animateFloatAsState(wanted,
+        dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420), label = "tabs-shade")
+    val shade = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop(blurRadius = 0.dp)
+    val shaded = dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop(ground, shade, ground.blurRadius)
+    Box {
+        Box(
+            Modifier
+                .matchParentSize()
+                // Past the edge by as far as the lens at the rim reaches out for something to bend.
+                .layout { measurable, constraints ->
+                    val out = 28.dp.roundToPx()
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(
+                        constraints.maxWidth + out * 2, constraints.maxHeight + out * 2))
+                    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-out, -out) }
+                }
+                .alpha(0f)
+                .glassBackdropSource(shade)
+                .drawBehind { drawRect(Color.Black, alpha = amount.value) },
+        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides shaded, content = content)
+    }
+}
+
+/**
+ * The least shade over [page] with which the chosen tab stands out of the track and the others are read on it.
+ *
+ * For either glass: [film] is what the classic one paints, and the new one has a veil of its own, twice as light,
+ * which is only to be known by looking at it.
+ */
+internal fun tabsShade(page: Color, film: Color, ink: Color): Float {
+    fun holds(shade: Float): Boolean = listOf(film, TabsLiquidVeil).all { over ->
+        val track = ink.copy(alpha = TabsWell).compositeOver(
+            over.compositeOver(Color.Black.copy(alpha = shade).compositeOver(page.copy(alpha = 1f))))
+        dev.lelonio.square.ui.Oklch.contrast(TabsFace, track) >= TabsFaceContrast &&
+            dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = 0.86f).compositeOver(track), track) >= 4.5f
+    }
+    return (0..TabsShadeSteps).map { it / 20f }.firstOrNull(::holds) ?: (TabsShadeSteps / 20f)
+}
+
+/** The engine's own, by night: the face of the chosen tab, and what its track adds over the glass. */
+private val TabsFace = Color(0xFF636366)
+private const val TabsWell = 0.09f
+private const val TabsFaceContrast = 1.25f
+
+/** Measured on the player's own tabs, over covers from black to white. */
+private val TabsLiquidVeil = Color(0xFF626266).copy(alpha = 0.47f)
+private const val TabsShadeSteps = 18
 
 /** What the engine writes the words of a tab in, at each size. */
 @Composable

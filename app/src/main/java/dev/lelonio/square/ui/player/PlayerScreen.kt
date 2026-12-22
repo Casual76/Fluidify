@@ -3019,14 +3019,16 @@ private fun InfoPanel(
         ) {
             val artistLabel = stringResource(R.string.artist)
             val creditsLabel = stringResource(R.string.credits)
-            LensAwake {
-                dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
-                    options = InfoPage.entries,
-                    selected = page,
-                    onSelect = { page = it },
-                    size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
-                    label = { if (it == InfoPage.ARTIST) artistLabel else creditsLabel },
-                )
+            TabsGround {
+                LensAwake {
+                    dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
+                        options = InfoPage.entries,
+                        selected = page,
+                        onSelect = { page = it },
+                        size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
+                        label = { if (it == InfoPage.ARTIST) artistLabel else creditsLabel },
+                    )
+                }
             }
         }
 
