@@ -36,8 +36,33 @@ class I15AirPodsBatteryFreshnessTest {
         assertNull(shown.left)
         assertNull(shown.case)
         val deadline = receipt.rightExpiresAtElapsedMs!!
-        assertFalse(airPodsBatteryModel(frame(s, receipt), LinkStatus.CONNECTED, "a",
-            4_041_000 + deadline - 351_000, deadline).available)
+        // Past its deadline the value stays, as the last one heard (G-4); the case, old when it came
+        // and not said to be, was never taken.
+        val old = airPodsBatteryModel(frame(s, receipt), LinkStatus.CONNECTED, "a", 4_041_000 + deadline - 351_000, deadline)
+        assertEquals(42, old.right)
+        assertEquals(setOf(AirPodsBatteryReceipt.Component.RIGHT), old.stale)
+        assertNull(old.case)
+        assertTrue(shown.stale.isEmpty())
+    }
+
+    @Test fun anOldReadingThePhoneStillVouchesForIsShownAsOldAndNeverCharging() {
+        val receiver = receiver()
+        fun late(stale: Boolean) = snapshot(seq = 2, sent = 500_000).let { it.copy(airPodsBattery = it.airPodsBattery!!.copy(
+            right = AirPodsBatteryLevel(42, 90_000, charging = true, stale = stale), left = AirPodsBatteryLevel(50, 499_000))) }
+        val said = late(stale = true)
+        val receipt = receiver.accept(said, 4_100_000, 410_000)!!
+        val shown = airPodsBatteryModel(frame(said, receipt), LinkStatus.CONNECTED, "a", 4_100_000, 410_000)
+        assertEquals(42, shown.right)
+        assertFalse(shown.rightCharging)
+        assertEquals(setOf(AirPodsBatteryReceipt.Component.RIGHT), shown.stale)
+        assertEquals(50, shown.left)
+        // As old, and not said to be: a late message, not the last word of an open connection.
+        val unsaid = late(stale = false)
+        val other = receiver().accept(unsaid, 4_100_000, 410_000)!!
+        assertNull(airPodsBatteryModel(frame(unsaid, other), LinkStatus.CONNECTED, "a", 4_100_000, 410_000).right)
+        // The connection closed: the last value goes with it.
+        assertNull(receiver.accept(snapshot(3, 501_000).copy(airPodsBattery = null), 4_101_000, 411_000))
+        assertFalse(airPodsBatteryModel(frame(said, receipt), LinkStatus.CONNECTED, "a", 4_101_000, 411_000).available)
     }
 
     @Test fun newPublishTimeCannotRenewAnOldMeasurement() {

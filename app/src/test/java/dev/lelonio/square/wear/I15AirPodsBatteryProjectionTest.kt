@@ -29,8 +29,13 @@ class I15AirPodsBatteryProjectionTest {
         assertNull(first.case)
         val later = p.read(state(percent = 0), elapsed = 100_000, wall = 180_000)!!
         assertEquals(first, later)
-        assertNull(p.read(state(percent = 0), elapsed = 10_000 + AIRPODS_BATTERY_LIFETIME_MS,
-            wall = 90_000 + AIRPODS_BATTERY_LIFETIME_MS))
+        // Five minutes without news: the same reading, of the same moment, said to be old (G-4).
+        val old = p.read(state(percent = 0), elapsed = 10_000 + AIRPODS_BATTERY_LIFETIME_MS,
+            wall = 90_000 + AIRPODS_BATTERY_LIFETIME_MS)!!
+        assertEquals(first.right!!.copy(charging = false, stale = true), old.right)
+        // With the connection closed there is no last reading to keep.
+        assertNull(p.read(state(percent = 0).copy(stage = AacpStage.CLOSED), elapsed = 11_000 + AIRPODS_BATTERY_LIFETIME_MS,
+            wall = 91_000 + AIRPODS_BATTERY_LIFETIME_MS))
     }
 
     @Test fun accountSwapLogoutAndSameNameNewLoginNeedANewRx() {
@@ -61,7 +66,7 @@ class I15AirPodsBatteryProjectionTest {
         assertNull(shown.left)
     }
 
-    @Test fun expiredCaseUnknownPercentAndFutureRxAreNeverInvented() {
+    @Test fun oldCaseIsSaidOldAndUnknownPercentAndFutureRxAreNeverInvented() {
         val p = AirPodsBatteryProjection()
         val mixed = state(310_000).copy(batteries = mapOf(
             2 to Received(BatteryValue(70, 1), 310_000, 1),
@@ -71,7 +76,10 @@ class I15AirPodsBatteryProjectionTest {
         val shown = p.read(mixed, 310_001, 1_000_000)!!
         assertEquals(70, shown.right!!.percent)
         assertNull(shown.left)
-        assertNull(shown.case)
+        assertEquals(99, shown.case!!.percent)
+        assertTrue(shown.case!!.stale)
+        assertFalse(shown.case!!.charging)
+        assertFalse(shown.right!!.stale)
         assertNull(AirPodsBatteryProjection().read(state(at = 20_001)))
         assertNull(AirPodsBatteryProjection().read(state(percent = 101)))
         assertNull(AirPodsBatteryProjection().read(state().copy(batteries = mapOf(2 to Received(BatteryValue(50, 0), 10_000, 1)))))

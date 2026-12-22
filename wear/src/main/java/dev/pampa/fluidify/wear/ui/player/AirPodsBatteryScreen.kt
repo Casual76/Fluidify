@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -32,6 +33,7 @@ import dev.antigravity.fluidengine.wear.ambient.LocalFluidWearAmbient
 import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
+import dev.pampa.fluidify.wear.link.AirPodsBatteryReceipt
 import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
 import dev.pampa.fluidify.wear.playback.PlaybackControls
@@ -91,21 +93,33 @@ internal fun AirPodsBatteryContent(model: AirPodsBatteryModel, unavailable: Int)
                 subtitle = stringResource(if (model.available) R.string.wf_i15_from_phone else unavailable),
                 subtitleMaxLines = WearDimens.ExplanationLines)
         }
-        item(key = "left") { BatteryRow(R.string.wf_i15_left, model.left, model.leftCharging) }
-        item(key = "right") { BatteryRow(R.string.wf_i15_right, model.right, model.rightCharging) }
-        // An unobserved/expired case is absent, never a made-up zero or a claim it is connected.
-        model.case?.let { percent -> item(key = "case") { BatteryRow(R.string.wf_i15_case, percent, model.caseCharging) } }
+        item(key = "left") { BatteryRow(R.string.wf_i15_left, model.left, model.leftCharging, AirPodsBatteryReceipt.Component.LEFT in model.stale) }
+        item(key = "right") { BatteryRow(R.string.wf_i15_right, model.right, model.rightCharging, AirPodsBatteryReceipt.Component.RIGHT in model.stale) }
+        // A case never observed is absent, never a made-up zero or a claim it is connected.
+        model.case?.let { percent ->
+            item(key = "case") {
+                BatteryRow(R.string.wf_i15_case, percent, model.caseCharging, AirPodsBatteryReceipt.Component.CASE in model.stale)
+            }
+        }
     }
 }
 
-/** A row with the phone's battery ring as its icon: same colours, same threshold, same bolt. */
+/**
+ * A row with the phone's battery ring as its icon: same colours, same threshold, same bolt. A
+ * reading nobody has renewed in five minutes stays, faded, and says it is one, to TalkBack too.
+ */
 @Composable
-private fun BatteryRow(label: Int, percent: Int?, charging: Boolean) {
+private fun BatteryRow(label: Int, percent: Int?, charging: Boolean, stale: Boolean) {
     val unknown = stringResource(R.string.wf_i15_unknown)
     WatchRow(
         title = stringResource(label),
         subtitle = when {
             percent == null -> stringResource(R.string.orologio_unknown_short)
+            stale -> stringResource(
+                R.string.two_parts,
+                stringResource(R.string.wf_i15_percent, percent),
+                stringResource(R.string.orologio_battery_stale),
+            )
             charging -> stringResource(
                 R.string.two_parts,
                 stringResource(R.string.wf_i15_percent, percent),
@@ -113,8 +127,9 @@ private fun BatteryRow(label: Int, percent: Int?, charging: Boolean) {
             )
             else -> stringResource(R.string.wf_i15_percent, percent)
         },
+        subtitleMaxLines = WearDimens.ExplanationLines,
         leading = { BatteryRing(percent, charging) },
-        modifier = Modifier.semantics {
+        modifier = Modifier.alpha(if (stale) StaleAlpha else 1f).semantics {
             liveRegion = LiveRegionMode.Polite
             // Two dashes read aloud say nothing.
             if (percent == null) stateDescription = unknown
@@ -145,6 +160,7 @@ private fun BatteryRing(percent: Int?, charging: Boolean) {
 
 /** At this percentage and under, the ring is red: the phone's own threshold (AirPodsBattery.kt). */
 internal const val LOW_PERCENT = 25
+private const val StaleAlpha = 0.6f
 private val RingSize = 34.dp
 private val RingStroke = 4.dp
 private val RingBolt = 14.dp

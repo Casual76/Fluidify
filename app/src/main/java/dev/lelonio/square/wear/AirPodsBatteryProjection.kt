@@ -81,10 +81,13 @@ internal class AirPodsBatteryProjection(private val newSession: () -> String = {
             val percent = rx.value.percent ?: return null
             if (rx.generation != observation.generation || rx.atMs <= afterMs ||
                 rx.value.status !in setOf(1, 2, 5) || percent !in 0..100 ||
-                elapsedMs < 0 || rx.atMs < 0 || rx.atMs > elapsedMs ||
-                elapsedMs - rx.atMs >= AIRPODS_BATTERY_LIFETIME_MS) return null
+                elapsedMs < 0 || rx.atMs < 0 || rx.atMs > elapsedMs) return null
+            // Nothing heard for five minutes, with the connection still open: the last percentage
+            // stays, said to be old, and old news of a charge is no charge (G-4, Alessio 21/12).
+            val stale = elapsedMs - rx.atMs >= AIRPODS_BATTERY_LIFETIME_MS
             val observedAt = requireNotNull(wallAnchor) + (rx.atMs - elapsedAnchor)
-            return AirPodsBatteryLevel(percent, observedAt, charging = rx.value.status in CHARGING).takeIf { observedAt > 0 }
+            return AirPodsBatteryLevel(percent, observedAt, charging = !stale && rx.value.status in CHARGING, stale = stale)
+                .takeIf { observedAt > 0 }
         }
         val result = AirPodsBatterySnapshot(requireNotNull(accountSession), sourceSession, level(4), level(2), level(8))
         return result.takeIf { it.left != null || it.right != null || it.case != null }

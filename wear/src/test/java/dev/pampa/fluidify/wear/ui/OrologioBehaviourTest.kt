@@ -25,6 +25,7 @@ import dev.antigravity.fluidengine.wear.theme.liftForBlack
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority
+import dev.pampa.fluidify.wear.link.AirPodsBatteryReceipt
 import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.PhoneLink
 import dev.pampa.fluidify.wear.protocol.AccountState
@@ -110,7 +111,21 @@ class OrologioBehaviourTest {
         val controls = FakeControls(sampleSnapshot())
         addFromTheOptions(controls)
         assertEquals(listOf(sampleSnapshot().track!!.uri), controls.queued)
-        assertEquals(listOf("Aggiunto alla coda"), said)
+        assertEquals(listOf("In coda: Notturno sul lago"), said)
+    }
+
+    @Test fun twoSongsInARowAreTwoNotices() {
+        val controls = FakeControls(sampleSnapshot())
+        val window = dev.pampa.fluidify.wear.ui.common.NoticeWindow(2_600)
+        lateinit var add: (String, String) -> Unit
+        show {
+            add = rememberAddToQueue(controls, androidx.compose.runtime.remember {
+                NoticeSink { message, _ -> if (window.accept(message, 1_000)) said += message }
+            })
+        }
+        compose.runOnIdle { add("spotify:track:1", "Correnti"); add("spotify:track:2", "Un titolo molto lungo che non sta in tre righe") }
+        compose.waitForIdle()
+        assertEquals(listOf("In coda: Correnti", "In coda: Un titolo molto lungo che n\u2026"), said)
     }
 
     @Test fun aSongThePhoneDidNotTakeIsNotSaidToBeAdded() {
@@ -136,7 +151,7 @@ class OrologioBehaviourTest {
         }
         compose.waitForIdle()
         assertEquals(listOf("spotify:track:2"), controls.queued)
-        assertEquals(listOf("Aggiunto alla coda"), said)
+        assertEquals(listOf("In coda: Correnti"), said)
         assertTrue(row.config.contains(SemanticsActions.OnLongClick))
     }
 
@@ -231,6 +246,12 @@ class OrologioBehaviourTest {
         assertEquals(text(R.string.wf_i15_unknown), unknown.config.getOrNull(SemanticsProperties.StateDescription))
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Custodia"))
         compose.onNode(hasText("Custodia") and hasText("80% · in carica")).assertExists()
+    }
+
+    @Test fun g_4_anOldReadingStaysAndSaysItIsOld() {
+        show { AirPodsBatteryContent(AirPodsBatteryModel(left = 20, right = 60, stale = setOf(AirPodsBatteryReceipt.Component.LEFT)), R.string.wf_i15_no_fresh_reading) }
+        compose.onNode(hasText("Sinistra") and hasText("20% · non aggiornata")).assertExists()
+        compose.onNode(hasText("Destra") and hasText("60%")).assertExists()
     }
 
     // --- F-38: one choice for automatic updates -----------------------------------------

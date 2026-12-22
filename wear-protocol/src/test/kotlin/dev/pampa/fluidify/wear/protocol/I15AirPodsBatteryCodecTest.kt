@@ -40,6 +40,11 @@ class I15AirPodsBatteryCodecTest {
         // A phone of before the field does not say: not known to be charging.
         val old = """{"percent":80,"observedAtEpochMs":99000}"""
         assertFalse(WearCodec.decode(AirPodsBatteryLevel.serializer(), old.encodeToByteArray()).charging)
+        // The same for an old reading: said by a new phone, passed over by an old watch, unsaid by an old phone.
+        val stale = AirPodsBatteryLevel(80, 99_000, stale = true)
+        assertEquals(stale, WearCodec.decode(AirPodsBatteryLevel.serializer(), WearCodec.encode(AirPodsBatteryLevel.serializer(), stale)))
+        assertEquals(OldLevel(80, 99_000), WearCodec.decode(OldLevel.serializer(), WearCodec.encode(AirPodsBatteryLevel.serializer(), stale)))
+        assertFalse(WearCodec.decode(AirPodsBatteryLevel.serializer(), old.encodeToByteArray()).stale)
         // And off the charger nothing is added to what travels.
         assertEquals(old, WearCodec.encode(AirPodsBatteryLevel.serializer(), charging.copy(charging = false)).decodeToString())
     }
