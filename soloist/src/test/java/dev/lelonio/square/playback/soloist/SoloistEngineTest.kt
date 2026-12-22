@@ -1869,6 +1869,19 @@ class SoloistEngineTest {
         assertFalse(s.engine.mayBeHeard())
     }
 
+    /** A2-5: the same word said twice does not take the music in memory back. */
+    @Test fun beingOutSaidTwiceDoesNotSilenceTheMusicInMemory() {
+        val s = signedOut(online = false) { true }
+        try {
+            repeat(2) {
+                s.socket.callbacks.last().first("""{"type":"auth_state","logged_in":false,"is_active":false}""")
+                assertTrue(s.engine.mayBeHeard())
+            }
+            // Nor is a run with music in memory started over for a network error.
+            assertEquals(1, s.launcher.processes.size)
+        } finally { s.engine.stop() }
+    }
+
     /** The same said with a network there may be a sign-out: silence at once, and a network lost later is no excuse. */
     @Test fun aSignOutWithANetworkIsSilence() {
         val s = signedOut { false }

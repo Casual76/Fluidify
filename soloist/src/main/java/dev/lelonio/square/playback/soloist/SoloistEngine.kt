@@ -1557,7 +1557,8 @@ class SoloistEngine(
     private fun onAuth(loggedIn: Boolean, active: Boolean?) {
         val was = _status.value.loggedIn
         _status.update { it.copy(loggedIn = loggedIn, active = active ?: it.active) }
-        signedOutOffline = !loggedIn && was && !host.online()
+        // Said again it is the same word, and takes nothing back (A2-5).
+        signedOutOffline = !loggedIn && (was || signedOutOffline && sameAccountRuns()) && !host.online()
         if (loggedIn) {
             signOutJob?.cancel()
             signOutJob = null
