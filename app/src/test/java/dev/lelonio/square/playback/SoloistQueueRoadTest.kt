@@ -19,9 +19,12 @@ import dev.lelonio.square.playback.soloist.SoloistChannel
 import dev.lelonio.square.playback.soloist.SoloistDiagnostics
 import dev.lelonio.square.playback.soloist.SoloistEngine
 import dev.lelonio.square.playback.soloist.SoloistHost
+import dev.lelonio.square.playback.soloist.SoloistMessages
+import dev.lelonio.square.playback.soloist.SoloistPlayRequest
 import dev.lelonio.square.playback.soloist.SoloistPlayer
 import dev.lelonio.square.playback.soloist.SoloistProcess
 import dev.lelonio.square.playback.soloist.SoloistQuality
+import dev.lelonio.square.playback.soloist.SoloistQueueSender
 import dev.lelonio.square.playback.soloist.SoloistRemotePolicy
 import java.io.File
 import java.io.PipedInputStream
@@ -64,7 +67,9 @@ class SoloistQueueRoadTest {
     private fun song(id: String, extras: Bundle? = null) = MediaItem.Builder().setMediaId("spotify:track:$id").setUri("spotify:track:$id")
         .setMediaMetadata(MediaMetadata.Builder().setTitle("Song $id").setExtras(extras).build()).build()
 
-    private inner class Rig : AutoCloseable {
+    /** With a [device] it answers by itself, as the real one does. */
+    private inner class Rig(private val device: FixtureSoloist? = null) : AutoCloseable {
+        private val inbox = ArrayDeque<String>()
         private val looper = Looper.getMainLooper()
         private val scope = TestScope()
         private val treeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -95,6 +100,7 @@ class SoloistQueueRoadTest {
                         override fun send(text: String): Boolean {
                             if (takes <= 0) return false
                             if ("add_to_queue" in text) takes--
+                            device?.let { inbox += it.live(text) }
                             return sent.add(text)
                         }
                         override fun close() = Unit
@@ -120,7 +126,17 @@ class SoloistQueueRoadTest {
                 Thread.sleep(5)
             }
             hear(AUTH)
-            player = SoloistPlayer(looper, engine, audio = null, sender = { true }, io = scope)
+            player = SoloistPlayer(looper, engine, audio = null, sender = object : SoloistQueueSender {
+                override fun play(request: SoloistPlayRequest): Boolean {
+                    device?.let { inbox += it.startLive(SoloistMessages.connectPlay(request), fromApp = true) }
+                    return true
+                }
+                override fun queueForEdit() = device?.cluster()
+                override fun replaceQueue(device: String, body: String) =
+                    (this@Rig.device?.replace(device, body) == true).also { if (it) inbox += this@Rig.device!!.window() }
+                override fun edit(op: String, uid: String, before: String?) =
+                    (device?.edit(op, uid, before) == true).also { if (it) inbox += device!!.window() }
+            }, io = scope)
             val context = RuntimeEnvironment.getApplication()
             val fixture = AccountLocalDataFixture().also { runBlocking { it.connect() } }
             val tree = MediaBrowseTree(context, treeScope, object : SessionLikedTracks {
@@ -131,7 +147,15 @@ class SoloistQueueRoadTest {
             controller = await(MediaController.Builder(context, session.token).buildAsync())
         }
 
-        fun settle() = repeat(8) { scope.runCurrent(); shadowOf(looper).idle() }
+        fun settle() = repeat(8) {
+            scope.runCurrent()
+            shadowOf(looper).idle()
+            while (inbox.isNotEmpty()) {
+                hear(inbox.removeFirst())
+                scope.runCurrent()
+                shadowOf(looper).idle()
+            }
+        }
 
         fun <T> await(future: com.google.common.util.concurrent.ListenableFuture<T>): T {
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
@@ -212,7 +236,7 @@ class SoloistQueueRoadTest {
     }
 
     /** The limit there is: a playlist Soloist plays as such keeps its own order, and what is added comes next. It is said. */
-    @Test fun insideAPlaylistOfSoloistsTheSongComesBackElsewhereAndTheAnswerSaysSo() = Rig().use { rig ->
+    @Test fun insideAPlaylistOfSoloistsTheSongComesBackElsewhereAndTheAnswerSaysSo() = Rig(FixtureSoloist(asSent = true)).use { rig ->
         val extras = Bundle().apply {
             putString(SoloistPlayer.APP_CONTEXT_EXTRA, "spotify:playlist:p")
             putBoolean(SoloistPlayer.APP_CONTEXT_ORDERED_EXTRA, true)
@@ -221,13 +245,12 @@ class SoloistQueueRoadTest {
         rig.controller.prepare()
         rig.controller.play()
         rig.settle()
-        rig.says(PLAYING.replace("track:one", "track:0"))
+        assertEquals((0..5).map { "$it" }, rig.ids())
         val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(3))
         rig.settle()
-        if (rig.ids().size == 6) return@use // taking it out was not possible either: nothing to put back
-        val answer = rig.undo(removed)
-        assertEquals(if (rig.ids() == (0..5).map { "$it" }) QueuePutBack.IN_PLACE else QueuePutBack.ELSEWHERE, answer)
-        assertEquals(1, rig.ids().count { it == "3" })
+        assertEquals("taken out", listOf("0", "1", "2", "4", "5"), rig.ids())
+        assertEquals(QueuePutBack.ELSEWHERE, rig.undo(removed))
+        assertEquals("next, once, and not where it was", listOf("0", "3", "1", "2", "4", "5"), rig.ids())
     }
 
     /** With the channel down it is not half done: the song would have been added, and left where it landed. */

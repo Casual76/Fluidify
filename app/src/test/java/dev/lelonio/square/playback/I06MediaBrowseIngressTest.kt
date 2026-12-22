@@ -230,7 +230,9 @@ class I06MediaBrowseIngressTest {
                         "Album", "", "", 0, 60_000, playing = true, shuffle = false,
                         repeatContext = false, repeatTrack = false))
                     val album = (1..14).map { item("spotify:track:$it") }
-                    assertEquals(4, i06AwaitEnqueueReply(h.addConfirmed(album, session), album.size))
+                    // Awaited as it comes: the other device answers from a thread of its own, not on the test's clock.
+                    val half = h.addConfirmed(album, session).also { it.awaitDone() }
+                    assertEquals(4, i06AwaitEnqueueReply(half, album.size))
                     assertEquals((1..4).map { "spotify:track:$it" }, sent)
                     // Asked again from there and still refused: none, which is a failure like any other.
                     assertTrue(failure(h.addConfirmed(album.drop(4), session).also { runCurrent(); it.awaitDone() }) is IllegalStateException)
