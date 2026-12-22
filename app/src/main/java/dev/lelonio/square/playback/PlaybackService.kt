@@ -500,22 +500,9 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
 
-            /**
-             * Per controller, because the two layouts differ: the shade shows
-             * radio where the car shows repeat, and one blanket update would
-             * hand every controller the same pair.
-             */
+            /** One pair for the shade and for the car; see MediaBrowseTree.layoutFor. */
             private fun redrawButtons() {
-                val live = session ?: return
-                live.connectedControllers.forEach { controller ->
-                    live.setMediaButtonPreferences(
-                        controller,
-                        browseTree.layoutFor(
-                            player,
-                            radioInsteadOfRepeat = live.isMediaNotificationController(controller),
-                        ),
-                    )
-                }
+                session?.setMediaButtonPreferences(browseTree.layoutFor(player))
             }
         })
 

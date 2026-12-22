@@ -168,12 +168,16 @@ class DownloadService : android.app.Service() {
         runCatching { manager.notify(NOTIFICATION_ID, build(status)) }
     }
 
+    /** In the language chosen in the app: before Android 13 a service only knows the phone's (G2-50). */
+    private val words get() = (application as? dev.lelonio.square.SquareApplication)?.language?.wrap(this) ?: this
+
     private fun build(status: DownloadQueue.Status): Notification {
+        val words = this.words
         val text = when (status.waiting) {
-            DownloadQueue.Waiting.WIFI -> getString(R.string.download_waiting_wifi)
-            DownloadQueue.Waiting.NETWORK -> getString(R.string.download_waiting_network)
-            DownloadQueue.Waiting.ENGINE -> getString(R.string.download_waiting_engine)
-            null -> getString(R.string.download_progress_count, status.done, status.total)
+            DownloadQueue.Waiting.WIFI -> words.getString(R.string.download_waiting_wifi)
+            DownloadQueue.Waiting.NETWORK -> words.getString(R.string.download_waiting_network)
+            DownloadQueue.Waiting.ENGINE -> words.getString(R.string.download_waiting_engine)
+            null -> words.getString(R.string.download_progress_count, status.done, status.total)
         }
 
         val notificationSession = container.accountLocalData.capture()?.requestSession
@@ -188,7 +192,8 @@ class DownloadService : android.app.Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.downloading))
+            .setContentTitle(words.getString(R.string.downloading))
+            .setContentIntent(dev.lelonio.square.ui.downloads.DownloadsPageRequest.intent(this))
             .setContentText(text)
             // Indeterminate while waiting: a bar frozen at 30% reads as a stuck
             // download, and the reason is in the text right beside it.
