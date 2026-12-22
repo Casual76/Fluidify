@@ -11,6 +11,7 @@ import dev.lelonio.square.playback.soloist.SoloistVolumeBridge
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +102,25 @@ class SoloistVolumeBridgeTest {
         soloistSays(state("playing"))
         assertEquals(4, index)
     }
+
+    /** D-4: turned down with the keys while Soloist is out for want of a network. It is told when it is back, and a PC
+     * that turns down what it still shows does not turn the phone up. */
+    @Test fun keysPressedWhileSoloistIsOutAreToldToItLater() {
+        phone.online = false
+        signedIn(false)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 4, 0)
+        context.contentResolver.notifyChange(android.provider.Settings.System.CONTENT_URI, null)
+        main.idle()
+        assertFalse(told(4))
+        phone.online = true
+        signedIn(true)
+        waitFor("Soloist is told of the keys") { told(4) }
+        pass(8)
+        soloistSays("""{"type":"volume_changed","volume":${percent(3)}}""")
+        assertEquals(3, index)
+    }
+
+    private fun signedIn(on: Boolean) = soloistSays("""{"type":"auth_state","logged_in":$on,"is_active":true}""")
 
     /** Somebody turning it from a PC still moves the phone, headphones or not. */
     @Test fun aPcStillTurnsThePhoneUpAndDown() {

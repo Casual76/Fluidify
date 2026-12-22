@@ -547,7 +547,12 @@ class SoloistVolumeBridge(
     }
 
     private fun perform(action: SoloistVolume.Action) {
-        if (!engine.accountConfirmed()) return
+        if (!engine.accountConfirmed()) {
+            // Not told: it is to be, before a word of Soloist's is believed. A PC that turned down what it still showed
+            // would turn the phone up (D-4).
+            if (action is SoloistVolume.Action.SetSoloist) volume.sent(false)
+            return
+        }
         when (action) {
             is SoloistVolume.Action.SetAndroid -> runCatching { manager?.setStreamVolume(AudioManager.STREAM_MUSIC, action.index, 0) }
             is SoloistVolume.Action.SetSoloist -> volume.sent(engine.send(SoloistMessages.setVolume(action.percent)))

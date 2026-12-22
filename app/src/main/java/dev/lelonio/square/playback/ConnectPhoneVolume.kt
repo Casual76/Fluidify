@@ -40,7 +40,7 @@ internal class ConnectPhoneVolume(
     private val scope: CoroutineScope,
     /** Tells the account; false when it could not be told. */
     private val tell: (Int) -> Boolean = { raw -> runCatching { NativeBridge.setConnectVolume(raw) }.isSuccess },
-    private val rules: SoloistVolume = SoloistVolume(System::currentTimeMillis),
+    private val rules: SoloistVolume = SoloistVolume(android.os.SystemClock::elapsedRealtime),
     private val fixed: (AudioManager) -> Boolean = { it.isVolumeFixed },
 ) {
     private val manager = context.getSystemService(AudioManager::class.java)
