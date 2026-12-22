@@ -3726,6 +3726,130 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 1 true 1000"), handback)
     }
 
+    // The account's lock, and a list read over a network that brings nothing (REV-LETTORE-3, 22/12): up to half a
+    // minute a read, and meanwhile nobody could go to Soloist or to a file, or sign out.
+
+    /** What was asked for over the network, each answered when the test says so. */
+    private val reads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<List<CatalogTrack>>>()
+    private fun read(what: String) = reads.getOrPut(what) { kotlinx.coroutines.CompletableDeferred() }
+    private val theirs = CatalogTrack("spotify:track:theirs", "theirs", "Artist")
+
+    /** A PC starts [song] here, of a list this phone has never opened. */
+    private fun aPcStarts(song: CatalogTrack, list: String) {
+        val context: suspend (String) -> List<CatalogTrack> = { read(it).await() }
+        val named: suspend (List<String>, dev.lelonio.square.data.SpotifyNetworkPolicy.Permit?) -> List<CatalogTrack> =
+            { uris, _ -> if (uris.isEmpty()) emptyList() else read(uris.first()).await() }
+        val says: () -> String = { """{"trackUri":"${song.uri}","contextUri":"$list","tracks":["${song.uri}"]}""" }
+        ReflectionHelpers.setField(service, "songsOf", context)
+        ReflectionHelpers.setField(service, "songsNamed", named)
+        ReflectionHelpers.setField(service, "engineSays", says)
+        local.onEvent("playing", song.uri, 0L)
+        pumpUntil { reads.containsKey(list) }
+    }
+
+    @Test fun aListThatDoesNotComeKeepsNobodyWaiting() {
+        observeSoloist()
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        assertFalse("nothing else can be done until the list is read", accountMutex.isLocked)
+        // Soloist is asked for meanwhile, and comes.
+        ready()
+        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch { service.ensurePlayerFor(tracks[2].uri) }
+        main.idle()
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        sessionPlayer.setMediaItems(listOf(tracks[2].toQueueItem()), 0, 0L)
+        main.idle()
+        // The list of a song left long ago comes too late.
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pass(1)
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(tracks[1].uri, queue.items[queue.currentIndex].uri)
+    }
+
+    private fun pass(seconds: Int) = repeat(seconds * 20) { main.idleFor(Duration.ofMillis(50)); Thread.sleep(5) }
+
+    @Test fun theListOfAPcsSongIsShownWhenItComes() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(3, local.mediaItemCount)
+        assertEquals(1, local.currentMediaItemIndex)
+        assertTrue(local.isPlaying)
+        assertFalse(accountMutex.isLocked)
+    }
+
+    /** L-1 again: paused while it is read, the engine has already said so, and does not say it twice. */
+    @Test fun aPauseWhileTheListOfAPcsSongIsReadIsAPause() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        local.pause()
+        local.onEvent("paused", theirs.uri, 5_000L)
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse("the button is on Pause, and nothing plays", local.playWhenReady)
+        val plays = localPlays
+        local.togglePlay()
+        main.idle()
+        assertEquals(plays + 1, localPlays)
+    }
+
+    /** The same lock, for music handed to this phone from another device. */
+    @Test fun aListOfMusicHandedOverKeepsNobodyWaiting() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        val here = projection("").copy(uri = theirs.uri, contextUri = "spotify:playlist:handed", positionMs = 9_000)
+        inTheService("adoptRemoteQueue", here, accountLifecycle.generation)
+        pumpUntil { reads.containsKey("spotify:playlist:handed") }
+        assertFalse(accountMutex.isLocked)
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(2, local.mediaItemCount)
+        assertEquals(9_000L, local.currentPosition)
+    }
+
+    /** And for the name of a song that plays elsewhere. */
+    @Test fun aNameThatDoesNotComeKeepsNobodyWaiting() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        val nameless = projection("pc").copy(uri = "spotify:track:nameless", title = "", artist = "")
+        inTheService("showElsewhere", RemoteConnect.Projection(nameless, RemoteQueue(),
+            dev.lelonio.square.data.SpotifyNetworkPolicy.capture()), accountLifecycle.generation)
+        pumpUntil { reads.containsKey("spotify:track:nameless") }
+        assertFalse(accountMutex.isLocked)
+        read("spotify:track:nameless").complete(listOf(CatalogTrack("spotify:track:nameless", "Its name", "Artist")))
+        pumpUntil { local.isRemotePlayback }
+        assertEquals("Its name", local.mediaMetadata.title.toString())
+    }
+
+    /** Two songs, one after the other: the list of the first is slower, and does not cover that of the second. */
+    @Test fun aSlowListDoesNotCoverTheOneAfterIt() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        val another = CatalogTrack("spotify:track:another", "another", "Artist")
+        aPcStarts(another, "spotify:playlist:another")
+        read("spotify:playlist:another").complete(listOf(another))
+        pumpUntil { local.currentMediaItem?.mediaId == another.uri }
+        read("spotify:playlist:theirs").complete(listOf(theirs))
+        pass(1)
+        assertEquals(another.uri, local.currentMediaItem!!.mediaId)
+    }
+
+    /** Signed out while it is read: nothing of that account is shown. */
+    @Test fun aListReadForAnAccountThatIsGoneIsNotShown() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        accountLifecycle.invalidate()
+        try {
+            read("spotify:playlist:theirs").complete(listOf(theirs))
+            pass(1)
+            assertTrue(queue.items.none { it.uri == theirs.uri })
+        } finally {
+            accountLifecycle.activate()
+        }
+    }
+
     /** C-6: after the last song Spotify chooses one that is not in the queue, and it does not load. */
     @Test fun aSongOfSpotifysThatDoesNotLoadIsAskedForAgain() {
         bindCallbacks()
