@@ -25,16 +25,18 @@ internal enum class PlayerArrangement {
      * A phone on its side, or half a phone's screen. No room for anything under anything: the picture on one
      * side, and it is the picture that gives its place to the lyrics or the queue, so the controls never move
      * and Play is never half out of the window (G2-13, A-2). Below [PlayerTightWidth] the picture's side is too
-     * narrow for a list, and the lyrics or the queue take the controls' side as well.
+     * narrow for a list, and the lyrics or the queue take the controls' side as well. Narrower still, there is no
+     * picture: a sleeve of fifty points is no sleeve, and Play is never what goes (N-6).
      */
     Short,
 }
 
 internal fun playerArrangement(width: Dp, height: Dp, fontScale: Float): PlayerArrangement = when {
     width >= 840.dp && height >= 480.dp && fontScale < 1.5f -> PlayerArrangement.Beside
-    // From four hundred: a window split across is as low as a phone on its side and half as wide, and went back
-    // to the upright arrangement, which has no Play in it at that height (A-14).
-    width >= 400.dp && height < 480.dp && width > height -> PlayerArrangement.Short
+    // From three hundred and sixty: a window split across is as low as a phone on its side and half as wide, and went
+    // back to the upright arrangement, which has no Play in it at that height (A-14, N-6). Taller than wide as well,
+    // when it is that low: half of a phone held upright.
+    width >= 360.dp && (height < 440.dp || height < 480.dp && width > height) -> PlayerArrangement.Short
     else -> PlayerArrangement.Stacked
 }
 
@@ -43,6 +45,9 @@ internal val PlayerTightWidth = 560.dp
 
 /** What the transport's five controls and the rail under them take, with the pane's own margins. */
 private val ShortControlsWidth = 264.dp
+
+/** A picture narrower than this beside them is not worth the room: it goes, and the controls have all of it. */
+private val ShortPictureLeast = 72.dp
 
 internal fun playerUsesTwoPanes(width: Dp, height: Dp, fontScale: Float) =
     playerArrangement(width, height, fontScale) == PlayerArrangement.Beside
@@ -96,8 +101,9 @@ internal fun AdaptivePlayerLayout(
             // Cap the complete pair as well as its control column, retaining the 45/55 ratio.
             minOf(width, 1200.dp.roundToPx(), (560.dp.toPx() / .55f + 24.dp.toPx()).roundToInt())
         } else minOf(width, 560.dp.roundToPx())
-        val gap = if (side) (if (tight) 12.dp else 24.dp).roundToPx() else 0
-        val wanted = if (side) ((contentWidth - gap) * .55f).roundToInt() else contentWidth
+        val bare = short && contentWidth - (12.dp + ShortControlsWidth).roundToPx() < ShortPictureLeast.roundToPx()
+        val gap = if (side && !bare) (if (tight) 12.dp else 24.dp).roundToPx() else 0
+        val wanted = if (side && !bare) ((contentWidth - gap) * .55f).roundToInt() else contentWidth
         // The controls first where there is little of it: a small sleeve is a sleeve, half a Play is nothing.
         val controlsWidth = (if (short) maxOf(wanted, ShortControlsWidth.roundToPx()) else wanted)
             .coerceIn(0, minOf(contentWidth, 560.dp.roundToPx()))

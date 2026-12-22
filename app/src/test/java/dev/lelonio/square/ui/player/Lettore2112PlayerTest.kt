@@ -212,6 +212,8 @@ class Lettore2112PlayerTest {
         assertEquals(PlayerArrangement.Short, playerArrangement(780.dp, 336.dp, 1f))
         assertEquals("large letters too", PlayerArrangement.Short, playerArrangement(780.dp, 336.dp, 2f))
         assertEquals("half a window too", PlayerArrangement.Short, playerArrangement(400.dp, 390.dp, 1f))
+        assertEquals("of a smaller one", PlayerArrangement.Short, playerArrangement(384.dp, 312.dp, 1f))
+        assertEquals("and taller than wide", PlayerArrangement.Short, playerArrangement(360.dp, 400.dp, 1f))
         assertEquals(PlayerArrangement.Stacked, playerArrangement(360.dp, 780.dp, 1f))
         assertEquals(PlayerArrangement.Beside, playerArrangement(840.dp, 600.dp, 1f))
         compose.setContent { Host(720, 360, motion = 0f) { Screen() } }
@@ -252,7 +254,10 @@ class Lettore2112PlayerTest {
                 }
             }
             val cut = mutableListOf<String>()
-            for ((width, height) in listOf(780 to 312, 640 to 312, 520 to 296, 420 to 366, 420 to 390)) {
+            // The last four are N-6 and N-15: a phone of 360 split across, on its side and upright, and one of 320 on
+            // its side with the gestures' bar.
+            for ((width, height) in listOf(780 to 312, 640 to 312, 520 to 296, 420 to 366, 420 to 390,
+                384 to 312, 360 to 354, 360 to 430, 640 to 296)) {
                 for (letters in listOf(1f, 1.5f, 2f)) {
                     compose.runOnIdle { window = Triple(width, height, letters) }
                     compose.waitForIdle()
@@ -264,7 +269,9 @@ class Lettore2112PlayerTest {
                     val foot = play.center.y + disc / 2 - host.top
                     if (play.height <= 0f || foot > height) cut += "$name: Play ends at $foot"
                     val cover = compose.onNodeWithTag("player-cover").box()
-                    if (cover.right > play.left - disc / 2 || cover.width < 60f) cut += "$name: cover $cover, play $play"
+                    // In the narrowest it is the cover that goes, and all of it: never a strip, and never Play.
+                    val gone = width < 384 && cover.width == 0f
+                    if (!gone && (cover.right > play.left - disc / 2 || cover.width < 60f)) cut += "$name: cover $cover, play $play"
                     for (id in listOf(R.string.previous, R.string.next, R.string.shuffle_play, R.string.repeat)) {
                         val control = named(id).box()
                         if (control.left < host.left || control.right > host.right) cut += "$name: ${context.getString(id)} $control"
@@ -273,6 +280,36 @@ class Lettore2112PlayerTest {
                 }
             }
             assertTrue(cut.joinToString("\n"), cut.isEmpty())
+        } finally {
+            dev.lelonio.square.playback.SoloistFront.active.value = false
+        }
+    }
+
+    /** N-1: in a low window the devices' button ends the row, whatever is in the middle, and the name is in its middle. */
+    @Test fun inALowWindowTheDevicesEndTheRowAndTheNameIsInTheMiddle() {
+        var window by mutableStateOf(780 to 312)
+        var soloist by mutableStateOf(false)
+        context.applicationInfo.nativeLibraryDir = context.cacheDir.absolutePath
+        try {
+            compose.setContent {
+                val (width, height) = window
+                androidx.compose.runtime.key(window, soloist) { Host(width, height, motion = 0f) { Screen(song.copy(source = "Estate")) } }
+            }
+            for (sign in listOf(false, true)) for (next in listOf(780 to 312, 640 to 312, 420 to 366, 360 to 354)) {
+                compose.runOnIdle {
+                    dev.lelonio.square.playback.SoloistFront.active.value = sign
+                    soloist = sign
+                    window = next
+                }
+                compose.waitForIdle()
+                val host = compose.onNodeWithTag("host").box()
+                val devices = named(R.string.devices).box()
+                assertTrue("$next, Soloist $sign: $devices", host.right - devices.right <= 40f)
+                val name = compose.onNodeWithText("Estate", useUnmergedTree = true).box()
+                // Between the two buttons, as long as the sign beside it leaves the middle free.
+                if (!sign || next.first >= 640) assertEquals("$next, Soloist $sign: $name", host.center.x, name.center.x, 2f)
+                assertTrue("$next, Soloist $sign: $name", name.left >= named(R.string.close).box().right && name.right <= devices.left)
+            }
         } finally {
             dev.lelonio.square.playback.SoloistFront.active.value = false
         }

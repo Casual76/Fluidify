@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.offset
@@ -1604,6 +1605,34 @@ private fun TabletPlayerAction(
     }
 }
 
+/**
+ * The middle of the top row in a low window: the [name] of the place, and at the end of it the [signs] that have a row
+ * of their own elsewhere. All of what is between the buttons, whatever is in it: shared out between the two, what the
+ * signs did not take stayed empty at the end of the row, and the devices' button stood in the middle of the window
+ * with three hundred points of nothing after it.
+ *
+ * The signs have what they need, up to a half; the name is in the middle of the row as long as they leave it there,
+ * and in the middle of what is left when they do not.
+ */
+@Composable
+private fun NameAndSigns(modifier: Modifier, name: @Composable () -> Unit, signs: @Composable RowScope.() -> Unit) =
+    androidx.compose.ui.layout.Layout(
+        modifier = modifier,
+        content = { Box { name() }; Row(verticalAlignment = Alignment.CenterVertically, content = signs) },
+    ) { (named, signed), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val sign = signed.measure(loose.copy(maxWidth = width / 2))
+        val rest = width - sign.width
+        val before = (rest - named.maxIntrinsicWidth(constraints.maxHeight)).coerceIn(0, minOf(sign.width, rest))
+        val word = named.measure(loose.copy(minWidth = rest - before, maxWidth = rest - before))
+        val height = maxOf(word.height, sign.height, constraints.minHeight)
+        layout(width, height) {
+            word.placeRelative(before, (height - word.height) / 2)
+            sign.placeRelative(rest, (height - sign.height) / 2)
+        }
+    }
+
 /** The air the engine's bar keeps at each end for its thumb, and an icon inside its target. */
 private val ScrubberAir = 10.dp
 private val GlyphAir = 13.dp
@@ -2035,11 +2064,11 @@ internal fun TopBar(
                 // the player not already spoken for.
                 PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
             }
-            Crossfade(
+            val name: @Composable (Modifier) -> Unit = { room -> Crossfade(
                 targetState = airPods.takeIf { showAirPods && !compact } to title.takeUnless { showAirPods && !compact },
                 animationSpec = if (reduced) androidx.compose.animation.core.snap() else FluidMotion.crossFade(220),
                 label = "topBarTitle",
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = room.heightIn(min = 48.dp),
             ) { (binding, caption) ->
                 if (binding != null) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
@@ -2058,13 +2087,13 @@ internal fun TopBar(
                             textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
-            if (compact) {
+            } }
+            if (!compact) name(Modifier.weight(1f))
+            else NameAndSigns(Modifier.weight(1f), name = { name(Modifier) }) {
                 if (showAirPods && airPods != null) {
                     dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods, Modifier.widthIn(max = 160.dp))
                 }
-                // Half of what is left at the most: the caption is cut before the buttons after it are pushed out.
-                Box(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)) { badge() }
+                Box(Modifier.padding(horizontal = 8.dp)) { badge() }
             }
             // Connect gets the permanent slot rather than hiding behind "more":
             // moving playback to another speaker is the thing you reach for while
@@ -2246,7 +2275,12 @@ private fun TitleBlock(
         Column {
             Text(
                 text = lines.title,
-                style = if (tablet && !compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                style = when {
+                    tablet && !compact -> MaterialTheme.typography.headlineSmall
+                    // With letters twice the size the lowest phones have eight points too few for Play (N-15).
+                    compact && androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.8f -> MaterialTheme.typography.titleMedium
+                    else -> MaterialTheme.typography.titleLarge
+                },
                 modifier = (if (tablet) Modifier.semantics { heading() } else Modifier).then(
                     onOpenAlbum?.let { open ->
                         // A plain tap, like the artist line under it: no
