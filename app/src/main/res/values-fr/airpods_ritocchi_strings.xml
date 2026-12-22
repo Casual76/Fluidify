@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_ear_detection_pause_only">Met le son en pause quand vous les retirez. La reprise est désactivée.</string>
+    <string name="airpods_head_play_pause_note">Après une pause, le geste peut relancer pendant deux minutes.</string>
 </resources>

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_ear_detection_pause_only">Pauses audio when you take them off. Resuming is off.</string>
+    <string name="airpods_head_play_pause_note">After a pause, the gesture can resume for two minutes.</string>
 </resources>

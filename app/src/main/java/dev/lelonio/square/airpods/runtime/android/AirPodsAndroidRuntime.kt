@@ -36,6 +36,8 @@ object AirPodsAndroidRuntime {
 enum class ControlChannelRecovery { NONE, WAITING, RECONNECTING }
 
 private const val AUDIO_MOVED = "AUDIO_MOVED_OTHER_DEVICE"
+private const val TRACK_GAP_MS = 2_000L
+private const val PLAY_PAUSE_GRACE_MS = 120_000L
 /** After a failed control channel, while its audio link lives. */
 private val CONTROL_RETRY_DELAYS_MS = listOf(2_000L, 10_000L)
 
@@ -523,6 +525,29 @@ class AirPodsAndroidController internal constructor(
     }
     /** The user is looking at the sensor in Diagnostics: it stays on for them while the app is open. */
     @Volatile private var watchedTracking = false
+    /** When the music on the pair fell silent, if it did in this session. */
+    @Volatile private var silentSince: Long? = null
+    /** Music on, or only just silent. A gesture that plays as well as pauses keeps its other half
+     * for two minutes; for the rest the gap between two tracks is not worth a stop and a start. */
+    private fun musicForGestures(p: PairSettings): Boolean {
+        val port = media ?: return false
+        if (port.playing.value) return true
+        val grace = if (HeadAction.TOGGLE_PLAYBACK in listOf(p.nodAction, p.shakeAction)) PLAY_PAUSE_GRACE_MS else TRACK_GAP_MS
+        return silentSince?.let { SystemClock.elapsedRealtime() - it < grace } == true
+    }
+    /** Three decisions after the music stops, no polling: now, past a track gap, past the two minutes. */
+    internal suspend fun followMusic(port: AirPodsMediaPort) {
+        var played = false
+        port.playing.collectLatest { playing ->
+            if (media !== port) return@collectLatest
+            silentSince = if (!playing && played) SystemClock.elapsedRealtime() else null
+            played = playing || played
+            armTracking()
+            if (silentSince == null) return@collectLatest
+            delay(TRACK_GAP_MS); armTracking()
+            delay(PLAY_PAUSE_GRACE_MS - TRACK_GAP_MS); armTracking()
+        }
+    }
     /** The sensor streams over the radio: only while a gesture could do something. A ringing call can
      * be answered with the screen off; anything else needs the buds in, music on and an action. */
     private fun headSensorNeeded(p: PairSettings): Boolean {
@@ -531,10 +556,13 @@ class AirPodsAndroidController internal constructor(
         if (!visibility.value && !p.host.fluidifyBackgroundEnabled) return false
         if (p.nodAction == HeadAction.NONE && p.shakeAction == HeadAction.NONE) return false
         val ears = state.value.let { s -> s.ears?.takeIf { it.generation == s.generation } }?.value ?: return false
-        return (ears.firstRaw == 0 || ears.secondRaw == 0) && media?.playing?.value == true
+        return (ears.firstRaw == 0 || ears.secondRaw == 0) && musicForGestures(p)
     }
-    private fun armTracking() {
-        val p = ticket?.address?.let { store.snapshot().getOrNull()?.pairs?.get(it) } ?: return
+    /** Ears, music, calls and settings decide from their own workers. Decided and requested in one
+     * step, the last decision is always made on the latest facts. Nothing in here takes the gate. */
+    private val trackingDecision = Any()
+    private fun armTracking() = synchronized(trackingDecision) {
+        val p = ticket?.address?.let { store.snapshot().getOrNull()?.pairs?.get(it) } ?: return@synchronized
         if (writable()) repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD,
             headSensorNeeded(p) || (watchedTracking && trackingAvailability(true).reason == null))
     }
@@ -1478,8 +1506,10 @@ class AirPodsAndroidController internal constructor(
         val availability = trackingAvailability(enabled)
         if (availability.reason != null) return@synchronized false
         val p = availability.pair ?: return@synchronized false
-        watchedTracking = enabled && visibility.value
-        repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD, enabled)
+        synchronized(trackingDecision) {
+            watchedTracking = enabled && visibility.value
+            repository.setHeadTracking(if (p.headPacketAlternate) HeadPacketFormat.ALTERNATE else HeadPacketFormat.STANDARD, enabled)
+        }
     }
     /** Explicit local intent; one shared STEM command, no replay on reconnect.
      * Null leaves that side unchanged, read under the same admission lock as persistence. */
@@ -2147,7 +2177,7 @@ class AirPodsAndroidController internal constructor(
     private fun stopOwner() {
         invalidatePresence()
         cancelPlatform()
-        watchedTracking = false
+        watchedTracking = false; silentSince = null
         calls.reset()
         val oldTransport: GuardedTransport?; val oldScope: CoroutineScope?; val oldMedia: AirPodsMediaPort?; val oldService: AirPodsControlService?
         val oldLease: AirPodsTransportOwnership.Lease?
@@ -2282,11 +2312,7 @@ class AirPodsAndroidController internal constructor(
             }
         }
         if (media === port) scope.launch(Dispatchers.Main) { followResumes(port, generation) }
-        // The gap between two tracks, or a short buffering, is not worth a stop and a start.
-        if (media === port) scope.launch { port.playing.collectLatest { playing ->
-            if (!playing) delay(2_000)
-            if (media === port) armTracking()
-        } }
+        if (media === port) scope.launch { followMusic(port) }
         if (media === port) scope.launch(Dispatchers.Main) {
             port.volume.collect { value ->
                 // On main, like the teardown and the next publication: a callback that outlived

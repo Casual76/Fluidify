@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_ear_detection_pause_only">उतारने पर ऑडियो रोकता है। फिर से चलाना बंद है।</string>
+    <string name="airpods_head_play_pause_note">रोकने के बाद, इशारा दो मिनट तक फिर से चला सकता है।</string>
 </resources>

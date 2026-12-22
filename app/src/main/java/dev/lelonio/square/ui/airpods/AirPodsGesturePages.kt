@@ -133,6 +133,10 @@ import kotlinx.coroutines.flow.collect
         FluidListDivider()
         GesturePicker(state, GestureSide.SHAKE, dispatch)
     }
+    if (listOf(GestureSide.NOD, GestureSide.SHAKE).any { state.gestureAssignments[it] == GestureAction.PLAY_PAUSE })
+        Text(stringResource(R.string.airpods_head_play_pause_note),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = PaneInset, end = PaneInset, top = 6.dp).testTag("airpods-head-play-pause-note"))
 }
 
 /** Mounted only by DiagnosticsPage. No changes to the source or detector stream. */

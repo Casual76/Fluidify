@@ -73,6 +73,7 @@ class AirPodsHeadGestureContinuityTest {
         @Volatile var accepts = true
         val rev = java.util.concurrent.atomic.AtomicLong()
         override val volume = MutableStateFlow<MediaVolume?>(null)
+        override val playing = MutableStateFlow(true)
         override fun start(session: AutomationSession, pair: PairAddress, settings: HostSettings) {}
         override fun updateSettings(settings: HostSettings) { rev.incrementAndGet() }
         override fun setUiVisible(visible: Boolean) { rev.incrementAndGet() }

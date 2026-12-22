@@ -150,6 +150,22 @@ class AirPodsRevisionPageTest {
         assertEquals(context.getString(R.string.airpods_feature_percent, 35), text("airpods-capsule-case-text"))
         assertTrue(spoken("airpods-capsule-body").contains(context.getString(R.string.airpods_header_not_live)))
     }
+    @Test fun theGesturesPageSaysHowLongPlayPauseCanResume() {
+        val state = androidx.compose.runtime.mutableStateOf(uiFixture().copy(gestureAssignments = mapOf(GestureSide.NOD to GestureAction.NEXT)))
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop,
+                    LocalFluidGlassModalHostState provides rememberFluidGlassModalHostState(),
+                    LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                    AirPodsSettingsContent(state.value, {}, page = AirPodsSettingsPage.HeadGestures)
+                }
+            }
+        }
+        compose.onNodeWithTag("airpods-head-play-pause-note").assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(gestureAssignments = mapOf(GestureSide.SHAKE to GestureAction.PLAY_PAUSE)) }
+        compose.onNodeWithTag("airpods-head-play-pause-note").performScrollTo().assertIsDisplayed()
+    }
     /** The case reports itself as gone, with no percentage: capsule and pane keep the same last one. */
     @Test fun theCapsuleAndThePaneSayTheSameAboutTheCase() {
         val state = silentFor(1).let { it.copy(domain = it.domain.copy(

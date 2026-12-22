@@ -67,6 +67,32 @@ class AirPodsHeadSensorNeedTest {
         f.ears(0, 1); f.settings(shake = HeadAction.PREVIOUS)
         assertTrue(f.sensor(true))
     }
+    /** Nod for play/pause: two minutes to resume, then off. Any other action ends with the music. */
+    @Test fun afterAPauseOnlyPlayPauseKeepsItAndNeverPastTwoMinutes() {
+        for (action in listOf(HeadAction.TOGGLE_PLAYBACK, HeadAction.NEXT)) session { f ->
+            val time = kotlinx.coroutines.test.TestScope()
+            fun pass(ms: Long) {
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms))
+                time.testScheduler.advanceTimeBy(ms); time.testScheduler.runCurrent()
+            }
+            f.ears(0, 0); f.settings(nod = action)
+            val job = time.launch { f.controller.followMusic(f.port) }
+            pass(0); assertTrue(f.sensor(true))
+            f.port.playing.value = false; pass(0)
+            assertTrue("a gap between two tracks", f.controller.state.value.activePacketFormat != null)
+            pass(2_001)
+            if (action == HeadAction.TOGGLE_PLAYBACK) {
+                delay(200); assertNotNull("it can still resume", f.controller.state.value.activePacketFormat)
+                pass(117_000); f.ears(0, 1); f.settings(nod = action)
+                delay(200); assertNotNull(f.controller.state.value.activePacketFormat)
+                pass(1_100)
+            }
+            assertTrue("$action", f.sensor(false))
+            f.port.playing.value = true; pass(0)
+            assertTrue(f.sensor(true))
+            job.cancel()
+        }
+    }
     @Test fun aRingingCallTurnsItOnWithTheScreenOffAndNothingElse() = session { f ->
         f.settings(nod = HeadAction.NONE); f.visible.value = false
         assertTrue(f.staysOff())

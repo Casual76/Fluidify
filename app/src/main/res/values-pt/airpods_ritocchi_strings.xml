@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_ear_detection_pause_only">Pausa o áudio quando você os tira. A retomada está desativada.</string>
+    <string name="airpods_head_play_pause_note">Depois de uma pausa, o gesto pode retomar por dois minutos.</string>
 </resources>
