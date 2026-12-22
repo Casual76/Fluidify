@@ -586,8 +586,9 @@ fun PlayerScreen(
                     val shrink = 1f - travel * 0.12f
                     scaleX = shrink
                     scaleY = shrink
-                    alpha = 1f - travel * 0.5f
-                },
+                }
+                // And it fades as it goes, by its drawing and not by the layer: see [asOnePicture].
+                .fadedInTheDrawing { 1f - (abs(canvasShift.floatValue) / size.width).coerceIn(0f, 1f) * 0.5f },
         ) {
             // Inside the recorded layer, and that is the point: the glass above
             // samples this backdrop, so light drawn here is light the buttons
@@ -698,33 +699,31 @@ fun PlayerScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        // Only while something comes or goes: a clip that is all there has nothing under it to
-                        // be kept apart from, and is spared a second full screen at every frame.
-                        val whole = shadeAlpha.value <= 0f || (canvas != null && canvasReady && clipAlpha.value >= 1f)
-                        compositingStrategy = if (whole) androidx.compose.ui.graphics.CompositingStrategy.Auto
-                            else androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                    }
                     .drawWithContent {
-                        drawContent()
                         val shade = shadeAlpha.value
-                        if (shade <= 0f) return@drawWithContent
-                        val much = veil.value * shade
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.28f * much),
-                                    Color.Black.copy(alpha = CLIP_VEIL_THINNEST * much),
-                                    Color.Black.copy(alpha = 0.52f * much),
+                        val veiled = {
+                            drawContent()
+                            val much = veil.value * shade
+                            if (much > 0f) drawRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.28f * much),
+                                        Color.Black.copy(alpha = CLIP_VEIL_THINNEST * much),
+                                        Color.Black.copy(alpha = 0.52f * much),
+                                    ),
                                 ),
-                            ),
-                            blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
-                        )
-                        val more = 1f - (1f - dim.value * PAUSED_DIM * much) * (1f - bright.value * much)
-                        if (more > 0f) drawRect(Color.Black, alpha = more, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
+                                blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
+                            )
+                            val more = 1f - (1f - dim.value * PAUSED_DIM * much) * (1f - bright.value * much)
+                            if (more > 0f) drawRect(Color.Black, alpha = more, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
+                        }
+                        // One picture only while something comes or goes: a clip that is all there has nothing under
+                        // it to be kept apart from, and is spared a second full screen at every frame.
+                        val whole = shade <= 0f || (canvas != null && canvasReady && clipAlpha.value >= 1f)
+                        if (whole) veiled() else asOnePicture { veiled() }
                     },
             ) {
-                Crossfade(
+                PictureCrossfade(
                     targetState = canvas,
                     animationSpec = FluidMotion.crossFade(CLIP_LEAVE_MS),
                     label = "canvas",
@@ -732,7 +731,7 @@ fun PlayerScreen(
                         .fillMaxSize()
                         // A still comes up like a clip does: it is decoded like one, and
                         // without this it was simply there from one frame to the next.
-                        .graphicsLayer { alpha = if (canvas != null) clipAlpha.value else 1f },
+                        .fadedInTheDrawing { if (canvas != null) clipAlpha.value else 1f },
                 ) { clip ->
                     when {
                         clip == null -> Unit

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
@@ -136,10 +137,6 @@ class Lettore2112CanvasTest {
         repeat(40) { frame ->
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
-            // Twice: the first picture taken as something inside a glass source begins to fade comes out without it,
-            // here with a white square and one glass button as well. Nothing of this player's, and on a phone there
-            // is no second picture of a frame: it is in the list of what to look at (LETTORE-21-12.md).
-            shot("$name-$frame")
             val now = level(shot("$name-$frame").at(6, 760))
             levels += now
             last = now
@@ -154,6 +151,27 @@ class Lettore2112CanvasTest {
     @Test fun aPausedClipTakesItsVeilWithIt() {
         playing = false
         aClipTakesItsVeilWithIt("in-pausa")
+    }
+
+    /** A finger that takes the clip along never takes it away: it fades by its drawing, not by a layer born then. */
+    @Test fun aSwipeNeverLosesTheClip() {
+        compose.mainClock.autoAdvance = false
+        clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()), false)
+        player(page = Color(0xFF202024))
+        pass(2_500, really = 600)
+        // Between the discs and the tabs, where nothing but the clip is.
+        val levels = mutableListOf(level(shot("scorrimento-prima").at(60, 697)))
+        repeat(8) { frame ->
+            compose.onRoot().performTouchInput {
+                if (frame == 0) down(androidx.compose.ui.geometry.Offset(250f, 300f))
+                else moveBy(androidx.compose.ui.geometry.Offset(-14f, 0f))
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            levels += level(shot("scorrimento-$frame").at(60, 697))
+        }
+        assertTrue("it moved: $levels", levels.last() < levels.first() - 0.02f)
+        assertTrue("a jump: $levels", levels.zipWithNext().all { (one, next) -> abs(next - one) <= 0.10f })
     }
 
     /** FY-67, the wire: a white clip is measured, and the discs on it are dark enough for a white glyph. */

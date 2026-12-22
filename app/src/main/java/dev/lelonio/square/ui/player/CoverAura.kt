@@ -14,7 +14,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.math.cos
@@ -111,7 +110,7 @@ fun CoverAura(
     Canvas(
         modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = presence.value }
+            .fadedInTheDrawing { presence.value }
             // Blurred as one picture rather than drawn soft.
             //
             // Soft shapes and a blurred hard shape are not the same thing: a
