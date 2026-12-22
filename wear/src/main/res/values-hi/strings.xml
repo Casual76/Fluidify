@@ -19,6 +19,7 @@
     <string name="shuffle">शफ़ल</string>
     <string name="repeat">दोहराएं</string>
     <string name="repeat_one">गाना दोहराएं</string>
+    <string name="repeat_all">सभी गाने</string>
     <string name="off">बंद</string>
     <string name="on">चालू</string>
     <string name="more">और</string>
@@ -39,7 +40,7 @@
     <string name="sleep_at_track_end">गाने के अंत में</string>
     <string name="sleep_cancel">टाइमर बंद करें</string>
     <string name="sleep_ends_at">%1$s पर रुकेगा</string>
-    <string name="radio">इस गाने से रेडियो</string>
+    <string name="radio">रेडियो</string>
     <string name="go_to_artist">कलाकार पर जाएं</string>
     <string name="go_to_album">एल्बम पर जाएं</string>
     <string name="home">होम</string>
@@ -56,7 +57,7 @@
     <string name="update_installing">इंस्टॉल हो रहा है…</string>
     <string name="update_confirm">स्क्रीन पर पुष्टि करें</string>
     <string name="update_failed">अपडेट विफल</string>
-    <string name="auto_update">स्वचालित अपडेट</string>
+    <string name="auto_update">अपने आप अपडेट करें</string>
     <string name="about">जानकारी</string>
     <string name="about_versions">घड़ी %1$s · फ़ोन %2$s</string>
 
@@ -112,7 +113,7 @@
     <string name="headphones_connected">हेडफ़ोन जुड़े</string>
     <string name="headphones_listen">यहीं सुनें</string>
     <string name="headphones_listen_on">%1$s पर सुनें</string>
-    <string name="headphone_prompt">हेडफ़ोन से सुनने का सुझाव दें</string>
+    <string name="headphone_prompt">हेडफ़ोन सुझाएँ</string>
     <string name="headphone_prompt_summary">जब घड़ी से हेडफ़ोन जुड़ें</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">डेवलपर</string>
@@ -143,7 +144,6 @@
     <string name="group_watch">घड़ी</string>
     <string name="group_updates">अपडेट</string>
     <string name="add_to_playlist">प्लेलिस्ट में जोड़ें</string>
-    <string name="unlike_confirm">पसंद किए गए गानों से हटाएं?</string>
     <string name="added_to">%1$s में जोड़ा गया</string>
     <string name="no_editable_playlists">जोड़ने के लिए आपकी कोई प्लेलिस्ट नहीं है</string>
     <string name="error_playlist">प्लेलिस्ट में नहीं जोड़ा जा सका</string>

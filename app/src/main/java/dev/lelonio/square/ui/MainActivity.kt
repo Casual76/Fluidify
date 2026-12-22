@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 owner.access, owner.accountEpoch, PlaybackService.mediaAccountEpoch) != null },
             onFailure = { failure ->
                 showPlaybackFailure(if (failure is I06QueueSourceMismatch)
-                    R.string.wf_i06_queue_source_mismatch else R.string.wf_i06_connection_failed)
+                    dev.lelonio.square.playback.i06SourceMismatchText(controller?.currentMediaItem?.mediaId) else R.string.wf_i06_connection_failed)
             },
         )
     }

@@ -46,6 +46,7 @@ class WatchPlaybackService : MediaSessionService() {
 
     private lateinit var output: WearAudioOutput
     private lateinit var player: LibrespotPlayer
+    private val queue = PlayQueue()
     private var session: MediaSession? = null
 
     /**
@@ -73,7 +74,7 @@ class WatchPlaybackService : MediaSessionService() {
         player = LibrespotPlayer(
             this,
             Looper.getMainLooper(),
-            PlayQueue(),
+            queue,
             { _, _ -> },
             output::fadeOutThen,
             output::fadeIn,
@@ -110,6 +111,8 @@ class WatchPlaybackService : MediaSessionService() {
                     output.preferredDevice = router.deviceFor(best)
                 }
         }
+        // Before the session is up, so that whoever binds finds the queue already there.
+        app.standalone.queueMemory.serviceUp(player, queue)
         session = MediaSession.Builder(this, player)
             .setSessionActivity(PlayerIntents.openPlayer(this))
             .build()
@@ -127,13 +130,17 @@ class WatchPlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     private fun takeLease() {
-        lease = app.scope.async { app.standalone.engine.acquire(player, output) }
+        val taken = app.scope.async { app.standalone.engine.acquire(player, output) }
+        lease = taken
+        // A queue put back before there was an engine goes over now, playing if play was pressed.
+        scope.launch { if (taken.await()) player.handOverToEngine() }
     }
 
     override fun onDestroy() {
         lightPlayer?.close(); lightPlayer = null
         app.standalone.router.release()
         handler.removeCallbacks(idleStop)
+        app.standalone.queueMemory.serviceDown(queue)
         session?.release()
         session = null
         player.release()

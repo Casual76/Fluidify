@@ -94,4 +94,35 @@ class WatchUpdateCoordinatorTest {
         assertTrue(updates.state.value is WatchUpdateCoordinator.State.Idle)
         assertTrue(apk.exists())
     }
+    @Test fun changingAutomaticUpdatesTellsTheWatchOnce() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().commit()
+        var told = 0
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, onAutoUpdateChanged = { told++ })
+        assertTrue(updates.autoUpdate)
+        updates.autoUpdate = true
+        assertEquals(0, told)
+        updates.autoUpdate = false
+        assertFalse(updates.autoUpdate)
+        assertEquals(1, told)
+    }
+    @Test fun aChoiceNobodyCouldBeToldWaitsForTheNextTimeAndIsNotLost() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().commit()
+        val left = mutableListOf<PhoneSettings>()
+        var reachable = false
+        fun coordinator() = WatchUpdateCoordinator(context, WearLink(context), backgroundScope,
+            putSettings = { settings -> if (reachable) left += settings; reachable })
+        coordinator().autoUpdate = false // no watch near, no Play Services: nothing got through
+        assertTrue(left.isEmpty())
+        reachable = true
+        val later = coordinator() // another process, another day
+        later.publishPendingSettings()
+        assertEquals(false, left.single().autoUpdate)
+        assertEquals("when it was chosen, not when it was sent", later.settingsSetAt, left.single().setAtEpochMs)
+        later.publishPendingSettings()
+        assertEquals("said once", 1, left.size)
+        // The release line goes the same way, as a later choice.
+        later.onChannelChanged()
+        assertEquals(2, left.size)
+        assertTrue(left[1].setAtEpochMs > left[0].setAtEpochMs)
+    }
 }

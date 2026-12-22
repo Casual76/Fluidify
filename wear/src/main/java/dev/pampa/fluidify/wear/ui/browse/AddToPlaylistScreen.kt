@@ -7,23 +7,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.wear.compose.material3.ConfirmationDialogDefaults
-import androidx.wear.compose.material3.SuccessConfirmationDialog
-import androidx.wear.compose.material3.confirmationDialogCurvedText
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Playlist
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
+import dev.antigravity.fluidengine.wear.components.FluidWearSuccessDialog
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.LibraryItem
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.protocol.LibrarySection
 import dev.pampa.fluidify.wear.ui.common.Thumb
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import kotlinx.coroutines.launch
@@ -52,19 +50,19 @@ fun AddToPlaylistScreen(
     val noEditable = stringResource(R.string.no_editable_playlists)
     val playlists = data.value?.shelves.orEmpty().flatMap { it.items }.filter(::canTake)
 
-    FluidWearList(title = stringResource(R.string.add_to_playlist)) {
+    WatchList(title = stringResource(R.string.orologio_name_add_to_playlist)) {
         if (trackTitle.isNotEmpty()) noticeItem(trackTitle)
         val page = phoneDataNotices(data, texts)
         when {
             page == null -> Unit
-            page.unavailableReason != null -> noticeItem(page.unavailableReason!!)
+            page.unavailableReason != null -> unavailableItem(page.unavailableReason!!, data, texts)
             playlists.isEmpty() -> noticeItem(noEditable)
             else -> playlists.forEachIndexed { index, playlist ->
                 item(key = "$index:${playlist.uri}") {
-                    FluidWearListRow(
+                    WatchRow(
                         title = playlist.title,
                         onClick = {
-                            if (busy != null) return@FluidWearListRow
+                            if (busy != null) return@WatchRow
                             busy = playlist.uri
                             scope.launch {
                                 val ok = app.controls.addToPlaylist(playlist.uri, trackUri)
@@ -88,15 +86,13 @@ fun AddToPlaylistScreen(
     }
 
     val name = added
-    val text = if (name != null) stringResource(R.string.added_to, name) else ""
-    val style = ConfirmationDialogDefaults.curvedTextStyle
-    SuccessConfirmationDialog(
-        visible = name != null,
+    FluidWearSuccessDialog(
+        show = name != null,
         onDismissRequest = {
             added = null
             onDone()
         },
-        curvedText = { confirmationDialogCurvedText(text, style) },
+        message = stringResource(R.string.added_to, name.orEmpty()),
     )
 }
 

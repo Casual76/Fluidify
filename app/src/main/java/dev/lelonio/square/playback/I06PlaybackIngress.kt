@@ -42,6 +42,11 @@ internal fun i06Source(uri: String): I06PlaybackSource = when {
 
 internal class I06QueueSourceMismatch : IllegalArgumentException("Queue source does not accept these tracks")
 
+/** Why a song was not added, said with what is playing now, [currentUri] (R-24): the listener only sees that it was not. */
+internal fun i06SourceMismatchText(currentUri: String?): Int =
+    if (currentUri != null && dev.lelonio.square.data.LocalLibrary.isLocal(currentUri)) dev.lelonio.square.R.string.rete_coda_file_davanti
+    else dev.lelonio.square.R.string.rete_coda_spotify_davanti
+
 /** Enqueue never changes source or drops a subset of a block. */
 internal fun i06RequireEnqueueSource(currentUri: String?, items: List<MediaItem>) {
     if (items.isEmpty()) return

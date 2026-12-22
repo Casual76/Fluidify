@@ -33,6 +33,8 @@ object ErrorMessages {
         AckErrors.CONTEXT, AckErrors.EMPTY -> R.string.error_context
         AckErrors.NOT_FOUND -> R.string.error_not_found
         AckErrors.NOT_IN_QUEUE -> R.string.error_not_in_queue
+        AckErrors.QUEUE_SOURCE -> R.string.orologio_queue_source
+        AckErrors.QUEUE_UNCONFIRMED -> R.string.orologio_queue_unconfirmed
         else -> R.string.error_generic
     }
 }

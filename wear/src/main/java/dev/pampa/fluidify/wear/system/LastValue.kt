@@ -11,6 +11,10 @@ internal class LastValue<K : Any, V : Any> {
     private var key: K? = null
     private var value: V? = null
 
+    /** The value kept, whatever it was for; null before there has been one. */
+    @get:Synchronized
+    val last: V? get() = value
+
     @Synchronized
     fun getOrCompute(forKey: K, compute: () -> V?): V? {
         if (key == forKey) value?.let { return it }

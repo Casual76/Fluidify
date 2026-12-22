@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">Batería de los AirPods</string>
+    <string name="orologio_battery_stale">sin actualizar</string>
+    <string name="orologio_charging">cargando</string>
+    <string name="orologio_add_to_queue">Añadir a la cola</string>
+    <string name="orologio_added_to_queue">En cola: %1$s</string>
+    <string name="orologio_queue_source">El teléfono reproduce sus archivos</string>
+    <string name="orologio_queue_unconfirmed">No sé si ha entrado: mira la cola</string>
+    <string name="orologio_no_volume">Este dispositivo no permite ajustar el volumen</string>
+    <string name="orologio_no_other_devices">No hay otros dispositivos</string>
+    <string name="orologio_preparing">Preparando</string>
+    <string name="orologio_drop_title">¿Borrar del reloj?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d canción ya descargada</item>
+        <item quantity="many">%1$d canciones ya descargadas</item>
+        <item quantity="other">%1$d canciones ya descargadas</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Borrar</string>
+    <string name="orologio_unlike_question">¿Quitar el Me gusta?</string>
+    <string name="orologio_on_phone_choice">Se elige en el teléfono</string>
+    <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
+    <string name="orologio_name_audio_output">Salida de audio</string>
+    <string name="orologio_name_update">App del reloj</string>
+    <string name="orologio_name_queue">Cola</string>
+    <string name="orologio_name_add_to_playlist">Añadir a playlist</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Confirmar</string>
+    <string name="fluid_wear_cancel">Cancelar</string>
+    <string name="fluid_wear_done">Hecho</string>
+    <string name="fluid_wear_refresh">Actualizar</string>
+    <string name="fluid_wear_refreshing">Actualizando</string>
+</resources>

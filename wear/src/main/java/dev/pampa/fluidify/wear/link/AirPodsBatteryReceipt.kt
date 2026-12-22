@@ -26,8 +26,12 @@ data class AirPodsBatteryReceipt(
     val leftExpiresAtElapsedMs: Long?,
     val rightExpiresAtElapsedMs: Long?,
     val caseExpiresAtElapsedMs: Long?,
+    /** The components to show, still fresh or not; what is past its deadline is an old reading. */
+    val known: Set<Component>,
     val lease: AirPodsBatteryLease,
 ) {
+    enum class Component { LEFT, RIGHT, CASE }
+
     fun isCurrent(wallMs: Long, elapsedMs: Long): Boolean = lease.valid &&
         elapsedMs >= receivedAtElapsedMs &&
         abs((wallMs - receivedAtEpochMs) - (elapsedMs - receivedAtElapsedMs)) <= AIRPODS_CLOCK_STEP_MS
@@ -129,10 +133,10 @@ class AirPodsBatteryReceiver {
             source = battery.sourceSession
             previousBattery = battery
         }
+        fun real(level: AirPodsBatteryLevel?) = level != null && level.percent in 0..100 && level.observedAtEpochMs > 0 &&
+            level.observedAtEpochMs <= snapshot.sentAtEpochMs && level.observedAtEpochMs <= remoteNow
         fun expires(level: AirPodsBatteryLevel?): Long? {
-            level ?: return null
-            if (level.percent !in 0..100 || level.observedAtEpochMs <= 0 ||
-                level.observedAtEpochMs > snapshot.sentAtEpochMs || level.observedAtEpochMs > remoteNow) return null
+            if (level == null || !real(level) || level.stale) return null
             val age = remoteNow - level.observedAtEpochMs
             // Cover tolerated clock movement at the phone RX anchor, during hello, and at the
             // watch's monotonic anchor. Transport latency is already charged by the RTT bound.
@@ -142,11 +146,18 @@ class AirPodsBatteryReceiver {
         val left = expires(battery.left)
         val right = expires(battery.right)
         val case = expires(battery.case)
-        if (left == null && right == null && case == null) {
+        // An old reading is taken only from a phone that says it is one: a message late or replayed
+        // is not the last word of a connection still open.
+        val known = buildSet {
+            if (left != null || (real(battery.left) && battery.left?.stale == true)) add(AirPodsBatteryReceipt.Component.LEFT)
+            if (right != null || (real(battery.right) && battery.right?.stale == true)) add(AirPodsBatteryReceipt.Component.RIGHT)
+            if (case != null || (real(battery.case) && battery.case?.stale == true)) add(AirPodsBatteryReceipt.Component.CASE)
+        }
+        if (known.isEmpty()) {
             invalidate()
             return null
         }
-        return AirPodsBatteryReceipt(battery, wallMs, elapsedMs, left, right, case, lease)
+        return AirPodsBatteryReceipt(battery, wallMs, elapsedMs, left, right, case, known, lease)
     }
 
     private fun invalidate() {
