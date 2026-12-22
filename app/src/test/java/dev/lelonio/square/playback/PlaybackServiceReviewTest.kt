@@ -2891,6 +2891,53 @@ class PlaybackServiceReviewTest {
         then()
     }
 
+    /** D-6: the account still names a PC that was paused. A Play pressed here is not for the PC, with Soloist either. */
+    @Test fun aPausedPcDoesNotKeepTheMusicFromSoloist() = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        pcIsNamed(playing = false)
+        phone.sent.clear()
+        sessionPlayer.play()
+        pumpUntil {
+            soloistSays("paused")
+            dev.lelonio.square.playback.soloist.SoloistMessages.play() in phone.sent
+        }
+        assertTrue(front.playWhenReady)
+    }
+
+    /** D-6: nor does it keep the phone silent at the end of a gap, whoever plays the song then. */
+    @Test fun aPausedPcDoesNotEndTheWait() = waitWithAPc(playing = false) {
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** The other half: one that plays keeps its music. */
+    @Test fun aPlayingPcEndsTheWait() = waitWithAPc(playing = true) {
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    private fun waitWithAPc(playing: Boolean, then: () -> Unit) = leavingHome {
+        pass(5, sounding = true)
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(10, sounding = false)
+        pcIsNamed(playing)
+        networkIs(mobile)
+        pass(25, sounding = false)
+        then()
+    }
+
+    private fun pcIsNamed(playing: Boolean) {
+        activeDevice = "pc"
+        connectOwner = "pc"
+        ownerPlays = playing
+    }
+
     /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
     @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
         networkIs(nothing)

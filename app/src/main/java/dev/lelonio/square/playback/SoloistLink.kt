@@ -523,7 +523,7 @@ class SoloistLink(
                 override fun paused() = focus.onPlaybackPaused()
                 override fun release() = focus.release()
             },
-            musicElsewhere = { anotherDevice(player.localDevice) },
+            musicElsewhere = { anotherDevicePlays(player.localDevice) },
             canResumeHere = { playsNow.value },
             onPlayFailed = { onPlayFailed(it) },
             localDevice = localDevice,

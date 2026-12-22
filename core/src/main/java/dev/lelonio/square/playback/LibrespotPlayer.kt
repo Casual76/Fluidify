@@ -258,7 +258,8 @@ class LibrespotPlayer(
             // Never activate over a PC which intervened during the wait. If
             // the old renderer still owns Connect at the deadline, only a
             // requested playing Load can activate (Rust rejects a paused one).
-            if (owner != null && (owner != returning || !checkAgain && (!wantPlay || focus.isPlaybackSuppressed))) {
+            if (owner != null && (owner != returning && (!wantPlay || playsThere()) ||
+                    !checkAgain && (!wantPlay || focus.isPlaybackSuppressed))) {
                 cancelQueueLoad()
                 engineQueueStale = true
                 leaveTheMusicElsewhere()
@@ -476,6 +477,9 @@ class LibrespotPlayer(
         dev.lelonio.square.data.SpotifyNetworkPolicy.capture().dispatch { elsewhereDevice() }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    /** Whether music is coming out of the device that has the account's, or it cannot be known: paused, it has none to lose. */
+    private fun playsThere() = runCatching { elsewherePlays() }.getOrDefault(true)
+
     /** The service staged the restored timeline without loading it. Activate
      * only over this phone's Soloist, then let the first Load carry the live
      * play/pause intention and the requested position in one operation. */
@@ -484,7 +488,7 @@ class LibrespotPlayer(
         returnedSoloistDevice = device
         if (device != null) keepsManualQueue = true
         val active = connectOwner()
-        if (active != null && active != device) {
+        if (active != null && active != device && (!resume || playsThere())) {
             awaitingEngine = false
             engineQueueStale = true
             leaveTheMusicElsewhere()
@@ -1508,8 +1512,7 @@ class LibrespotPlayer(
             permit.dispatch {
                 // One that was paused there has nothing to lose, and a Play pressed here gets its music (C-5).
                 // Not known: it plays, and keeps it.
-                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice()) &&
-                    runCatching { elsewherePlays() }.getOrDefault(true)
+                dev.lelonio.square.data.RemoteConnect.isAnotherDevice(elsewhereDevice(), soloistDevice()) && playsThere()
             }
         }.getOrDefault(false)
     }
