@@ -5262,4 +5262,106 @@ class SoloistLostListPlayerTest {
             assertTrue(r.player.changedByItself)
         }
     }
+
+    private fun Rig.add(id: String) = player.addMediaItem(MediaItem.Builder().setMediaId(id).build())
+
+    /** A-10: a song added while the channel is down is in the list at once, and there once when it is back. */
+    @Test fun aSongAddedWhileReconnectingIsThereAtOnceAndOnce() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(3_000)
+        r.disconnect()
+        assertTrue(r.player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
+        r.add("spotify:track:added")
+        r.settle()
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.reconnect()
+        r.waitMs(6_000)
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.agrees(d)
+    }
+
+    /** A-10: the same with a playlist, which Soloist plays from its own queue. */
+    @Test fun aSongAddedToAPlaylistWhileReconnectingIsThereAtOnceAndOnce() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0)
+        r.waitMs(3_000)
+        r.disconnect()
+        r.add("spotify:track:added")
+        r.settle()
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.reconnect()
+        r.waitMs(6_000)
+        assertEquals(1, r.shown().count { it == "spotify:track:added" })
+        r.agrees(d)
+    }
+
+    /** A-10: another list chosen meanwhile. A song queued by hand comes along, as it always does, and once. */
+    @Test fun aSongAddedWhileReconnectingComesAlongOnce() = live { r, d ->
+        r.touch(listOf(1, 2, 3), at = 0, context = null)
+        r.waitMs(3_000)
+        r.disconnect()
+        r.add("spotify:track:added")
+        r.settle()
+        r.touch(listOf(7, 8), at = 0, context = null)
+        r.reconnect()
+        r.waitMs(6_000)
+        assertEquals("${r.shown()}", 1, r.shown().count { it == "spotify:track:added" })
+        r.agrees(d)
+    }
+
+    /** A-14: the headset's «Next», which is another command than the app's. */
+    @Test fun nextFromTheHeadsetWhileReconnectingIsKept() {
+        Rig(withFocus = false).use { r ->
+            r.pausedOnTheSecond()
+            r.disconnect()
+            assertTrue(r.player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+            assertTrue(r.player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+            val before = r.plays.size
+            r.player.seekToNext()
+            r.player.play()
+            r.reconnect(); r.settle()
+            assertEquals(before + 1, r.plays.size)
+            assertEquals(track(2), r.plays.last().let { it.uris[it.index] })
+        }
+    }
+
+    /** A-14: a row of a list that came from the PC, touched with the channel down. */
+    @Test fun aRowOfThePcsListTouchedWhileReconnectingIsKept() = live { r, d ->
+        val theirs = SoloistPlayRequest(tracks(21, 22, 23, 24), 0, 0, false, "spotify:playlist:pc", repeatMode = 0)
+        r.hear(d.startLive(SoloistMessages.connectPlay(theirs)))
+        r.hear(d.live(SoloistMessages.getState()))
+        r.waitMs(3_000)
+        assertEquals(track(21), r.player.currentMediaItem?.mediaId)
+        val row = r.shown().indexOf(track(23))
+        assertTrue("${r.shown()}", row > 0)
+        r.disconnect()
+        r.player.seekTo(row, 0L)
+        r.player.play()
+        r.settle()
+        assertEquals(track(23), r.player.currentMediaItem?.mediaId)
+        r.reconnect()
+        r.waitMs(3_000)
+        assertEquals(track(23), r.player.currentMediaItem?.mediaId)
+        assertEquals(track(23), d.uri)
+        assertEquals(track(24), r.coming().first())
+        assertEquals(track(24), d.future.first())
+    }
+
+    /** A-14: shuffle and repeat, chosen on the watch with the channel down: shown at once, told when it is back. */
+    @Test fun shuffleAndRepeatChosenWhileReconnectingAreKept() = live { r, d ->
+        r.touch(listOf(1, 2, 3, 4), at = 0)
+        r.waitMs(3_000)
+        r.disconnect()
+        assertTrue(r.player.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+        r.player.shuffleModeEnabled = true
+        r.player.repeatMode = Player.REPEAT_MODE_ALL
+        r.settle()
+        assertTrue(r.player.shuffleModeEnabled)
+        assertEquals(Player.REPEAT_MODE_ALL, r.player.repeatMode)
+        r.reconnect()
+        r.waitMs(6_000)
+        assertTrue(d.shuffle)
+        assertTrue(d.repeatContext)
+        assertTrue(r.player.shuffleModeEnabled)
+        assertEquals(Player.REPEAT_MODE_ALL, r.player.repeatMode)
+    }
 }

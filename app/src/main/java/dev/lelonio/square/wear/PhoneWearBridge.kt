@@ -829,9 +829,9 @@ class PhoneWearBridge(private val app: SquareApplication) {
         val commandAccess = session.access() // Same-binding LOCAL -> verified ONLINE may finish while binding.
         app.accountLocalData.use(commandAccess) { Unit }
         if (needsOnline) app.accountLocalData.requireOnline(commandAccess)
-        // A song, a list, play and pause are kept until Soloist's channel is back (R-7); these need its answer now.
-        val needsChannel = command is Command.SeekTo || command is Command.SetShuffle || command is Command.SetRepeat ||
-            command is Command.AddToQueue
+        // A song, a list, play, pause, shuffle and repeat are kept until Soloist's channel is back (R-7, A-14); these
+        // need its answer now.
+        val needsChannel = command is Command.SeekTo || command is Command.AddToQueue
         if (needsChannel && dev.lelonio.square.playback.SoloistFront.active.value &&
             dev.lelonio.square.playback.soloist.Soloist.existing()?.engine?.status?.value?.reconnecting == true
         ) return AckErrors.CONTROLS_RECONNECTING
