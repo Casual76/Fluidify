@@ -107,6 +107,9 @@ class PlaybackServiceReviewTest {
     /** Whether a Play for Soloist gets to the account: null is always. */
     @Volatile private var playReached: (() -> Boolean)? = null
     private val handback = mutableListOf<String>()
+
+    /** The account's last song, each time it was taken here; asked for from a thread of its own. */
+    private val taken = java.util.concurrent.CopyOnWriteArrayList<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
     private var localPlays = 0
@@ -151,6 +154,10 @@ class PlaybackServiceReviewTest {
             networkPresent = { networkHere }, sessionLost = { sessionLost },
             accountAnew = ::account, listenerChose = {}, elsewherePlays = { ownerPlays },
             stepCommand = { forward -> acting?.steps(forward) },
+            resumeCommand = { list, song, at ->
+                check(!engineMissing) { "the engine is not running" }
+                taken += "$song of $list at $at"
+            },
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
@@ -4526,15 +4533,44 @@ class PlaybackServiceReviewTest {
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
     }
 
-    /** The account's last song, taken here with no network: a Play that nothing answers can be taken back too. */
-    @Test fun aPauseWhileTheAccountsSongIsTakenHereIsAPause() {
+    /** Nobody plays, and the screen has the song the account was left at, on a PC that is gone. */
+    private fun theAccountsLastSongIsShown() {
         ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
         bindCallbacks()
         local.showAccountLast(RemotePlayback(
-            "", "", "spotify:track:theirs", "Song", "Artist", "", "", "", 7_000, 60_000,
+            "", "", "spotify:track:theirs", "Song", "Artist", "", "", "spotify:playlist:theirs", 7_000, 60_000,
             playing = false, shuffle = false, repeatContext = false, repeatTrack = false,
         ))
         assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+    }
+
+    /** What is still on its way from the player's own thread of commands has left it. */
+    private fun commandsHaveLeft() {
+        ReflectionHelpers.getField<java.util.concurrent.ExecutorService>(local, "remoteCommands").submit { }.get()
+        main.idle()
+    }
+
+    /** E-3 (22/12): the Play waits behind a command to the PC, and the Pause does not. */
+    @Test fun aPauseIsNotUndoneByThePlayBeforeIt() {
+        theAccountsLastSongIsShown()
+        val answer = CountDownLatch(1)
+        ReflectionHelpers.getField<java.util.concurrent.ExecutorService>(local, "remoteCommands").execute { answer.await() }
+        local.togglePlay()
+        main.idle()
+        local.togglePlay()
+        main.idle()
+        answer.countDown()
+        commandsHaveLeft()
+        assertEquals("the Play gets to the engine after the Pause", emptyList<String>(), taken)
+        local.togglePlay()
+        main.idle()
+        commandsHaveLeft()
+        assertEquals(listOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken)
+    }
+
+    /** The account's last song, taken here with no network: a Play that nothing answers can be taken back too. */
+    @Test fun aPauseWhileTheAccountsSongIsTakenHereIsAPause() {
+        theAccountsLastSongIsShown()
         local.togglePlay()
         main.idle()
         assertTrue(local.playWhenReady)

@@ -117,6 +117,8 @@ class LibrespotPlayer(
     private val elsewherePlays: () -> Boolean = { NativeBridge.playbackElsewherePlays },
     /** One song on, or one back, of the queue the engine has. Seam for the tests. */
     private val stepCommand: (Boolean) -> Unit = { forward -> if (forward) NativeBridge.next() else NativeBridge.previous() },
+    /** The account's last song taken here: its list, itself, and the place it was left at. Seam for the tests. */
+    private val resumeCommand: (String, String, Int) -> Unit = { list, song, at -> NativeBridge.resumeHere(list, song, at) },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -602,6 +604,18 @@ class LibrespotPlayer(
      * Always paused, whatever it last said: whoever was playing it is gone.
      */
     private var standby: dev.lelonio.square.data.RemotePlayback? = null
+        set(value) {
+            field = value
+            if (value == null) resuming = null
+        }
+
+    /**
+     * The Play that takes [standby] here, for as long as it is wanted. It leaves
+     * from a queue of commands, where one for the device that let go may still
+     * be waiting for its answer: a pause goes straight to the engine, and the
+     * Play that came after it had the music start on its own (E-3).
+     */
+    @Volatile private var resuming: Any? = null
 
     /**
      * The playback being mirrored — another device's, or the account's.
@@ -1411,6 +1425,7 @@ class LibrespotPlayer(
         if (!wanted && ownQueuePending) engineQueueStale = true
         val changed = wantPlay != wanted
         wantPlay = wanted
+        if (!wanted) resuming = null
         pausedSince = !wanted
         // The engine confirms a pause of music it has (player.rs, handle_pause), be it the song a new one is about to
         // take the place of. Of a song it is loading, or could not load, or has played to its end, it says nothing:
@@ -2187,7 +2202,7 @@ class LibrespotPlayer(
      * only honestly say nothing. The queue catches up afterwards, by the same
      * road a handover takes — the engine reports a track this side does not
      * know, and the service resolves the context behind it. See [onUnknownTrack]
-     * and NativeBridge.resumeHere.
+     * and [resumeCommand].
      */
     private fun resumeAccount(account: dev.lelonio.square.data.RemotePlayback) {
         // Refusing focus means something else owns the output, exactly as it
@@ -2205,13 +2220,11 @@ class LibrespotPlayer(
         onPlaybackActive(true)
         invalidateState()
 
+        val asked = Any().also { resuming = it }
         offThread {
+            if (resuming !== asked) return@offThread
             runCatching {
-                NativeBridge.resumeHere(
-                    account.realContext.orEmpty(),
-                    account.uri,
-                    account.positionMs.toInt(),
-                )
+                resumeCommand(account.realContext.orEmpty(), account.uri, account.positionMs.toInt())
             }.onFailure {
                 android.util.Log.e("SquarePlayer", "could not take the account's track", it)
             }
