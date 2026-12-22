@@ -412,6 +412,21 @@ class LocalResumeAuthorityRuntimeTest {
         }
     }
 
+    @Test fun bothBudsOffWhileTalkingReturnTheVolumeAndTheMusicResumesInTheEars() {
+        val r = Rig(defaults.copy(earPause = true, earResume = true, conversationDuck = true))
+        try {
+            r.ear(EarState.BOTH); r.conversation(true); r.idle(800)
+            assertEquals(4, r.volume())
+            r.ear(EarState.NONE); r.idle(50)
+            assertEquals(1, r.pauses); r.emit("paused"); r.idle(800)
+            assertEquals("the conversation is over", 10, r.volume())
+            assertEquals("no music in empty ears", 0, r.plays)
+            r.ear(EarState.BOTH); r.idle(10)
+            assertEquals(1, r.plays); r.emit("playing"); r.idle(100)
+            assertEquals(10, r.volume())
+        } finally { r.close() }
+    }
+
     @Test fun earResumeWhileConversationDuckIsOwnedKeepsTheDuckThroughItsConfirmation() {
         // Extension of the reported mechanism: an ear-resume PLAY during an owned CA duck.
         val r = Rig(defaults.copy(earPause = true, earResume = true, conversationDuck = true))

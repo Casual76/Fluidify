@@ -387,6 +387,28 @@ class ExoResumeAuthorityRuntimeTest {
         }
     }
 
+    /** The real player and sink: what talking and then taking both buds off really does. */
+    @Test fun bothBudsOffWhileTalkingReturnTheVolumeAndTheMusicResumesInTheEars() {
+        val r = Rig()
+        try {
+            r.core.conversation(true); r.idle(800)
+            assertEquals(4, r.volume())
+            r.core.ear(EarState.NONE); r.idle()
+            r.await("PAUSE must be acknowledged by the real forwarding sink") {
+                !r.player.playWhenReady && r.read().observedPauseEffect != null
+            }
+            r.idle(800)
+            assertEquals("the conversation is over", 10, r.volume())
+            assertFalse("no music in empty ears", r.player.playWhenReady)
+            r.core.ear(EarState.BOTH); r.idle()
+            r.await("the real renderer must play again") { r.player.isPlaying && r.output.read().active }
+            assertEquals(1, r.executed.count { it.action == MediaAction.PLAY })
+            r.idle(800); assertEquals(10, r.volume())
+            r.core.conversation(true); r.idle(800)
+            assertEquals("the next conversation counts", 4, r.volume())
+        } finally { r.close() }
+    }
+
     @Test fun secondPlayDuringOwnPendingResumeHoldsTheRouteOnlyUntilItsDeadline() {
         for (raw in listOf(false, true)) {
             val r = Rig()
