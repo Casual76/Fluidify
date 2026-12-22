@@ -24,6 +24,7 @@ import dev.lelonio.square.ui.requests.I07FeedAvailability
 import dev.lelonio.square.ui.requests.I07LatestRequest
 import dev.lelonio.square.ui.requests.I07RequestProof
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.player.withCluster
 import dev.lelonio.square.data.Catalog
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.data.AddTracksRequestDto
@@ -501,21 +502,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the session's own socket, and it is the same list.
         viewModelScope.launch {
             dev.lelonio.square.data.RemoteConnect.devices.collect { cluster ->
-                if (cluster.isEmpty()) return@collect
-                _devices.value = _devices.value.copy(
-                    loading = false,
-                    error = null,
-                    devices = cluster.map { device ->
-                        SpotifyDevice(
-                            id = device.id,
-                            name = device.name,
-                            type = device.type,
-                            isActive = device.active,
-                            volume = device.volume,
-                            isThisPhone = device.isThisPhone,
-                        )
-                    },
-                )
+                _devices.update { it.withCluster(cluster) }
             }
         }
     }
@@ -532,7 +519,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Reads the account's device list.
      *
-     * Needs `user-read-playback-state`, which an application connected before
+     * The engine's own, and the Web API's beside it when there is a key. That one
+     * needs `user-read-playback-state`, which an application connected before
      * this feature existed was never asked for — hence the explicit message
      * rather than a bare 403.
      */
@@ -541,16 +529,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The account's own picture first, which the engine can ask for with
         // no application of the listener's: the answer arrives as a cluster
         // update and redraws the list by the usual road.
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.refreshCluster() } }
-                .onFailure { android.util.Log.d(TAG, "cluster not refreshed: ${describe(it)}") }
+        val ask: suspend () -> Boolean = {
+            withContext(Dispatchers.IO) {
+                runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.refreshCluster() } }
+                    .onFailure { android.util.Log.d(TAG, "cluster not refreshed: ${describe(it)}") }
+                    .isSuccess
+            }
         }
         if (!container.webApi.isReady) {
-            _devices.value = dev.lelonio.square.ui.player.runConnectRefreshFailure(
-                _devices.value, string(R.string.needs_your_app),
-            )
+            devicesJob = viewModelScope.launch {
+                dev.lelonio.square.ui.player.refreshFromEngine(_devices, dev.lelonio.square.data.RemoteConnect.devices, ask = ask)
+            }
             return
         }
+        viewModelScope.launch { ask() }
 
         _devices.value = _devices.value.copy(loading = true, error = null)
         devicesJob = viewModelScope.launch {
