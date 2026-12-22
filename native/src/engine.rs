@@ -1621,8 +1621,9 @@ fn install_device(
     let listener_tx = with_engine(|engine| engine.events_tx.clone())?;
     spirc.set_cluster_listener(Some(Arc::new(move |cluster| {
         let _ = listener_lease.admit(|| {
-            STATE_ACKS.fetch_add(1, Ordering::SeqCst);
+            // Counted once it is there to be read: whoever waits for the count reads it at once.
             crate::remote::set_cluster(cluster);
+            STATE_ACKS.fetch_add(1, Ordering::SeqCst);
             let _ = listener_tx.send(Pump::Cluster(listener_lease.clone()));
         });
     })));
