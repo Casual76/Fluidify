@@ -2402,6 +2402,10 @@ class SoloistPlayer(
 
     private fun clearSelection() {
         retireStart()
+        // Another choice, or the end of this one: what comes next is no song that followed by itself (A-17), and a
+        // place asked for in the song before is not one in this.
+        changedByItself = false
+        seekWhenBack = null
         failed = false
         starved = false
         plan = null

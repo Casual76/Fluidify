@@ -5260,6 +5260,9 @@ class SoloistLostListPlayerTest {
             r.says(state("playing", track(1), 0, 1.0))
             assertEquals(track(1), r.player.currentMediaItem?.mediaId)
             assertTrue(r.player.changedByItself)
+            // A-17: a list chosen now has not come by itself, whatever came before it.
+            r.player.setMediaItems(listOf(MediaItem.Builder().setMediaId("spotify:track:chosen").build()))
+            assertFalse(r.player.changedByItself)
         }
     }
 
