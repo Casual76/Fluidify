@@ -31,6 +31,31 @@ Immagini disegnate dal codice del ramo, non da un telefono. Copertine e titoli s
   riferimento erano a 2,8, adesso sono a 5. Un filmato su cui si leggono già non cambia in nessun punto.
 - Il cuore acceso è un po' più chiaro sulle copertine scure o rosse: sul suo tondo era a 1,9, adesso è almeno a 3.
 
+## Da scegliere: l'aura molto più leggera
+
+Alessio ha visto l'aura C e la vuole «estremamente più leggera»: non si deve notare nessuna fascia. Queste immagini vengono da
+un prototipo, **non dal codice del ramo**. Colonne: «Com'era», 1 quasi niente, 2 leggerissima, 3 leggera.
+
+| Immagine | Che cosa mostra |
+|---|---|
+| `leggera-1-chiusa.png` | Cinque copertine in Scuro: gialla, verde acqua, bianca e due a più colori |
+| `leggera-2-coda.png` | Le stesse con la coda aperta |
+| `leggera-3-chiaro.png` | Gialla e tramonto in Chiaro, coda chiusa e aperta |
+| `leggera-4-canvas.png` | Canvas quasi bianco, chiuso e con la coda, e un Canvas medio, che resta intatto |
+| `leggera-5-tablet.png` | Gialla sul tablet |
+
+**Com'è fatta.** Un velo solo da cima a fondo: niente a metà pagina, il massimo ai due capi, e ogni sfumatura è lunga mezza
+altezza. Nome, minuti e icone sullo sfondo hanno l'inchiostro pieno, le righe piccole della coda l'86% invece del 66%. Dietro
+nome e minuti c'è un'ombra del testo sfocatissima. Con la coda aperta il velo è uguale su tutta la pagina.
+
+**I numeri sotto.** Il contrasto è quello del punto peggiore accanto alle parole; «riga» è la riga piccola della coda. «Fondo» dice
+quanto cambia la luce dello sfondo rispetto a «Com'era», in punti su 100, in alto e all'altezza dei minuti. Con la gialla l'aura C di
+adesso è a −26 e −11; con la coda a −19 e −22.
+
+**Consiglio: 2 per la pagina e per la coda, 1 per il Canvas quasi bianco.** Quasi tutto il guadagno viene dalle parole, non dal velo:
+coi minuti si passa da 3,0 a 4,9 già con la 1. La 3 in alto si comincia a vedere, soprattutto sul Canvas. Con la coda aperta sopra un
+Canvas basta l'inchiostro: lì toglierei il velo del tutto. Resta basso il nome su una copertina gialla o bianca: 3,1 e 2,7 con la 2.
+
 ## Le immagini con cui ha scelto
 
 `colore.png`, `aura.png`, `pagina-bianca.png` e `canvas-bianco.png` sono quelle di prima della scelta: non vengono dal codice
