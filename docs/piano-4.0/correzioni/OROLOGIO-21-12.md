@@ -9,8 +9,9 @@ italiano e tedesco: `verifiche-private/fluidify-revisione-app-21-12/orologio-dop
 `orologio-prima/`). Dopo G3-bis sono rifatte tutte anche al 200 %, con la cima (nome), un passo (`-2`) e il fondo
 (`-fine`) di ogni elenco.
 
-Il lavoro è in due giri: prima G3 e F, poi [G3-bis](#secondo-giro-g3-bis), la [revisione indipendente](#secondo-giro-revisione)
-e la [batteria non aggiornata](#batteria-non-aggiornata-g-4). Dove il secondo giro ha cambiato una voce del primo c'è scritto **→**.
+Il lavoro è in tre giri: prima G3 e F; poi [G3-bis](#secondo-giro-g3-bis), la [revisione indipendente](#secondo-giro-revisione)
+e la [batteria non aggiornata](#batteria-non-aggiornata-g-4); infine il [ricontrollo](#terzo-giro-ricontrollo). Dove un giro dopo ha
+cambiato una voce di prima c'è scritto **→**, o lo dice il terzo giro.
 
 ## In breve
 
@@ -60,7 +61,7 @@ Prove: `OrologioRoundEdgeTest` (**R**), a 192 e 240 dp col testo al 100, 130 e 2
 | **G3b-01** | Ultima riga tagliata dal bordo («on ora»), anche negli interruttori nuovi; interruttore sulla barretta | **Un involucro solo** per tutti gli elenchi: in fondo c'è un quinto di schermo libero, così l'ultima riga arriva dove il cerchio è largo. Interruttori 4 dp più dentro. Vale a ogni misura del testo, anche quando l'engine toglie le icone | `ui/common/RoundList.kt` | R `g3b_01_*` · `timer-fine`, `dati-mobili-fine`, `download-fine` |
 | **G3b-02** | Righe del Timer a 35 dp | Mai sotto 48 dp | stesso file | R `g3b_02_*` |
 | **G3b-03** | Tasti del dialogo tagliati | «Togliere il Mi piace?», nome del brano su una riga, senza icona. Tasti interi al 130 %, al 200 % si scorre | `player/LikeActions.kt` | R `g3b_03_*` · `dialogo-preferiti-lungo` |
-| **G3b-12** | Puntini e parole spezzate a 192 dp e 130 % | 21 nomi corti nelle otto lingue («Timer», «Radio del brano», «Installa da solo»…). Una prova misura ogni nome: due righe al massimo, nessuna parola più larga della colonna | `strings_orologio.xml` | `OrologioNamesTest` (8 lingue) |
+| **G3b-12** | Puntini e parole spezzate a 192 dp e 130 % | 21 nomi corti nelle otto lingue («Timer», «Radio del brano», «Aggiorna da solo»…). Una prova misura ogni nome: due righe al massimo, nessuna parola più larga della colonna | `strings.xml`, `strings_orologio.xml` | `OrologioNamesTest` (8 lingue) |
 | **G3b-14** | L'elenco si apriva già scorso | **Riprodotto**: capitava sempre col telefono lontano. Finché nessuno scorre, torna in cima | `RoundList.kt` | R `g3b_14_*` · `sezione`, `aggiungi-a-playlist` |
 | **G3b-15** | Cerca vuota dopo la tastiera | Torna indietro | `SearchScreen.kt` | R `g3b_15_*` |
 | **G3b-16** | Artista lontano dal titolo | Sotto il titolo. Al 200 % su 192 dp resta il solo titolo, altrimenti i tasti si schiacciano | `PlayerTile.kt` | `riquadro` |
@@ -124,6 +125,62 @@ cuffie si scollegano sparisce, come prima. Immagini: `batteria-non-aggiornata`.
 - La custodia: sul telefono, a cuffie scollegate, resta l'ultimo valore salvato. All'orologio non arriva.
 - Le parole: telefono «Non aggiornata», orologio «non aggiornata». Se una cambia, cambiare anche l'altra.
 
+## Terzo giro: ricontrollo
+
+Punti di `REV-OROLOGIO-2.md`, un commit per punto.
+
+| N. | Prima | Adesso | File | Prova |
+|---|---|---|---|---|
+| **1** | Svegliato per la coda, un «Mi piace» o Casuale, il motore restava acceso | Appena il lettore è pronto e non suona, parte il conto dei due minuti | `standalone/LocalControls.kt` | `LocalQueueTest` `wokenOnlyFor*` |
+| **1** | Se il telefono riprendeva la musica mentre l'orologio aspettava il motore, il lettore dell'orologio tornava su | Chi aspettava si ferma: il lettore non riparte, e il brano va nella **coda del telefono**. Vale anche per una playlist ancora in lettura | `LocalControls.kt`, `playback/ActivePlayback.kt` | `aPhoneThatTakesTheMusicBack*`, `aListStillBeingRead*`, `aSongWaitingForTheWatch*` |
+| **2** | Con Casuale la coda ricordata veniva rimescolata, e la playlist perdeva il suo ordine | Si salvano lista originale, ordine di gioco e posto; li rimette `applyShuffleOrder`, con la stessa `restore` del telefono | `standalone/WatchQueueMemory.kt` (nuovo), `WatchPlaybackService.kt` | `aShuffledQueue*`, `shuffleOnAList*` |
+| **3** | A lettore spento la pagina Coda era vuota | Mostra la coda ricordata, senza svegliare niente | `LocalControls.kt`, `WearApp.kt` | `theQueueIsStillThere*` |
+| **4** | Dopo aver tirato giù, «Non aggiornato» spingeva via il titolo | Conta dove l'elenco è rimasto, non se è stato toccato | `ui/common/RoundList.kt` | R `aListPulledDown*`, `aListLeftFurtherDown*` |
+| **5** | Un comando rifiutato faceva sparire la batteria vecchia | Resta, finché non cambiano l'account o l'ora dell'orologio | `link/WatchState.kt` | `anAnswerOfThePhone*`, `aClockThatMoved*` |
+| **6** | Al 200 % disco, pagina Volume e avviso tagliati | Il testo ha un limite in quei tre punti; a 216 dp anche l'ora. Il nome del dispositivo non tocca più il bordo nemmeno al 130 % | `ui/common/TextScale.kt` (nuovo), `VolumeOverlay.kt`, `VolumeScreen.kt`, `PlayerScreen.kt` | `OrologioLargeTextTest` (192, 216, 240 dp) |
+| **7** | Nomi diversi per la stessa cosa | Vedi sotto | `strings*.xml` | `OrologioNamesTest` |
+| **8** | «Riprova» sotto i 48 dp col testo grande; i sette giorni contavano solo l'app aperta | Righe dell'app da 48 dp; vale l'ultima volta che il telefono si è fatto sentire, musica compresa | `RoundList.kt`, `update/AutoUpdatePrefs.kt`, `WatchSelfUpdateWorker.kt` | R `askingAgainIsAThumbHigh`, B `f_38_aPhoneNotHeard*` |
+
+**Trovato guardando le immagini nuove: gli avvisi brevi.** Già al 130 % quasi tutti perdevano la fine («Per suonare sull'orologio serve Spotify»),
+al 200 % il senso. Ora l'avviso usa il testo più grande con cui si legge intero, fino alla misura normale
+(`ui/common/WatchNotice.kt`, prova `aShortNoticeIsReadToItsEnd`). **Restano tagliate a ogni misura le due frasi lunghe di Spotify**
+(`key_refused`, `key_refused_account`, 82-137 lettere): il riquadro dell'engine ha tre righe. O si accorciano, o se ne occupa l'engine (E-1).
+
+**Nel punto 1 c'è una cosa in più.** Un orologio a riposo non sapeva leggere una playlist che non aveva scaricato: diceva subito che non
+riusciva. Col motore che ora si spegne più spesso sarebbe capitato di più, quindi prima lo sveglia (`aListPickedAfterARest*`).
+
+**Come funziona adesso la coda ricordata.** La tiene `Standalone`; il servizio che rinasce la rimette nel lettore prima che qualcuno si agganci, e la
+passa al motore quando è acceso. Premere Play prima che il motore ci sia fa partire la musica appena arriva. Se intanto arriva la musica
+del telefono, la coda ricordata si butta. Il lettore di `LocalQueueTest` è quello vero (`LibrespotPlayer` e `PlayQueue`): di finto resta solo il motore.
+
+### Nomi
+
+- Aggiornamenti: «Aggiorna da solo», e nelle altre lingue le parole del telefono in breve («Auto-Update», «Mise à jour auto», «Otomatik güncelle»…).
+- Coda: in tedesco l'avviso manda ad «Als Nächstes», in hindi tutto dice «कतार».
+- «Riprova» in tedesco: «Nochmal». Download in francese: «Téléchargés», perché sul telefono sono «Téléchargements».
+- **Diciassette nomi `orologio_name_*` non ci sono più**: il testo corto sta nel nome vecchio, che così torna in uso. Tolte `unlike_confirm` e
+  `wf_i15_headphones`. Dove «testi» aveva già cambiato una di quelle frasi vale la sua («Radio», «Spegni timer»).
+- `repeat_all` ha nome e testo del ramo «testi». Le dieci frasi senza uso di prima sono ancora lì, come chiesto.
+
+### Unione col ramo «testi»
+
+Gli otto `wear/.../values*/strings.xml` vanno in conflitto, perché i due rami cambiano righe vicine. Non serve risolverli a mano: nella cartella della
+revisione c'è `unione-testi-orologio.py`, che prende il file di «testi» e ci mette i 19 nomi corti.
+
+```
+python3 unione-testi-orologio.py <commit orologio> <commit testi>
+git add wear/src/main/res
+```
+
+Provato in una copia: nessun altro conflitto, nessuna frase senza uso, nessuna mancante nelle otto lingue. Sono gli stessi controlli di
+`WearStringsTest`, rifatti con uno script: la prova vera va lanciata dopo l'unione. Con `airpods` e `lettore` nessun conflitto; con `riproduzione` sempre quella riga.
+
+### Limiti
+
+- **Se Wear chiude l'app durante la pausa, la coda ricordata si perde**: sta solo in memoria. Play allora non ha niente da riprendere. Non corretto, come deciso.
+- Al 200 % su 192 dp alcuni titoli di pagina francesi finiscono coi puntini («Ajouter à une playl…», «Votre bibliothè…»). Nel riquadro vuoto la frase
+  «Choisissez quelque chose à écouter» è tagliata già al 130 %.
+
 ## Compatibilità
 
 Campi e dati nuovi, tutti facoltativi: `Hello.autoUpdate`, `Hello.settingsSetAtEpochMs`, il dato `PhoneSettings`,
@@ -148,10 +205,7 @@ vecchio ignora il dato nuovo; con un telefono vecchio l'orologio torna alle sue 
   scelta del telefono.
 - Al 200 % su 192 dp qualche parola lunga va ancora a capo a metà. Al 130 % i nomi no; può capitare nelle spiegazioni lunghe
   in tedesco. L'engine non divide in sillabe.
-- I nomi corti sono stringhe nuove: quelle vecchie restano, alcune ormai senza uso (`unlike_confirm`, `sleep_timer`…).
 - In tedesco la voce «Coda» delle opzioni ora è «Als Nächstes»: «Warteschlange» non ci sta. Il titolo della pagina resta.
-- Sempre a 192 dp e 130 %, nel disco del volume del lettore il nome del dispositivo arriva al bordo. C'era già, non è nelle
-  voci assegnate.
 
 ## Richieste all'engine (non modificato)
 
@@ -164,7 +218,8 @@ vecchio ignora il dato nuovo; con un telefono vecchio l'orologio torna alle sue 
 6. Parole dei dialoghi e del «tira per aggiornare» solo in inglese e italiano. Le altre sei lingue stanno in
    `strings_orologio.xml`.
 7. Divisione in sillabe nei titoli delle righe.
-8. Resta E-1 (`FluidWearToast` taglia a 3 righe senza segno).
+8. E-1: `FluidWearToast` taglia a 3 righe senza segno. L'app rimpicciolisce il testo, ma le frasi lunghe non ci stanno.
+9. `failedItem` e `staleItem`: riga da 48 dp anche senza icona. Per ora le righe sono nell'app.
 
 ## Da guardare su un orologio vero
 
@@ -179,7 +234,8 @@ vecchio ignora il dato nuovo; con un telefono vecchio l'orologio torna alle sue 
 8. Telefono: spegnere «Aggiornamenti automatici» con l'orologio spento, riaccenderlo e guardare Altro senza aprire altro.
 9. Una cassa che non accetta il volume: pagina Volume e ghiera nel lettore.
 10. Coda con una cassa o un PC che suona, e con un file del telefono.
-11. Orologio da solo: brano in coda, tre minuti di pausa, Play.
+11. Orologio da solo, con Casuale: brano in coda, tre minuti di pausa, pagina Coda, Play. Poi un altro brano in coda senza Play: dopo due
+    minuti l'orologio deve sparire dai dispositivi di Spotify.
 12. AirPods collegati e fermi per più di 5 minuti: valore sbiadito, uguale al telefono.
 13. Fine degli elenchi al polso: ultima riga intera e toccabile, anche con «Rimuovi animazioni».
 
@@ -202,6 +258,19 @@ Secondo giro:
 | `fy-or2112-rosse6` | dito e coda: gesto della Home sul codice di prima; coda ricordata come prima e motore non svegliato, rimessi apposta | cadono il gesto della Home e **4 su 6** della coda. Verdi le altre due e il ritorno a destra, che non erano rotti |
 | `fy-or2112-finale2` | tutto `:wear` e `:wear-protocol` | verde: **335** e **100** prove |
 | `fy-or2112-app3` | `dev.lelonio.square.wear.*`, `I06*` e `PlaybackSelectionTest` in `:app` | verde: **135** prove. La corsa prima (`app2`) ne aveva una caduta: una prova rimasta indietro nel primo dei due commit presi, sistemata col secondo |
+
+Terzo giro (`app`, `core` e `wear-protocol` non sono cambiati):
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fy-or2112-rosse7` | i difetti dei punti 1-6 e 8 e degli avvisi brevi rimessi tutti insieme in una copia, sulle sei classi di prove toccate | 167 prove, **34 cadute**, almeno una per ogni difetto rimesso |
+| `fy-or2112-finale4` | tutto `:wear` e `:wear-protocol` | verde: **411** e **100** prove |
+
+Non fatte cadere apposta: il brano che passa alla coda del telefono (`aSongWaitingForTheWatch*`), la playlist scelta a orologio
+fermo (`aListPickedAfterARest*`) e Play premuto prima del motore (`playPressedBefore*`).
+
+Immagini rifatte tutte (1.902). Nuove: undici avvisi brevi (`avviso-breve-*`, 192 dp, tre lingue) e tutte le pagine in francese a
+192 dp. Guardate in fogli: gli avvisi brevi al 130 e 200 %, il francese, e i tre punti del testo grande.
 
 I punti 2, 4 e 5 della revisione usano pezzi che prima non esistevano: le loro prove non si potevano compilare sul codice
 vecchio, quindi lì non c'è una corsa rossa.
