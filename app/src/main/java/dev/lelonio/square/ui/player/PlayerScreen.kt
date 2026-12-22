@@ -146,6 +146,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.onLongClick
 import dev.lelonio.square.ui.components.BufferingRing
 import dev.lelonio.square.ui.components.LensAwake
+import com.adamglin.phosphoricons.regular.CaretLeft
 
 /**
  * How much of the swipe the clip takes, when it stands in for the cover.
@@ -862,10 +863,11 @@ fun PlayerScreen(
                 val sideControls = arrangement != PlayerArrangement.Stacked
                 val twoPane = arrangement == PlayerArrangement.Beside
                 val short = arrangement == PlayerArrangement.Short
+                val tight = short && maxWidth < PlayerTightWidth
                 Column(
                     Modifier.align(Alignment.Center)
                         .then(Modifier.widthIn(max = if (sideControls) 1240.dp else 600.dp))
-                        .fillMaxSize().padding(horizontal = 20.dp),
+                        .fillMaxSize().padding(horizontal = if (tight) 12.dp else 20.dp),
                 ) {
                     // Leaving, not vanishing.
                     //
@@ -914,6 +916,8 @@ fun PlayerScreen(
                             onAnotherDevice = onAnotherDevice,
                             onWatchVideo = onWatchVideo,
                             videoOn = videoOn,
+                            compact = short,
+                            onClosePanel = { panel = PlayerPanel.NONE }.takeIf { tight && panel != PlayerPanel.NONE },
                         ) {
                             PlayerBadges {
                                 panel = PlayerPanel.LYRICS
@@ -980,6 +984,7 @@ fun PlayerScreen(
                         AdaptivePlayerLayout(
                             twoPane = twoPane,
                             short = short,
+                            tight = tight,
                             panelOpen = panel != PlayerPanel.NONE,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             media = {
@@ -1176,6 +1181,7 @@ fun PlayerScreen(
                         if (sideControls) {
                             TabletPlayerControls(
                                 compact = short,
+                                tight = tight,
                                 state = state, positionMs = positionMs, panel = panel,
                                 onSelectPanel = { panel = it }, controlsScroll = controlsScroll,
                                 lyrics = lyrics, immersive = immersive, onPicture = { canvas != null },
@@ -1460,7 +1466,11 @@ private fun TabletPlayerControls(
     onLike: (() -> Unit)? = null,
     /** A phone on its side: the same column in three hundred points of height, Play included. */
     compact: Boolean = false,
+    /** And in half the width; see [PlayerTightWidth]. */
+    tight: Boolean = false,
 ) {
+    // Letters half as large again leave the discs a third less.
+    val smallDiscs = compact && (tight || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f)
     val air = if (compact) 4.dp else 8.dp
     // The finite scroll viewport keeps every action reachable on a short window.
     // No additional surface around title or sung line.
@@ -1470,7 +1480,7 @@ private fun TabletPlayerControls(
             shape = ContinuousCornerShape(dev.antigravity.fluidengine.ui.fluid.FluidRadius.Card),
             modifier = Modifier.fillMaxWidth().testTag("tablet-player-controls"),
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 16.dp)) {
+            Column(Modifier.padding(horizontal = if (tight) 14.dp else 20.dp, vertical = if (compact) 10.dp else 16.dp)) {
                 TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum,
                     compact = compact)
 
@@ -1513,7 +1523,8 @@ private fun TabletPlayerControls(
                     Column {
                         Spacer(Modifier.height(air))
                         Controls(state, onTogglePlay, onNext, onPrevious, onToggleShuffle, onCycleRepeat,
-                            modifier = Modifier.outdent(GlyphAir), edgeToEdge = true)
+                            modifier = Modifier.outdent(GlyphAir), edgeToEdge = true,
+                            discs = { if (smallDiscs) 0f else 1f })
                         Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
                         Row(
                             Modifier.outdent(GlyphAir).fillMaxWidth().testTag("tablet-player-actions"),
@@ -1981,6 +1992,13 @@ internal fun TopBar(
     onWatchVideo: (() -> Unit)?,
     videoOn: Boolean,
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
+    /**
+     * On one row, for a window as low as a phone on its side: the earbuds and the sign of what is playing beside
+     * the name of the place, and not under it. A row each, they took Play's room (A-2).
+     */
+    compact: Boolean = false,
+    /** Where the panel covers the controls that opened it, the way out of it; it takes the player's own place. */
+    onClosePanel: (() -> Unit)? = null,
     badge: @Composable () -> Unit,
 ) {
     // On the cover only. With a panel open this place says which one it is, and the earbuds' capsule
@@ -1991,11 +2009,12 @@ internal fun TopBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
+                .padding(vertical = if (compact) 2.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlayerGlassButton(onClick = onCollapse) {
-                Icon(PhosphorIcons.Regular.CaretDown, contentDescription = stringResource(R.string.close))
+            PlayerGlassButton(onClick = onClosePanel ?: onCollapse) {
+                Icon(if (onClosePanel != null) PhosphorIcons.Regular.CaretLeft else PhosphorIcons.Regular.CaretDown,
+                    contentDescription = stringResource(R.string.close))
             }
             // Names whatever the middle of the screen is currently showing, so the
             // switch below has a label without carrying one.
@@ -2013,7 +2032,7 @@ internal fun TopBar(
                 PlayerPanel.NONE -> source.ifBlank { stringResource(R.string.now_playing) }
             }
             Crossfade(
-                targetState = airPods.takeIf { showAirPods } to title.takeUnless { showAirPods },
+                targetState = airPods.takeIf { showAirPods && !compact } to title.takeUnless { showAirPods && !compact },
                 animationSpec = if (reduced) androidx.compose.animation.core.snap() else FluidMotion.crossFade(220),
                 label = "topBarTitle",
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -2026,7 +2045,8 @@ internal fun TopBar(
                     // Only the source line is a way back, and only while it is the one
                     // being shown: the panel names above it are labels for what is on
                     // screen already.
-                    val open = onOpenSource.takeIf { !showAirPods && panel == PlayerPanel.NONE && source.isNotBlank() }
+                    val open = onOpenSource
+                        .takeIf { (compact || !showAirPods) && panel == PlayerPanel.NONE && source.isNotBlank() }
                     Box(Modifier.fillMaxWidth()
                         .then(if (open != null) Modifier.plainClickable(open) else Modifier)
                         .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
@@ -2034,6 +2054,13 @@ internal fun TopBar(
                             textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+            if (compact) {
+                if (showAirPods && airPods != null) {
+                    dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods, Modifier.widthIn(max = 160.dp))
+                }
+                // Half of what is left at the most: the caption is cut before the buttons after it are pushed out.
+                Box(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)) { badge() }
             }
             // Connect gets the permanent slot rather than hiding behind "more":
             // moving playback to another speaker is the thing you reach for while
@@ -2071,7 +2098,7 @@ internal fun TopBar(
             }
 
         }
-        Box(Modifier.testTag("player-source-row")) {
+        if (!compact) Box(Modifier.testTag("player-source-row")) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = showAirPods && source.isNotBlank(),
                 enter = if (reduced) androidx.compose.animation.EnterTransition.None else
@@ -2087,7 +2114,7 @@ internal fun TopBar(
                 }
             }
         }
-        badge()
+        if (!compact) badge()
     }
 }
 
@@ -2230,7 +2257,7 @@ private fun TitleBlock(
                         )
                     } ?: Modifier,
                 ),
-                maxLines = if (large || (tablet && !compact)) 2 else 1,
+                maxLines = if (!compact && (large || tablet)) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             // L7 (Square 8a2cb31b): the rating beside the names rather than
@@ -2239,10 +2266,10 @@ private fun TitleBlock(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     dev.lelonio.square.ui.components.ExplicitMark(color = GlassInkDim)
                     Spacer(Modifier.width(6.dp))
-                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(lines, onOpenArtist, tablet && !compact) }
+                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(lines, onOpenArtist, tablet && !compact, compact) }
                 }
             } else {
-                ArtistLine(lines, onOpenArtist, tablet && !compact)
+                ArtistLine(lines, onOpenArtist, tablet && !compact, compact)
             }
         }
     }
@@ -2276,6 +2303,8 @@ private fun ArtistLine(
     onOpenArtist: (uri: String, name: String) -> Unit,
     /** As tall as a finger, where the column has the room. */
     roomy: Boolean = false,
+    /** One line whatever the size of the letters. */
+    single: Boolean = false,
 ) {
     val artist = lines.artist
     val credits = lines.artists
@@ -2290,7 +2319,7 @@ private fun ArtistLine(
         text = label,
         style = MaterialTheme.typography.bodyMedium,
         color = GlassInkDim,
-        maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
+        maxLines = if (!single && androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout = it },
         // The line a finger can press has the same words for TalkBack on a phone and on a tablet (G2-44).
@@ -2407,6 +2436,8 @@ internal fun Controls(
     onCycleRepeat: () -> Unit,
     /** How much of the player's row this is, 0 (the panel's) to 1. Read in measure. */
     amount: () -> Float = { 1f },
+    /** How large its discs are, where that is not the same question: a low window has the row and not the room. */
+    discs: () -> Float = amount,
     /** False for a copy that is a picture of a transport rather than a transport. */
     isInteractive: Boolean = true,
     /** Whether shuffle and repeat can be pressed: false while they are still folded away. */
@@ -2445,7 +2476,7 @@ internal fun Controls(
             Icon(
                 PhosphorIcons.Fill.SkipBack,
                 contentDescription = stringResource(R.string.previous),
-                modifier = Modifier.grow(SkipGlyphSmall, SkipGlyph, amount),
+                modifier = Modifier.grow(SkipGlyphSmall, SkipGlyph, discs),
             )
         }
     }
@@ -2470,7 +2501,7 @@ internal fun Controls(
             // ring belongs *around* the icon rather than beside it.
             Box(contentAlignment = Alignment.Center) {
                 if (state.waitingForPlay) {
-                    BufferingRing(Modifier.grow(BufferRingSmall, BufferRing, amount))
+                    BufferingRing(Modifier.grow(BufferRingSmall, BufferRing, discs))
                 }
                 Crossfade(
                     state.wantsPlay,
@@ -2480,7 +2511,7 @@ internal fun Controls(
                     Icon(
                         imageVector = if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
                         contentDescription = stringResource(if (playing) R.string.pause else R.string.play),
-                        modifier = Modifier.grow(PlayGlyphSmall, PlayGlyph, amount),
+                        modifier = Modifier.grow(PlayGlyphSmall, PlayGlyph, discs),
                     )
                 }
             }
@@ -2496,7 +2527,7 @@ internal fun Controls(
             Icon(
                 PhosphorIcons.Fill.SkipForward,
                 contentDescription = stringResource(R.string.next),
-                modifier = Modifier.grow(SkipGlyphSmall, SkipGlyph, amount),
+                modifier = Modifier.grow(SkipGlyphSmall, SkipGlyph, discs),
             )
         }
     }
@@ -2529,8 +2560,9 @@ internal fun Controls(
         modifier = modifier.fillMaxWidth(),
     ) { (shuffles, repeats, previouses, plays, nexts), constraints ->
         val a = amount().coerceIn(0f, 1f)
-        val disc = lerpPx(SkipDiscSmall.toPx(), SkipDisc.toPx(), a).roundToInt()
-        val playSide = lerpPx(PlayDiscSmall.toPx(), PlayDisc.toPx(), a).roundToInt()
+        val large = discs().coerceIn(0f, 1f)
+        val disc = lerpPx(SkipDiscSmall.toPx(), SkipDisc.toPx(), large).roundToInt()
+        val playSide = lerpPx(PlayDiscSmall.toPx(), PlayDisc.toPx(), large).roundToInt()
         val gap = TransportGap.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val shuffleP = shuffles.first().measure(loose)

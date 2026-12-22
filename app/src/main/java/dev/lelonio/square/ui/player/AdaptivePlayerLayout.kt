@@ -22,18 +22,27 @@ internal enum class PlayerArrangement {
     Beside,
 
     /**
-     * A phone on its side. No room for anything under anything: the picture on one side, and it is the
-     * picture that gives its place to the lyrics or the queue, so the controls never move and Play is never
-     * half out of the window (G2-13).
+     * A phone on its side, or half a phone's screen. No room for anything under anything: the picture on one
+     * side, and it is the picture that gives its place to the lyrics or the queue, so the controls never move
+     * and Play is never half out of the window (G2-13, A-2). Below [PlayerTightWidth] the picture's side is too
+     * narrow for a list, and the lyrics or the queue take the controls' side as well.
      */
     Short,
 }
 
 internal fun playerArrangement(width: Dp, height: Dp, fontScale: Float): PlayerArrangement = when {
     width >= 840.dp && height >= 480.dp && fontScale < 1.5f -> PlayerArrangement.Beside
-    width >= 560.dp && height < 480.dp && width > height -> PlayerArrangement.Short
+    // From four hundred: a window split across is as low as a phone on its side and half as wide, and went back
+    // to the upright arrangement, which has no Play in it at that height (A-14).
+    width >= 400.dp && height < 480.dp && width > height -> PlayerArrangement.Short
     else -> PlayerArrangement.Stacked
 }
+
+/** Where [PlayerArrangement.Short] has room for a list beside the controls. */
+internal val PlayerTightWidth = 560.dp
+
+/** What the transport's five controls and the rail under them take, with the pane's own margins. */
+private val ShortControlsWidth = 264.dp
 
 internal fun playerUsesTwoPanes(width: Dp, height: Dp, fontScale: Float) =
     playerArrangement(width, height, fontScale) == PlayerArrangement.Beside
@@ -53,6 +62,8 @@ internal fun AdaptivePlayerLayout(
     modifier: Modifier = Modifier,
     /** See [PlayerArrangement.Short]; the controls are at the side whatever [twoPane] says. */
     short: Boolean = false,
+    /** [short] in a window narrower than [PlayerTightWidth]: a panel takes the place of the controls too. */
+    tight: Boolean = false,
     /** The cover. */
     media: @Composable () -> Unit,
     /** Lyrics, queue, devices, playlists: whatever a button of the controls opens. */
@@ -85,9 +96,13 @@ internal fun AdaptivePlayerLayout(
             // Cap the complete pair as well as its control column, retaining the 45/55 ratio.
             minOf(width, 1200.dp.roundToPx(), (560.dp.toPx() / .55f + 24.dp.toPx()).roundToInt())
         } else minOf(width, 560.dp.roundToPx())
-        val gap = if (side) 24.dp.roundToPx() else 0
-        val mediaWidth = if (side) ((contentWidth - gap) * .45f).roundToInt() else contentWidth
-        val controlsWidth = if (side) minOf(contentWidth - gap - mediaWidth, 560.dp.roundToPx()) else contentWidth
+        val gap = if (side) (if (tight) 12.dp else 24.dp).roundToPx() else 0
+        val wanted = if (side) ((contentWidth - gap) * .55f).roundToInt() else contentWidth
+        // The controls first where there is little of it: a small sleeve is a sleeve, half a Play is nothing.
+        val controlsWidth = (if (short) maxOf(wanted, ShortControlsWidth.roundToPx()) else wanted)
+            .coerceIn(0, minOf(contentWidth, 560.dp.roundToPx()))
+        val mediaWidth = if (side) (contentWidth - gap - controlsWidth).coerceAtLeast(0) else contentWidth
+        val overControls = short && tight
         val share = open.value.coerceIn(0f, 1f)
         fun between(from: Int, to: Int) = (from + (to - from) * share).roundToInt()
         // The scroll viewport always has finite constraints. On a short window the artwork
@@ -108,7 +123,11 @@ internal fun AdaptivePlayerLayout(
         val art = children[0].measure(Constraints.fixed(mediaWidth, pictureHeight))
         val scene = children[1].measure(Constraints.fixed(mediaWidth, pictureHeight))
         val panel = children[2].measure(
-            if (beside) Constraints.fixed(controlsWidth, under) else Constraints.fixed(mediaWidth, pictureHeight),
+            when {
+                beside -> Constraints.fixed(controlsWidth, under)
+                overControls -> Constraints.fixed(contentWidth, height)
+                else -> Constraints.fixed(mediaWidth, pictureHeight)
+            },
         )
         layout(width, height) {
             val usedWidth = if (side) mediaWidth + gap + controlsWidth else contentWidth
@@ -124,7 +143,13 @@ internal fun AdaptivePlayerLayout(
                 }
                 short -> {
                     panel.placeRelative(start, 0)
-                    control.placeRelative(right, under / 2)
+                    if (!overControls) {
+                        control.placeRelative(right, under / 2)
+                    } else if (share < 0.5f) {
+                        // Gone before the panel is there, on the clock the cover leaves by; and really gone, so
+                        // that nothing of it is pressed or read under a list.
+                        control.placeRelativeWithLayer(right, under / 2) { alpha = 1f - share * 2f }
+                    }
                 }
                 else -> {
                     panel.placeRelative(start, 0)

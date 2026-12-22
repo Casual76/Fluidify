@@ -36,7 +36,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -73,6 +72,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import androidx.compose.ui.test.assertIsNotDisplayed
 
 /** The player, from the graphic review of 21/12 (LETTORE-21-12.md); each test names its item. */
 @RunWith(AndroidJUnit4::class)
@@ -123,10 +123,11 @@ class Lettore2112PlayerTest {
         liked: Boolean = false,
         onLike: (() -> Unit)? = null,
         onAdd: () -> Unit = {},
+        onCollapse: () -> Unit = {},
     ) {
         PlayerScreen(
             state = state, positionMs = remember { mutableLongStateOf(82_000) },
-            onCollapse = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {},
+            onCollapse = onCollapse, onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {},
             onToggleShuffle = {}, onCycleRepeat = {},
             queue = listOf(QueueEntry(0, "local:one", "Coda persistente", "Artista locale", null, false, true)),
             lyrics = lyrics, lyricsLoading = false, credits = null, creditsLoading = false,
@@ -210,6 +211,7 @@ class Lettore2112PlayerTest {
     @Test fun aPhoneOnItsSideKeepsPlayWhole() {
         assertEquals(PlayerArrangement.Short, playerArrangement(780.dp, 336.dp, 1f))
         assertEquals("large letters too", PlayerArrangement.Short, playerArrangement(780.dp, 336.dp, 2f))
+        assertEquals("half a window too", PlayerArrangement.Short, playerArrangement(400.dp, 390.dp, 1f))
         assertEquals(PlayerArrangement.Stacked, playerArrangement(360.dp, 780.dp, 1f))
         assertEquals(PlayerArrangement.Beside, playerArrangement(840.dp, 600.dp, 1f))
         compose.setContent { Host(720, 360, motion = 0f) { Screen() } }
@@ -226,6 +228,71 @@ class Lettore2112PlayerTest {
         val row = compose.onNodeWithText("Coda persistente").assertIsDisplayed().box()
         assertTrue("queue $row on the cover's side", row.right < play.left)
         assertEquals(play, named(R.string.play).box())
+    }
+
+    /**
+     * A-2 and A-14: with all there can be over it. The earbuds, the name of the place, the sign of Soloist, a title
+     * of sixty letters, and letters of twice the size; in what the system's bars leave of the window.
+     */
+    @Test fun aLowWindowKeepsPlayWholeWhateverElseThereIs() {
+        val binding = dev.lelonio.square.ui.airpods.AirPodsUiBinding(
+            mutableStateOf(dev.lelonio.square.ui.airpods.uiFixture()), {}, {})
+        val long = song.copy(
+            title = "Una luce attraversa il lago mentre la notte scende piano su noi",
+            artist = "Aurora Viola, Luma, Orchestra del Lago", explicit = true, source = "Playlist · Sere d'estate in riva al lago",
+        )
+        var window by mutableStateOf(Triple(780, 312, 1f))
+        context.applicationInfo.nativeLibraryDir = context.cacheDir.absolutePath
+        dev.lelonio.square.playback.SoloistFront.active.value = true
+        try {
+            compose.setContent {
+                val (width, height, letters) = window
+                androidx.compose.runtime.key(window) {
+                    Host(width, height, font = letters, motion = 0f) { Screen(long, airPods = binding) }
+                }
+            }
+            val cut = mutableListOf<String>()
+            for ((width, height) in listOf(780 to 312, 640 to 312, 520 to 296, 420 to 366, 420 to 390)) {
+                for (letters in listOf(1f, 1.5f, 2f)) {
+                    compose.runOnIdle { window = Triple(width, height, letters) }
+                    compose.waitForIdle()
+                    val name = "$width×$height at $letters"
+                    val host = compose.onNodeWithTag("host").box()
+                    // Of a glyph, half a disc from the edge of it: the disc is what has to be whole.
+                    val play = named(R.string.play).box()
+                    val disc = if (letters >= 1.3f || width < 560) 58f else 76f
+                    val foot = play.center.y + disc / 2 - host.top
+                    if (play.height <= 0f || foot > height) cut += "$name: Play ends at $foot"
+                    val cover = compose.onNodeWithTag("player-cover").box()
+                    if (cover.right > play.left - disc / 2 || cover.width < 60f) cut += "$name: cover $cover, play $play"
+                    for (id in listOf(R.string.previous, R.string.next, R.string.shuffle_play, R.string.repeat)) {
+                        val control = named(id).box()
+                        if (control.left < host.left || control.right > host.right) cut += "$name: ${context.getString(id)} $control"
+                    }
+                    compose.onNodeWithTag("airpods-capsule-body", useUnmergedTree = true).assertExists()
+                }
+            }
+            assertTrue(cut.joinToString("\n"), cut.isEmpty())
+        } finally {
+            dev.lelonio.square.playback.SoloistFront.active.value = false
+        }
+    }
+
+    /** A list in half a phone's window has the width of it, and a way back that is not the player's own. */
+    @Test fun aQueueInANarrowLowWindowHasRoomAndAWayBack() {
+        var collapsed = 0
+        compose.setContent { Host(420, 366, motion = 0f) { Screen(onCollapse = { collapsed++ }) } }
+        named(R.string.queue).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        val row = compose.onNodeWithText("Coda persistente").assertIsDisplayed().box()
+        assertTrue("row $row", row.right > 200f)
+        named(R.string.play).assertIsNotDisplayed()
+        named(R.string.close).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        named(R.string.play).assertIsDisplayed()
+        assertEquals("the player stays open", 0, collapsed)
     }
 
     @Test fun openingTheQueueOnATabletMovesTheControlsAndDoesNotThrowThem() {
