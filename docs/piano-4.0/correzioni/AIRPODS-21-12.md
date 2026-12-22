@@ -4,7 +4,8 @@ Ramo `t3/fluidify-airpods-21-12`, da `48bffa51`. Difetti in [A.md](../revisioni/
 Alessio in `DECISIONI.md`. Un commit per voce. Nessuna prova con cuffie vere: per ogni voce c'è scritto che cosa guardare.
 
 Il 22/12 una revisione indipendente (REV-AIRPODS) ha chiesto dei ritocchi: sono in fondo, in «Dopo la revisione». Dove cambiano una
-voce qui sotto, il testo è già quello nuovo. Un secondo giro (REV-AIRPODS-2) è in «Secondo giro».
+voce qui sotto, il testo è già quello nuovo. Un secondo giro (REV-AIRPODS-2) è in «Secondo giro»,
+il controllo finale (REV-AIRPODS-3) in «Controllo finale».
 
 Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationCoordinator.kt`, «Nucleo» =
 `airpods/runtime/media/MediaRuntimeCore.kt`, «Runtime» = `airpods/runtime/android/AirPodsAndroidRuntime.kt`.
@@ -20,7 +21,8 @@ Abbreviazioni: «Coordinatore» = `airpods/runtime/automation/AirPodsAutomationC
   seguito da un «no» esplicito). 0x0E conta solo se nomina un dispositivo diverso dal telefono, e per sapere chi è il telefono servono
   due cose: un elenco con un unico dispositivo collegato, poi un 0x0E che lo nomini mentre la nostra musica va (B-4). L'indirizzo vale
   nei due versi, e la fonte deve essere un altro dispositivo dell'elenco. Ogni certezza cade per quella sessione se un elenco non ci
-  contiene (R-4), o se dopo la pausa la persona preme Play e torna lo stesso indirizzo (B-4).
+  contiene (R-4), se un altro dispositivo viene nominato mentre suoniamo prima di ogni conferma (C-2), o se dopo la pausa la persona
+  preme Play e torna lo stesso indirizzo (B-4).
 - **Riservatezza.** Gli indirizzi vivono in memoria per la sessione; stampati per errore danno `<private>`.
 - **Diagnostica.** `AUDIO_MOVED_OTHER_DEVICE` compare solo con una prova e si cancella quando l'audio torna.
 - **File.** `airpods/AudioRouting.kt` (nuovo), `AacpCodec.kt`, `AirPodsRepository.kt`, Coordinatore, Nucleo, Runtime, `AirPodsComponents.kt`, `AirPodsMainPage.kt`.
@@ -176,10 +178,29 @@ da provare. A testa dritta e inclinata viene lo stesso numero.
 | 700 | 48 | 16 | 1 |
 | 1.200 | 58 | 17 | 1,2 |
 
-I cenni voluti da fermi restano: 100% da 1.000 in su, prima e dopo; a 800 dal 95 al 92%. Camminando con oscillazione 500, un «sì» da 1.500 passa dal 100 al
-96%, da 1.000 dal 93 all'84%. Per questo ho tenuto tutti e due i rimedi. Il «sì» rimasto è quello di quando ci si mette a camminare.
+I cenni voluti da fermi restano: 100% da 1.000 in su, prima e dopo; a 800 dal 95 al 91%. Camminando con oscillazione 500, un «sì» da 1.500 passa dal 100 al
+96%, da 1.000 dal 93 al 78% (C-3 compreso). Per questo ho tenuto tutti e due i rimedi. Il «sì» rimasto è quello di quando ci si mette a camminare.
+
+## Controllo finale
+
+Le sigle sono quelle di `REV-AIRPODS-3.md`. Un commit per punto.
+
+| Voce | Che cosa cambia per chi usa le cuffie | Dove | Con le cuffie vere |
+|---|---|---|---|
+| C-1 | Dopo un'attesa la pausa vale anche se l'uscita audio parte in ritardo. Si riprova per 5 secondi, finché la musica è sulle cuffie e la pausa è accettata | Coordinatore | Soloist: senza rete, togliere le cuffie, ridare la rete |
+| C-2 | La pausa falsa non torna a ogni giro col Mac | `AudioRouting.kt` | Mac collegato per primo, poi passarsi l'audio più volte |
+| C-3 | Fermarsi dopo aver camminato non vale «sì» | `PinnedHeadGestureDetector.kt` | Camminare e fermarsi dieci volte |
+| C-4 | Ricominciare a parlare mentre il volume risale lo abbassa di nuovo | Nucleo | Parlare, chiudere una chiamata, riparlare subito |
+| C-5 | Dopo un Play a mano, un auricolare tolto e rimesso fa ripartire anche se la fine della conversazione si era persa | Coordinatore | Attiva «Pausa»; parlare, premere Play, togliere e rimettere un auricolare |
+
+- **Prezzo di C-2.** Se il Mac ruba l'audio prima che le cuffie abbiano mai nominato il telefono, per quella sessione 0x0E non ferma più niente. 0x11 sì.
+- **Unione.** Il ramo contiene `fluidify-4`, orologio compreso. «Riprova» usa il testo comune `retry`, perché il ramo dei testi toglie il doppione.
 
 ### Limiti che restano
+- **Un auricolare tolto durante l'attesa (C-6).** Il brano che arriva si ferma anche dopo 50 minuti, con l'altro ancora nell'orecchio: come a musica accesa.
+- **Audio altrove durante l'attesa (C-6).** Resta valido anche se il Mac ha smesso, perché nessun messaggio lo dice. Il brano si ferma una volta, poi basta Play.
+- **Play della persona non riconosciuto.** Dal PC, con «Suona qui» dall'elenco dei dispositivi, o scegliendo un brano dalla coda durante un video. Se un
+  motivo di pausa era arrivato durante quel caricamento, il brano si ferma una volta.
 - **Ripresa persa per poco.** Un video muto che scorre o un vocale che finisce, mentre rimetti le cuffie, annullano quella ripresa.
 - **Dentro e fuori mentre parli.** Con lo sfondo spento, anche una finestra di permesso o il riquadro video nascondono l'app: il volume risale e resta
   alto finché le cuffie non segnalano di nuovo la voce.
@@ -199,6 +220,8 @@ I cenni voluti da fermi restano: 100% da 1.000 in su, prima e dopo; a 800 dal 95
 
 | Corsa | Che cosa | Esito |
 |---|---|---|
+| `fy-ap2112-t_finale` | **Dopo il controllo finale**, con `fluidify-4` unito: le stesse prove di `:app` (`3bb0fa0e`) | **2.298 prove, 0 cadute, 0 saltate** |
+| Copia senza Gradle | Prove di C-1…C-5 coi rimedi spenti | 5 cadute su 318, una per voce |
 | `fy-ap2112-s_finale` | **Dopo il secondo giro**: le stesse prove di `:app` sul codice finale (`2c2a24d2`) | **2.289 prove, 0 cadute, 0 saltate** |
 | `fy-ap2112-s_rosse` | Prove su Android coi rimedi del secondo giro spenti (B-5, B-8, B-9, B-10, B-11) | 5 cadute su 57, una per voce |
 | Copia senza Gradle | Prove di volume, conversazione, indirizzi e cenni coi rimedi del secondo giro spenti | 20 cadute su 313, ognuna per il difetto che descrive |
