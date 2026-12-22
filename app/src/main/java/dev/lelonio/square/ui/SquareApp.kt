@@ -1075,6 +1075,9 @@ fun SquareApp(
                         albumPage = asked.albumPage,
                         kept = downloadSingles.contains(track.uri),
                         downloaded = downloadedFiles.containsKey(track.uri),
+                        unavailable = dev.lelonio.square.ui.components.trackUnavailable(
+                            track.uri, offlineNow, downloadedFiles.containsKey(track.uri)),
+                        onUnavailable = { AppNotices.say(context, context.getString(R.string.track_not_on_phone)) },
                         onPlay = { playSelection(listOf(track), 0, null, false, "", 0L) },
                         onQueue = { onEnqueue(track) },
                         onAddToPlaylist = { openAddToPlaylist(track.uri, track.name) },

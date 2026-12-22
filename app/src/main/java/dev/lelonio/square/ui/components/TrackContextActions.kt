@@ -51,12 +51,17 @@ internal fun trackContextActions(
     onCopyLink: () -> Unit,
     /** Already on the phone because a list holds it: «download» would promise what is done (F-31). */
     downloaded: Boolean = false,
+    /** No connection, and the song is not here: «Play» answers what a tap on the row does. */
+    unavailable: Boolean = false,
+    onUnavailable: () -> Unit = {},
     /** Only for a recent search. */
     onRemoveFromHistory: (() -> Unit)? = null,
     /** Only where there is something to take it out of. */
     onRemove: (() -> Unit)? = null,
 ): List<FluidContextAction> = buildList {
-    add(FluidContextAction(label = word(R.string.play, null), icon = PhosphorIcons.Fill.Play) { onPlay() })
+    add(FluidContextAction(label = word(R.string.play, null), icon = PhosphorIcons.Fill.Play) {
+        if (unavailable) onUnavailable() else onPlay()
+    })
     add(FluidContextAction(label = word(R.string.add_to_queue, null), icon = PhosphorIcons.Regular.Queue) { onQueue() })
     if (track.uri.startsWith("spotify:track:")) {
         add(FluidContextAction(label = word(R.string.add_to_playlist, null), icon = PhosphorIcons.Regular.Plus) { onAddToPlaylist() })
@@ -103,6 +108,10 @@ internal fun trackContextActions(
         ) { onRemove() })
     }
 }
+
+/** A song that needs the network when there is none. The phone's own files never came over it. */
+internal fun trackUnavailable(uri: String, offline: Boolean, downloaded: Boolean): Boolean =
+    offline && !downloaded && !dev.lelonio.square.data.LocalLibrary.isLocal(uri)
 
 /** «Remove from recent searches», the same entry for a recent song, artist, album or playlist. */
 internal fun removeFromHistoryAction(label: String, onRemove: () -> Unit) =

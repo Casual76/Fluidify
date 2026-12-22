@@ -888,9 +888,8 @@ fun PlaylistScreen(
                         download = trackDownload(track),
                         // The phone's own files play offline like anything
                         // else — they were never coming over the network.
-                        unavailable = offline &&
-                            !track.uri.startsWith("local:") &&
-                            trackDownload(track) != DownloadState.Done,
+                        unavailable = dev.lelonio.square.ui.components.trackUnavailable(
+                            track.uri, offline, downloaded = trackDownload(track) == DownloadState.Done),
                         modifier = Modifier.seeThroughSwipe(swipe, endAction = queueAction),
                     )
                 }

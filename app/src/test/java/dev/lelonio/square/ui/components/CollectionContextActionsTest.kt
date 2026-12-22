@@ -123,6 +123,22 @@ class CollectionContextActionsTest {
         assertTrue(R.string.remove_download in song("spotify:track:a", kept = true, downloaded = true))
     }
 
+    /** Without a connection the row said why it did not play, and «Play» in its menu tried all the same. */
+    @Test fun playAnswersAsTheRowDoesWhenTheSongIsNotHere() {
+        val answers = mutableListOf<String>()
+        fun play(uri: String, offline: Boolean, downloaded: Boolean) = trackContextActions(
+            track = CatalogTrack(uri, "Song", "Band"), word = { id, _ -> id.toString() }, kept = false, downloaded = downloaded,
+            unavailable = trackUnavailable(uri, offline, downloaded), onUnavailable = { answers += "not here" },
+            onPlay = { answers += "plays" }, onQueue = {}, onAddToPlaylist = {}, onOpen = {}, onFindAlbum = {},
+            onDownload = {}, onShare = {}, onCopyLink = {},
+        ).single { it.label == R.string.play.toString() }.onClick()
+        play("spotify:track:a", offline = true, downloaded = false)
+        play("spotify:track:a", offline = true, downloaded = true)
+        play("spotify:track:a", offline = false, downloaded = false)
+        play("local:track:5", offline = true, downloaded = false)
+        assertEquals(listOf("not here", "plays", "plays", "plays"), answers)
+    }
+
     @Test fun aFileOfThePhoneHasNothingToShareNorToDownload() {
         val local = song("local:track:5")
         for (id in listOf(R.string.action_share, R.string.copy_link, R.string.download, R.string.add_to_playlist)) {
