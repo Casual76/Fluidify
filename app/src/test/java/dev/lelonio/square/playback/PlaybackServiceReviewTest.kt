@@ -3056,6 +3056,7 @@ class PlaybackServiceReviewTest {
     private fun assertItPlaysAgain() {
         pass(15, sounding = false)
         assertTrue("$handback", front.playWhenReady)
+        pumpUntil { requests.isNotEmpty() || handback.isNotEmpty() } // it leaves from a thread of its own
         val request = requests.poll()
         assertTrue("$request $handback", request?.let { it.uris[it.index] == tracks[1].uri && it.positionMs in 60_000L..66_000L } == true ||
             handback.any { it.startsWith("load 1 true 6") })
