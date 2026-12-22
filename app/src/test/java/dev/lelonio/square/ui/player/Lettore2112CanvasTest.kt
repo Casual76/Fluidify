@@ -262,7 +262,7 @@ class Lettore2112CanvasTest {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             compose.onNodeWithText("Cassa in cucina", useUnmergedTree = true).fetchSemanticsNode()
                 .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-            val written = layouts.single().layoutInput.style.color
+            val written = layouts.single().layoutInput.let { it.text.spanStyles.firstOrNull()?.item?.color ?: it.style.color }
             if (written != shape) other += "$name, ${if (side) "chiaro" else "scuro"}: $written e non $shape"
             if (Oklch.distance(word, shape) > 0.02f) moved++
         }
