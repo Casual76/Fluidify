@@ -1,10 +1,21 @@
 package dev.pampa.fluidify.wear.ui.player
 
+import dev.pampa.fluidify.wear.link.AirPodsBatteryReceipt
 import dev.pampa.fluidify.wear.link.LinkStatus
 import dev.pampa.fluidify.wear.link.ReceivedSnapshot
+import dev.pampa.fluidify.wear.protocol.AirPodsBatteryLevel
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
 
-internal data class AirPodsBatteryModel(val left: Int? = null, val right: Int? = null, val case: Int? = null) {
+internal data class AirPodsBatteryModel(
+    val left: Int? = null,
+    val right: Int? = null,
+    val case: Int? = null,
+    val leftCharging: Boolean = false,
+    val rightCharging: Boolean = false,
+    val caseCharging: Boolean = false,
+    /** Which of the three are the last heard, from more than five minutes ago. */
+    val stale: Set<AirPodsBatteryReceipt.Component> = emptySet(),
+) {
     val available: Boolean get() = left != null || right != null || case != null
 }
 
@@ -22,10 +33,20 @@ internal fun airPodsBatteryModel(
     if (link != LinkStatus.CONNECTED || snapshot.source != PlaybackSource.PHONE ||
         accountSession.isNullOrBlank() || battery.accountSession != accountSession ||
         receipt.battery != battery || !receipt.isCurrent(wallMs, elapsedMs)) return AirPodsBatteryModel()
-    fun visible(percent: Int?, expires: Long?) = percent?.takeIf { expires != null && elapsedMs < expires }
+    // Fresh, or the last heard for as long as the connection it came from is open: the receipt goes
+    // with it, and a component the phone never spoke of is still unknown.
+    val stale = mutableSetOf<AirPodsBatteryReceipt.Component>()
+    fun shown(component: AirPodsBatteryReceipt.Component, level: AirPodsBatteryLevel?, expires: Long?): AirPodsBatteryLevel? {
+        if (level == null || component !in receipt.known) return null
+        if (expires != null && elapsedMs < expires) return level
+        stale += component
+        return level.copy(charging = false)
+    }
+    val left = shown(AirPodsBatteryReceipt.Component.LEFT, battery.left, receipt.leftExpiresAtElapsedMs)
+    val right = shown(AirPodsBatteryReceipt.Component.RIGHT, battery.right, receipt.rightExpiresAtElapsedMs)
+    val case = shown(AirPodsBatteryReceipt.Component.CASE, battery.case, receipt.caseExpiresAtElapsedMs)
     return AirPodsBatteryModel(
-        visible(battery.left?.percent, receipt.leftExpiresAtElapsedMs),
-        visible(battery.right?.percent, receipt.rightExpiresAtElapsedMs),
-        visible(battery.case?.percent, receipt.caseExpiresAtElapsedMs),
+        left?.percent, right?.percent, case?.percent,
+        left?.charging == true, right?.charging == true, case?.charging == true, stale,
     )
 }

@@ -7,6 +7,7 @@ import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -68,7 +69,7 @@ class I12PhoneRemoteRegressionTest {
     @Test fun nullAckSendsEachSlowCommandExactlyOnceIncludingLikeAndQueue() = runTest {
         val cases: List<(PhoneRemote) -> Unit> = listOf(
             { it.setPlaying(true) }, { it.setPlaying(false) },
-            { it.playContext("spotify:playlist:p") }, { it.addToQueue("spotify:track:a") },
+            { it.playContext("spotify:playlist:p") }, { launch { it.addToQueue("spotify:track:a") } },
             { it.startRadio() }, { it.playQueueIndex(0, "spotify:track:a") }, { it.setLiked(true) },
         )
         for (gesture in cases) {
@@ -95,7 +96,7 @@ class I12PhoneRemoteRegressionTest {
             val h = I12CommandHarness()
             val remote = PhoneRemote(backgroundScope, state(), h)
             runCurrent()
-            if (like) remote.setLiked(true) else remote.addToQueue("spotify:track:a")
+            if (like) remote.setLiked(true) else backgroundScope.launch { remote.addToQueue("spotify:track:a") }
             runCurrent()
             h.ack()
             h.account("b", "b-1", 2) // ACK completed, dispatch coroutine has not returned yet
@@ -113,8 +114,12 @@ class I12PhoneRemoteRegressionTest {
         val h = I12CommandHarness()
         val remote = PhoneRemote(backgroundScope, state(), h)
         runCurrent()
-        remote.addToQueue("spotify:track:a")
-        h.account("b", "b-1", 2)
+        val phone = CompletableDeferred<String?>()
+        h.discover = { phone.await() }
+        backgroundScope.launch { remote.addToQueue("spotify:track:a") }
+        runCurrent()
+        h.account("b", "b-1", 2) // the phone is still being looked for
+        phone.complete("phone")
         runCurrent()
         assertTrue(h.sent.isEmpty())
         assertFalse(remote.nowPlaying.value.busy)
@@ -131,6 +136,23 @@ class I12PhoneRemoteRegressionTest {
             runCurrent()
             assertFalse(result.await())
             assertEquals(1, h.sent.size)
+        }
+    }
+
+    @Test fun aSongIsInTheQueueOnlyWhenThePhoneSaysSo() = runTest {
+        for (answer in listOf(true, false, null)) {
+            val h = I12CommandHarness()
+            val remote = PhoneRemote(backgroundScope, state(), h)
+            val errors = mutableListOf<String>()
+            backgroundScope.launch { remote.errors.collect { errors += it } }
+            val result = async { remote.addToQueue("spotify:track:a") }
+            runCurrent()
+            assertEquals(Command.AddToQueue("spotify:track:a"), h.sent.single().command)
+            assertFalse("nothing is said before the phone answers", result.isCompleted)
+            if (answer != null) h.ack(ok = answer) else advanceTimeBy(h.timeouts.single())
+            runCurrent()
+            assertEquals(answer == true, result.await())
+            assertEquals(if (answer == true) 0 else 1, errors.size)
         }
     }
 

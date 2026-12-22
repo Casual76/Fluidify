@@ -142,7 +142,9 @@ class FakeControls(snapshot: PlaybackSnapshot?, link: LinkStatus = LinkStatus.CO
     override fun setLiked(liked: Boolean) = Unit
     override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) = Unit
     override fun playQueueIndex(index: Int, uri: String) = Unit
-    override fun addToQueue(uri: String) = Unit
+    val queued = mutableListOf<String>()
+    var takesQueue = true
+    override suspend fun addToQueue(uri: String): Boolean = takesQueue.also { if (it) queued += uri }
     override fun startRadio() = Unit
     override fun transfer(deviceId: String) = Unit
     override fun setVolume(level: Float, deviceId: String?) = Unit

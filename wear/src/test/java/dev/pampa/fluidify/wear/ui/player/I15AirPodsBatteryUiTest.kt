@@ -31,7 +31,8 @@ class I15AirPodsBatteryUiTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private fun text(id: Int) = context.getString(id)
 
-    @Test fun realScreenShowsOnlyObservedRightAndReactsToRevokedOptimisticReceipt() {
+    /** A right earbud at 42 %, heard a moment ago, through the production receiver. */
+    private fun observed(): Pair<ReadOnlyControls, AirPodsBatteryReceiver> {
         val wall = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtime()
         val account = AccountState(true, changedAtEpochMs = wall, localDataSession = "i15-ui-a", localDataNamespace = "synthetic")
@@ -46,7 +47,11 @@ class I15AirPodsBatteryUiTest {
         val snapshot = PlaybackSnapshot(1, wall, source = PlaybackSource.PHONE,
             airPodsBattery = AirPodsBatterySnapshot("i15-ui-a", "synthetic-connection", right = AirPodsBatteryLevel(42, wall - 10_000)))
         val receipt = receiver.accept(snapshot, wall, elapsed)!!
-        val controls = ReadOnlyControls(NowPlaying(ReceivedSnapshot(snapshot, wall, 0, receipt), LinkStatus.CONNECTED))
+        return ReadOnlyControls(NowPlaying(ReceivedSnapshot(snapshot, wall, 0, receipt), LinkStatus.CONNECTED)) to receiver
+    }
+
+    @Test fun realScreenShowsOnlyObservedRightAndReactsToRevokedOptimisticReceipt() {
+        val (controls, receiver) = observed()
         compose.setContent { WatchFrame { AirPodsBatteryScreen(controls) } }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text(R.string.wf_i15_right)))
         compose.onNodeWithText(context.getString(R.string.wf_i15_percent, 42)).assertIsDisplayed()
@@ -56,20 +61,24 @@ class I15AirPodsBatteryUiTest {
         // must observe that revocation even when PhoneRemote's StateFlow holds an equal frame.
         compose.runOnIdle { receiver.observeAccount(AccountState(false)) }
         compose.onNodeWithText(context.getString(R.string.wf_i15_percent, 42)).assertDoesNotExist()
-        compose.onAllNodesWithText(text(R.string.wf_i15_unknown)).onLast().assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.orologio_unknown_short)).onLast().assertIsDisplayed()
     }
 
     @Test fun visibleSongOptionsEntryOpensOnceWithoutPlaybackCommand() {
         var opens = 0
-        val controls = ReadOnlyControls(NowPlaying(null, LinkStatus.CONNECTED))
+        val (controls, receiver) = observed()
         compose.setContent {
             WatchFrame {
                 EssentialsScreen(controls, onQueue = {}, onSleep = {}, onOpenContext = { _, _ -> },
                     onRadio = {}, onAirPodsBattery = { opens++ })
             }
         }
-        compose.onNodeWithText(text(R.string.wf_i15_headphones)).performClick()
+        // Last, with a name that says what it is, and only while there is a reading to open.
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text(R.string.orologio_battery_airpods)))
+        compose.onNodeWithText(text(R.string.orologio_battery_airpods)).performClick()
         compose.runOnIdle { assertEquals(1, opens) }
+        compose.runOnIdle { receiver.observeAccount(AccountState(false)) }
+        compose.onNodeWithText(text(R.string.orologio_battery_airpods)).assertDoesNotExist()
     }
 
     /** Opening the battery UI has no reason to use any command, RPC, poll or transfer. */
@@ -87,7 +96,7 @@ class I15AirPodsBatteryUiTest {
         override fun setLiked(liked: Boolean) = command()
         override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) = command()
         override fun playQueueIndex(index: Int, uri: String) = command()
-        override fun addToQueue(uri: String) = command()
+        override suspend fun addToQueue(uri: String): Boolean = command()
         override fun startRadio() = command()
         override fun transfer(deviceId: String) = command()
         override fun setVolume(level: Float, deviceId: String?) = command()

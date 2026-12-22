@@ -9,9 +9,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
-import dev.antigravity.fluidengine.wear.components.FluidWearList
+import dev.pampa.fluidify.wear.ui.theme.WearDimens
+import dev.pampa.fluidify.wear.ui.common.WatchList
 
 /**
  * The mobile-data question, asked once, the first time a watch with its own
@@ -20,7 +21,7 @@ import dev.antigravity.fluidengine.wear.components.FluidWearList
  */
 @Composable
 fun CellularScreen(onAnswer: (Boolean) -> Unit) {
-    FluidWearList(title = stringResource(R.string.cellular_question)) {
+    WatchList(title = stringResource(R.string.cellular_question), titleMaxLines = WearDimens.NameLines) {
         item {
             Text(
                 text = stringResource(R.string.cellular_question_body),
@@ -30,7 +31,7 @@ fun CellularScreen(onAnswer: (Boolean) -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-        item { FluidWearListRow(title = stringResource(R.string.use_mobile_data), onClick = { onAnswer(true) }) }
-        item { FluidWearListRow(title = stringResource(R.string.not_now), onClick = { onAnswer(false) }) }
+        item { WatchRow(title = stringResource(R.string.use_mobile_data), onClick = { onAnswer(true) }) }
+        item { WatchRow(title = stringResource(R.string.not_now), onClick = { onAnswer(false) }) }
     }
 }

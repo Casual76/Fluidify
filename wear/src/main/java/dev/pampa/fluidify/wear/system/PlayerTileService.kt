@@ -9,6 +9,7 @@ import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
 import androidx.wear.protolayout.ProtoLayoutScope
 import androidx.wear.protolayout.material3.MaterialScope
+import androidx.wear.protolayout.material3.materialScopeWithResources
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.loadAction
 import androidx.wear.tiles.Material3TileService
@@ -63,10 +64,23 @@ class PlayerTileService : Material3TileService(allowDynamicTheme = false, defaul
                 requestUpdate(app)
             }
         }
-        val (cover, backdrop) = withContext(Dispatchers.IO) {
-            CoverImages.compressed(app.art, model.coverKey, COVER_PX) to CoverImages.backdrop(app.art, model.coverKey)
+        val (cover, backdrop, accent) = withContext(Dispatchers.IO) {
+            Triple(
+                CoverImages.compressed(app.art, model.coverKey, COVER_PX),
+                CoverImages.backdrop(app.art, model.coverKey),
+                if (model.isEmpty) null else CoverImages.accent(app.art, model.coverKey),
+            )
         }
-        val layout = playerTileLayout(model, ServiceClicks(this@PlayerTileService, protoLayoutScope, model), cover, backdrop = backdrop)
+        // The service's own colours are fixed when it is made; the song's come with each layout.
+        val layout = materialScopeWithResources(
+            context = this@PlayerTileService,
+            protoLayoutScope = protoLayoutScope,
+            deviceConfiguration = requestParams.deviceConfiguration,
+            allowDynamicTheme = false,
+            defaultColorScheme = fluidifyTileColors(accent),
+        ) {
+            playerTileLayout(model, ServiceClicks(this@PlayerTileService, protoLayoutScope, model), cover, backdrop = backdrop)
+        }
         return tile(timeline(timelineEntry(layout)))
     }
 

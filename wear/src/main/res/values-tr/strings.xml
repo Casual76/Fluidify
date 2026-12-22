@@ -19,6 +19,7 @@
     <string name="shuffle">Karıştır</string>
     <string name="repeat">Tekrarla</string>
     <string name="repeat_one">Şarkıyı tekrarla</string>
+    <string name="repeat_all">Tüm şarkılar</string>
     <string name="off">Kapalı</string>
     <string name="on">Açık</string>
     <string name="more">Diğer</string>
@@ -37,9 +38,9 @@
     <string name="sleep_timer">Uyku zamanlayıcı</string>
     <string name="sleep_minutes">%1$d dakika</string>
     <string name="sleep_at_track_end">Şarkı sonu</string>
-    <string name="sleep_cancel">Zamanlayıcıyı kapat</string>
+    <string name="sleep_cancel">Kapat</string>
     <string name="sleep_ends_at">%1$s\'da durur</string>
-    <string name="radio">Bu şarkıdan radyo</string>
+    <string name="radio">Radyo</string>
     <string name="go_to_artist">Sanatçıya git</string>
     <string name="go_to_album">Albüme git</string>
     <string name="home">Ana sayfa</string>
@@ -56,7 +57,7 @@
     <string name="update_installing">Yükleniyor…</string>
     <string name="update_confirm">Ekranda onayla</string>
     <string name="update_failed">Güncelleme başarısız</string>
-    <string name="auto_update">Otomatik güncellemeler</string>
+    <string name="auto_update">Otomatik güncelle</string>
     <string name="about">Hakkında</string>
     <string name="about_versions">Saat %1$s · telefon %2$s</string>
 
@@ -112,13 +113,13 @@
     <string name="headphones_connected">Kulaklık bağlandı</string>
     <string name="headphones_listen">Burada dinle</string>
     <string name="headphones_listen_on">%1$s ile dinle</string>
-    <string name="headphone_prompt">Kulaklıkla dinlemeyi öner</string>
+    <string name="headphone_prompt">Kulaklık öner</string>
     <string name="headphone_prompt_summary">Saate kulaklık bağlandığında</string>
     <string name="volume_percent">%1$d%%</string>
     <string name="developer">Geliştirici</string>
     <string name="developer_unlocked">Geliştirici seçenekleri açık</string>
     <string name="developer_leave">Geliştirici seçeneklerini kapat</string>
-    <string name="now_bar">Saat yüzünde Fluidify</string>
+    <string name="now_bar">Saat yüzü</string>
     <string name="now_bar_auto">Saat telefonun müziğini göstermediğinde</string>
     <string name="now_bar_always">Her zaman, saatin kontrollerinin yanında</string>
     <string name="now_bar_never">Asla</string>
@@ -143,7 +144,6 @@
     <string name="group_watch">Saat</string>
     <string name="group_updates">Güncellemeler</string>
     <string name="add_to_playlist">Çalma listesine ekle</string>
-    <string name="unlike_confirm">Beğenilen Şarkılar\'dan kaldırılsın mı?</string>
     <string name="added_to">%1$s listesine eklendi</string>
     <string name="no_editable_playlists">Ekleyebileceğin bir çalma listen yok</string>
     <string name="error_playlist">Çalma listesine eklenemedi</string>
@@ -155,11 +155,11 @@
     <string name="unpin">Sabitlemeyi kaldır</string>
     <string name="pin_failed">Sabitlenen çalma listesi değiştirilemedi</string>
     <string name="update_retry_cached">Yükleme başarısız. Kayıtlı APK ile yeniden denemek için dokunun.</string>
-    <string name="audio_light_title">Müziğe tepki veren ışık</string>
+    <string name="audio_light_title">Müzik ışığı</string>
     <string name="audio_light_note">Oynatıcı görünürken yumuşak ışıklı ilerleme.</string>
     <string name="errors_channel">Sorunlar</string>
     <string name="song_options">Parça seçenekleri</string>
-    <string name="not_updated">Güncellenmedi</string>
+    <string name="not_updated">Güncel değil</string>
     <string name="retry">Yeniden dene</string>
     <string name="headphone_picker_unavailable">Bluetooth ayarları açılamadı</string>
     <string name="two_parts">%1$s · %2$s</string>
@@ -177,7 +177,7 @@
     <string name="update_current">Güncel (%1$s)</string>
     <string name="update_waiting_playback">Çalma durunca yüklenir</string>
     <string name="update_busy">Başka bir güncelleme sürüyor</string>
-    <string name="check_updates">Güncellemeleri denetle</string>
+    <string name="check_updates">Şimdi denetle</string>
     <string name="update_checking">Denetleniyor…</string>
     <string name="update_coming">%1$s güncellemesi yolda</string>
     <string name="update_check_failed">Telefon denetleyemedi</string>

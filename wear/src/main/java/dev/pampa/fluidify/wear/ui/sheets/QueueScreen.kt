@@ -14,14 +14,14 @@ import androidx.wear.compose.material3.Text
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.MusicNote
-import dev.antigravity.fluidengine.wear.components.FluidWearListRow
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.QueueWindow
 import dev.pampa.fluidify.wear.ui.common.Thumb
-import dev.antigravity.fluidengine.wear.components.FluidWearList
-import dev.antigravity.fluidengine.wear.components.failedItem
+import dev.pampa.fluidify.wear.ui.common.WatchList
+import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
 
@@ -50,10 +50,10 @@ fun QueueScreen(
     val failedText = stringResource(R.string.couldnt_load)
     val retryText = stringResource(R.string.retry)
     val emptyText = stringResource(R.string.queue_empty)
-    FluidWearList(title = stringResource(R.string.queue)) {
+    WatchList(title = stringResource(R.string.queue)) {
         val current = window
         when {
-            current == null && failed -> failedItem(failedText, retryText) { attempt++ }
+            current == null && failed -> failedRow(failedText, retryText) { attempt++ }
             current == null -> loadingItem(loadingText)
             current.items.isEmpty() -> noticeItem(emptyText)
             else -> {
@@ -68,7 +68,7 @@ fun QueueScreen(
                 if (playing != null) {
                     item { ListSubHeader { Text(stringResource(R.string.now_playing)) } }
                     item(key = "q${playing.index}") {
-                        FluidWearListRow(
+                        WatchRow(
                             title = playing.title,
                             subtitle = playing.artist,
                             selected = true,
@@ -81,7 +81,7 @@ fun QueueScreen(
                     item { ListSubHeader { Text(stringResource(R.string.up_next)) } }
                     upcoming.forEach { entry ->
                         item(key = "q${entry.index}") {
-                            FluidWearListRow(
+                            WatchRow(
                                 title = entry.title,
                                 subtitle = entry.artist,
                                 onClick = {

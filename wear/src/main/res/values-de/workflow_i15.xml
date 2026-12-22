@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="wf_i15_headphones">Kopfhörer</string>
     <string name="wf_i15_airpods">AirPods</string>
     <string name="wf_i15_from_phone">Vom Telefon erfasst</string>
     <string name="wf_i15_left">Links</string>

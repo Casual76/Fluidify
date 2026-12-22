@@ -31,10 +31,13 @@ import dev.pampa.fluidify.wear.protocol.DeviceInfo
 import dev.pampa.fluidify.wear.protocol.DeviceKind
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
+import dev.pampa.fluidify.wear.protocol.QueueEntry
+import dev.pampa.fluidify.wear.protocol.QueueWindow
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.SleepInfo
 import dev.pampa.fluidify.wear.protocol.TrackInfo
 import dev.pampa.fluidify.wear.protocol.artKeyOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +77,16 @@ class LocalControls(
     private val prefs: StandalonePrefs? = null,
     /** Whether a song is in Liked Songs, asked of the phone; null when it cannot say. */
     private val likedLookup: suspend (String) -> Boolean? = { null },
+    /** Binds to the watch's player, starting it. */
+    private val bind: (Context) -> ListenableFuture<MediaController> = { app ->
+        MediaController.Builder(app, SessionToken(app, ComponentName(app, WatchPlaybackService::class.java))).buildAsync()
+    },
+    /** Whether the engine has a session with Spotify. Asked off the main thread. */
+    private val engineConnected: () -> Boolean = { NativeBridge.isConnected },
+    /** Songs read from Spotify's catalogue, which takes the engine. */
+    private val catalogue: suspend (List<String>) -> List<dev.lelonio.square.data.CatalogTrack> = Catalog::tracks,
+    /** The queue of a player at rest: kept here before it is let go, put back by the next service. */
+    private val memory: WatchQueueMemory = WatchQueueMemory(),
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -101,17 +114,28 @@ class LocalControls(
      * number was asked for before the disconnect, and nobody wants it any more.
      */
     private var generation = 0
+
+    /**
+     * Bumped each time the watch stops being the player (the phone took the music back, a sign-out),
+     * and not when it only rests. What was asked of it before and is still waiting — for the engine,
+     * for a list — has nowhere to go any more, and must not bind the player again; see [stillMine].
+     */
+    private var tenure = 0
+    private fun stillMine(asked: Int) = asked == tenure
+
     private var seq = 0L
     private var sleepJob: Job? = null
     private var sleepInfo: SleepInfo? = null
     private val pending = mutableListOf<(MediaController) -> Unit>()
 
+    /** Songs waiting for the player to take them; see [addToQueue]. */
+    private val placing = mutableSetOf<CompletableDeferred<Boolean>>()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            main.removeCallbacks(idle)
-            if (!isPlaying) main.postDelayed(idle, IDLE_MS)
+            if (isPlaying) main.removeCallbacks(idle) else restLater()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -123,21 +147,12 @@ class LocalControls(
         }
     }
 
-    /**
-     * Where the watch's player was when it went to sleep; see [rest]. Its queue is put back from
-     * here the next time anything asks for the player.
-     */
-    private data class ResumePoint(
-        val contextUri: String?,
-        val label: String,
-        val trackUri: String,
-        val positionMs: Long,
-        val shuffle: Boolean,
-    )
-
-    private var resume: ResumePoint? = null
-
     private val idle = Runnable { rest() }
+
+    private fun restLater() {
+        main.removeCallbacks(idle)
+        main.postDelayed(idle, IDLE_MS)
+    }
 
     /** "At the end of this song": what the sleep timer waits for on the watch's own player. */
     private var sleepAtTrackEnd = false
@@ -183,8 +198,7 @@ class LocalControls(
         if (controller != null || connecting) return
         connecting = true
         val asked = generation
-        val token = SessionToken(context, ComponentName(context, WatchPlaybackService::class.java))
-        val future = MediaController.Builder(context, token).buildAsync()
+        val future = bind(context)
         building = future
         future.addListener({
             if (asked != generation) {
@@ -209,22 +223,15 @@ class LocalControls(
             controller = built
             built.addListener(listener)
             runCatching { context.contentResolver.registerContentObserver(android.provider.Settings.System.CONTENT_URI, true, volumeObserver) }
-            val point = resume
-            resume = null
-            if (point == null) {
-                connecting = false
-                publish(built)
-                runPending(built)
-            } else {
-                // Back from a rest: the queue as it was, at the second it was left, before
-                // whatever woke it (play, most likely) runs on it.
-                scope.launch {
-                    restore(built, point)
-                    connecting = false
-                    publish(built)
-                    runPending(built)
-                }
-            }
+            // Back from a rest, the service has already put the queue back as it was, at the second it
+            // was left: whatever woke it (play, most likely) runs on that.
+            memory.forget()
+            connecting = false
+            publish(built)
+            runPending(built)
+            // Woken for a song in the queue, a like or the shuffle, and never played: nothing goes
+            // from playing to paused then, and the engine used to stay up for good.
+            if (!built.isPlaying) restLater()
         }, MoreExecutors.directExecutor())
     }
 
@@ -232,15 +239,6 @@ class LocalControls(
         val actions = pending.toList()
         pending.clear()
         actions.forEach { it(player) }
-    }
-
-    private suspend fun restore(player: MediaController, point: ResumePoint) {
-        val tracks = loadTracks(point.contextUri ?: point.trackUri) ?: return
-        val index = tracks.indexOfFirst { it.uri == point.trackUri }.takeIf { it >= 0 } ?: return
-        val items = tracks.map { it.toQueueItem(contextUri = point.contextUri ?: point.trackUri, asContext = true, contextLabel = point.label) }
-        player.shuffleModeEnabled = point.shuffle
-        player.setMediaItems(items, index, point.positionMs)
-        player.prepare()
     }
 
     /**
@@ -253,24 +251,20 @@ class LocalControls(
      */
     private fun rest() {
         val current = controller ?: return
-        if (current.isPlaying || current.playWhenReady) return
-        val item = current.currentMediaItem
-        if (item == null) {
+        if (current.isPlaying) return
+        // Play was pressed and the song is still on its way: not a pause, but it may come to nothing.
+        if (current.playWhenReady) return restLater()
+        if (!memory.save(current.currentPosition.coerceAtLeast(0), current.repeatMode, current.shuffleModeEnabled)) {
             disconnect()
             return
         }
-        val extras = item.mediaMetadata.extras
-        resume = ResumePoint(
-            contextUri = extras?.getString(EXTRA_CONTEXT_URI),
-            label = extras?.getString(EXTRA_CONTEXT_LABEL).orEmpty(),
-            trackUri = item.mediaId,
-            positionMs = current.currentPosition.coerceAtLeast(0),
-            shuffle = current.shuffleModeEnabled,
-        )
         Log.i(TAG, "paused for a while: letting the engine go")
         releaseController()
         // The service has been idle as long; with nothing bound it now stops, and the engine goes.
     }
+
+    /** Other music is about to play here: what was left before a rest is not coming back. */
+    fun forgetQueueAtRest() = memory.forget()
 
     /** Lets the service go; it stops on its own once nothing plays. */
     fun disconnect() {
@@ -278,7 +272,9 @@ class LocalControls(
             main.post(::disconnect)
             return
         }
-        resume = null
+        tenure++
+        placing.forEach { it.complete(false) }
+        memory.forget()
         releaseController()
         _nowPlaying.value = NowPlaying(null, LinkStatus.CONNECTED)
     }
@@ -302,7 +298,6 @@ class LocalControls(
 
     /** Stops for good: what plays stops, the controller goes and so does the service, now. */
     fun stop() {
-        resume = null
         controller?.let {
             it.pause()
             it.clearMediaItems()
@@ -317,7 +312,6 @@ class LocalControls(
      * controller.pause() can already target that remote consumer through a Connect projection.
      */
     fun stopAfterTransfer() {
-        resume = null
         pending.clear()
         disconnect()
         runCatching { context.stopService(android.content.Intent(context, WatchPlaybackService::class.java)) }
@@ -366,14 +360,16 @@ class LocalControls(
      * or a playlist needs the account, and a rested watch has let its engine go.
      */
     private suspend fun engineReady(): Boolean {
+        val asked = tenure
         // Asked of the engine off the main thread, and less and less often while it starts.
-        suspend fun connected() = withContext(Dispatchers.IO) { runCatching { NativeBridge.isConnected }.getOrDefault(false) }
+        suspend fun connected() = withContext(Dispatchers.IO) { runCatching { engineConnected() }.getOrDefault(false) }
         if (connected()) return true
+        if (!stillMine(asked)) return false
         if (controller == null) withController { }
         return withTimeoutOrNull(ENGINE_WAKE_MS) {
             var looks = 0
-            while (!connected()) delay(PollBackoff.delayMs(looks++))
-            true
+            while (stillMine(asked) && !connected()) delay(PollBackoff.delayMs(looks++))
+            stillMine(asked)
         } ?: false
     }
 
@@ -394,10 +390,12 @@ class LocalControls(
             it.lastContext = contextUri
             it.lastContextLabel = label
         }
-        // Something new to play: what was left before a rest is not coming back.
-        resume = null
+        val asked = tenure
         scope.launch {
-            val tracks = loadTracks(contextUri) ?: run {
+            val loaded = loadTracks(contextUri)
+            // The phone took the music back while the list was being read: it is not this player's turn.
+            if (!stillMine(asked)) return@launch
+            val tracks = loaded ?: run {
                 Log.w(TAG, "cannot read $contextUri, and nothing of it is kept here")
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
                 return@launch
@@ -405,6 +403,8 @@ class LocalControls(
             val items = tracks.map { it.toQueueItem(contextUri = contextUri, asContext = true, contextLabel = label) }
             val start = startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 }
                 ?: if (shuffle) tracks.indices.random() else 0
+            // Something new to play: what was left before a rest is not coming back.
+            memory.forget()
             withController {
                 it.shuffleModeEnabled = shuffle
                 it.setMediaItems(items, start, 0)
@@ -430,9 +430,11 @@ class LocalControls(
             val kept = withContext(Dispatchers.IO) { offlineTracks(contextUri) }
             if (kept.isNotEmpty()) return kept
         }
+        // A watch at rest has let its engine go, and with it the only way to read a list.
+        engineReady()
         val online = runCatching {
             val uris = if (contextUri.startsWith("spotify:track:")) listOf(contextUri) else Catalog.contextTrackUris(contextUri)
-            Catalog.tracks(uris)
+            catalogue(uris)
         }.getOrNull()?.takeIf { it.isNotEmpty() }
         if (online != null) return online
         if (preferDisk) return null
@@ -453,11 +455,38 @@ class LocalControls(
         if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
     }
 
-    override fun addToQueue(uri: String) {
-        scope.launch {
-            val track = runCatching { Catalog.tracks(listOf(uri)).firstOrNull() }.getOrNull() ?: return@launch
-            withController { it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), track.toQueueItem(playNext = true)) }
+    /**
+     * False also when the phone took the music back while the watch was still waking: the song has
+     * no queue here any more, and [ActivePlayback] asks the phone for it.
+     */
+    override suspend fun addToQueue(uri: String): Boolean {
+        val asked = tenure
+        // On the watch already: no need of the engine. Otherwise it is woken first, as for a like: a
+        // rested watch has let it go, and the song asked for then was "not found".
+        val kept = withContext(Dispatchers.IO) { offlineTracks(uri) }.firstOrNull()
+        if (kept == null && !engineReady()) {
+            if (stillMine(asked)) _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
+            return false
         }
+        val track = kept ?: loadTracks(uri)?.firstOrNull()
+        if (!stillMine(asked)) return false
+        if (track == null) {
+            _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
+            return false
+        }
+        val placed = CompletableDeferred<Boolean>().also { placing += it }
+        val place: (MediaController) -> Unit = {
+            it.addMediaItem((it.currentMediaItemIndex + 1).coerceAtMost(it.mediaItemCount), track.toQueueItem(playNext = true))
+            placed.complete(true)
+        }
+        withController(place)
+        val done = try { withTimeoutOrNull(ENGINE_WAKE_MS) { placed.await() } == true } finally { placing -= placed }
+        if (!done) {
+            // Not later either, after having said it did not.
+            pending -= place
+            if (stillMine(asked)) _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
+        }
+        return done
     }
 
     override fun startRadio() {
@@ -653,13 +682,37 @@ class LocalControls(
         }
     }
 
-    /** Queue items read back for the queue screen. */
-    fun queueItems(): List<MediaItem> {
-        val current = controller ?: return emptyList()
-        return (0 until current.mediaItemCount).map(current::getMediaItemAt)
+    /** The queue around the song playing, for the queue screen; a player at rest still has its own. */
+    fun queue(): QueueWindow {
+        val player = controller
+        val rested = memory.saved
+        return when {
+            player != null -> window(player.currentMediaItemIndex, player.mediaItemCount) { index ->
+                val item = player.getMediaItemAt(index)
+                val meta = item.mediaMetadata
+                entry(index, item.mediaId, meta.title?.toString(), meta.artist?.toString(), meta.artworkUri?.toString())
+            }
+            rested != null -> window(rested.index, rested.tracks.size) { index ->
+                rested.tracks[index].let { entry(index, it.uri, it.title, it.artist, it.artworkUri?.toString()) }
+            }
+            else -> window(-1, 0) { error("nothing queued") }
+        }
     }
 
-    val currentIndex: Int get() = controller?.currentMediaItemIndex ?: -1
+    private fun window(current: Int, total: Int, entry: (Int) -> QueueEntry): QueueWindow {
+        val from = (current - QUEUE_BEFORE).coerceAtLeast(0)
+        val to = (current + QUEUE_AFTER).coerceAtMost(total - 1)
+        return QueueWindow(currentIndex = current, total = total, items = (from..to).map(entry))
+    }
+
+    private fun entry(index: Int, uri: String, title: String?, artist: String?, artUrl: String?) = QueueEntry(
+        index = index,
+        uri = uri,
+        title = title.orEmpty(),
+        artist = artist.orEmpty(),
+        artKey = artKeyOf(artUrl),
+        artUrl = artUrl?.takeIf { it.startsWith("https://") },
+    )
 
     companion object {
         private const val TAG = "LocalControls"
@@ -669,6 +722,10 @@ class LocalControls(
 
         /** Paused this long, the watch lets its engine go; see [rest]. The service's own idle stop. */
         private const val IDLE_MS = WatchPlaybackService.IDLE_MS
+
+        /** How much of the queue the queue screen is given, around the song playing. */
+        private const val QUEUE_BEFORE = 3
+        private const val QUEUE_AFTER = 60
 
         /** How long a write waits for a resting engine to come back. */
         private const val ENGINE_WAKE_MS = 15_000L

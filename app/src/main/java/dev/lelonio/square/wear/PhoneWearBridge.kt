@@ -89,7 +89,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
     private val artwork = WearArtworkSender(app, link)
 
     /** Keeps the watch app up to date from here; see [WatchUpdateCoordinator]. */
-    val updates = WatchUpdateCoordinator(app, link, scope, channel = { app.preferences.updateChannel.value })
+    val updates = WatchUpdateCoordinator(app, link, scope, channel = { app.preferences.updateChannel.value }, onAutoUpdateChanged = ::refreshWatchLink)
     private val coalescer = StateCoalescer()
     private val seq = AtomicLong(System.currentTimeMillis())
 
@@ -385,6 +385,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         // the state twice. Not when this is that scheduled one.
         publishJob?.takeIf { it !== kotlinx.coroutines.currentCoroutineContext()[Job] }?.cancel()
         if (!force && !link.hasWatch()) return seq.get()
+        updates.publishPendingSettings()
         val snapshot = withContext(Dispatchers.Main.immediate) {
             buildSnapshot().let { built ->
                 if (requestedPlaying == null || built.phoneEngine == PhoneEngine.SOLOIST) built else built.copy(
@@ -660,6 +661,8 @@ class PhoneWearBridge(private val app: SquareApplication) {
             link.send(nodeId, WearPaths.HELLO, WearCodec.encode(Hello.serializer(), ownHello(wantsReply = false)))
         }
         withContext(Dispatchers.Main.immediate) { publishNow(force = true) }
+        // The same choices the hello just carried, where they will still be when the watch is away.
+        updates.publishSettings()
         // Who is signed in, so a watch that missed a sign-out still hears of it.
         auth.publishAccount(force = true)
         // Download requests made while the watch was away.
@@ -679,6 +682,8 @@ class PhoneWearBridge(private val app: SquareApplication) {
         sentAtEpochMs = System.currentTimeMillis(),
         // The one setting for both: the watch's own checks, when the phone is away, follow it.
         updateChannel = app.preferences.updateChannel.value.word,
+        autoUpdate = updates.autoUpdate,
+        settingsSetAtEpochMs = updates.settingsSetAt,
     )
 
     /** A command from the watch at [nodeId]. Applies it and acknowledges it. */
@@ -895,7 +900,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (refused: Exception) {
                     Log.w(TAG, "not queued: ${refused.javaClass.simpleName}")
-                    return AckErrors.INTERNAL
+                    return queueFailure(refused)
                 }
             }
             else -> return AckErrors.UNSUPPORTED
@@ -1032,6 +1037,20 @@ class PhoneWearBridge(private val app: SquareApplication) {
 
         /** Finish the operation before the listener's 9 s callback deadline, including negative ack. */
         private const val COMMAND_WAIT_MS = 8_000L
+
+        /**
+         * Why a song did not get its "added". Refused before anything was sent (the phone's own files
+         * are playing) is a no; anything after that is a song nobody confirmed, which may be there.
+         */
+        internal fun queueFailure(refused: Exception): String =
+            if (refused is dev.lelonio.square.playback.I06QueueSourceMismatch) AckErrors.QUEUE_SOURCE else AckErrors.QUEUE_UNCONFIRMED
+
+        /**
+         * The budget ran out with [command] still at work. For the queue that is no failure: a speaker
+         * can take half a minute to confirm, and the request it already has goes on.
+         */
+        internal fun commandTimedOut(command: Command): String =
+            if (command is Command.AddToQueue) AckErrors.QUEUE_UNCONFIRMED else commandFailure(command)
 
         internal fun commandFailure(command: Command): String = when (command) {
             is Command.SetLiked -> AckErrors.LIKE
