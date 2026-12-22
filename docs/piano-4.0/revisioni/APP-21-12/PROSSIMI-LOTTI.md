@@ -50,11 +50,7 @@ Dal ramo «lettore» (capitolo 10 del suo rapporto): `FluidGlassTabs` senza ness
 
 ## Domande per Alessio, da fare di giorno
 
-**Quattro scelte di gusto, con le immagini** (ramo `t3/fluidify-lettore-21-12`, `scelte-alessio/`, `1587de63`). Mostrate in chat il 22/12 alle 05:2x; le domande si fanno col tool, di giorno. Fra parentesi il parere dell'orchestratore:
-1. colore delle parole: più leggibile (A, adesso) o più vicino alla copertina (B). (A)
-2. luce dietro al lettore con copertina in tinta unita: ombre (A), ferma (B), viva e scura solo sotto le parole (C). (C; è una regola nuova: rischio all'apertura dei pannelli, codice di prova in `prove-temporanee/scelte-alessio/`)
-3. pagina con copertina bianca nello scuro: grigio scuro (A) o più chiara (B). (B; con C al punto 2 va riguardata insieme)
-4. Canvas quasi bianco: com'è (A), scuro tutto (B), scuro solo sopra e sotto (C). (C)
+Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, in sospeso, C. Resta la 3, copertina bianca nello scuro: si guarda l'immagine rifatta su Home o Cerca, poi si decide.
 
 - L'attesa della rete dura un'ora: va bene?
 
