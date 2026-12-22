@@ -1812,6 +1812,34 @@ class PlaybackServiceReviewTest {
         assertEquals("the song is still there", 1_000L, local.currentPosition)
     }
 
+    /** A2-8: the account takes longer than the question waits for. Its answer, when it comes, is the answer. */
+    @Test fun anAnswerThatComesLateLoadsTheSongAtOnce() {
+        failToLoad()
+        accountAnswers = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals("once", listOf("load 1 true 1000"), handback)
+    }
+
+    /** A2-8: and if it says that a PC has the music, the PC keeps it. */
+    @Test fun anAnswerThatComesLateCanBeAPcs() {
+        failToLoad()
+        accountAnswers = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        connectOwner = "pc"
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
     /** B-4: with no session nothing is left waiting in the engine, where it would start with no question asked. */
     @Test fun withoutASessionTheSongIsNotLeftWaitingInTheEngine() {
         failToLoad()

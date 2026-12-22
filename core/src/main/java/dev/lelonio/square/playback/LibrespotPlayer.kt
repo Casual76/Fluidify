@@ -1601,6 +1601,9 @@ class LibrespotPlayer(
     var onWaitingForSong: (() -> Unit)? = null
 
     private val retryLoad = Runnable { loadAgain() }
+
+    /** The account was asked, and has not answered in time. When it does, a moment later, that is the answer (A2-8). */
+    private var wordAwaited = false
     private val scope = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher())
     private var asking: Job? = null
 
@@ -1625,14 +1628,18 @@ class LibrespotPlayer(
      * waiting in the engine would start with no question asked: its coming back
      * is told, and leads here again.
      */
-    private fun loadAgain() {
+    private fun loadAgain(said: Boolean = false) {
         if (!waitsForFailedSong || asking?.isActive == true) return
+        wordAwaited = false
         // The phone may have slept through the end of the wait.
         if (waitIsOver()) return stopWaiting()
         asking = scope.launch {
-            val answered = if (deviceGone) { ensureDevice(); false } else accountAnew()
+            val answered = said || if (deviceGone) { ensureDevice(); false } else accountAnew()
             if (!waitsForFailedSong) return@launch
-            if (!answered) return@launch askLater()
+            if (!answered) {
+                wordAwaited = !deviceGone
+                return@launch askLater()
+            }
             // A PC may have taken the music meanwhile: it keeps it. Soloist's own device, which the
             // account may go on naming for a while after its song has come back here, is no such thing.
             val owner = connectOwner()
@@ -1667,6 +1674,8 @@ class LibrespotPlayer(
     private fun forgetFailedLoad() {
         val was = loadFailed
         loadFailed = false
+        wordAwaited = false
+        awaitedOutside = null
         handler.removeCallbacks(retryLoad)
         if (was) onWaitingForSong?.invoke()
     }
@@ -3300,6 +3309,7 @@ class LibrespotPlayer(
             // published, and whoever is showing it redraws.
             "cluster" -> {
                 refreshRemoteState()
+                if (wordAwaited) loadAgain(said = true)
                 // And again shortly after.
                 //
                 // A handover is two facts arriving separately: the account says
