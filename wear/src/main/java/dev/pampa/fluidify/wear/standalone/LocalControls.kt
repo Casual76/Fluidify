@@ -110,6 +110,15 @@ class LocalControls(
      * number was asked for before the disconnect, and nobody wants it any more.
      */
     private var generation = 0
+
+    /**
+     * Bumped each time the watch stops being the player (the phone took the music back, a sign-out),
+     * and not when it only rests. What was asked of it before and is still waiting — for the engine,
+     * for a list — has nowhere to go any more, and must not bind the player again; see [stillMine].
+     */
+    private var tenure = 0
+    private fun stillMine(asked: Int) = asked == tenure
+
     private var seq = 0L
     private var sleepJob: Job? = null
     private var sleepInfo: SleepInfo? = null
@@ -119,8 +128,7 @@ class LocalControls(
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            main.removeCallbacks(idle)
-            if (!isPlaying) main.postDelayed(idle, IDLE_MS)
+            if (isPlaying) main.removeCallbacks(idle) else restLater()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -152,6 +160,11 @@ class LocalControls(
     private var resume: ResumePoint? = null
 
     private val idle = Runnable { rest() }
+
+    private fun restLater() {
+        main.removeCallbacks(idle)
+        main.postDelayed(idle, IDLE_MS)
+    }
 
     /** "At the end of this song": what the sleep timer waits for on the watch's own player. */
     private var sleepAtTrackEnd = false
@@ -236,6 +249,9 @@ class LocalControls(
                 publish(built)
                 runPending(built)
             }
+            // Woken for a song in the queue, a like or the shuffle, and never played: nothing goes
+            // from playing to paused then, and the engine used to stay up for good.
+            if (!built.isPlaying) restLater()
         }, MoreExecutors.directExecutor())
     }
 
@@ -262,7 +278,9 @@ class LocalControls(
      */
     private fun rest() {
         val current = controller ?: return
-        if (current.isPlaying || current.playWhenReady) return
+        if (current.isPlaying) return
+        // Play was pressed and the song is still on its way: not a pause, but it may come to nothing.
+        if (current.playWhenReady) return restLater()
         val item = current.currentMediaItem
         if (item == null) {
             disconnect()
@@ -290,6 +308,7 @@ class LocalControls(
             main.post(::disconnect)
             return
         }
+        tenure++
         resume = null
         releaseController()
         _nowPlaying.value = NowPlaying(null, LinkStatus.CONNECTED)
@@ -378,14 +397,16 @@ class LocalControls(
      * or a playlist needs the account, and a rested watch has let its engine go.
      */
     private suspend fun engineReady(): Boolean {
+        val asked = tenure
         // Asked of the engine off the main thread, and less and less often while it starts.
         suspend fun connected() = withContext(Dispatchers.IO) { runCatching { engineConnected() }.getOrDefault(false) }
         if (connected()) return true
+        if (!stillMine(asked)) return false
         if (controller == null) withController { }
         return withTimeoutOrNull(ENGINE_WAKE_MS) {
             var looks = 0
-            while (!connected()) delay(PollBackoff.delayMs(looks++))
-            true
+            while (stillMine(asked) && !connected()) delay(PollBackoff.delayMs(looks++))
+            stillMine(asked)
         } ?: false
     }
 
@@ -408,8 +429,12 @@ class LocalControls(
         }
         // Something new to play: what was left before a rest is not coming back.
         resume = null
+        val asked = tenure
         scope.launch {
-            val tracks = loadTracks(contextUri) ?: run {
+            val loaded = loadTracks(contextUri)
+            // The phone took the music back while the list was being read: it is not this player's turn.
+            if (!stillMine(asked)) return@launch
+            val tracks = loaded ?: run {
                 Log.w(TAG, "cannot read $contextUri, and nothing of it is kept here")
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
                 return@launch
@@ -442,6 +467,8 @@ class LocalControls(
             val kept = withContext(Dispatchers.IO) { offlineTracks(contextUri) }
             if (kept.isNotEmpty()) return kept
         }
+        // A watch at rest has let its engine go, and with it the only way to read a list.
+        engineReady()
         val online = runCatching {
             val uris = if (contextUri.startsWith("spotify:track:")) listOf(contextUri) else Catalog.contextTrackUris(contextUri)
             catalogue(uris)
@@ -465,15 +492,21 @@ class LocalControls(
         if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
     }
 
+    /**
+     * False also when the phone took the music back while the watch was still waking: the song has
+     * no queue here any more, and [ActivePlayback] asks the phone for it.
+     */
     override suspend fun addToQueue(uri: String): Boolean {
+        val asked = tenure
         // On the watch already: no need of the engine. Otherwise it is woken first, as for a like: a
         // rested watch has let it go, and the song asked for then was "not found".
         val kept = withContext(Dispatchers.IO) { offlineTracks(uri) }.firstOrNull()
         if (kept == null && !engineReady()) {
-            _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
+            if (stillMine(asked)) _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
             return false
         }
         val track = kept ?: loadTracks(uri)?.firstOrNull()
+        if (!stillMine(asked)) return false
         if (track == null) {
             _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
             return false
@@ -488,7 +521,7 @@ class LocalControls(
         if (!done) {
             // Not later either, after having said it did not.
             pending -= place
-            _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
+            if (stillMine(asked)) _errors.tryEmit(ActivePlayback.ENGINE_FAILED)
         }
         return done
     }

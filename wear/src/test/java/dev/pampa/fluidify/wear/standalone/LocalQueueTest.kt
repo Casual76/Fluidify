@@ -205,6 +205,73 @@ class LocalQueueTest {
         assertTrue(errors.isEmpty())
     }
 
+    @Test fun wokenOnlyForTheQueueItGoesBackToSleep() {
+        playTheList(at = "a")
+        rest()
+        assertTrue(add("spotify:track:kept"))
+        assertTrue(local.isConnected)
+        main.idleFor(Duration.ofMinutes(3))
+        settle()
+        assertFalse("the player stays bound", local.isConnected)
+        // And what it was woken for is not lost with it.
+        playAgain()
+        assertEquals(listOf("a", "kept", "b", "c"), player.names())
+    }
+
+    @Test fun wokenOnlyForTheShuffleItGoesBackToSleep() {
+        playTheList(at = "a")
+        rest()
+        local.setShuffle(true)
+        settle { players.size == 2 && player.shuffle }
+        main.idleFor(Duration.ofMinutes(3))
+        settle()
+        assertFalse("the player stays bound", local.isConnected)
+    }
+
+    @Test fun aPhoneThatTakesTheMusicBackIsNotTakenOverByASongStillWaiting() {
+        playTheList(at = "b")
+        rest()
+        engineUp = false
+        val answer = scope.async { local.addToQueue("spotify:track:x") }
+        settle { players.size == 2 }
+        // What ActivePlayback does when the phone starts playing.
+        local.stop()
+        engineUp = true
+        main.idleFor(Duration.ofSeconds(5))
+        settle { answer.isCompleted }
+        assertFalse(answer.getCompleted())
+        assertFalse("the watch's player came back", local.isConnected)
+        assertEquals(2, players.size)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test fun aListStillBeingReadDoesNotTakeTheMusicBackFromThePhone() {
+        playTheList(at = "a")
+        engineUp = false
+        local.playContext("spotify:track:x")
+        settle()
+        local.stop()
+        engineUp = true
+        main.idleFor(Duration.ofSeconds(5))
+        settle()
+        assertFalse(local.isConnected)
+        assertEquals(1, players.size)
+    }
+
+    /** A list that is not on the watch, picked after a rest: the engine is what reads it. */
+    @Test fun aListPickedAfterARestWaitsForTheEngine() {
+        playTheList(at = "a")
+        rest()
+        engineUp = false
+        local.playContext("spotify:track:x")
+        settle { players.size == 2 }
+        assertTrue(asked.isEmpty())
+        engineUp = true
+        main.idleFor(Duration.ofSeconds(5))
+        settle { player.playing && player.names() == listOf("x") }
+        assertTrue(errors.isEmpty())
+    }
+
     @Test fun aSongOnTheWatchNeedsNoEngine() {
         playTheList(at = "a")
         engineUp = false

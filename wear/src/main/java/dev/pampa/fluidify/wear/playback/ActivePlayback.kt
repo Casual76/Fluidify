@@ -313,7 +313,12 @@ class ActivePlayback(
         front.playContext(contextUri, startTrackUri, shuffle, label)
     }
     override fun playQueueIndex(index: Int, uri: String) = front.playQueueIndex(index, uri)
-    override suspend fun addToQueue(uri: String): Boolean = front.addToQueue(uri)
+    override suspend fun addToQueue(uri: String): Boolean {
+        val onWatch = _mode.value == PlaybackMode.WATCH
+        if (front.addToQueue(uri)) return true
+        // The phone took the music back while the watch's player was waking: its queue is the queue now.
+        return onWatch && _mode.value == PlaybackMode.PHONE && remote.addToQueue(uri)
+    }
     override fun startRadio() = front.startRadio()
     override fun setVolume(level: Float, deviceId: String?) = front.setVolume(level, deviceId)
     override fun sleep(minutes: Int?, atTrackEnd: Boolean, cancel: Boolean) = front.sleep(minutes, atTrackEnd, cancel)
