@@ -72,6 +72,8 @@ class MediaRuntimeCore(
     private val trace: AirPodsQualificationObserver = AirPodsQualificationObserver.NONE,
     private val authority: () -> Boolean = { true },
     private val onPlaying: (Boolean) -> Unit = {},
+    /** Music that was paused, not merely loading, plays on the pair again: someone asked for it. */
+    private val onResumed: () -> Unit = {},
     private val onVolume: (MediaVolume?) -> Unit = {},
 ) : MediaHost {
     private val coordinator = AirPodsAutomationCoordinator(this, clock)
@@ -87,6 +89,7 @@ class MediaRuntimeCore(
     private var tick: Closeable? = null
     private var tickFollowsRamp = false
     private var previous: MediaCandidate? = null
+    private var wasPaused = false
     // Session-local: a fresh voice start can stand in for setting RX on firmware that omits it.
     private var conversationBlocked = false
     private var conversationRequestAt = Long.MIN_VALUE
@@ -195,7 +198,10 @@ class MediaRuntimeCore(
             s.generation, token = it.observedVolumeEffect ?: it.correlatedVolumeEffect,
             value = it.volume?.current, flags = 1 shl 20)) }
         publishPhoneVolume()
-        onPlaying(c != null && c.playback == Playback.PLAYING && c.permitted && c.routedToPair)
+        val playing = c != null && c.playback == Playback.PLAYING && c.permitted && c.routedToPair
+        onPlaying(playing)
+        if (c?.playback == Playback.PAUSED) wasPaused = true
+        else if (playing && wasPaused) { wasPaused = false; onResumed() }
         coordinator.onMedia(MediaSnapshot(s, ++sequence, c?.target,
             c?.playback ?: Playback.UNKNOWN, c?.volume, c?.let(::allowed) == true,
             c != null, c?.routedToPair == true, c?.callActive == true,
@@ -433,6 +439,7 @@ class MediaRuntimeCore(
         cancelledEffects.clear()
         onVolume(null)
         onPlaying(false)
+        wasPaused = false
         targetAliases.clear()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
     }

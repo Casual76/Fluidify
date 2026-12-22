@@ -111,7 +111,8 @@ class AutomationContinuitySafetyTest {
         val clock = AutomationClock { now }
         val env = Env(external, clock)
         val queue = Queue()
-        val core = MediaRuntimeCore(env, queue, clock, authority = { authorized })
+        var resumed = 0
+        val core = MediaRuntimeCore(env, queue, clock, authority = { authorized }, onResumed = { resumed++ })
         init { core.start(AutomationSession("pair", 7), settings); core.visible(true) }
         fun actions() = env.sent.map { it.action }
         fun volumes() = env.sent.filter { it.action == MediaAction.SET_VOLUME }.map { it.value }
@@ -515,6 +516,42 @@ class AutomationContinuitySafetyTest {
             r.observe()
             assertEquals(listOf(4, 10), r.volumes())
         }
+    }
+
+    // R-7: the loss can fall between two tracks.
+    @Test fun audioMovedWhileATrackLoadsStillPauses() {
+        for (external in listOf(false, true)) for (trackChange in listOf(false, true)) {
+            val r = Rig(external)
+            r.core.ear(EarState.BOTH); r.queue.drain()
+            r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
+            r.core.audioMoved(); r.queue.drain()
+            r.env.main = r.env.main.copy(playback = Playback.PLAYING,
+                transportRevision = r.env.main.transportRevision + if (trackChange) 1 else 0)
+            r.observe(); r.observe()
+            assertEquals("external=$external trackChange=$trackChange", listOf(MediaAction.PAUSE), r.actions())
+            r.core.ear(EarState.NONE); r.core.ear(EarState.BOTH); r.queue.drain()
+            assertEquals("its own kind of pause", listOf(MediaAction.PAUSE), r.actions())
+        }
+    }
+    @Test fun aPlayerThatHadStoppedIsNotPausedWhenThePersonStartsIt() {
+        for (longAfter in listOf(false, true)) {
+            val r = Rig(false)
+            r.core.ear(EarState.BOTH); r.queue.drain()
+            if (!longAfter) { r.env.main = r.env.main.copy(playback = Playback.PAUSED); r.observe() }
+            r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
+            r.core.audioMoved(); r.queue.drain()
+            if (longAfter) r.now += 60_000
+            r.env.main = r.env.main.copy(playback = Playback.PLAYING, transportRevision = 1); r.observe(); r.observe()
+            assertTrue("longAfter=$longAfter", r.actions().isEmpty())
+        }
+    }
+    @Test fun onlyPausedMusicThatStartsAgainCountsAsResumed() {
+        val r = Rig(false)
+        fun play(value: Playback) { r.env.main = r.env.main.copy(playback = value); r.observe() }
+        play(Playback.UNKNOWN); play(Playback.PLAYING)
+        assertEquals("the next track", 0, r.resumed)
+        play(Playback.PAUSED); play(Playback.UNKNOWN); play(Playback.PLAYING)
+        assertEquals(1, r.resumed)
     }
 
     // R-6: no special access is needed to hear that something else is on.

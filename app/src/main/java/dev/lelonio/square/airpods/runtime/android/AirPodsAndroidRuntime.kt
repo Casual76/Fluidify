@@ -2281,7 +2281,7 @@ class AirPodsAndroidController internal constructor(
                 }
             }
         }
-        if (media === port) scope.launch(Dispatchers.Main) { followPlaying(port, generation) }
+        if (media === port) scope.launch(Dispatchers.Main) { followResumes(port, generation) }
         // The gap between two tracks, or a short buffering, is not worth a stop and a start.
         if (media === port) scope.launch { port.playing.collectLatest { playing ->
             if (!playing) delay(2_000)
@@ -2303,16 +2303,14 @@ class AirPodsAndroidController internal constructor(
     private fun clearAudioMoved() {
         mutableRuntime.update { if (it.failure == AUDIO_MOVED) it.copy(failure = null) else it }
     }
-    /** Music that was not playing and starts here, on the pair, has brought the audio back. */
-    private suspend fun followPlaying(port: AirPodsMediaPort, generation: Long) {
-        var before = port.playing.value
-        port.playing.collect { now ->
-            if (media !== port) return@collect
-            if (now && !before && state.value.let { it.generation == generation && it.audioMovedElsewhere != null }) {
+    /** Paused music that starts again here, on the pair, has brought the audio back. A track that
+     * merely follows another says nothing about who is listening. */
+    private suspend fun followResumes(port: AirPodsMediaPort, generation: Long) {
+        port.resumes.drop(1).collect {
+            if (media === port && state.value.let { it.generation == generation && it.audioMovedElsewhere != null }) {
                 repository.audioTakenBack(generation)
                 clearAudioMoved()
             }
-            before = now
         }
     }
     private fun ownerCleanup(): OwnerCleanup = synchronized(lock) {

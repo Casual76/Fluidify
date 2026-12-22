@@ -23,6 +23,8 @@ interface AirPodsMediaPort : Closeable {
     /** Whether the player this port would act on is playing on the pair. A port that cannot
      * tell stays true: nothing may be switched off on a missing observation. */
     val playing: StateFlow<Boolean> get() = ALWAYS_PLAYING
+    /** How many times paused music was started again on the pair. The next track is not one. */
+    val resumes: StateFlow<Long> get() = NEVER_RESUMED
     fun start(session: AutomationSession, pair: PairAddress, settings: HostSettings)
     fun updateSettings(settings: HostSettings)
     fun setUiVisible(visible: Boolean)
@@ -53,6 +55,7 @@ interface AirPodsMediaPort : Closeable {
 }
 
 private val ALWAYS_PLAYING: StateFlow<Boolean> = MutableStateFlow(true)
+private val NEVER_RESUMED: StateFlow<Long> = MutableStateFlow(0L)
 
 enum class AirPodsMediaGesture { TOGGLE_PLAYBACK, NEXT, PREVIOUS, PAUSE, PLAY }
 

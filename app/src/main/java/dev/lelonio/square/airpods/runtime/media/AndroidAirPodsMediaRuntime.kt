@@ -31,6 +31,8 @@ class AndroidAirPodsMediaRuntime(
     override val volume: StateFlow<MediaVolume?> = mutableVolume
     private val mutablePlaying = MutableStateFlow(false)
     override val playing: StateFlow<Boolean> = mutablePlaying
+    private val mutableResumes = MutableStateFlow(0L)
+    override val resumes: StateFlow<Long> = mutableResumes
     private var session: AutomationSession? = null
     private val queue = object : MediaRuntimeQueue {
         override fun post(block: () -> Unit) { handler.post { block() } }
@@ -52,7 +54,8 @@ class AndroidAirPodsMediaRuntime(
         }
     }
     private val core = MediaRuntimeCore(observedEnvironment, queue, AutomationClock { SystemClock.elapsedRealtime() }, trace = observer,
-        authority = { !revoked && authority() }, onPlaying = { mutablePlaying.value = it && !revoked }) {
+        authority = { !revoked && authority() }, onPlaying = { mutablePlaying.value = it && !revoked },
+        onResumed = { if (!revoked) mutableResumes.value++ }) {
         mutableVolume.value = if (revoked) null else it
     }
     private fun serial() { check(Looper.myLooper() == handler.looper) { "AirPods media requires main serialization" } }
