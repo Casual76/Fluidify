@@ -2,7 +2,7 @@
 
 Parte da [R.md](../revisioni/APP-21-12/R.md) e dalle [decisioni di Alessio](../revisioni/APP-21-12/DECISIONI.md). Ramo `t3/fluidify-riproduzione-21-12`. Tutto provato sulla VM: **nessun telefono, nessun APK installato**. Quello che resta da vedere sul telefono è in fondo, in ordine.
 
-Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Soloist, notifica, video e comandi; B-1…B-15 su motore, volume, download e ascolti). Sono corretti tutti, uno o pochi per commit: sono nella sezione [Dopo le due revisioni](#dopo-le-due-revisioni-2212). Gli stessi revisori hanno poi ricontrollato tutto e trovato altri 24 punti (C-1…C-10 e A2-1…A2-14): sono in [Dopo il ricontrollo](#dopo-il-ricontrollo-2212), corretti tutti meno uno, C-9, che resta fra i limiti. Le tabelle qui sotto dicono già com'è adesso.
+Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Soloist, notifica, video e comandi; B-1…B-15 su motore, volume, download e ascolti). Sono corretti tutti, uno o pochi per commit: sono nella sezione [Dopo le due revisioni](#dopo-le-due-revisioni-2212). Gli stessi revisori hanno poi ricontrollato tutto e trovato altri 24 punti (C-1…C-10 e A2-1…A2-14): sono in [Dopo il ricontrollo](#dopo-il-ricontrollo-2212), corretti tutti meno uno, C-9, che resta fra i limiti. Il controllo finale ne ha trovati altri nove (D-1…D-9), di cui sette da correggere: sono in [Dopo il controllo finale](#dopo-il-controllo-finale-2212), con le sequenze a caso. Le tabelle qui sotto dicono già com'è adesso.
 
 ## Uscire di casa con Soloist
 
@@ -23,9 +23,9 @@ Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Solois
 
 **Come si riconosce che la musica è finita.** Soloist scrive il suono molte volte al secondo: se per 1,2 s non arriva niente, la memoria è vuota. Non c'è modo di saperlo prima, perché Soloist non dice quanta musica ha da parte: fra la fine e la copia si sente quindi un buco di circa un secondo e mezzo.
 
-**Soloist che si ferma da solo.** Può dire «in pausa» o «niente». Prima l'app lo prendeva per una pausa dell'utente e la musica non tornava più. Ora uno stop che nessuno ha chiesto da qui, e che arriva dopo almeno 0,8 s senza suono, è musica finita: la voglia di ascoltare resta, e decide la risposta dell'account. Una pausa dal PC ferma musica che sta suonando, e resta una pausa. Il caso ambiguo è una pausa dal PC premuta mentre un brano si carica («Avanti» e subito «Pausa»). Lì decide l'account: se risponde entro 2 s e la rete non è mai mancata, il collegamento funziona e quello stop è di qualcuno, quindi ci si crede. Altrimenti è il buco.
+**Soloist che si ferma da solo.** Può dire «in pausa» o «niente». Prima l'app lo prendeva per una pausa dell'utente e la musica non tornava più. Ora uno stop che nessuno ha chiesto da qui, e che arriva dopo almeno 0,8 s senza suono, è musica finita: la voglia di ascoltare resta, e decide la risposta dell'account. Una pausa dal PC ferma musica che sta suonando, e resta una pausa. Il caso ambiguo è una pausa dal PC premuta mentre un brano si carica («Avanti» e subito «Pausa»). Lì decide l'account: se risponde entro 2 s il collegamento funziona e quello stop è di qualcuno, quindi ci si crede. È invece il buco se l'account tarda, se la rete è mancata **o è cambiata** da quando è cominciato il brano, o se il silenzio durava già da 5 s. Così uscendo di casa la musica riparte anche quando Android passa dal Wi-Fi ai dati senza mai dire che la rete manca. Il prezzo: in quei casi una pausa dal PC va ripetuta.
 
-**Soloist che dice «non sono dentro» perché manca la rete.** Prima l'app zittiva subito anche la musica ancora in memoria. Ora la lascia finire: è lo stesso avvio di Soloist, già riconosciuto come l'account dell'app, e senza rete nessun altro può entrarci. Vale anche se lo ripete. Finché quella musica si sente l'app segue Soloist come sempre: pausa, Play e il brano che cambia. Il permesso finisce appena torna la rete, se cambia l'account dell'app o con la modalità offline scelta a mano. Se invece Android dice che la rete c'è, si zittisce come prima: lì un altro account potrebbe entrare.
+**Soloist che dice «non sono dentro» perché manca la rete.** Prima l'app zittiva subito anche la musica ancora in memoria. Ora la lascia finire: è lo stesso avvio di Soloist, già riconosciuto come l'account dell'app, e senza rete nessun altro può entrarci. Vale anche se lo ripete. Finché quella musica si sente l'app segue Soloist come sempre: pausa, Play e il brano che cambia. Quando la rete torna, Soloist ha una quindicina di secondi per rientrare da solo, e intanto quella musica continua. Il permesso finisce lì, o subito se cambia l'account dell'app o con la modalità offline scelta a mano. Se invece Android dice che la rete c'è, si zittisce come prima: lì un altro account potrebbe entrare.
 
 **Un costo da sapere.** Con «Solo Wi-Fi» per gli scaricati, uscendo di casa il brano in corso finisce in streaming sui dati (al massimo un brano). Prima passava subito alla copia, a metà.
 
@@ -217,6 +217,47 @@ Nel codice delle AirPods, ora unito, un comando della persona si riconosce perch
 
 Nessuna firma usata da `airpods/` è cambiata in questo giro.
 
+## Dopo il controllo finale (22/12)
+
+| N | Prima | Adesso | Dove | Prova |
+|---|---|---|---|---|
+| **D-1** Dal Wi-Fi morto ai dati | La musica si fermava con il tasto Play, per sempre: l'app credeva a una pausa dal PC | Riparte. Vedi sopra, «Soloist che si ferma da solo» | `PlaybackService.settleStop`, `SoloistPlayer.ranOut` | `aStopRightAfterTheMove…`, `anIdleRightAfterTheMove…`, `aStopAfterALongSilence…` |
+| **D-2** Chiamata con musica in memoria, rete che torna, Soloist lascia il brano | Dopo la chiamata, silenzio | Il brano riparte dal suo punto | `SoloistPlayer.tryResume` | `aCallOverMusicInMemory…` |
+| **D-3** La rete torna e Soloist è ancora «fuori» | La musica in memoria si zittiva, e dopo 5 s Soloist si riavviava perdendola | Continua per 15–20 s. Soloist di solito rientra prima. Se no, si zittisce e si riavvia come prima | `SoloistEngine.doubtSignOut`, `SoloistLink.refresh` | `theNetworkDoesNotCut…`, `theMusicInMemoryIsHeard…`, `withoutANetworkNoSignOut…` |
+| **D-4** Tasti del volume mentre Soloist è «fuori» | A Soloist non lo si diceva mai. Più tardi un PC che **abbassava** faceva **salire** il telefono | Glielo si dice appena rientra. Anche per l'integrato i 5 s del limite non dipendono più dall'ora | `SoloistVolumeBridge.perform`, `ConnectPhoneVolume` | `keysPressedWhileSoloistIsOut…` (l'orologio dell'integrato: una riga, senza prova) |
+| **D-5** Play e subito Avanti senza rete | Il brano dopo restava in pausa | Parte, o si aspetta lui. Vale anche per Avanti subito dopo una chiamata | `SoloistPlayer.handleSeek` | `nextRightAfterACall…` (2), `nextRightAfterPlayInTheGap…` (2) |
+| **D-6** PC in pausa ma «attivo», con Soloist | Il primo Play qui non faceva niente, e alla fine di un buco il telefono restava fermo | La musica arriva qui. Un PC che suona se la tiene | `SoloistLink.newPlayer`, `LibrespotPlayer.handOverFromSoloist` | `aPausedPc…` (2), `aPlayingPcEndsTheWait` |
+| **D-7** | — | **Non corretto**, vedi [Che cosa resta](#che-cosa-resta) | — | — |
+| **D-8** Avanti due volte in una lista del PC, rete lenta | Partiva la copia del primo brano saltato | Del secondo | `SoloistPlayer.handleSeek` | `twoStepsInAPcsList…` |
+| **D-9** | — | **Non corretto**, vedi [Che cosa resta](#che-cosa-resta) | — | — |
+
+### Sequenze a caso
+
+Il banco del revisore è ora nel progetto, in fondo a `PlaybackServiceReviewTest`. Il servizio è quello vero. Il Soloist è finto ma si comporta come uno vero: suona dalla memoria, la finisce, dice una delle parole possibili, riprende da solo oppure no, entra ed esce dall'account. Rete, chiamate, Play, Pausa, Avanti, account lento, tasti e volume dal PC arrivano in ordine sparso, poi 40 secondi di calma. A ogni passo si controlla che non ci sia mai:
+
+- silenzio, con la musica voluta e una rete che la porta;
+- due musiche insieme;
+- un brano sullo schermo e un altro nelle orecchie;
+- il volume che sale senza che nessuno lo alzi;
+- musica dopo una pausa, o tolta a un PC che la sta suonando.
+
+| Sequenze | Codice di prima (`089eb0da`) | Codice di adesso |
+|---|---|---|
+| Rete, chiamate, comandi, account e volume: 1–1200 | **51 cadute**: 50 silenzi con la musica voluta, 1 volume che sale da solo | **0** |
+| Le stesse, altri numeri: 10001–11500 e 20001–22000 (3500) | non provate | **0** |
+| Con un PC di mezzo: 1001–1600 (600) | 0 | **0** |
+
+Quelle con il PC passavano già prima: servono a non peggiorare, non provano D-6, che ha le sue prove.
+
+Nel progetto ne restano 28 fisse: 45 secondi in tutto. Sette di quelle cadevano prima (D-1, D-2 e D-4). Per provarne altre: `-Dsequence=<numero>` con `anotherSequence` e `anotherPcSequence`. Se una cade, il messaggio racconta che cosa è successo, passo per passo.
+
+**Ne hanno trovate altre due, tutte e due vere e corrette:**
+
+1. **Avanti subito dopo una chiamata** (sequenza 11313). Finita la chiamata, se Soloist tarda a riprendere e si preme Avanti, il brano nuovo restava in pausa. È lo stesso difetto di D-5, dall'altra parte.
+2. **L'eco del volume dopo un cambio di uscita** (sequenze 41, 211 e 918, solo a volte). Volume mosso e cuffie infilate nello stesso istante: la conferma del volume di prima sembrava una richiesta, e poteva alzare le cuffie di due passi. Prova: `what was told for the output before…` in `SoloistPcmTest`.
+
+**Che cosa il banco non vede:** un Avanti che Soloist non prende (D-7) e i guasti dell'integrato, che qui obbedisce sempre. Mentre un Avanti chiesto all'account resta appeso su una rete morta, il brano di prima continua a sentirsi: è così anche prima di questo ramo, e il banco non lo conta.
+
 ## Altre voci
 
 ### Una voce in più, dalla revisione delle AirPods
@@ -267,7 +308,9 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Lista tutta non disponibile, con Ripeti tutto | Un giro, poi ci si ferma e un avviso lo dice. La pausa funziona sempre | Lo decide Soloist | — |
 | Fine del brano mentre un PC suona, dopo un buco | La musica resta al PC, il brano dopo aspetta Play | Resta al PC | Sì |
 | Play qui, con un PC in pausa ma ancora «attivo» | La musica arriva qui | Uguale | Sì |
-| Pausa dal PC mentre un brano si carica | Pausa | Pausa, se l'account risponde entro 2 s | Quasi |
+| Pausa dal PC mentre un brano si carica | Pausa | Pausa, se l'account risponde entro 2 s e la rete è la stessa da inizio brano. Se no, va ripetuta | Quasi |
+| Dal Wi-Fi morto ai dati, senza un «nessuna rete» in mezzo | Riprende da solo | Riprende da solo | Sì |
+| Avanti subito dopo Play, o subito dopo una chiamata | Il brano nuovo suona | Uguale | Sì |
 | Volume dal PC | Muove il volume del telefono, e solo quando qualcuno lo gira in quel momento: mai per uno stato riletto | Uguale | Sì, dal 22/12 sera (C-1): prima con Soloist lo alzava anche lo stato riletto a ogni Play |
 | Cuffie attaccate, uscita cambiata | Il volume vero va detto all'account, subito e dopo 1,5 s. Per 5 s un altro dispositivo lo alza di due passi al massimo | Uguale, lo si dice a Soloist | Sì, dal 22/12 sera (C-1, C-8): prima a Soloist non lo diceva nessuno |
 | Notifica o voce del navigatore, durante la sfumatura del timer | Due livelli separati | Due livelli separati | Sì |
@@ -297,7 +340,7 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 
 1. **Volume, per primo e con cautela (B-2, C-1).** App aperta con l'altoparlante alto, poi cuffie con il volume basso, poi Play: il volume delle cuffie non deve cambiare. Una volta con l'integrato, una con Soloist, meglio con cuffie USB-C; con Soloist anche senza pausa, aspettando il cambio di brano. Ripeti cambiando rete a metà brano. Poi il volume dal PC: deve muoversi il cursore del telefono.
 2. **Pausa e Play senza rete (A2-1).** Soloist, brano non scaricato appena cominciato, modalità aereo, pausa, Play: deve ripartire subito. Poi AirPods tolte e rimesse, poi una sveglia. Se non riparte serve il registro: con `signed_in=no` l'app manda ancora i comandi, ma non so se Soloist li accetta.
-3. **Uscita vera**, a piedi, Wi-Fi e dati accesi, Soloist lossless: una volta con un brano scaricato, una no. Segna i secondi di silenzio (A-3). Con la copia ne aspetto 2,5 circa.
+3. **Uscita vera, la prova più importante (D-1)**, a piedi, Wi-Fi e dati accesi, Soloist lossless: una volta con un brano scaricato, una no. Segna i secondi di silenzio (A-3). Con la copia ne aspetto 2,5 circa.
 4. **Brano che finisce nel buco (A-1, A2-2).** Modalità aereo a 30 s dalla fine. Con il successivo scaricato deve partire lui; senza, deve aspettare e ripartire da quello, non da capo. Tolta la modalità aereo, schermo e musica devono andare insieme.
 5. **Attesa semplice, e il registro.** Soloist, brano non scaricato appena cominciato, modalità aereo: la musica va avanti dalla memoria (segna quanto). Poi silenzio. Il registro deve dire se Soloist si dichiara `buffering`, `paused`, `idle` o `not signed in`. Con `not signed in` la musica in memoria deve continuare: se si zittisce, Android credeva ancora alla rete.
 6. **Wi-Fi senza Internet (A2-3).** Router scollegato dalla linea, brano non scaricato: dopo una decina di secondi «Il brano non si carica, riprovo».
@@ -319,7 +362,10 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Che cosa resta
 
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
-- **Una pausa dal PC premuta durante un silenzio** resta una pausa solo se l'account risponde entro 2 s. Al contrario, se la musica finisce su un Wi-Fi morto e Android passa ai dati senza dire mai che la rete manca, una risposta rapida può far credere a una pausa: il brano resta fermo con Play. Il punto 3 dice se succede.
+- **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).
+- **D-7, un Avanti che Soloist non prende.** Senza rete, se dopo un silenzio Soloist riprende il brano di prima, lo schermo resta sul successivo. Improbabile, e mai visto.
+- **D-9, il PC e l'integrato con un account lento.** A fine brano l'app sa che un PC suona, ma se l'account non risponde entro 6 s va avanti lo stesso e può togliergli la musica.
+- **Chi ha la musica, se non si riesce a leggerlo, vale «nessuno».** È protetta la domanda «sta suonando?» (`d32cb7b1`), non «chi è?». In pratica quella lettura non fallisce quasi mai.
 - **«Non sono dentro» detto quando Android crede ancora al Wi-Fi:** la musica in memoria si zittisce, perché con una rete presente un altro account potrebbe entrare. Il punto 5 dice se succede.
 - **C-9, volume dal PC con un'uscita fissa collegata a un telefono normale (HDMI):** il PC non cambia niente. Android dice a un'app solo se è fisso il volume di tutto l'apparecchio, non quello di un'uscita. Accorgersi che il cursore «non si è mosso» non basta: succede anche al massimo, a zero e con Non disturbare, e lì il motore abbasserebbe la musica senza che nessuno la rialzi, che era il difetto B-6.
 - **Quattro cose che solo il telefono può dire:** quale parola usa Soloist quando finisce la musica (A2-4), se ripete «non sono dentro» (A2-5), quanto ci mette a riprendere (A2-12) e ad annunciare un Avanti (A2-13). Il codice ora regge tutti i casi; il registro dice quali esistono.
@@ -331,6 +377,19 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Corse
 
 Dalla coda condivisa della VM, Java 21. Nessuna prova saltata.
+
+### Dopo il controllo finale (22/12)
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fy-ri2112-finale6` | Tutto, una volta sola, sul codice finale con la base dentro: `:app` 2273 (riproduzione, dati, download, motori, orologio, widget, AirPods), `:core` 70, `:soloist` 318, `:wear` 411 | 3072 prove, **1 caduta**: `aWordMeantForTheLoudspeaker…`, vedi sotto |
+| `fy-ri2112-volume6` | Dopo la correzione di quella prova (il codice dell'app non cambia): le due classi che usano lo stesso motore di prova | 224 prove, tutte passate |
+
+**Quella caduta era un difetto della prova, non dell'app.** Il finto PC parlava appena acceso il ponte del volume, e con la macchina carica nessuno lo stava ancora ascoltando. Cadeva una volta su cinque o sei anche sul codice già consegnato (188 su 900 contro 164 su 900). Quando cadeva, gli ascoltatori erano sempre zero; aspettando che il ponte ascolti, mai (600 giri). Nell'app il ponte parte prima di Soloist, quindi secondi prima di ogni sua parola. Ora la prova aspetta: le cinque di quella classe, 400 volte l'una sotto carico, non cadono più.
+
+Le prove nuove le ho viste cadere **fuori da Gradle**, sulle classi compilate del codice di prima: D-1 (3), D-2, D-3 (3), D-4, D-5 (3), D-6 (2), D-8 e l'eco del volume. **Passano anche lì** `nextRightAfterACallLeavesAPcItsMusic` e `aPlayingPcEndsTheWait`: dicono che cosa non deve cambiare. **Senza prova:** la riga dell'orologio in `ConnectPhoneVolume`. Anche le sequenze a caso, tranne le 28 fisse, sono girate fuori da Gradle.
+
+Il motore Rust in questo giro non è cambiato e non l'ho rifatto.
 
 ### Dopo il ricontrollo (22/12)
 
