@@ -14,6 +14,8 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Trash
 import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.lelonio.square.R
+import dev.lelonio.square.data.CatalogPlaylist
+import dev.lelonio.square.ui.playlistOwnedBy
 
 /** What a page is, told from its address alone: a tile in Home knows nothing else about it. */
 internal enum class CollectionKind {
@@ -51,6 +53,44 @@ internal data class CollectionStanding(
     /** The library can be written to now: a source that allows it, and a connection. */
     val writable: Boolean = false,
 )
+
+/**
+ * What the library says of [uri]. Whose a playlist is comes from its row there; one that is not there is not
+ * kept and not the account's, whose own playlists always are.
+ *
+ * A list nobody has read says nothing: an album already saved was offered «Add to library» (CA-3).
+ */
+internal fun collectionStandingOf(
+    uri: String,
+    accountId: String,
+    /** The playlists of the library; null until they have arrived. */
+    playlists: List<CatalogPlaylist>?,
+    /** False when [playlists] is only what is downloaded, standing in for the library. */
+    whole: Boolean = true,
+    /** Whether the saved albums, or the followed artists, hold it; null until they have been read. */
+    album: Boolean?,
+    artist: Boolean?,
+    pinned: Boolean,
+    writable: Boolean,
+): CollectionStanding {
+    val row = playlists?.firstOrNull { it.uri == uri }
+    val known = playlists != null && (whole || row != null)
+    return CollectionStanding(
+        saved = when (CollectionKind.of(uri)) {
+            CollectionKind.PLAYLIST -> if (known) row != null else null
+            CollectionKind.ALBUM -> album
+            CollectionKind.ARTIST -> artist
+            CollectionKind.FIXTURE, CollectionKind.OTHER -> null
+        },
+        mine = when {
+            !known -> null
+            row == null -> false
+            else -> playlistOwnedBy(row.owner, accountId)
+        },
+        pinned = pinned,
+        writable = writable,
+    )
+}
 
 /**
  * What can be done with a playlist, an album or an artist: the one list, in the one order, for the long

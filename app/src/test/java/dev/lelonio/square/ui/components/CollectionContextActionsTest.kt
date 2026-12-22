@@ -2,6 +2,7 @@
 package dev.lelonio.square.ui.components
 
 import dev.lelonio.square.R
+import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +55,26 @@ class CollectionContextActionsTest {
     @Test fun nothingIsOfferedOnAGuessOrWithoutAConnection() {
         assertEquals(links, ids(PLAYLIST, CollectionStanding(writable = true)))
         assertEquals(links + R.string.pin, ids(PLAYLIST, CollectionStanding(saved = true, mine = true, writable = false)))
+    }
+
+    private fun standing(
+        uri: String, playlists: List<CatalogPlaylist>? = listOf(CatalogPlaylist(PLAYLIST, "P", owner = "me")),
+        whole: Boolean = true, album: Boolean? = null, artist: Boolean? = null,
+    ) = collectionStandingOf(uri, "me", playlists, whole, album, artist, pinned = false, writable = true)
+
+    /** CA-3: «not read yet» became «no», and an album already saved was offered «Add to library». */
+    @Test fun aListNotReadYetOffersNeitherToAddNorToTakeOut() {
+        for (uri in listOf(ALBUM, ARTIST)) assertEquals(uri, links, ids(uri, standing(uri)))
+        assertEquals(links, ids(PLAYLIST, standing(PLAYLIST, playlists = null)))
+        // The downloads standing in for the library do not hold everything the library does.
+        assertEquals(links, ids(PLAYLIST, standing(PLAYLIST, playlists = emptyList(), whole = false)))
+    }
+
+    @Test fun aListThatWasReadIsBelieved() {
+        assertEquals(CollectionStanding(saved = true, mine = true, writable = true), standing(PLAYLIST))
+        assertEquals(CollectionStanding(saved = false, mine = false, writable = true), standing("spotify:playlist:q"))
+        assertEquals(true, standing(ALBUM, album = true).saved)
+        assertEquals(false, standing(ARTIST, album = true, artist = false).saved)
     }
 
     /** The shelves of the app have no page of Spotify's: the link that was copied for them opened nothing. */

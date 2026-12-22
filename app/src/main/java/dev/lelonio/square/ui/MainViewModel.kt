@@ -1400,14 +1400,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelWebApiSetup() {
         cancelWebApiAuthorization()
         if (!container.webApi.isReady) {
-            invalidateWebPersonalData()
             container.webApi.disconnect()
+            webApiKeyChanged()
         }
         // The key of before, if it is still good, goes on being the one in use (F-13).
         _webApi.value = _webApi.value.copy(connecting = false, connected = container.webApi.isReady,
             error = string(R.string.wf_i10_login_cancelled))
     }
 
+    /**
+     * Another key, or none: the account is the same, and so are its albums and artists. They stay where they
+     * are and are asked for again, since the gateway answers without a key (CA-3); emptying them made them
+     * vanish from the library the moment the key was disconnected.
+     */
+    private fun webApiKeyChanged() {
+        feedRequests.invalidate()
+        loadSavedAlbums()
+        loadFollowedArtists()
+    }
+
+    /** Another account: nothing of this one may be left in sight. */
     private fun invalidateWebPersonalData() {
         savedAlbumsJob?.cancel()
         followedArtistsJob?.cancel()
@@ -1417,8 +1429,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun rejectWebApiIdentity() {
+        // What that key read may be somebody else's, so here it does go before being asked for again.
         invalidateWebPersonalData()
         container.webApi.disconnect()
+        webApiKeyChanged()
         _webApi.value = _webApi.value.copy(connected = false, connecting = false,
             error = string(R.string.wf_i10_identity_mismatch))
     }
@@ -1426,8 +1440,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onWebApiClientIdChange(value: String) {
         if (value == _webApi.value.clientId) return
         cancelWebApiAuthorization()
-        invalidateWebPersonalData()
-        if (container.webApi.tokens.isLoggedIn || _webApi.value.connecting) container.webApi.disconnect()
+        // Once, not at every letter: from the second on there is no key left to give up.
+        if (container.webApi.tokens.isLoggedIn || _webApi.value.connecting) {
+            container.webApi.disconnect()
+            webApiKeyChanged()
+        }
         _webApi.value = _webApi.value.copy(clientId = value, connected = false, connecting = false, error = null)
     }
 
@@ -1457,7 +1474,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             container.webApi.setClientId(clientId)
-            if (!container.webApi.isReady) invalidateWebPersonalData()
+            if (!container.webApi.isReady) feedRequests.invalidate()
             val wasExpired = _webApi.value.expired
             _webApi.value = _webApi.value.copy(connecting = true, connected = container.webApi.isReady,
                 error = null, expired = false)
@@ -1476,7 +1493,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 if (!accepted || attempt != webApiAttempt) return@launch
-                invalidateWebPersonalData()
                 _webApi.value = _webApi.value.copy(
                     connecting = false,
                     connected = true,
@@ -1484,10 +1500,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 _search.value = _search.value.copy(needsSetup = false)
                 // New Web API authority also invalidates a formerly complete feed.
-                feedRequests.invalidate()
+                webApiKeyChanged()
                 loadFeed(force = true)
-                loadSavedAlbums()
-                loadFollowedArtists()
                 loadProfile()
                 // Re-run whatever the user had already typed.
                 _search.value.query.takeIf { q -> q.isNotBlank() }?.let(::onSearchQuery)
@@ -1515,9 +1529,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnectWebApi() {
-        invalidateWebPersonalData()
         cancelWebApiAuthorization()
         container.webApi.disconnect()
+        webApiKeyChanged()
         _webApi.value = _webApi.value.copy(connecting = false, connected = false, incomplete = false,
             expired = false, error = null)
         // Not needsSetup: search comes from Spotify's own gateway now, and
@@ -2400,28 +2414,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * How a playlist, an album or an artist stands with this account, for the menu a long press raises on
      * it anywhere (F-7): a tile in Home or a result of Cerca carries its address and little else.
-     *
-     * Whose a playlist is comes from its row in the library. One that is not there is not kept and not
-     * the account's, whose own playlists always are.
      */
     internal fun collectionStanding(uri: String): dev.lelonio.square.ui.components.CollectionStanding {
         val online = container.accountLocalData.captureOnline() != null &&
             !dev.lelonio.square.playback.OfflineMode.active.value
-        val accountId = container.accountLocalData.capture()?.account?.id.orEmpty()
-        val rows = (_state.value as? UiState.Ready)?.playlists
-        val row = rows?.firstOrNull { it.uri == uri }
-        return dev.lelonio.square.ui.components.CollectionStanding(
-            saved = when (dev.lelonio.square.ui.components.CollectionKind.of(uri)) {
-                dev.lelonio.square.ui.components.CollectionKind.PLAYLIST -> rows?.let { row != null }
-                dev.lelonio.square.ui.components.CollectionKind.ALBUM -> keptAlbums.holds(uri)
-                dev.lelonio.square.ui.components.CollectionKind.ARTIST -> keptArtists.holds(uri)
-                else -> null
-            },
-            mine = when {
-                rows == null -> null
-                row == null -> false
-                else -> playlistOwnedBy(row.owner, accountId)
-            },
+        val ready = _state.value as? UiState.Ready
+        return dev.lelonio.square.ui.components.collectionStandingOf(
+            uri = uri,
+            accountId = container.accountLocalData.capture()?.account?.id.orEmpty(),
+            playlists = ready?.playlists,
+            whole = ready?.offline != true,
+            album = keptAlbums.holds(uri),
+            artist = keptArtists.holds(uri),
             pinned = container.pinnedPlaylists.isPinned(uri),
             writable = online && canEditPlaylists,
         )
