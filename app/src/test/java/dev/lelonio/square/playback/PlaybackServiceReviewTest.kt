@@ -97,8 +97,12 @@ class PlaybackServiceReviewTest {
     private suspend fun account(): Boolean {
         accountAsked++
         if (accountTakesMs > 0) kotlinx.coroutines.delay(accountTakesMs)
-        return accountAnswers
+        return accountAnswers && accountReached()
     }
+    @Volatile private var accountReached: () -> Boolean = { true }
+
+    /** Whether a Play for Soloist gets to the account: null is always. */
+    @Volatile private var playReached: (() -> Boolean)? = null
     private val handback = mutableListOf<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
@@ -266,9 +270,10 @@ class PlaybackServiceReviewTest {
         ReflectionHelpers.setField(link, "decision", EngineDecision(SoloistEngineChoice.SOLOIST))
         ReflectionHelpers.setField(link, "sender", object : SoloistQueueSender {
             override fun play(request: SoloistPlayRequest): Boolean {
-                requests.offer(request)
+                val reached = playReached?.invoke() ?: true
+                if (reached) requests.offer(request)
                 beforePlayReturns()
-                return true
+                return reached
             }
             override fun edit(op: String, uid: String, before: String?): Boolean = false
             override fun command(body: String): Boolean = false
@@ -3661,4 +3666,448 @@ class PlaybackServiceReviewTest {
         assertEquals(1, store.load()?.index)
         assertEquals(42_000L, store.load()?.positionMs)
     }
+
+    // ------------------------------------------------------------------ sequences at random
+
+    /**
+     * A Soloist that behaves as one is known to, in steps of 200 ms: with no
+     * network it plays what it has in memory, runs dry, says one of the words
+     * it may say then, and goes on by itself, or lets the song go, or neither,
+     * once the network is back. It takes the app's commands from its channel
+     * and from the account, and has a volume of its own that a PC can see.
+     */
+    private inner class ActingSoloist(private val dice: java.util.Random) {
+        private val songMs = 200_000L
+        private val gaveUp = -2L
+        val whenDry = listOf("buffering", "paused", "idle")[dice.nextInt(3)]
+        val goesOn = dice.nextBoolean()
+        val signsOut = dice.nextInt(3) == 0
+        val letsGo = dice.nextInt(4) == 0
+        val hasTheNext = dice.nextBoolean()
+
+        /** Whether this phone's network brings anything, whatever Android says of it. */
+        @Volatile var reached = true
+            private set
+        @Volatile private var over = false
+        @Volatile private var step = 0L
+
+        var song = 3
+            private set
+        private var at = 5_000L
+        private var memoryTo = 60_000L
+        private var status = "playing"
+        private var signedIn = true
+        private var lost = false
+        private var pcWantsIt = false
+        private var dryAt = -1L
+        private var backAt = -1L
+        private var read = 0
+        private val now get() = step * 200
+
+        /** What a PC sees of the phone's volume. */
+        var volume = 0
+            private set
+        var heardMs = 0L
+            private set
+        val story = StringBuilder()
+        fun note(what: String) { story.append("\n   ${now / 1000.0}s $what") }
+
+        /** Its sound gets out of the phone. */
+        val sounds get() = status == "playing" && !lost && (reached || at < memoryTo) &&
+            !ReflectionHelpers.getField<Boolean>(link.soloist.audioBridge, "focusBlocked") && phone.engine.mayBeHeard()
+        val seenByAPc get() = reached && signedIn && !lost
+
+        /** A Play is on its way through the account. */
+        @Volatile var asked = false
+            private set
+
+        /** It gets there: with a dead network it hangs for eight seconds, and fails. */
+        fun reachedByAPlay(): Boolean {
+            if (!networkHere) return false
+            val since = step
+            asked = true
+            while (!reached && step - since < 40 && networkHere && !over) Thread.sleep(1)
+            asked = false
+            return reached
+        }
+
+        private fun item() = """"item":{"uri":"${playlist[song].uri}","decorations":{"playback":{"duration_ms":200000}}}"""
+        fun says() = phone.says("""{"type":"playback_state","status":"$status","volume":$volume,${if (lost) "" else item() + ","}""" +
+            """"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":${if (status == "playing") 1 else 0}}}""")
+        fun changes() {
+            phone.says("""{"type":"track_changed",${item()}}""")
+            phone.says("""{"type":"playback_changed","status":"$status"}""")
+        }
+        private fun becomes(what: String) { status = what; phone.says("""{"type":"playback_changed","status":"$status"}""") }
+        private fun signs(on: Boolean) { signedIn = on; phone.says("""{"type":"auth_state","logged_in":$on,"is_active":true}""") }
+
+        private fun goesTo(index: Int, from: Long = 0) {
+            song = index
+            at = from
+            lost = false
+            dryAt = -1
+            memoryTo = if (reached || hasTheNext) songMs else 0L
+            status = if (at < memoryTo) "playing" else "buffering"
+            changes()
+        }
+
+        fun network(on: Boolean) {
+            if (reached == on) return
+            reached = on
+            if (on) backAt = now + 1_000 + dice.nextInt(2_500)
+            else {
+                backAt = -1
+                memoryTo = minOf(songMs, at + if (dice.nextBoolean()) songMs else 8_000L)
+                if (signsOut) signs(false)
+            }
+        }
+
+        /** A PC takes the music: Soloist hears of it as soon as it can. */
+        fun pcTakesIt() {
+            pcWantsIt = true
+            if (reached) leavesItToThePc()
+        }
+        private fun leavesItToThePc() {
+            pcWantsIt = false
+            lost = true
+            status = "idle"
+            phone.says("""{"type":"playback_state","status":"idle","is_active":false}""")
+        }
+
+        /** Somebody turns the phone's volume from a PC, which has the one Soloist last said. */
+        fun volumeFromAPc(percent: Int) {
+            volume = percent
+            phone.says("""{"type":"volume_changed","volume":$percent}""")
+        }
+
+        fun obeys() {
+            while (read < phone.sent.size) {
+                val command = phone.sent[read++]
+                fun number(name: String) = Regex("$name\":(\\d+)").find(command)!!.groupValues[1].toLong()
+                when {
+                    "get_state" in command -> says()
+                    "set_volume" in command -> { volume = number("volume").toInt(); phone.says("""{"type":"volume_changed","volume":$volume}""") }
+                    lost -> Unit
+                    "\"pause\"" in command -> { dryAt = -1; if (status != "idle") becomes("paused") }
+                    "\"play\"" in command -> if (status != "idle") { dryAt = -1; becomes(if (reached || at < memoryTo) "playing" else "buffering") }
+                    "\"seek\"" in command -> at = number("position_ms")
+                    "skip_next" in command -> if (song < playlist.lastIndex) goesTo(song + 1)
+                    "skip_prev" in command -> if (song > 0) goesTo(song - 1)
+                }
+            }
+            while (true) {
+                val play = requests.poll() ?: break
+                val uri = play.uris[play.index]
+                note("Play of $uri at ${play.positionMs}")
+                goesTo(playlist.indexOfFirst { it.uri == uri }, play.positionMs)
+                if (play.paused) becomes("paused")
+                says()
+            }
+        }
+
+        fun lives() {
+            step++
+            if (backAt in 0..now) {
+                backAt = -1
+                memoryTo = songMs
+                if (!signedIn) signs(true)
+                when {
+                    pcWantsIt -> return leavesItToThePc()
+                    dice.nextInt(3) == 0 && status == "buffering" -> { becomes("paused"); says() }
+                    letsGo && status != "playing" -> becomes("idle")
+                    goesOn && (status == "buffering" || dryAt == gaveUp) -> { dryAt = -1; becomes("playing"); says() }
+                }
+            }
+            when {
+                lost -> Unit
+                status == "playing" && (reached || at < memoryTo) -> {
+                    at += 200
+                    if (sounds) { musicGoesOut(); heardMs += 200 }
+                    if (at >= songMs) if (song < playlist.lastIndex) goesTo(song + 1) else becomes("idle")
+                }
+                status == "playing" -> { dryAt = now; becomes("buffering") }
+                status == "buffering" && dryAt >= 0 && now - dryAt > 3_000 && !reached -> {
+                    dryAt = gaveUp
+                    if (whenDry != "buffering") { becomes(whenDry); says() }
+                }
+            }
+            obeys()
+        }
+
+        fun ends() { over = true }
+
+        override fun toString() = "Soloist's own word: $status on n$song${if (lost) ", lost" else ""}${if (signedIn) "" else ", signed out"}, " +
+            "heard=$sounds runs=${phone.processes.size}"
+    }
+
+    /** The service, an [ActingSoloist], librespot's word when it is its turn, the phone's volume, and what must never be. */
+    private inner class Sequence(private val seed: Long) {
+        private val dice = java.util.Random(seed)
+        private val soloist = ActingSoloist(dice)
+        private var wrong: String? = null
+        private var call: AudioManager.OnAudioFocusChangeListener? = null
+        private var twoFor = 0
+        private var otherSongFor = 0
+        private var librespotAskedFor = 0
+
+        /** The songs that are on the phone: none, most times. */
+        private val copies = playlist.filter { dice.nextInt(3) == 0 }.takeIf { dice.nextInt(3) == 0 }.orEmpty().map { it.uri }
+
+        private val volumes = context.getSystemService(AudioManager::class.java)
+        private val loudest = volumes.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        private val volume get() = volumes.getStreamVolume(AudioManager.STREAM_MUSIC)
+        private val bridge = dev.lelonio.square.playback.soloist.SoloistVolumeBridge(context, phone.engine,
+            dev.lelonio.square.playback.soloist.SoloistAudio(context))
+        private var level = 0
+        private var raisedTo = 0
+        private var raisedFor = 0
+
+        private fun never(what: String) { if (wrong == null) { wrong = what; soloist.note("!!! $what") } }
+        private val librespotPlays get() = front === local && local.isPlaying
+        private val sounds: Boolean get() {
+            val before = soloist.heardMs
+            repeat(10) { step() }
+            return librespotPlays || soloist.heardMs > before
+        }
+
+        private fun step() {
+            soloist.lives()
+            main.idleFor(Duration.ofMillis(200))
+            phone.scope.testScheduler.advanceTimeBy(200)
+            phone.scope.runCurrent()
+            Thread.sleep(1) // Soloist's commands leave from a thread of their own
+            main.idle()
+            soloist.obeys()
+            main.idle()
+            if (front === local) librespotSpeaks()
+            val handover = ReflectionHelpers.getField<Any?>(service, "soloistTrial") != null
+            twoFor = if (librespotPlays && soloist.sounds && !handover) twoFor + 1 else 0
+            if (twoFor > 10) never("two musics")
+            val shown = front.currentMediaItem?.mediaId
+            // While the account is being asked for the new song, over a network that brings nothing, the one before goes on.
+            otherSongFor = if (front !== local && soloist.sounds && !soloist.asked && shown != playlist[soloist.song].uri) otherSongFor + 1 else 0
+            if (otherSongFor > 25) never("$shown on the screen, ${playlist[soloist.song].uri} in the ears")
+            val louder = volume > level
+            if (louder && (raisedFor == 0 || volume > raisedTo)) never("the volume went from $level to $volume by itself")
+            level = volume
+            if (raisedFor > 0) raisedFor--
+            tells()
+        }
+
+        /** For whoever reads the story of one that fell. */
+        private fun tells() {
+            val word = "${if (front === local) "librespot" else "Soloist"} in front, on ${front.currentMediaItem?.mediaId?.substringAfterLast(':')}, " +
+                "wants=${front.playWhenReady} missing=${NetworkWait.missing.value}; $soloist, volume $volume"
+            if (word != told) soloist.note("     $word")
+            told = word
+        }
+        private var told = ""
+
+        /** What its engine would say: paused when asked to, playing after a second when the network brings something. */
+        private fun librespotSpeaks() {
+            val song = local.currentMediaItem?.mediaId ?: return
+            if (!local.isLocalPlaybackRequested) {
+                librespotAskedFor = 0
+                if (local.isPlaying) local.onEvent("paused", song, 0L)
+            } else if ((networkHere && soloist.reached || song in copies) && !local.isPlaying && ++librespotAskedFor > 5) {
+                local.onEvent("playing", song, 0L)
+            }
+            main.idle()
+        }
+
+        private fun starts() {
+            ReflectionHelpers.setField(link, "isDownloaded", { uri: String -> uri in copies })
+            level = volume
+            bridge.start()
+            front.setMediaItems(playlist.map { it.toQueueItem("spotify:playlist:long", asContext = true) }, 3, 5_000L)
+            front.play()
+            main.idle()
+            pumpUntil { requests.isNotEmpty() }
+            requests.clear()
+            accountTakesMs = 300
+            accountReached = { networkHere && soloist.reached }
+            playReached = soloist::reachedByAPlay
+            soloist.changes()
+            soloist.says()
+            main.idle()
+            soloist.note("dry=${soloist.whenDry} goesOn=${soloist.goesOn} signsOut=${soloist.signsOut} letsGo=${soloist.letsGo} hasTheNext=${soloist.hasTheNext} copies=$copies")
+        }
+
+        private fun ends() {
+            soloist.ends()
+            bridge.stop()
+            accountReached = { true }
+            playReached = null
+        }
+
+        private fun network(what: Int) = when (what) {
+            0 -> { soloist.note("no network"); soloist.network(false); networkIs(nothing) }
+            1 -> { soloist.note("mobile data"); networkIs(mobile); soloist.network(true) }
+            2 -> { soloist.note("the Wi-Fi"); networkIs(wifi); soloist.network(true) }
+            else -> { soloist.note("the network brings nothing, and Android does not know"); soloist.network(false) }
+        }
+
+        private fun callComes() {
+            soloist.note("a call")
+            call = focusListener.also { it.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+        }
+
+        private fun callEnds() {
+            val listener = call ?: return
+            soloist.note("the call ends")
+            call = null
+            listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        }
+
+        private fun somebodyTurnsTheVolume() {
+            val to = dice.nextInt(loudest) + 1
+            when (dice.nextInt(3)) {
+                0 -> { soloist.note("the keys: $to"); volumes.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0) }
+                1 -> {
+                    // Android goes to the headphones' own volume, and says nothing of it.
+                    soloist.note("other headphones: $to")
+                    shadowOf(volumes).setStreamVolume(to)
+                    shadowOf(volumes).addOutputDevice(org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder()
+                        .setType(android.media.AudioDeviceInfo.TYPE_USB_HEADSET).build(), true)
+                }
+                else -> {
+                    if (!soloist.seenByAPc) return
+                    val percent = dice.nextInt(101)
+                    soloist.note("a PC turns it from ${soloist.volume} to $percent, phone at $volume")
+                    if (percent > soloist.volume) {
+                        raisedTo = dev.lelonio.square.playback.soloist.SoloistVolume.indexFor(percent, loudest)
+                        raisedFor = 25
+                    }
+                    soloist.volumeFromAPc(percent)
+                    return
+                }
+            }
+            context.contentResolver.notifyChange(android.provider.Settings.System.CONTENT_URI, null)
+            level = volume
+            raisedFor = 0
+        }
+
+        /** Whatever has happened, forty seconds of peace put it right. */
+        private fun peace() {
+            callEnds()
+            accountAnswers = true
+            network(1)
+            soloist.note("peace")
+            repeat(200) { step() }
+        }
+
+        /** The listener, the network, the telephone and the account do as they like; then there is peace. Four times. */
+        fun anythingHappens(): String? = played {
+            var wanted = true
+            repeat(4) {
+                repeat(2 + dice.nextInt(7)) {
+                    when (dice.nextInt(18)) {
+                        0, 1 -> network(0)
+                        2 -> network(1)
+                        3 -> network(2)
+                        4, 5 -> network(3)
+                        6 -> if (call == null) { soloist.note("Pause"); wanted = false; sessionPlayer.pause() }
+                        7, 8 -> if (call == null) { soloist.note("Play"); wanted = true; sessionPlayer.play() }
+                        9 -> if (call == null && wanted && sessionPlayer.hasNextMediaItem()) {
+                            soloist.note("Next")
+                            if (front is SoloistPlayer && dice.nextInt(3) != 0) inOrder()
+                            sessionPlayer.seekToNextMediaItem()
+                        }
+                        10, 11 -> if (call == null && wanted) callComes()
+                        12 -> callEnds()
+                        13 -> { accountAnswers = dice.nextInt(3) != 0; soloist.note("the account answers: $accountAnswers") }
+                        14 -> { accountTakesMs = listOf(300L, 1_500L, 4_000L)[dice.nextInt(3)]; soloist.note("in $accountTakesMs ms") }
+                        15, 16 -> somebodyTurnsTheVolume()
+                    }
+                    main.idle()
+                    repeat(1 + dice.nextInt(30)) { step() }
+                    if (wrong != null) return@played
+                }
+                peace()
+                val heard = sounds
+                val listOver = soloist.song == playlist.lastIndex || !front.hasNextMediaItem()
+                if (wanted && !heard && !listOver) never("silence, with the music wanted")
+                if (!wanted && heard) never("music, after a pause")
+                if (wrong != null) return@played
+            }
+        }
+
+        /** Nobody touches the phone any more, and somewhere in there a PC takes the music. It keeps it. */
+        fun aPcTakesTheMusic(): String? = played {
+            val then = 1 + dice.nextInt(8)
+            repeat(10) { turn ->
+                if (turn == then) {
+                    if (front === local) return@played // the music was librespot's: another story, for other tests
+                    soloist.note("a PC takes the music")
+                    soloist.pcTakesIt()
+                    pcIsNamed(playing = true)
+                    handback.clear()
+                }
+                when (dice.nextInt(9)) {
+                    0, 1 -> network(0)
+                    2, 3 -> network(1)
+                    4 -> network(3)
+                    5 -> if (call == null) callComes()
+                    6 -> callEnds()
+                }
+                main.idle()
+                repeat(1 + dice.nextInt(40)) { step() }
+            }
+            peace()
+            if (sounds || handback.any { "true" in it }) never("the PC's music was taken back")
+        }
+
+        private fun played(what: () -> Unit): String? {
+            try { starts(); what() } finally { ends() }
+            return wrong?.let { "sequence $seed: $it${soloist.story}" }
+        }
+    }
+
+    /**
+     * The network, calls, Play, Pause, Next, a slow account, the volume keys and
+     * a PC's slider, in any order. Never silence with the music wanted and a
+     * network to bring it, never two musics, never a song on the screen and
+     * another in the ears, never a volume that goes up with nobody turning it up,
+     * never music after a pause (D-1, 22/12: found by the reviewer in this way).
+     *
+     * The same sequences each time, a minute in all. For others, by hand:
+     * `-Dsequence=<number>` with [anotherSequence] and [anotherPcSequence]; the
+     * message of one that falls tells its story. What is not here: a step that
+     * Soloist does not take (D-7), and librespot's own failures.
+     */
+    private fun sequence(seed: Long) = leavingHome { assertNull(Sequence(seed).anythingHappens()) }
+    private fun pcSequence(seed: Long) = leavingHome { assertNull(Sequence(seed).aPcTakesTheMusic()) }
+
+    @Test fun sequence1() = sequence(1)
+    @Test fun sequence2() = sequence(2)
+    @Test fun sequence3() = sequence(3)
+    @Test fun sequence4() = sequence(4)
+    @Test fun sequence5() = sequence(5)
+    @Test fun sequence6() = sequence(6)
+    @Test fun sequence7() = sequence(7)
+    @Test fun sequence8() = sequence(8)
+    @Test fun sequence9() = sequence(9)
+    @Test fun sequence10() = sequence(10)
+    @Test fun sequence11() = sequence(11)
+
+    /** These fell before: D-1 in the first three, D-2 in the next, D-4 in the last. */
+    @Test fun sequence114() = sequence(114)
+    @Test fun sequence281() = sequence(281)
+    @Test fun sequence331() = sequence(331)
+    @Test fun sequence59() = sequence(59)
+    @Test fun sequence73() = sequence(73)
+    @Test fun sequence376() = sequence(376)
+    @Test fun sequence1031() = sequence(1_031)
+
+    @Test fun pcSequence1() = pcSequence(1)
+    @Test fun pcSequence2() = pcSequence(2)
+    @Test fun pcSequence3() = pcSequence(3)
+    @Test fun pcSequence4() = pcSequence(4)
+    @Test fun pcSequence5() = pcSequence(5)
+    @Test fun pcSequence6() = pcSequence(6)
+    @Test fun pcSequence7() = pcSequence(7)
+    @Test fun pcSequence8() = pcSequence(8)
+
+    @Test fun anotherSequence() = sequence(java.lang.Long.getLong("sequence", 12L))
+    @Test fun anotherPcSequence() = pcSequence(java.lang.Long.getLong("sequence", 9L))
 }
