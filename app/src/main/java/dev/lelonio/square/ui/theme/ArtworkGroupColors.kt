@@ -13,12 +13,16 @@ import dev.lelonio.square.ui.Oklch
 import dev.lelonio.square.ui.veilStops
 
 /** A bright or dark patch of the playing cover can sit under any row. Use the least covered end
- * of the page and the engine's content film, without sampling pixels or observing scroll. */
+ * of the page and the engine's content film, without sampling pixels or observing scroll. The page is the
+ * one there is: the patch the cover really has, under the veil it really gets (A-18). */
 @Composable
 internal fun artworkPageReference(): Color {
     val light = LocalLightTheme.current
-    val veil = veilStops(light, LocalAmoledTheme.current).first().second
-    return veil.compositeOver(if (light) Color.Black else Color.White)
+    val amoled = LocalAmoledTheme.current
+    val tone = LocalPageTone.current ?: (if (light) Color.Black else Color.White).let { PictureTone(it, it) }
+    return remember(light, amoled, tone) {
+        veilStops(light, amoled, veilFloor(light, tone)).first().second.compositeOver(tone.worst(!light))
+    }
 }
 
 @Composable
@@ -31,14 +35,17 @@ internal fun artworkGroupReference(page: Color = artworkPageReference()): Color 
 internal fun artworkGroupColors(panel: Color = artworkGroupReference(), page: Color = panel): ColorScheme {
     val colors = MaterialTheme.colorScheme
     return remember(colors, panel, page) {
-        fun legibleOn(background: Color) =
-            Oklch.contrast(colors.onSurfaceVariant.compositeOver(background), background) >= 4.5f
-        if (legibleOn(panel) && legibleOn(page)) colors
+        fun quietOn(background: Color) = Oklch.contrast(colors.onSurfaceVariant.compositeOver(background), background)
+        // The page is made to hold it, and that is where it stops: see [veilFloor]. A second line in a row is the
+        // smallest writing there is, and drawn that thin it never gets to the whole of its ink; and the glass it is
+        // on is brighter over a vivid page than the sum of the two says, because it makes it more vivid still.
+        if (quietOn(panel) >= SmallQuietContrast && quietOn(page) >= 4.5f) colors
         else colors.copy(onSurfaceVariant = colors.onSurface.copy(alpha = SecondaryInkOnBusy))
     }
 }
 
 private const val SecondaryInkOnBusy = 0.85f
+private const val SmallQuietContrast = 5.75f
 
 /**
  * An engine group with no `glass` parameter yet (the Lab and the diagnostics, FY-85 and FY-86) among

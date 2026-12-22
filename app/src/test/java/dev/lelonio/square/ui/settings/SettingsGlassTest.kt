@@ -64,7 +64,10 @@ import dev.lelonio.square.ui.library.history.ListeningHistoryPage
 import dev.lelonio.square.ui.library.history.ListeningHistoryPhase
 import dev.lelonio.square.ui.library.history.ListeningHistoryRequest
 import dev.lelonio.square.ui.library.history.ListeningHistoryState
+import dev.lelonio.square.ui.theme.LocalPageTone
+import dev.lelonio.square.ui.theme.PictureTone
 import dev.lelonio.square.ui.theme.SquareTheme
+import dev.lelonio.square.ui.theme.veilFloor
 import dev.lelonio.square.ui.veilStops
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -87,6 +90,10 @@ class SettingsGlassTest {
         val dark get() = theme != Theme.Light
         val black get() = theme == Theme.Black
         val preference get() = FluidGlassPreference.fromClarity(clarity)
+
+        /** The page the app makes of this cover: the veil is as dense as the cover asks for. */
+        val tone get() = PictureTone(cover, cover)
+        val veil get() = veilStops(!dark, black, veilFloor(!dark, tone))
     }
 
     // Uniform covers survive the blur. Use the actual veil and a fresh accent for each cover.
@@ -101,11 +108,12 @@ class SettingsGlassTest {
         contrast: Float = FluidSystemContrast.Standard,
         content: @Composable () -> Unit,
     ) {
+        CompositionLocalProvider(LocalPageTone provides sample.tone) {
         SquareTheme(seed = sample.cover, darkTheme = sample.dark, amoled = sample.black, systemBars = false) {
             val ground = rememberGlassBackdrop()
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().glassBackdropSource(ground).background(sample.cover)
-                    .background(Brush.verticalGradient(*veilStops(!sample.dark, sample.black))))
+                    .background(Brush.verticalGradient(*sample.veil)))
                 CompositionLocalProvider(
                     LocalFluidCanvasBackdrop provides ground,
                     LocalFluidGlassPreference provides sample.preference,
@@ -116,6 +124,7 @@ class SettingsGlassTest {
                     }
                 }
             }
+        }
         }
     }
 
@@ -141,7 +150,7 @@ class SettingsGlassTest {
                             val colors = MaterialTheme.colorScheme
                             val tint = GlassDefaults.contentTint()
                             // Classic and the opaque fallback. Liquid optics need a device.
-                            for ((_, veil) in veilStops(!sample.dark, sample.black)) {
+                            for ((_, veil) in sample.veil) {
                                 val page = veil.compositeOver(sample.cover)
                                 for (panel in listOf(tint.overlay.compositeOver(page), tint.fallback)) {
                                     val title = colors.onSurface.compositeOver(panel)
