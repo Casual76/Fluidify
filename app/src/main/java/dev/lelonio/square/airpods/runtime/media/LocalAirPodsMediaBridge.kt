@@ -22,6 +22,9 @@ interface LocalAirPodsMediaBridge {
      */
     fun retainAutomation(target: MediaTarget?) {}
     fun read(pair: PairAddress): MediaCandidate?
+    /** Whether our own output is switched on this instant, playing or not: Android counts it among
+     * the active players without saying whose it is. */
+    fun outputOn(): Boolean = false
     fun observe(changed: () -> Unit): Closeable
     fun execute(target: MediaTarget, action: MediaAction, value: Int?, effectId: Long?): Boolean
     fun gesture(target: MediaTarget, action: AirPodsMediaGesture): Boolean

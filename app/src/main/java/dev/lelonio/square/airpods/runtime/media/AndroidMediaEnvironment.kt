@@ -156,12 +156,13 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             .getOrDefault(false)
     }
 
-    /** Asked only while the player we would resume is paused: an active player is another app's.
-     * Android names no app here. The usage keeps sounds of the system and of the keyboard out. */
-    override fun otherMediaPlaying(): Boolean = audio.isMusicActive && audio.activePlaybackConfigurations.any {
+    /** Android names no app here, but we know whether our own output is on: also while our player is
+     * paused, since a renderer may leave it so. One active player is then ours, any other is not.
+     * The usage keeps sounds of the system and of the keyboard out. */
+    override fun otherMediaPlaying(): Boolean = audio.isMusicActive && audio.activePlaybackConfigurations.count {
         it.audioAttributes.usage in setOf(android.media.AudioAttributes.USAGE_MEDIA,
             android.media.AudioAttributes.USAGE_GAME, android.media.AudioAttributes.USAGE_UNKNOWN)
-    }
+    } > if (runCatching { local?.outputOn() }.getOrNull() == true) 1 else 0
 
     override fun musicOnPair(): Boolean = pair?.let { audio.musicGoesTo(app, it) } == true
 

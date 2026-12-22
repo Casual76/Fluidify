@@ -175,6 +175,35 @@ class PlaybackAirPodsMediaBridgeTest {
             assertTrue("a real move still is one", f.provider.read(pair)!!.volumeRevision > after.volumeRevision)
         } finally { f.provider.close() }
     }
+    /** B-10: a command of the person is told apart from what the player does by itself. */
+    @Test fun onlyTheSessionAndTheGesturesCountAsCommandsOfThePerson() {
+        val f = Fixture()
+        try {
+            f.route = route()
+            fun commands() = f.provider.read(pair)!!.commandRevision
+            val start = commands()
+            f.sink.command() // focus, a next track, the app itself
+            assertTrue(f.provider.execute(f.provider.read(pair)!!.target, MediaAction.PAUSE, null, 21))
+            assertEquals(start, commands())
+            f.provider.sessionPlayer.play()
+            assertEquals(start + 1, commands())
+            f.provider.sessionPlayer.seekToNextMediaItem()
+            assertEquals(start + 2, commands())
+            assertTrue(f.provider.gesture(f.provider.read(pair)!!.target, dev.lelonio.square.airpods.runtime.AirPodsMediaGesture.NEXT))
+            assertEquals(start + 3, commands())
+        } finally { f.provider.close() }
+    }
+    /** B-5: the renderer can stay on while the player is paused. */
+    @Test fun ourOutputIsKnownToBeOnWhateverThePlayerSays() {
+        val f = Fixture()
+        try {
+            f.raw.playing = false
+            assertTrue(f.provider.outputOn())
+            f.track.pause()
+            assertFalse(f.provider.outputOn())
+        } finally { f.provider.close() }
+        assertFalse(f.provider.outputOn())
+    }
     @Test fun aSettingThatIsNotTheVolumeWakesNobody() {
         val f = Fixture()
         var changes = 0

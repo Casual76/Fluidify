@@ -58,6 +58,7 @@ object PlaybackAirPodsMediaBridge : LocalAirPodsMediaBridge {
     }
     override fun read(pair: PairAddress): MediaCandidate? = runCatching { provider?.read(pair) }.getOrNull()
         .also { latestReadTarget = it?.target }
+    override fun outputOn() = runCatching { provider?.outputOn() }.getOrNull() == true
     override fun observe(changed: () -> Unit): Closeable {
         observers.add(changed)
         return Closeable { observers.remove(changed) }
@@ -316,6 +317,8 @@ internal class PlaybackAirPodsProvider(
         observers.add(changed)
         return Closeable { observers.remove(changed) }
     }
+    private fun currentRoute() = routeSnapshot() ?: exoOutput?.read()
+    override fun outputOn() = !closed && currentRoute()?.active == true
     override fun read(pair: PairAddress): MediaCandidate? {
         if (closed) return null
         if (this.pair != pair) { evidence.invalidate(); revokeTransport(); revokeVolume(); this.pair = pair }
@@ -325,7 +328,7 @@ internal class PlaybackAirPodsProvider(
         }
         val remote = remotePlayback()
         val playing = raw.isPlaying
-        val route = routeSnapshot() ?: exoOutput?.read()
+        val route = currentRoute()
         val devices = runCatching { connectedDeviceIds?.invoke() ?: manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.id }.toSet() }
             .getOrDefault(emptySet())
         // Exo may publish PLAYING before its existing AudioTrack resumes. Preserve only the
