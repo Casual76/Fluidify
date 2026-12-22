@@ -119,6 +119,24 @@ class I09CollectionSearchUiTest {
     @Test fun gridDownloadFilterContainsAnUnsavedAlbum() = orphanDownload(true)
     @Test fun listDownloadFilterContainsAnUnsavedAlbum() = orphanDownload(false)
 
+    /** F-15: taken out of Liked Songs by a press on the wrong row, the song had no way back but finding the row again. */
+    @Test fun aSongTakenOutOfLikedSongsIsOfferedBack() {
+        val liked = CatalogPlaylist("spotify:user:a:collection", "Preferiti", editable = null)
+        val other = CatalogPlaylist("spotify:playlist:1", "Estate", editable = true)
+        val input = mutableStateOf(MainViewModel.AddToPlaylistState(open = true, trackUri = "spotify:track:t",
+            trackTitle = "Captured track", playlists = listOf(other, liked), removed = liked.name))
+        val selections = mutableListOf<CatalogPlaylist>()
+        compose.setContent { Host { PlaylistPicker(input.value, onSelect = { selections += it }) } }
+        compose.onNodeWithText(context.getString(R.string.undo)).assertExists().performClick()
+        compose.runOnIdle {
+            assertSame(liked, selections.single())
+            // Only what can be taken back: a song that has just gone into a list is not offered out of it.
+            input.value = input.value.copy(removed = null, done = liked.name, liked = true)
+        }
+        compose.onNodeWithText(context.getString(R.string.added_to, liked.name)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.undo)).assertDoesNotExist()
+    }
+
     @Test fun pickerSearchKeepsLikedDestinationAndBusyReceiptState() {
         val liked = CatalogPlaylist("spotify:user:a:collection", "Preferiti", editable = null)
         val distant = CatalogPlaylist("spotify:playlist:121", "Caffè dopo pagina 100", editable = true)
