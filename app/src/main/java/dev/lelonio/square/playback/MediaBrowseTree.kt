@@ -957,10 +957,7 @@ class MediaBrowseTree private constructor(
                 // Insertion already happened on the destination. Media3 must not add the items again.
                 mutableListOf()
             } catch (failure: I06QueueSourceMismatch) {
-                // Said with what is playing now (R-24): the listener only sees a song that was not added.
-                val file = live().currentMediaItem?.mediaId?.let(dev.lelonio.square.data.LocalLibrary::isLocal) == true
-                android.widget.Toast.makeText(strings,
-                    if (file) R.string.rete_coda_file_davanti else R.string.rete_coda_spotify_davanti,
+                android.widget.Toast.makeText(strings, i06SourceMismatchText(live().currentMediaItem?.mediaId),
                     android.widget.Toast.LENGTH_LONG).show()
                 throw failure
             }
