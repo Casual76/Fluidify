@@ -524,12 +524,10 @@ internal fun QueueList(
     // (B-2). It is told to stay where it is instead, and told here, between the new order and its first
     // measure: asked for when the engine moves the row, the request was spent on the next step of the
     // scrolling, which still measures the old order. To be taken away when the engine does it by itself.
+    //
+    // Under a finger only (N-3). TalkBack moves a row with no finger on it, and there the list has to go after it:
+    // held still, the first row on screen went up out of it, and the voice was left on nothing.
     val lastMove = remember { intArrayOf(0) }
-    SideEffect {
-        if (lastMove[0] == order.moves) return@SideEffect
-        lastMove[0] = order.moves
-        if (order.pending) listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
-    }
     val byKey = remember(keys, queue) { keys.zip(queue).toMap() }
 
     // The engine's reordering (G2-21): the row lifts over its neighbours, they make room at half a row, the
@@ -545,6 +543,13 @@ internal fun QueueList(
         },
         canMoveTo = { it >= order.fixed },
     )
+    SideEffect {
+        if (lastMove[0] == order.moves) return@SideEffect
+        lastMove[0] = order.moves
+        if (order.pending && reorder.isDragging) {
+            listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }
+    }
     LaunchedEffect(reorder.isDragging) { onReorderingChange(reorder.isDragging) }
     LaunchedEffect(reorder.isDragging, order.pending) {
         if (reorder.isDragging || !order.pending) return@LaunchedEffect
@@ -640,7 +645,7 @@ internal fun QueueRow(
     /** The grip at the end, with whatever the list has hung on it. */
     handle: @Composable () -> Unit = { QueueHandle() },
 ) {
-    val waiting: @Composable RowScope.(() -> Unit) -> Unit = { _ ->
+    val waiting: @Composable RowScope.((() -> Unit)?) -> Unit = { _ ->
         Box(
             Modifier
                 .size(QueueTouchTarget)

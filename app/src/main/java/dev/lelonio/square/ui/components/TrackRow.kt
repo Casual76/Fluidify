@@ -68,7 +68,8 @@ import dev.lelonio.square.ui.theme.pageWash
  * one ink sure to be hard to read.
  *
  * **Two ways into its menu**, and the row has room for both. [actions] is what the long press opens, lifting
- * this very row; [trailing] is handed the same opening, for the «…» at the end of the row.
+ * this very row; [trailing] is handed the same opening, for the «…» at the end of the row. A row with no
+ * actions has no menu, and hands over nothing: there is no way to draw a «…» that does not answer.
  *
  * The row is as wide as it is given and has no margins of its own: a page adds [TrackRowDefaults.Margin].
  */
@@ -98,8 +99,8 @@ internal fun TrackRow(
     contentPadding: PaddingValues = TrackRowDefaults.ContentPadding,
     /** Small marks a list adds before the names, after the row's own. */
     marks: (@Composable RowScope.() -> Unit)? = null,
-    /** The end of the row: the «…», a cross, a handle. */
-    trailing: (@Composable RowScope.(openMenu: () -> Unit) -> Unit)? = null,
+    /** The end of the row: the «…», a cross, a handle. What it is handed is null when there is no menu to open. */
+    trailing: (@Composable RowScope.(openMenu: (() -> Unit)?) -> Unit)? = null,
 ) {
     val menu = rememberFluidContextMenu(actions = { actions })
     val haptics = LocalFluidHaptics.current
@@ -205,7 +206,7 @@ internal fun TrackRow(
             }
         }
 
-        trailing?.invoke(this, openMenu)
+        trailing?.invoke(this, openMenu.takeIf { actions.isNotEmpty() })
     }
 }
 

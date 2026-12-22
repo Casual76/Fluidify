@@ -556,6 +556,44 @@ class Lettore2112PlayerTest {
             explicit = it == 1)
     }
 
+    /** N-3: moved by TalkBack, with no finger on it, a row takes the list along. */
+    @Test fun aRowMovedUpWithTalkBackStaysOnScreen() {
+        val rows = mutableStateOf(queue(40))
+        val list = androidx.compose.foundation.lazy.LazyListState(firstVisibleItemIndex = 10)
+        val asked = mutableListOf<Pair<Int, Int>>()
+        compose.setContent { Host(400, 800, motion = 0f) {
+            QueueList(rows.value, {}, {}, listState = list, onMove = { from, to -> asked += from to to })
+        } }
+        compose.waitForIdle()
+        val row = compose.onNode(hasText("Brano 10") and hasClickAction())
+        repeat(3) { step ->
+            val up = row.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+                .single { it.label == context.getString(R.string.wf_i13_move_up) }
+            compose.runOnIdle { up.action() }
+            compose.waitForIdle()
+            assertEquals("asked for", 10 - step to 9 - step, asked.last())
+            // Before the player has answered, and after.
+            row.assertIsDisplayed()
+            rows.value = rows.value.toMutableList().apply { add(9 - step, removeAt(10 - step)) }.mapIndexed { index, entry -> entry.copy(index = index) }
+            compose.waitForIdle()
+            row.assertIsDisplayed()
+        }
+    }
+
+    /** The common row: with nothing in its menu, it has no menu to hand over. */
+    @Test fun aRowWithNoActionsHasNoMenuToOpen() {
+        var handed = mutableListOf<Boolean>()
+        compose.setContent { Host(400, 300, motion = 0f) {
+            for (actions in listOf(emptyList(), listOf(dev.antigravity.fluidengine.ui.fluid.FluidContextAction("Radio") {}))) {
+                dev.lelonio.square.ui.components.TrackRow("Notturno sul lago", "Aurora Viola", null, onClick = {}, actions = actions,
+                    trailing = { open -> androidx.compose.runtime.SideEffect { handed += open != null } })
+            }
+        } }
+        compose.waitForIdle()
+        assertEquals(setOf(false, true), handed.toSet())
+        assertEquals(false, handed.first())
+    }
+
     @Test fun aRowIsLiftedByItsHandleAndTheQueueHearsOfOneMove() {
         val rows = mutableStateOf(queue(6))
         val moves = mutableListOf<Pair<Int, Int>>()
