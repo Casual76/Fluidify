@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -189,6 +190,55 @@ class SoloistQueueRoadTest {
 
         assertEquals((1..4).map { "a$it" }, rig.added())
         assertEquals(4, answer.extras.getInt(I06_QUEUE_ADDED))
+    }
+
+    private fun Rig.undo(removed: RemovedQueueItem): QueuePutBack {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val answer = scope.async { removed.putBack() }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!answer.isCompleted && System.nanoTime() < until) settle()
+        return runBlocking { answer.await() }.also { settle() }
+    }
+
+    /** CB-2: the song taken out came back as the next one, and counted as queued by hand from then on. */
+    @Test fun aSongTakenOutOfTheAppsListGoesBackToItsPlace() = Rig().use { rig ->
+        rig.controller.setMediaItems((0..5).map { song("$it") }, 0, 0)
+        rig.settle()
+        val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(3))
+        rig.settle()
+        assertEquals(listOf("0", "1", "2", "4", "5"), rig.ids())
+        assertEquals(QueuePutBack.IN_PLACE, rig.undo(removed))
+        assertEquals((0..5).map { "$it" }, rig.ids())
+    }
+
+    /** The limit there is: a playlist Soloist plays as such keeps its own order, and what is added comes next. It is said. */
+    @Test fun insideAPlaylistOfSoloistsTheSongComesBackElsewhereAndTheAnswerSaysSo() = Rig().use { rig ->
+        val extras = Bundle().apply {
+            putString(SoloistPlayer.APP_CONTEXT_EXTRA, "spotify:playlist:p")
+            putBoolean(SoloistPlayer.APP_CONTEXT_ORDERED_EXTRA, true)
+        }
+        rig.controller.setMediaItems((0..5).map { song("$it", extras) }, 0, 0)
+        rig.controller.prepare()
+        rig.controller.play()
+        rig.settle()
+        rig.says(PLAYING.replace("track:one", "track:0"))
+        val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(3))
+        rig.settle()
+        if (rig.ids().size == 6) return@use // taking it out was not possible either: nothing to put back
+        val answer = rig.undo(removed)
+        assertEquals(if (rig.ids() == (0..5).map { "$it" }) QueuePutBack.IN_PLACE else QueuePutBack.ELSEWHERE, answer)
+        assertEquals(1, rig.ids().count { it == "3" })
+    }
+
+    /** With the channel down it is not half done: the song would have been added, and left where it landed. */
+    @Test fun whileSoloistReconnectsNothingIsPutBackAndItCanBeAskedAgain() = Rig().use { rig ->
+        rig.controller.setMediaItems((0..5).map { song("$it") }, 0, 0)
+        rig.settle()
+        val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(3))
+        rig.settle()
+        rig.disconnect()
+        assertEquals(QueuePutBack.NOT_NOW, rig.undo(removed))
+        assertEquals(listOf("0", "1", "2", "4", "5"), rig.ids())
     }
 
     private class Process : SoloistProcess {

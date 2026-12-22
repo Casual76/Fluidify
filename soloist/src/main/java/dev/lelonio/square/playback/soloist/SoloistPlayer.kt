@@ -2030,6 +2030,9 @@ class SoloistPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    /** Soloist can be told something now: its channel is up. */
+    val reachable: Boolean get() = engine.controlTicket() != null
+
     /** Told how many of the songs being added were taken; see [enqueue]. */
     private var counting: Added? = null
 

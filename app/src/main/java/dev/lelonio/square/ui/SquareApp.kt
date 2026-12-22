@@ -2305,10 +2305,18 @@ fun SquareApp(
                     // At once, and offered back: a swipe is easily one row off (F-15).
                     displayedQueue.remove(index)?.let { removed ->
                         scope.launch {
-                            val said = context.getString(R.string.queue_removed,
-                                removed.title.ifBlank { context.getString(R.string.unnamed) })
-                            if (notifications.offerUndo(context, said, "queue-removal") && !removed.putBack()) {
-                                say(R.string.action_failed_retry, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, "queue-removal")
+                            val title = removed.title.ifBlank { context.getString(R.string.unnamed) }
+                            val group = "queue-removal"
+                            if (!notifications.offerUndo(context, context.getString(R.string.queue_removed, title), group)) return@launch
+                            var back = removed.putBack()
+                            while (back == dev.lelonio.square.playback.QueuePutBack.NOT_NOW &&
+                                notifications.offerRetry(context, context.getString(R.string.action_failed), group)) back = removed.putBack()
+                            when (back) {
+                                dev.lelonio.square.playback.QueuePutBack.ELSEWHERE -> notifications.show(AppNotices.notification(
+                                    context.getString(R.string.queue_back_elsewhere, title), dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info, group))
+                                dev.lelonio.square.playback.QueuePutBack.GONE ->
+                                    say(R.string.queue_back_gone, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, group)
+                                else -> Unit
                             }
                         }
                     }

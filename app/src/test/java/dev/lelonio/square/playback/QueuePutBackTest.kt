@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package dev.lelonio.square.playback
+
+import android.content.Context
+import android.os.Looper
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.util.concurrent.ListenableFuture
+import dev.lelonio.square.data.AccountLocalDataFixture
+import dev.lelonio.square.data.CatalogTrack
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * CB-2: «Undo» in the queue down the road the app takes, a [MediaController] over the session, with the built-in
+ * player. Straight on the player it always worked: it was the controller's own guess that hid the song in the wrong place.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = PlaybackCoherenceTest.Host::class)
+class QueuePutBackTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private val songs = (0 until 30).map { CatalogTrack("spotify:track:$it", "Song $it", "Artist", durationMs = 180_000) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val queue = PlayQueue()
+    private val player by lazy {
+        LibrespotPlayer(context, Looper.getMainLooper(), queue, fadeOutThen = { it() }, fadeIn = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> }, refreshRemoteState = {},
+            airPodsPauseCommand = {}, airPodsPlayCommand = {}).also { it.shutdownEngineOnRelease = false }
+    }
+    private val fixture = AccountLocalDataFixture().also { runBlocking { it.connect() } }
+    private val session by lazy {
+        MediaLibrarySession.Builder(context, player, MediaBrowseTree(context, scope, object : SessionLikedTracks {
+            override suspend fun isLiked(uri: String) = false
+            override suspend fun set(uri: String, liked: Boolean) = Unit
+        }, fixture.accounts)).setId(java.util.UUID.randomUUID().toString()).build()
+    }
+    private val controller by lazy { await(MediaController.Builder(context, session.token).buildAsync()) }
+
+    @After fun release() {
+        controller.release(); session.release(); player.release(); scope.cancel()
+        settle()
+    }
+
+    private fun settle() = repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(2) }
+    private fun <T> await(future: ListenableFuture<T>): T {
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!future.isDone && System.nanoTime() < until) shadowOf(Looper.getMainLooper()).idle()
+        return future.get(1, TimeUnit.SECONDS)
+    }
+
+    private fun play(count: Int, at: Int = 0) {
+        controller.setMediaItems(songs.take(count).map { it.toQueueItem() }, at, 0)
+        settle()
+    }
+    private fun queueByHand(vararg which: Int) = which.forEach {
+        controller.addMediaItem(songs[it].toQueueItem(playNext = true)); settle()
+    }
+    private fun ids() = queue.items.map { it.uri.substringAfterLast(':').toInt() }
+    private fun shown() = (0 until controller.mediaItemCount).map { controller.getMediaItemAt(it).mediaId.substringAfterLast(':').toInt() }
+    private fun takeOut(index: Int) = checkNotNull(DisplayedPlaybackQueue(controller).remove(index)).also { settle() }
+    private fun undo(removed: RemovedQueueItem): QueuePutBack {
+        val answer = scope.async { removed.putBack() }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!answer.isCompleted && System.nanoTime() < until) settle()
+        return runBlocking { answer.await() }.also { settle() }
+    }
+
+    @Test fun aSongOfTheListGoesBackToItsPlace() {
+        play(6)
+        val removed = takeOut(3)
+        assertEquals(listOf(0, 1, 2, 4, 5), ids())
+        assertEquals(QueuePutBack.IN_PLACE, undo(removed))
+        assertEquals((0..5).toList(), ids())
+        assertEquals("and the app shows what the player has", ids(), shown())
+    }
+
+    @Test fun aSongQueuedByHandGoesBackBeforeTheOthers() {
+        play(3)
+        queueByHand(10, 11, 12)
+        assertEquals(listOf(0, 10, 11, 12, 1, 2), ids())
+        val removed = takeOut(1)
+        assertEquals(QueuePutBack.IN_PLACE, undo(removed))
+        assertEquals(listOf(0, 10, 11, 12, 1, 2), ids())
+        assertEquals(ids(), shown())
+    }
+
+    /** CB-6: the same playlist opened again has the same songs side by side, and the song is already there. */
+    @Test fun aQueueChosenAgainIsAnotherQueue() {
+        play(6)
+        val removed = takeOut(3)
+        play(6, at = 1)
+        assertEquals(QueuePutBack.GONE, undo(removed))
+        assertEquals((0..5).toList(), ids())
+    }
+}

@@ -27,6 +27,7 @@ import dev.lelonio.square.ui.player.QueueList
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.After
 import org.junit.Assert.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -323,7 +324,7 @@ class PlaybackCoherenceTest {
         assertEquals(listOf(0, 1, 2, 4).map { tracks[it].uri }, p.queue.items.map { it.uri })
         DisplayedPlaybackQueue(p.player).move(3, 2)
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(removed.putBack())
+        assertEquals(QueuePutBack.IN_PLACE, runBlocking { removed.putBack() })
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("before the song it stood before", listOf(0, 1, 3, 4, 2).map { tracks[it].uri }, p.queue.items.map { it.uri })
     }
@@ -339,7 +340,7 @@ class PlaybackCoherenceTest {
         val at = queued.indexOf(tracks[10].uri)
         val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(at))
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(removed.putBack())
+        assertEquals(QueuePutBack.IN_PLACE, runBlocking { removed.putBack() })
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(queued, p.queue.items.map { it.uri })
     }
@@ -348,13 +349,13 @@ class PlaybackCoherenceTest {
         val p = producer()
         val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(3))
         restore(p.player, SavedPlayback(tracks.drop(100).take(5), index = 1, positionMs = 0))
-        assertFalse(removed.putBack())
+        assertEquals(QueuePutBack.GONE, runBlocking { removed.putBack() })
         assertEquals(5, p.queue.items.size)
 
         var epoch = 7L
         val again = checkNotNull(DisplayedPlaybackQueue(p.player, null, epoch, { epoch }, { null }).remove(3))
         epoch = 8L
-        assertFalse(again.putBack())
+        assertEquals(QueuePutBack.GONE, runBlocking { again.putBack() })
         assertEquals(4, p.queue.items.size)
     }
 }
