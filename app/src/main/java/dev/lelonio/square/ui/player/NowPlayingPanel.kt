@@ -135,6 +135,8 @@ fun NowPlayingPanel(
      * back at the other end is the one thing the morph is there to avoid.
      */
     lyrics: dev.lelonio.square.data.Lyrics? = null,
+    /** The words of this song are on their way: the place of the last one's is kept for them. */
+    lyricsLoading: Boolean = false,
     /**
      * False from the first pixel of the journey.
      *
@@ -515,6 +517,7 @@ fun NowPlayingPanel(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .foldHeight { 1f - ext01() },
+                                    loading = lyricsLoading,
                                 )
                                 Text(
                                     text = state.title,

@@ -2580,6 +2580,7 @@ fun SquareApp(
                                 // The same fetch the window reads: one request
                                 // per track, two places it is shown.
                                 lyrics = lyrics,
+                                lyricsLoading = lyricsLoading,
                                 reach = reachState,
                                 geometry = geometry,
                                 // The words and the queue, live: the full
@@ -2743,6 +2744,7 @@ fun SquareApp(
                                         // Carried, where the clip and the
                                         // backdrop are not: see the parameter.
                                         lyrics = lyrics,
+                                        lyricsLoading = lyricsLoading,
                                         reach = reachState,
                                         geometry = geometry,
                                         // A still of the words and the queue:

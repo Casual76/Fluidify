@@ -181,6 +181,88 @@ class Lettore2112VerseTest {
         assertTrue("glass under the first letter: ${Integer.toHexString(corner)}", android.graphics.Color.green(corner) > 60)
     }
 
+    // ------------------------------------------------------------------ A-12, A-13, A-20
+
+    private val timed = Lyrics(listOf(LyricLine(0L, "Una luce attraversa il lago")), synced = true)
+
+    /** From a song with timed words to another: the place is kept while the second one's are on their way. */
+    @Test fun thePlaceOfTheVerseIsKeptBetweenTwoSongs() {
+        val lyrics = mutableStateOf<Lyrics?>(timed)
+        val loading = mutableStateOf(false)
+        compose.setContent {
+            Host {
+                Column(Modifier.fillMaxSize()) {
+                    SungLineCapsule(lyrics.value, remember { mutableLongStateOf(1_000L) }, isPlaying = false, wanted = true,
+                        loading = loading.value, onPicture = { false }, onOpenLyrics = {})
+                    Box(Modifier.testTag("title"))
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        pass(1_500)
+        fun title() = compose.onNodeWithTag("title").fetchSemanticsNode().positionInRoot.y
+        val open = title()
+        assertTrue("a place: $open", open > 40f)
+        fun steady(ms: Long, what: String) = repeat((ms / 50).toInt()) {
+            compose.mainClock.advanceTimeBy(50); compose.waitForIdle()
+            assertEquals(what, open, title(), 1.5f)
+        }
+        compose.runOnIdle { lyrics.value = null; loading.value = true }
+        steady(2_500, "while the words of the next are looked for")
+        compose.runOnIdle { lyrics.value = timed.copy(lines = listOf(LyricLine(0L, "Marea"))); loading.value = false }
+        steady(1_000, "when they come")
+        // And a song without any gives it back, once.
+        compose.runOnIdle { lyrics.value = null; loading.value = true }
+        steady(500, "again")
+        compose.runOnIdle { loading.value = false }
+        pass(1_500)
+        assertEquals(0f, title(), 1f)
+    }
+
+    /** A solo after a verse of three rows: the place is one row, and not a hole of three. */
+    @Test fun aSoloLeavesOneRowAndNotThree() {
+        val lyrics = Lyrics(listOf(LyricLine(1_000L, "Una luce"), LyricLine(5_000L, long), LyricLine(9_000L, "")), synced = true)
+        val position = mutableLongStateOf(2_000L)
+        compose.setContent {
+            Host {
+                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                    SungLineCapsule(lyrics, position, isPlaying = false, wanted = true, onPicture = { false }, onOpenLyrics = {})
+                    Box(Modifier.testTag("title"))
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        pass(1_500)
+        // Where what stands under it begins, which is what a hole is made of.
+        fun height() = compose.onNodeWithTag("title").fetchSemanticsNode().positionInRoot.y
+        val row = height()
+        compose.runOnIdle { position.longValue = 6_000L }
+        pass(1_500)
+        assertTrue("three rows: ${height()} against $row", height() > row * 1.7f)
+        compose.runOnIdle { position.longValue = 10_000L }
+        pass(500)
+        assertTrue("not at once: the next verse may be there already", height() > row * 1.7f)
+        pass(3_500)
+        assertEquals("the place of one row", row, height(), 2f)
+    }
+
+    /** On a tablet, between two verses: no button without a name. */
+    @Test @Config(qualifiers = "it-rIT-w1280dp-h800dp-mdpi") fun betweenTwoVersesThereIsNothingToPress() {
+        val lyrics = Lyrics(listOf(LyricLine(0L, "Una luce"), LyricLine(81_000L, ""), LyricLine(200_000L, "Marea")), synced = true)
+        compose.setContent {
+            Host(motion = 0f) { Box(Modifier.requiredSize(1280.dp, 800.dp)) { Screen(lyrics = lyrics) } }
+        }
+        compose.mainClock.autoAdvance = false
+        pass(3_000)
+        val nameless = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().filter { node ->
+            val said = node.config
+            androidx.compose.ui.semantics.SemanticsProperties.ContentDescription !in said &&
+                said.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.none { it.isNotBlank() } &&
+                androidx.compose.ui.semantics.SemanticsProperties.StateDescription !in said
+        }
+        assertEquals("$nameless", 0, nameless.size)
+    }
+
     // ------------------------------------------------------------------ B-13
 
     @Test fun aLongerVerseWaitsForTheGlass() {

@@ -1184,7 +1184,8 @@ fun PlayerScreen(
                                 tight = tight,
                                 state = state, positionMs = positionMs, panel = panel,
                                 onSelectPanel = { panel = it }, controlsScroll = controlsScroll,
-                                lyrics = lyrics, immersive = immersive, onPicture = { canvas != null },
+                                lyrics = lyrics, lyricsLoading = lyricsLoading, immersive = immersive,
+                                onPicture = { canvas != null },
                                 onOpenArtist = { uri, name -> onCollapse(); onOpenUri(uri, name) },
                                 onOpenAlbum = albumOpener(state, onCollapse, onOpenAlbum),
                                 onTogglePlay = onTogglePlay, onNext = onNext, onPrevious = onPrevious,
@@ -1283,6 +1284,7 @@ fun PlayerScreen(
                             // or that goes when the letters grow, is a rule
                             // nobody can learn.
                             wanted = panel == PlayerPanel.NONE,
+                            loading = lyricsLoading,
                             // The same question the title's own capsule asks,
                             // asked the same way; see GlassSurface.
                             onPicture = { canvas != null },
@@ -1445,6 +1447,7 @@ private fun TabletPlayerControls(
     onSelectPanel: (PlayerPanel) -> Unit,
     controlsScroll: androidx.compose.foundation.ScrollState,
     lyrics: dev.lelonio.square.data.Lyrics?,
+    lyricsLoading: Boolean,
     immersive: Boolean,
     onPicture: () -> Boolean,
     onOpenArtist: (String, String) -> Unit,
@@ -1493,18 +1496,20 @@ private fun TabletPlayerControls(
                 // on the way the slab travels, so the two are one movement.
                 if (!compact) {
                     val sungRoom = animateFloatAsState(
-                        targetValue = if (lyrics?.synced == true && panel == PlayerPanel.NONE) 1f else 0f,
+                        targetValue = if (rememberVersePlace(lyrics, lyricsLoading) && panel == PlayerPanel.NONE) 1f else 0f,
                         animationSpec = FluidMotion.tuned(FluidMotion.DampingChrome, FluidMotion.ResponseSmooth),
                         label = "sung-room",
                     )
                     val sungShown by remember(sungRoom) { derivedStateOf { sungRoom.value > 0.001f } }
                     if (sungShown) {
+                        // Between two verses there is nothing to press: TalkBack found a button with no name (A-20).
+                        var singing by remember { mutableStateOf(false) }
                         Box(
                             Modifier.fillMaxWidth().foldHeight { sungRoom.value }.heightIn(min = 48.dp)
-                                .plainClickable { onSelectPanel(PlayerPanel.LYRICS) },
+                                .then(if (singing) Modifier.plainClickable { onSelectPanel(PlayerPanel.LYRICS) } else Modifier),
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            SungLineLabel(lyrics, positionMs, state.isPlaying)
+                            SungLineLabel(lyrics, positionMs, state.isPlaying, loading = lyricsLoading, onSinging = { singing = it })
                         }
                     }
                 }

@@ -36,6 +36,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.Dp
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * The line being sung, on the player rather than in the lyrics.
@@ -59,9 +62,28 @@ private const val LINE_OUT_MS = 190
 private val VerseAir = 11.dp
 private val LabelAir = 6.dp
 
+/** How long after a verse its place is given back, in a song that has stopped singing (A-13). */
+private const val VERSE_REST_MS = 1_400L
+
 /** And how long the line itself takes to arrive on the player, or leave it. */
 private const val LINE_ENTER_MS = 320
 private const val LINE_EXIT_MS = 200
+
+/**
+ * Whether the player keeps a place for the line being sung: for the whole of a song with timed words (G2-10).
+ *
+ * And across the change of one, while the words of the next are on their way (A-12): between two songs that both
+ * have them the place used to close and open again, and the cover breathed twice for nothing. If the next one has
+ * none it closes then, which is once.
+ */
+@Composable
+internal fun rememberVersePlace(lyrics: Lyrics?, loading: Boolean): Boolean {
+    val timed = lyrics?.synced == true
+    // A plain array for the reason `held` is one, below.
+    val kept = remember { booleanArrayOf(false) }
+    if (!loading) kept[0] = timed
+    return timed || (loading && kept[0])
+}
 
 /**
  * Which line of [lyrics] is being sung, or null when there is nothing to say.
@@ -115,9 +137,18 @@ private fun SungLineText(
     val held = remember { arrayOf("") }
     val text = line?.takeIf { it.isNotBlank() }
     if (text != null) held[0] = text
+    // A verse of three rows left a hole of three rows for the whole of the solo after it (A-13). Once it is gone,
+    // and a next one has not come at once, the place goes back to the one row it is for the rest of the song.
+    var resting by remember { mutableStateOf(false) }
+    LaunchedEffect(text == null) {
+        resting = false
+        if (text != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(VERSE_REST_MS)
+        resting = true
+    }
 
     AnimatedContent(
-        targetState = text ?: held[0],
+        targetState = text ?: if (resting) "" else held[0],
         transitionSpec = {
             fadeIn(FluidMotion.fadeIn(LINE_IN_MS))
                 .togetherWith(fadeOut(FluidMotion.fadeOut(LINE_OUT_MS)))
@@ -199,12 +230,15 @@ internal fun SungLineCapsule(
     isPlaying: Boolean,
     /** False while a panel is open: the whole lyric, or a list that needs the room. */
     wanted: Boolean,
+    /** The words of this song are on their way; see [rememberVersePlace]. */
+    loading: Boolean = false,
     /** Whether the capsule stands on a clip; see GlassSurface. */
     onPicture: () -> Boolean,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sung by rememberSungLine(lyrics, positionMs, isPlaying)
+    // Out of sight behind a panel, its clock has nobody to count for (A-21).
+    val sung by rememberSungLine(lyrics, positionMs, isPlaying && wanted)
 
     // The room is the song's, and not the line's (G2-10).
     //
@@ -213,7 +247,7 @@ internal fun SungLineCapsule(
     // with timed lyrics now keeps the place for the whole of it; what comes and goes is only the capsule, in
     // a fade, holding the size of the last thing it said. The place itself opens and closes on a spring, with
     // nothing cut by its edge: when the lyrics arrive, and when the whole of them is on the stage instead.
-    val timed = wanted && lyrics?.synced == true
+    val timed = rememberVersePlace(lyrics, loading) && wanted
     val room = rememberShare(timed)
     val present by remember(room) { derivedStateOf { room.value > 0f } }
     if (!timed && !present) return
@@ -298,10 +332,15 @@ internal fun SungLineLabel(
     positionMs: State<Long>,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    /** The words of this song are on their way; see [rememberVersePlace]. */
+    loading: Boolean = false,
+    /** Told whether there is a verse, for whoever makes a button of it. */
+    onSinging: (Boolean) -> Unit = {},
 ) {
     val sung by rememberSungLine(lyrics, positionMs, isPlaying)
+    androidx.compose.runtime.SideEffect { onSinging(sung != null) }
     // A place of its own for as long as the song has timed words, like the capsule's: see there.
-    val timed = lyrics?.synced == true
+    val timed = rememberVersePlace(lyrics, loading)
     val room = rememberShare(timed)
     val present by remember(room) { derivedStateOf { room.value > 0f } }
     if (!timed && !present) return
