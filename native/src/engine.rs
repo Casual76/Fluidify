@@ -1233,6 +1233,8 @@ pub(crate) mod host_device {
         engine.spirc = Some(spirc);
         CONNECTED.store(true, Ordering::SeqCst);
         SPIRC_KNOWS.store(false, Ordering::SeqCst);
+        // What another test left on its way to its own device is not on its way to this one.
+        ADOPTION_PENDING.store(false, Ordering::SeqCst);
         commands
     }
 
