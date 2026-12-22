@@ -120,7 +120,9 @@ class SettingsPagesUiTest {
     @Test fun theWayOutIsThereWhenTheLibraryDidNotLoad() {
         library = MainViewModel.UiState.Failed("No network")
         show(SettingsPage.Account)
-        compose.onNodeWithText(word(R.string.not_connected)).assertDoesNotExist()
+        // Its own words: «not connected» is also said of the listening history, further down.
+        compose.onNodeWithText(word(R.string.log_in_to_resume), substring = true).assertDoesNotExist()
+        compose.onNodeWithText("No network", substring = true).assertIsDisplayed()
         reach(word(R.string.log_out))
         compose.onNodeWithText(word(R.string.log_out)).performClick()
         compose.onNodeWithText(word(R.string.log_out_keeps)).assertIsDisplayed()
@@ -141,7 +143,7 @@ class SettingsPagesUiTest {
     @Test fun nobodySignedInHasNoWayOut() {
         library = MainViewModel.UiState.Failed("Cancelled")
         show(SettingsPage.Account, signedIn = false)
-        compose.onNodeWithText(word(R.string.not_connected)).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.log_in_to_resume), substring = true).assertIsDisplayed()
         compose.onNodeWithText(word(R.string.log_out)).assertDoesNotExist()
     }
 
