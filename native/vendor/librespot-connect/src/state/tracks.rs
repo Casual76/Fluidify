@@ -362,6 +362,21 @@ impl<'ct> ConnectState {
         SpotifyUri::from_uri(next).ok()
     }
 
+    /// LOCAL PATCH (Fluidify): whether a crossfade can end the current track
+    /// early: only another track can fade in under it. With nothing to follow,
+    /// or the same one again (on repeat, a list of one, twice in a row), there
+    /// is one decoder and nothing to mix, and the track plays to its real end.
+    pub fn another_track_follows(&self) -> bool {
+        if self.repeat_track() {
+            return false;
+        }
+        let current = self.current_track(|t| t.uri.as_str());
+        self.next_tracks()
+            .iter()
+            .find(|t| !t.uid.starts_with(IDENTIFIER_DELIMITER) && !t.is_unavailable())
+            .is_some_and(|t| t.uri != current)
+    }
+
     pub fn has_next_tracks(&self, min: Option<usize>) -> bool {
         if let Some(min) = min {
             self.next_tracks().len() >= min

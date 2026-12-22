@@ -2178,6 +2178,19 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 1 true 0"), asked)
     }
 
+    /** B-8: a song on repeat cannot fade into itself, and is heard to its end each time. */
+    @Test fun aSongOnRepeatPlaysToItsEnd() = withoutADevice { player, asked ->
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        main.idle()
+        player.onEvent("end_of_track", tracks[0].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+        main.idle()
+        assertEquals("six seconds before the end", emptyList<String>(), asked)
+        assertTrue(player.isPlaying)
+        player.onEvent("end_of_track", tracks[0].uri, 0L)
+        main.idle()
+        assertEquals(listOf("load 0 true 0"), asked)
+    }
+
     /** R-23: with no engine a Play is given up, and the queue is still there. */
     @Test fun aPlayWithNoEngineIsGivenUp() {
         local.restore(tracks.map { PlayQueue.Track(it.uri, it.name, it.artist, durationMs = 60_000, artworkUri = null) },

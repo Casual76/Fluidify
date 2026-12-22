@@ -2719,8 +2719,18 @@ class LibrespotPlayer(
         }
     }
 
-    private val nothingFollows: Boolean
-        get() = repeatMode == Player.REPEAT_MODE_OFF && queue.currentIndex >= queue.items.lastIndex
+    /** Whether the song on screen, when it ends by itself, gives way to a different one: nothing else can fade in under it. */
+    private val anotherSongFollows: Boolean
+        get() {
+            val items = queue.items
+            val next = when {
+                repeatMode == Player.REPEAT_MODE_ONE -> return false
+                queue.currentIndex < items.lastIndex -> items[queue.currentIndex + 1]
+                repeatMode == Player.REPEAT_MODE_ALL -> items.firstOrNull()
+                else -> null
+            }
+            return next != null && next.uri != items.getOrNull(queue.currentIndex)?.uri
+        }
 
     private fun endOfQueue() {
         wantPlay = false
@@ -2819,9 +2829,9 @@ class LibrespotPlayer(
     }
 
     private fun publishEventState(type: String, uri: String, eventPositionMs: Long, rxSequence: Long) {
-        // The end of the last song, said a crossfade early: nothing has to be ready, the song goes on, and its real
-        // end will be said too (R-21).
-        if (type == "end_of_track" && eventPositionMs == NativeBridge.END_EARLY && nothingFollows) return
+        // The end of a song said a crossfade early, with no other song to have ready (R-21, B-8): it goes on, and its
+        // real end will be said too.
+        if (type == "end_of_track" && eventPositionMs == NativeBridge.END_EARLY && !anotherSongFollows) return
         // Nor is it the end of the song on screen when the queue has gone on from it: with a crossfade the early
         // word moves it, and the real end of a song sought to its last moments may cross the next load (B-7).
         if (type == "end_of_track" && uri != queue.items.getOrNull(queue.currentIndex)?.uri &&

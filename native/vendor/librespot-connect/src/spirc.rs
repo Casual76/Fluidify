@@ -1205,14 +1205,14 @@ impl SpircTask {
         }
 
         match event {
-            // LOCAL PATCH: early, and nothing follows (R-21). Stopping now cut the
-            // last seconds of the last song of a list; the player says it again
-            // when it has played them.
+            // LOCAL PATCH: early, and no other track follows (R-21, B-8). Acting
+            // on it now cut the last seconds of the last song of a list, and of
+            // every round of a song on repeat; the player says it again when it
+            // has played them.
             PlayerEvent::EndOfTrack { early: true, .. }
-                if !self.connect_state.repeat_track()
-                    && !self.connect_state.has_next_tracks(None) =>
+                if !self.connect_state.another_track_follows() =>
             {
-                debug!("the last track of the queue plays to its real end");
+                debug!("no other track to fade into: this one plays to its real end");
                 return Ok(());
             }
             PlayerEvent::EndOfTrack { track_id, .. } => {
@@ -1346,10 +1346,8 @@ impl SpircTask {
             // played. Without a network every song fails, and going past each of
             // them ran the queue out in silence, all of it marked unavailable for
             // the rest of the session. The app, which knows the network, asks for
-            // the same song again (LibrespotPlayer.onLoadFailed); see not_loaded.rs.
-            PlayerEvent::Unavailable { track_id, unplayable, .. }
-                if !crate::not_loaded::goes_past(unplayable) =>
-            {
+            // the same song again (LibrespotPlayer.onLoadFailed).
+            PlayerEvent::Unavailable { track_id, unplayable: false, .. } => {
                 warn!("<{track_id:?}> did not load: staying on it");
                 return Ok(());
             }
