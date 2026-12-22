@@ -71,6 +71,43 @@ class PinnedHeadGestureTimingTest {
         }
         assertEquals(true, answer)
     }
+    /** B-8: a minute of steps, with the pause that follows each accepted gesture. */
+    private fun yesWhileWalking(amplitude: Int, tilt: Int, stepMs: Long): Int {
+        var now = 1_000L; var detector = PinnedHeadGestureDetector { now }
+        var yes = 0; var quietUntil = 0L
+        fun sample(value: Int) {
+            detector.processHeadOrientation(0, tilt + value); now += 40
+            if (detector.detect() == null) return
+            detector = detector.fresh()
+            if (now >= quietUntil) { yes++; quietUntil = now + GESTURE_PAUSE_MS }
+        }
+        repeat(75) { sample(0) }
+        repeat(60_000 / 40) { sample((amplitude * sin(2 * PI * it * 40 / stepMs)).toInt()) }
+        return yes
+    }
+    @Test fun aWalkIsNotAStringOfNods() {
+        for (tilt in listOf(0, 1_200)) for (step in listOf(450L, 550L, 650L, 800L))
+            for (amplitude in listOf(300, 500, 700, 1_200)) {
+                val yes = yesWhileWalking(amplitude, tilt, step)
+                assertTrue("$amplitude every $step ms, tilt $tilt: $yes", yes <= if (amplitude < 500) 0 else 1)
+            }
+    }
+    @Test fun aWideNodIsStillOneWhileWalkingLightly() {
+        for (step in listOf(450L, 550L, 650L)) for (period in listOf(500L, 700L, 900L)) for (vertical in listOf(true, false)) {
+            var now = 1_000L; val detector = PinnedHeadGestureDetector { now }
+            var answer: Boolean? = null
+            fun sample(gesture: Double) {
+                val walking = 300 * sin(2 * PI * now / step)
+                detector.processHeadOrientation(if (vertical) 0 else gesture.toInt(), (walking + if (vertical) gesture else 0.0).toInt())
+                now += 40
+                if (answer == null) answer = detector.detect()
+            }
+            repeat(100) { sample(0.0) }
+            assertNull(answer)
+            repeat((period * 3 / 40).toInt()) { sample(1_800 * sin(2 * PI * it * 40 / period)) }
+            assertEquals("step $step nod $period", vertical, answer)
+        }
+    }
     @Test fun isolatedGlancesMinutesApartAreNotANod() {
         for (pause in listOf(20_000L, 45_000L, 300_000L)) {
             val head = Head()

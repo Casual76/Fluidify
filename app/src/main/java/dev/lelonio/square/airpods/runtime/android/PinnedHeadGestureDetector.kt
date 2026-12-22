@@ -2,7 +2,8 @@
 // Adapted from LibrePods contributors (2025), utils/GestureDetector.kt, pinned 89356c08.
 // Same smoothing/extrema/confidence algorithm, with two bounds upstream lacks: a movement
 // older than MOVEMENT_WINDOW_MS no longer counts, and a yes or no must swing both ways, around
-// where the head was resting and not around the sensor's zero.
+// where the head was resting and not around the sensor's zero. A third one keeps steps out: it
+// must stand out from what the head was doing just before.
 // Upstream listens only while a call rings; here the sensor can stay on for a whole session,
 // where glances minutes apart would add up to a yes. Feedback/service coupling removed;
 // caller owns explicit opt-in, packet format, timing and lifecycle. Raw units; physical NV.
@@ -10,6 +11,9 @@ package dev.lelonio.square.airpods.runtime.android
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.*
+/** After an accepted gesture nothing else counts for this long, except the answer to a call. */
+internal const val GESTURE_PAUSE_MS = 3_000L
+
 internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
     companion object {
         private const val TAG = "GestureDetector"
@@ -28,7 +32,18 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
          * could be taken for half a nod. Whether the sensor itself rests at zero is not known. */
         private const val REST_MS = 1_500L
         private const val REST_TOLERANCE = 150.0
+        /** How long the head must have been calm shortly before the movement: longer than half a
+         * step, so that no moment of a walk looks calm. */
+        private const val CALM_MS = 400L
+        /** Calm means moving less than this share of the movement that follows. Not an absolute
+         * bound: a wide nod is still one for who is walking lightly. */
+        private const val CALM_SHARE = 0.35
     }
+
+    private class Moment(val at: Long, val horizontal: Double, val vertical: Double)
+    /** The samples of the last [CALM_MS], and how much they moved at each moment. */
+    private val recent = ArrayDeque<Moment>()
+    private val sway = ArrayDeque<Moment>()
 
     /** The position the head is held in, subtracted from every sample. */
     private var restHorizontal = 0.0
@@ -39,6 +54,7 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
     /** Starts over without forgetting how the head is held. */
     fun fresh() = PinnedHeadGestureDetector(nowMillis).also {
         it.restHorizontal = restHorizontal; it.restVertical = restVertical
+        it.recent.addAll(recent); it.sway.addAll(sway)
     }
 
     private val horizontalBuffer = Collections.synchronizedList(ArrayList<Double>())
@@ -82,6 +98,7 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         if (abs(horizontal) > MAX_VALID_ORIENTATION_VALUE || abs(vertical) > MAX_VALID_ORIENTATION_VALUE) return
         val smoothHorizontal = applySmoothing(horizontal.toDouble(), horizontalAvgBuffer)
         val smoothVertical = applySmoothing(vertical.toDouble(), verticalAvgBuffer)
+        measureSway(smoothHorizontal, smoothVertical)
         learnRest(smoothHorizontal, smoothVertical)
         horizontalBuffer.add(smoothHorizontal - restHorizontal)
         verticalBuffer.add(smoothVertical - restVertical)
@@ -90,6 +107,19 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         detectPeaksAndTroughs()
         listOf(horizontalPeaks, horizontalTroughs, verticalPeaks, verticalTroughs).forEach { while (it.size > 100) it.removeAt(0) }
     }
+    private fun measureSway(horizontal: Double, vertical: Double) {
+        val now = nowMillis()
+        if (recent.isNotEmpty() && now - recent.last().at > CALM_MS) recent.clear()
+        recent.addLast(Moment(now, horizontal, vertical))
+        while (recent.size > 1 && recent[1].at <= now - CALM_MS) recent.removeFirst()
+        if (recent.first().at <= now - CALM_MS) sway.addLast(Moment(now,
+            (recent.maxOf { it.horizontal } - recent.minOf { it.horizontal }) / 2,
+            (recent.maxOf { it.vertical } - recent.minOf { it.vertical }) / 2))
+        while (sway.isNotEmpty() && sway.first().at < now - MOVEMENT_WINDOW_MS - CALM_MS) sway.removeFirst()
+    }
+    /** Steps swing the head like a nod, but one after the other: nothing was calm before them. */
+    private fun standsOut(amplitude: Double, isVertical: Boolean) = sway.isEmpty() ||
+        sway.minOf { if (isVertical) it.vertical else it.horizontal } <= amplitude * CALM_SHARE
     private fun learnRest(horizontal: Double, vertical: Double) {
         val now = nowMillis()
         val since = stillSince
@@ -222,6 +252,7 @@ internal class PinnedHeadGestureDetector(private val nowMillis: () -> Long = { a
         val recent = sortedExtremes.takeLast(getRequiredExtremes())
 
         val avgAmplitude = recent.map { abs(it.second) }.average()
+        if (!standsOut(avgAmplitude, isVertical)) return 0.0
         val amplitudeFactor = min(1.0, avgAmplitude / 600)
 
         val rhythmFactor = calculateRhythmConsistency()

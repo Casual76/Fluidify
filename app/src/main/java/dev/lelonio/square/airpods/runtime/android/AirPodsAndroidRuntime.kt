@@ -313,6 +313,8 @@ class AirPodsAndroidController internal constructor(
     private var gestureContext: Any? = null
     private val headInputLock = Any()
     private var lastHeadAt = 0L
+    /** When a gesture was last accepted. */
+    @Volatile private var gestureTakenAt: Long? = null
     private data class HeadContextKey(val host: HostSettings, val nod: HeadAction, val shake: HeadAction,
         val call: OrdinaryCallState, val callEpoch: Long, val generation: Long, val target: Any?,
         val format: HeadPacketFormat?, val visible: Boolean, val platformEpoch: Long)
@@ -404,12 +406,15 @@ class AirPodsAndroidController internal constructor(
             detected.takeIf { input != null }
         } ?: return
         key ?: return
+        // Whoever nods goes on moving the head for a moment. A call is answered in any case.
+        if (key.call.state != OrdinaryCallState.RINGING &&
+            gestureTakenAt?.let { SystemClock.elapsedRealtime() - it < GESTURE_PAUSE_MS } == true) return resetHeadInput()
         if (key.call.state == OrdinaryCallState.RINGING) {
             val result = synchronized(platformLock) { calls.request(yes, key.callEpoch) {
                 sessionCurrent(a) && writable() &&
                     gate.platformAuthorization(a.address, a.expectedConsentGeneration) == null
             } }
-            if (result == PlatformResult.RequestAccepted) gestureFeedback(yes)
+            if (result == PlatformResult.RequestAccepted) gestureTaken(yes)
             synchronized(platformLock) { if (platformEpoch.get() == key.platformEpoch && sessionCurrent(a)) fail("CALL_${platformCode(result)}") }
         } else if (noCallOrMix()) {
             val action = if (yes) key.nod else key.shake
@@ -425,7 +430,7 @@ class AirPodsAndroidController internal constructor(
                 // Fresh expensive checks only for a detected action, immediately before effects.
                 sessionCurrent(a) && currentHeadContext()?.key == key && noCallOrMix() &&
                     port.gestureContext() == target && port.gesture(gesture, target)
-            }) gestureFeedback(yes)
+            }) gestureTaken(yes)
         }
         resetHeadInput()
     }
@@ -541,7 +546,8 @@ class AirPodsAndroidController internal constructor(
     /** Confirmation cue, only for an action that was accepted: a gesture with nothing assigned, or
      * refused, is silent. Upstream plays bundled wav sounds; a short system tone says the same
      * without ~800KB of assets. */
-    private fun gestureFeedback(yes: Boolean) {
+    private fun gestureTaken(yes: Boolean) {
+        gestureTakenAt = SystemClock.elapsedRealtime()
         runCatching {
             val tone = android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80)
             tone.startTone(if (yes) android.media.ToneGenerator.TONE_PROP_ACK else android.media.ToneGenerator.TONE_PROP_NACK, 150)

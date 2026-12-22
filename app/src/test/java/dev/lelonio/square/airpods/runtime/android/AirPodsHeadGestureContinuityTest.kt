@@ -210,11 +210,23 @@ class AirPodsHeadGestureContinuityTest {
     @Test fun twoConsecutiveFreshNodsEachDispatchExactlyOnce() = runBlocking<Unit> {
         val oneNod = nodSeq.take(nodWithBump(null) + 1)
         prepared { f ->
+            suspend fun pass(ms: Long) {
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms))
+                f.controller.refreshHeadContext()
+            }
             repeat(2) { index ->
                 f.feed(oneNod)
                 f.feed(listOf(0, 0, 0))
                 assertEquals(List(index + 1) { AirPodsMediaGesture.NEXT }, f.port.gestures.toList())
+                // B-8: whoever nods goes on moving the head. A call is answered all the same.
+                pass(2_900); f.feed(nodSeq)
+                assertEquals(List(index + 1) { AirPodsMediaGesture.NEXT }, f.port.gestures.toList())
+                pass(101)
             }
+            f.feed(oneNod); f.feed(listOf(0, 0, 0))
+            f.callState = OrdinaryCallState(OrdinaryCallState.RINGING); f.controller.refreshHeadContext()
+            f.feed(nodSeq)
+            assertEquals(listOf(true), f.callActions)
         }
     }
 
