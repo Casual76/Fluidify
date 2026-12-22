@@ -434,6 +434,17 @@ internal fun QueueList(
     order.fixed = if (queue.first().isCurrent) 1 else 0
     SideEffect { order.follow(keys) }
     val shown = order.shown(keys)
+    // A lazy list holds on to the first row on screen, by its key. When that row is one of the two that change
+    // places the list goes after it, and the row in the hand leaves the screen with the finger still down
+    // (B-2). It is told to stay where it is instead, and told here, between the new order and its first
+    // measure: asked for when the engine moves the row, the request was spent on the next step of the
+    // scrolling, which still measures the old order. To be taken away when the engine does it by itself.
+    val lastMove = remember { intArrayOf(0) }
+    SideEffect {
+        if (lastMove[0] == order.moves) return@SideEffect
+        lastMove[0] = order.moves
+        if (order.pending) listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+    }
     val byKey = remember(keys, queue) { keys.zip(queue).toMap() }
 
     // The engine's reordering (G2-21): the row lifts over its neighbours, they make room at half a row, the

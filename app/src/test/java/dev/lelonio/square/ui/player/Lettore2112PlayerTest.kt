@@ -521,6 +521,61 @@ class Lettore2112PlayerTest {
         compose.runOnIdle { assertEquals("Brano 0", rows.value.first().title) }
     }
 
+    /** A finger that goes down and moves with the frames, as on a phone: the list is drawn again between two steps. */
+    private fun drag(from: Offset, by: Float, steps: Int) {
+        compose.onRoot().performTouchInput { down(from) }
+        repeat(steps) {
+            compose.onRoot().performTouchInput { moveBy(Offset(0f, by / steps), delayMillis = 16) }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+    }
+
+    /** B-2: up a long queue in one go, with the list scrolling under the finger. */
+    @Test fun aRowGoesUpPastTheFirstOneOnScreen() {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val list = androidx.compose.foundation.lazy.LazyListState(firstVisibleItemIndex = 20)
+        compose.setContent {
+            Host(400, 800, motion = 0f) { QueueList(queue(40), {}, {}, onMove = { a, b -> moves += a to b }, listState = list) }
+        }
+        val grips = compose.onAllNodes(hasContentDescription(context.getString(R.string.reorder)), useUnmergedTree = true)
+        val from = grips[3].box().center
+        compose.mainClock.autoAdvance = false
+        drag(from, -(from.y - 4f), steps = 20)
+        // Held at the edge: the list comes down under it.
+        pass(2_000)
+        compose.runOnIdle {
+            assertTrue("lost with the finger down: $moves", moves.isEmpty())
+            assertTrue("the list has scrolled: ${list.firstVisibleItemIndex}", list.firstVisibleItemIndex < 15)
+        }
+        compose.onRoot().performTouchInput { up() }
+        pass(500)
+        compose.runOnIdle {
+            assertEquals(1, moves.size)
+            assertTrue("from the twenties to near the top: $moves", moves.single().first in 21..25 && moves.single().second < 15)
+        }
+    }
+
+    /** B-2 the other way: the first row on screen, taken down, does not run away with the list. */
+    @Test fun theFirstRowOnScreenStaysUnderTheFinger() {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val list = androidx.compose.foundation.lazy.LazyListState(firstVisibleItemIndex = 10)
+        compose.setContent {
+            Host(400, 800, motion = 0f) { QueueList(queue(40), {}, {}, onMove = { a, b -> moves += a to b }, listState = list) }
+        }
+        val grips = compose.onAllNodes(hasContentDescription(context.getString(R.string.reorder)), useUnmergedTree = true)
+        val from = grips[0].box().center
+        val step = grips[1].box().center.y - from.y
+        compose.mainClock.autoAdvance = false
+        drag(from, step * 2.2f, steps = 12)
+        compose.onRoot().performTouchInput { up() }
+        pass(500)
+        // The list may have scrolled a little, the finger having started at its edge: what counts is that the
+        // row is two or three below the top, where it was let go.
+        val to = moves.singleOrNull()?.second ?: 10
+        assertTrue("put down at $to, with ${list.firstVisibleItemIndex} at the top: $moves", to - list.firstVisibleItemIndex in 1..3)
+    }
+
     @Test fun theQueuesRowSaysWhatThePlaylistsDoes() {
         compose.setContent { Host(400, 800, motion = 0f) { QueueList(queue(3), {}, {}, playing = true) } }
         // Length, the explicit mark, and the song that is playing told in words as well.
