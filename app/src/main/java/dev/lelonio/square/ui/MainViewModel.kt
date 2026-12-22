@@ -1488,6 +1488,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _webApi.value = _webApi.value.copy(
                     connecting = false,
                     connected = true,
+                    // The old key can have been refused while the browser was open, and said so (CB-5).
+                    expired = false,
                     incomplete = !grantIsComplete(),
                 )
                 _search.value = _search.value.copy(needsSetup = false)
