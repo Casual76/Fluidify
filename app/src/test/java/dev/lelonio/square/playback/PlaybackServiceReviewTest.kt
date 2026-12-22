@@ -4182,14 +4182,19 @@ class PlaybackServiceReviewTest {
     private fun read(what: String) = reads.getOrPut(what) { kotlinx.coroutines.CompletableDeferred() }
     private val theirs = CatalogTrack("spotify:track:theirs", "theirs", "Artist")
 
-    /** A PC starts [song] here, of a list this phone has never opened: heard at once, or still [first] to load. */
-    private fun aPcStarts(song: CatalogTrack, list: String, first: String = "playing") {
+    /** Lists and names come when the test completes their [read]. */
+    private fun namesTakeTheirTime() {
         val context: suspend (String) -> List<CatalogTrack> = { read(it).await() }
         val named: suspend (List<String>, dev.lelonio.square.data.SpotifyNetworkPolicy.Permit?) -> List<CatalogTrack> =
             { uris, _ -> if (uris.isEmpty()) emptyList() else read(uris.first()).await() }
-        val says: () -> String = { """{"trackUri":"${song.uri}","contextUri":"$list","tracks":["${song.uri}"]}""" }
         ReflectionHelpers.setField(service, "songsOf", context)
         ReflectionHelpers.setField(service, "songsNamed", named)
+    }
+
+    /** A PC starts [song] here, of a list this phone has never opened: heard at once, or still [first] to load. */
+    private fun aPcStarts(song: CatalogTrack, list: String, first: String = "playing") {
+        namesTakeTheirTime()
+        val says: () -> String = { """{"trackUri":"${song.uri}","contextUri":"$list","tracks":["${song.uri}"]}""" }
         ReflectionHelpers.setField(service, "engineSays", says)
         local.onEvent(first, song.uri, 0L)
         pumpUntil { reads.containsKey(list) }
@@ -4285,6 +4290,10 @@ class PlaybackServiceReviewTest {
         playingOnLibrespot()
         // Its list as the engine has it is never read: the account's comes first.
         aPcStarts(theirs, "spotify:playlist:never", first)
+        theAccountSaysItIsHere(playing)
+    }
+
+    private fun theAccountSaysItIsHere(playing: Boolean) {
         inTheService("adoptRemoteQueue", projection("").copy(uri = theirs.uri, contextUri = "spotify:playlist:handed",
             positionMs = 9_000, playing = playing), accountLifecycle.generation)
         pumpUntil { reads.containsKey("spotify:playlist:handed") }
@@ -4379,6 +4388,54 @@ class PlaybackServiceReviewTest {
         read("spotify:track:nameless").complete(listOf(CatalogTrack("spotify:track:nameless", "Its name", "Artist")))
         pumpUntil { local.isRemotePlayback }
         assertEquals("Its name", local.mediaMetadata.title.toString())
+    }
+
+    private fun elsewhere(uri: String?, vararg after: String) = RemoteConnect.Projection(
+        uri?.let { projection("pc").copy(uri = it, title = "", artist = "") },
+        RemoteQueue(after.map { dev.lelonio.square.data.RemoteQueueItem(it, "", "", "", "", "") }),
+        dev.lelonio.square.data.SpotifyNetworkPolicy.capture(),
+    )
+
+    /** E-5 (22/12): names take their time, and whoever stops on the PC meanwhile has stopped. */
+    @Test fun aPcThatStopsWhileNamesAreReadHasStopped() {
+        for (slow in listOf("spotify:track:nameless", "spotify:track:next")) {
+            playingOnLibrespot()
+            aPcStarts(theirs, "spotify:playlist:theirs")
+            val said = MutableStateFlow(elsewhere("spotify:track:nameless", "spotify:track:next"))
+            ReflectionHelpers.callInstanceMethod<Unit>(service, "followElsewhere",
+                ReflectionHelpers.ClassParameter.from(kotlinx.coroutines.flow.Flow::class.java, said))
+            val name = listOf(CatalogTrack("spotify:track:nameless", "Its name", "Artist"))
+            if (slow != "spotify:track:nameless") read("spotify:track:nameless").complete(name)
+            pumpUntil { reads.containsKey(slow) }
+            pass(1)
+            assertEquals(slow != "spotify:track:nameless", local.isRemotePlayback)
+            said.value = elsewhere(null)
+            pass(1)
+            assertFalse("the PC has stopped, and the screen says that it plays", local.isRemotePlayback)
+            // What is read for it comes too late to be shown.
+            read(slow).complete(name)
+            pass(1)
+            assertFalse("a PC that has stopped long ago is shown", local.isRemotePlayback)
+            release()
+            reads.clear()
+            setup()
+        }
+    }
+
+    /** Signed out while a name is read: nothing of that account is shown. */
+    @Test fun aNameReadForAnAccountThatIsGoneIsNotShown() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        inTheService("showElsewhere", elsewhere("spotify:track:nameless"), accountLifecycle.generation)
+        pumpUntil { reads.containsKey("spotify:track:nameless") }
+        accountLifecycle.invalidate()
+        try {
+            read("spotify:track:nameless").complete(listOf(CatalogTrack("spotify:track:nameless", "Its name", "Artist")))
+            pass(1)
+            assertFalse(local.isRemotePlayback)
+        } finally {
+            accountLifecycle.activate()
+        }
     }
 
     /** Two songs, one after the other: the list of the first is slower, and does not cover that of the second. */

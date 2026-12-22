@@ -728,9 +728,7 @@ class PlaybackService : MediaLibraryService() {
         // The notification, the lock screen and anything else holding a media
         // controller read the player and nothing else, so without this they
         // showed a stopped app while the account was playing in the next room.
-        scope.launch {
-            dev.lelonio.square.data.RemoteConnect.projection.collect { showElsewhere(it, accountLifecycle.generation) }
-        }
+        followElsewhere(dev.lelonio.square.data.RemoteConnect.projection)
 
         // Staying in the account's device list, without being asked.
         //
@@ -2507,17 +2505,36 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Each word on its own: the names one lacks may take half a minute to read,
+     * and whoever stops there meanwhile, or goes on to another song, was still
+     * shown playing the one before (E-5, 22/12).
+     */
+    private fun followElsewhere(said: kotlinx.coroutines.flow.Flow<RemoteConnect.Projection>) {
+        scope.launch { said.collect { scope.launch { showElsewhere(it, accountLifecycle.generation) } } }
+    }
+
+    /** How many words of that there have been, and the last one shown: an older one, named later, is not. */
+    private var elsewhereSaid = 0L
+    private var elsewhereShown = 0L
+
+    /**
      * What plays on another device, on this one's player. What has to be read
      * for it is read with the account's lock open, as in [adoptPlayingTrack].
      */
     private suspend fun showElsewhere(projection: RemoteConnect.Projection, ticket: Long) {
+        val said = ++elsewhereSaid
+        fun show(playback: dev.lelonio.square.data.RemotePlayback?) {
+            if (said < elsewhereShown) return
+            elsewhereShown = said
+            librespot?.showRemote(playback, projection.queue)
+        }
         val permit = projection.permit
-        if (permit == null) return accountLifecycle.runCurrent(ticket) { librespot?.showRemote(null) }
+        if (permit == null) return accountLifecycle.runCurrent(ticket) { show(null) }
         if (!accountLifecycle.current(ticket)) return
         try {
             permit.check()
             val described = projection.playback?.let { describeRemote(it, permit, ticket) }
-            accountLifecycle.runCurrent(ticket) { permit.admit { librespot?.showRemote(described, projection.queue) } }
+            accountLifecycle.runCurrent(ticket) { permit.admit { show(described) } }
             if (projection.playback != null) describeRemoteQueue(projection.queue, permit, ticket)
         } catch (_: SpotifyNetworkPolicy.Offline) { /* A retired projection never resumes. */ }
     }
