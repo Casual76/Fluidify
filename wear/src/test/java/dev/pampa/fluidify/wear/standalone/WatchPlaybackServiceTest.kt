@@ -196,6 +196,20 @@ class WatchPlaybackServiceTest {
         assertEquals("x", song())
     }
 
+    /** The same song of the same list, sent again after something else was chosen on the watch. */
+    @Test fun aSongSentHereAgainIsShownAgain() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.playingHere = """{"contextUri":"spotify:playlist:far","tracks":["spotify:track:x"]}"""
+        NativeBridgeShadow.names = """[{"uri":"spotify:track:x","name":"x","artist":"A"}]"""
+        engine.onEvent("playing", "spotify:track:x", 0L)
+        settle { song() == "x" }
+        playTheList(at = "c")
+        engine.onEvent("playing", "spotify:track:x", 0L)
+        settle { song() == "x" }
+        assertTrue(shown!!.isPlaying)
+    }
+
     @Test fun anEngineThatDoesNotStartIsSaidAndTheNextPlayTriesAgain() {
         playTheList(at = "b")
         rest()
