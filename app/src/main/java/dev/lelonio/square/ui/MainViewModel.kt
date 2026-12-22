@@ -1341,6 +1341,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         null -> null
     }
 
+    /** Signed in to Spotify, whether or not the library has arrived. Read again with every [state]. */
+    val signedIn: Boolean get() = container.spotifySignedIn
+
     fun webApiReadyForArtist(): Boolean = container.webApi.isReady
 
     /**

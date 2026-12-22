@@ -2967,6 +2967,7 @@ fun SquareApp(
                             onOpenAirPods = openAirPods,
                             onLogIn = logIn,
                             loginWaiting = loginWaiting,
+                            signedIn = viewModel.signedIn,
                             onCancelLogIn = viewModel::cancelLogIn,
                             onCancelWebApi = viewModel::cancelWebApiSetup,
                             onClientIdChange = viewModel::onWebApiClientIdChange,

@@ -76,22 +76,19 @@ import dev.lelonio.square.ui.theme.InkDim
 /**
  * What a new install has to be told before it can play anything.
  *
- * This exists because Square cannot be configured by tapping "sign in" once,
- * and no amount of design makes that go away: playback authenticates as
- * librespot's shared client id, whose Web API quota is spent by every
- * librespot-based client on earth, so search and everything else that reads the
- * Web API needs an application the *user* registers. That is a trip to a
- * developer dashboard, a redirect URI that must match to the character, and a
- * client id pasted back — steps nobody would guess, and each of which fails
- * silently and differently when got wrong.
+ * One thing: signing in. With that, search, Home, artists and playlists work, because they go through
+ * the session the app already has. A key of the listener's own is a second application, registered on
+ * Spotify's developer site; it is only asked for saved albums, followed artists and the plays Spotify
+ * keeps. It has its two steps here because nobody would guess them (a redirect URI that must match to
+ * the character, a client id pasted back), but they say they are optional, and each of them can be
+ * skipped without closing the guide (F-1).
  *
  * So it is a tutorial rather than a form: one instruction per screen, in the
  * order the work has to be done, with the exact strings to type made copyable
  * instead of described.
  *
  * Shown once, over everything, on the first run. It is dismissable at any point
- * — the app still works, badly, without a Web API application — and remains
- * reachable from the settings afterwards.
+ * and remains reachable from the settings afterwards.
  */
 @Composable
 fun OnboardingScreen(
@@ -106,6 +103,8 @@ fun OnboardingScreen(
     onFinish: () -> Unit,
     onOpenAirPods: () -> Unit,
     loginWaiting: Boolean = state is MainViewModel.UiState.Loading,
+    /** Whether Spotify has been signed in to: true also while the library is still on its way. */
+    signedIn: Boolean = state is MainViewModel.UiState.Ready,
     onCancelLogIn: () -> Unit = {},
     onCancelWebApi: () -> Unit = {},
 ) {
@@ -122,8 +121,16 @@ fun OnboardingScreen(
     // overlay below swallows every touch meant for the app under it, and it
     // used to let the back through: a back in the middle of the guide acted on
     // the page underneath, or left the app.
-    FluidBackHandler(enabled = step > 0) { leaveStep(); step-- }
     val last = STEP_COUNT - 1
+    // The key's steps, skipped: from the last page back is to the one that was left, not into the skipped form.
+    var skippedFrom by remember { mutableIntStateOf(NONE) }
+    val back = {
+        leaveStep()
+        step = if (step == last && skippedFrom != NONE) skippedFrom else step - 1
+        skippedFrom = NONE
+    }
+    val skipKey = { leaveStep(); skippedFrom = step; step = last }
+    FluidBackHandler(enabled = step > 0) { back() }
 
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -158,7 +165,7 @@ fun OnboardingScreen(
             ) {
                 if (step > 0) {
                     FluidGlassIconButton(
-                        onClick = { leaveStep(); step-- },
+                        onClick = { back() },
                         size = 48.dp,
                         backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
                     ) {
@@ -204,9 +211,14 @@ fun OnboardingScreen(
                             onCancel = onCancelLogIn,
                             onLogIn = onLogIn,
                         )
-                        2 -> Dashboard(redirectUri = webApi.redirectUri)
-                        3 -> ClientId(webApi, onClientIdChange, onConnectWebApi, onCancelWebApi)
-                        else -> Done()
+                        2 -> Dashboard(redirectUri = webApi.redirectUri, connected = webApi.connected, onSkip = skipKey)
+                        3 -> ClientId(webApi, onClientIdChange, onConnectWebApi, onCancelWebApi, onSkip = skipKey)
+                        else -> if (signedIn) Done() else MissingLogIn(
+                            connecting = loginWaiting,
+                            error = (state as? MainViewModel.UiState.Failed)?.message,
+                            onCancel = onCancelLogIn,
+                            onLogIn = onLogIn,
+                        )
                     }
                     Spacer(Modifier.height(28.dp))
                 }
@@ -236,9 +248,14 @@ fun OnboardingScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 FluidButton(
-                    text = stringResource(if (step == last) R.string.onboarding_start else R.string.next_step),
+                    text = stringResource(when {
+                        step != last -> R.string.next_step
+                        signedIn -> R.string.onboarding_start
+                        else -> R.string.onboarding_later
+                    }),
                     onClick = { leaveStep(); if (step == last) onFinish() else step++ },
-                    style = FluidButtonStyle.Filled,
+                    // Without the sign-in the page's own button is the one to press.
+                    style = if (step == last && !signedIn) FluidButtonStyle.Plain else FluidButtonStyle.Filled,
                     size = FluidButtonSize.Large,
                 )
             }
@@ -247,6 +264,7 @@ fun OnboardingScreen(
 }
 
 private const val STEP_COUNT = 5
+private const val NONE = -1
 
 @Composable
 private fun Welcome(language: String, onLanguage: (String) -> Unit) {
@@ -281,20 +299,26 @@ private fun LogIn(
     if (loggedIn) {
         DoneRow(stringResource(R.string.onboarding_login_done))
     } else {
-        if (error != null) {
-            Text(error, style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp))
-        }
-        FluidButton(
-            text = stringResource(R.string.log_in_with_spotify),
-            onClick = onLogIn,
-            style = FluidButtonStyle.Filled,
-            size = FluidButtonSize.Large,
-            // Only `loading`, which already blocks a second tap: with `enabled = false`
-            // as well the main button went pale while the browser was opening.
-            loading = connecting,
-        )
+        LogInButton(connecting, error, onCancel, onLogIn)
     }
+}
+
+/** The way in, with what went wrong the last time and the way out of a browser left waiting. */
+@Composable
+private fun LogInButton(connecting: Boolean, error: String?, onCancel: () -> Unit, onLogIn: () -> Unit) {
+    if (error != null) {
+        Text(error, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(bottom = 12.dp))
+    }
+    FluidButton(
+        text = stringResource(R.string.log_in_with_spotify),
+        onClick = onLogIn,
+        style = FluidButtonStyle.Filled,
+        size = FluidButtonSize.Large,
+        // Only `loading`, which already blocks a second tap: with `enabled = false`
+        // as well the main button went pale while the browser was opening.
+        loading = connecting,
+    )
     if (connecting) {
         FluidButton(
             text = stringResource(R.string.wf_i10_cancel_wait),
@@ -305,10 +329,11 @@ private fun LogIn(
 }
 
 @Composable
-private fun Dashboard(redirectUri: String) {
+private fun Dashboard(redirectUri: String, connected: Boolean, onSkip: () -> Unit) {
     val uriHandler = LocalUriHandler.current
 
     StepTitle(stringResource(R.string.onboarding_key_title))
+    if (!connected) KeyIsOptional(onSkip)
     Body(stringResource(R.string.onboarding_key_intro))
 
     FluidListGroup(Modifier.padding(top = 16.dp)) {
@@ -361,14 +386,28 @@ private fun Dashboard(redirectUri: String) {
     Note(stringResource(R.string.onboarding_step_secret))
 }
 
+/** Said before the seven things to do, not after: the key is optional, and this is the way past it (F-1). */
+@Composable
+private fun KeyIsOptional(onSkip: () -> Unit) {
+    Body(stringResource(R.string.onboarding_key_optional))
+    FluidButton(
+        text = stringResource(R.string.onboarding_key_skip),
+        onClick = onSkip,
+        modifier = Modifier.padding(top = 4.dp).testTag("onboarding-skip-key"),
+        style = FluidButtonStyle.Tinted,
+    )
+}
+
 @Composable
 private fun ClientId(
     webApi: MainViewModel.WebApiState,
     onClientIdChange: (String) -> Unit,
     onConnectWebApi: () -> Unit,
     onCancelWebApi: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     StepTitle(stringResource(R.string.onboarding_paste_title))
+    if (!webApi.connected) KeyIsOptional(onSkip)
     if (webApi.connected) {
         Body(stringResource(R.string.onboarding_paste_done))
         Spacer(Modifier.height(16.dp))
@@ -383,6 +422,17 @@ private fun ClientId(
         }
         Note(stringResource(R.string.onboarding_paste_error))
     }
+}
+
+/** The last page for whoever got there without signing in: it used to say «All set» (G3b-06). */
+@Composable
+private fun MissingLogIn(connecting: Boolean, error: String?, onCancel: () -> Unit, onLogIn: () -> Unit) {
+    Spacer(Modifier.height(16.dp))
+    AppIcon(72.dp)
+    StepTitle(stringResource(R.string.onboarding_missing_title))
+    Body(stringResource(R.string.onboarding_missing_body))
+    Spacer(Modifier.height(20.dp))
+    LogInButton(connecting, error, onCancel, onLogIn)
 }
 
 @Composable
