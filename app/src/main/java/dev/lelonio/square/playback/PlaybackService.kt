@@ -2640,11 +2640,13 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun adoptRemoteQueue(here: dev.lelonio.square.data.RemotePlayback?, ticket: Long) {
         if (here == null || here.uri.isEmpty()) return
         var adopting: LibrespotPlayer? = null
+        var reading = 0L
         accountLifecycle.runCurrent(ticket) {
             if (queue?.items.orEmpty().any { it.uri == here.uri }) return@runCurrent
             val key = "${here.contextUri}|${here.uri}"
             if (librespot == null || adoptedContext == key) return@runCurrent
             adoptedContext = key
+            reading = ++adoptions
             adopting = librespot
         }
         val engine = adopting ?: return
@@ -2658,7 +2660,7 @@ class PlaybackService : MediaLibraryService() {
         val index = tracks.indexOfFirst { it.uri == here.uri }
         if (tracks.isEmpty()) return
         accountLifecycle.runCurrent(ticket) {
-            if (librespot !== engine) return@runCurrent
+            if (librespot !== engine || reading < adopted) return@runCurrent
             // A long context takes seconds to read, and an answer about a track the
             // engine has already left behind would drag the screen back to it; see
             // adoptPlayingTrack.
@@ -2668,6 +2670,7 @@ class PlaybackService : MediaLibraryService() {
                 return@runCurrent
             }
 
+            adopted = reading
             engine.adopt(
                 tracks = tracks.map(::toQueueTrack),
                 index = index.coerceAtLeast(0),
@@ -2679,8 +2682,13 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** The last song [adoptPlayingTrack] began to read the list of: an older one that comes later is not taken. */
-    private var adoption = 0L
+    /**
+     * How many lists of songs begun elsewhere have been asked for, and the last
+     * one taken: one asked for before it that comes later is not, whichever of
+     * the two roads it came by (E-8).
+     */
+    private var adoptions = 0L
+    private var adopted = 0L
 
     /**
      * Puts the queue behind a track another client started here.
@@ -2715,7 +2723,7 @@ class PlaybackService : MediaLibraryService() {
             val key = "${here?.optString("contextUri").orEmpty()}|$uri"
             if (adoptedContext == key && !awaited) return@runCurrent
             adoptedContext = key
-            reading = ++adoption
+            reading = ++adoptions
             adopting = engine
         }
         val engine = adopting ?: return
@@ -2761,7 +2769,7 @@ class PlaybackService : MediaLibraryService() {
         val index = tracks.indexOfFirst { it.uri == uri }
         if (index < 0) return
         accountLifecycle.runCurrent(ticket) {
-            if (librespot !== engine || reading != adoption) return@runCurrent
+            if (librespot !== engine || reading < adopted) return@runCurrent
             // Resolving a long context takes seconds, and in those seconds the
             // listener can have moved on: an answer about a track that is no longer
             // playing would put the screen somewhere the engine has already left.
@@ -2770,6 +2778,7 @@ class PlaybackService : MediaLibraryService() {
                 return@runCurrent
             }
 
+            adopted = reading
             engine.adopt(
                 tracks = tracks.map(::toQueueTrack),
                 index = index,

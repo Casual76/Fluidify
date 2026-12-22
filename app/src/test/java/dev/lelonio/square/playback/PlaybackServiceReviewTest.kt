@@ -4438,6 +4438,66 @@ class PlaybackServiceReviewTest {
         }
     }
 
+    /** Music handed over, and a file chosen while its list is read: the list is nobody's any more. */
+    @Test fun aListOfMusicHandedOverIsNotGivenToThePlayerThatWent() {
+        handedOver(playing = true)
+        val before = queue.items.map { it.uri }
+        fileInFront()
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pass(1)
+        assertEquals(before, queue.items.map { it.uri })
+    }
+
+    /** Or another song begun on the PC meanwhile. */
+    @Test fun aListOfMusicHandedOverIsNotTakenForAnotherSong() {
+        handedOver(playing = true)
+        val before = queue.items.map { it.uri }
+        ReflectionHelpers.setField(service, "engineSays", { """{"trackUri":"spotify:track:another"}""" } as () -> String)
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pass(1)
+        assertEquals(before, queue.items.map { it.uri })
+    }
+
+    /** One song, begun from one list and then from another: the older list, slower, does not cover the newer (E-8). */
+    @Test fun theOlderOfTwoListsOfASongDoesNotCoverTheNewer() {
+        playingOnLibrespot()
+        namesTakeTheirTime()
+        theAccountSaysItIsHere(playing = true)
+        aPcStarts(theirs, "spotify:playlist:newer")
+        read("spotify:playlist:newer").complete(listOf(tracks[2], theirs, tracks[0]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pass(1)
+        assertEquals(3, local.mediaItemCount)
+        assertEquals(1, local.currentMediaItemIndex)
+    }
+
+    /** But it is better than none, when the newer cannot be read. */
+    @Test fun theOlderOfTwoListsOfASongIsTakenWhenTheNewerCannotBeRead() {
+        playingOnLibrespot()
+        namesTakeTheirTime()
+        theAccountSaysItIsHere(playing = true)
+        aPcStarts(theirs, "spotify:playlist:newer")
+        read(theirs.uri).complete(emptyList())
+        read("spotify:playlist:newer").complete(emptyList())
+        pass(1)
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(2, local.mediaItemCount)
+    }
+
+    /** Paused here, and then a PC starts a song: the pause was of the song before. */
+    @Test fun aPauseBeforeAPcStartsASongIsNotAPauseOfThatSong() {
+        playingOnLibrespot()
+        local.pause()
+        local.onEvent("paused", tracks[1].uri, 5_000L)
+        main.idle()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertTrue("the song is coming, and the button says Play", local.playWhenReady)
+    }
+
     /** Two songs, one after the other: the list of the first is slower, and does not cover that of the second. */
     @Test fun aSlowListDoesNotCoverTheOneAfterIt() {
         playingOnLibrespot()
