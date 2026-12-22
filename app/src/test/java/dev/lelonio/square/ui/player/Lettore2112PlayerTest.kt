@@ -654,6 +654,31 @@ class Lettore2112PlayerTest {
         assertFalse(second[SemanticsProperties.StateDescription].startsWith(context.getString(R.string.now_playing)))
     }
 
+    /** With no connection a song that is not on the phone looks it, says it, and does not pretend to start. */
+    @Test fun aQueueWithNoConnectionSaysWhatItCannotPlay() {
+        val rows = queue(3) + QueueEntry(3, "local:three", "Brano 3", "Artista", null, queued = false, isCurrent = false)
+        val played = mutableListOf<Int>()
+        val here = rows[1].uri
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalQueueOffline provides true,
+                LocalQueueDownloads provides { uri ->
+                    if (uri == here) dev.lelonio.square.data.DownloadState.Done else dev.lelonio.square.data.DownloadState.None
+                },
+            ) { Host(400, 800, motion = 0f) { QueueList(rows, { played += it }, {}, playing = true) } }
+        }
+        val offline = context.getString(R.string.lettore_not_offline)
+        fun row(number: Int) = compose.onNode(hasText("Brano $number") and hasClickAction())
+        fun said(number: Int) = row(number).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertFalse("the one playing", offline in said(0))
+        assertFalse("on the phone", offline in said(1))
+        assertTrue("neither", offline in said(2))
+        assertFalse("the phone's own", offline in said(3))
+        for (number in 1..3) row(number).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(1, 3), played)
+    }
+
     // ------------------------------------------------------------------ G2-33
 
     @Test fun theVolumeIsAskedOnceAndStaysWhereItWasLeft() {

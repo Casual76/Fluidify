@@ -9,4 +9,5 @@
     <string name="lettore_video_controls">show or hide the controls</string>
     <string name="lettore_video_close">Leave full screen</string>
     <string name="lettore_jam_end_message">It ends for everyone listening.</string>
+    <string name="lettore_not_offline">not available offline</string>
 </resources>

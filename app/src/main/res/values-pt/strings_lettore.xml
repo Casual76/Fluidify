@@ -8,4 +8,5 @@
     <string name="lettore_video_controls">mostrar ou ocultar os controles</string>
     <string name="lettore_video_close">Sair da tela cheia</string>
     <string name="lettore_jam_end_message">Ela termina para todos que estão ouvindo.</string>
+    <string name="lettore_not_offline">indisponível offline</string>
 </resources>

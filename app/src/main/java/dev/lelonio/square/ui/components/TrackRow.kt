@@ -115,7 +115,9 @@ internal fun TrackRow(
     )
     val ink = MaterialTheme.colorScheme.onSurface
     val nowPlaying = stringResource(R.string.now_playing)
-    val spoken = listOfNotNull(nowPlaying.takeIf { isCurrent }, state).joinToString(", ")
+    // Paler is all the eye is told, and TalkBack read a row that did nothing as any other.
+    val offline = stringResource(R.string.lettore_not_offline)
+    val spoken = listOfNotNull(nowPlaying.takeIf { isCurrent }, offline.takeIf { unavailable }, state).joinToString(", ")
     Row(
         modifier = modifier
             .fillMaxWidth()

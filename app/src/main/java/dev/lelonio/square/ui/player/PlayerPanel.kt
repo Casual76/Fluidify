@@ -459,6 +459,9 @@ internal val LocalQueueDownloads =
         { dev.lelonio.square.data.DownloadState.None }
     }
 
+/** Whether only what is on the phone can be played. Told by the app, beside [LocalQueueDownloads]. */
+internal val LocalQueueOffline = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 internal fun QueueList(
     queue: List<QueueEntry>,
@@ -556,6 +559,7 @@ internal fun QueueList(
         dev.antigravity.fluidengine.ui.fluid.FluidReorderStrings(moveUpLabel, moveDownLabel, handleLabel)
     }
     val downloads = LocalQueueDownloads.current
+    val offline = LocalQueueOffline.current
 
     Column {
         // Outside the lazy items: the extension's scroll-to-top contract stays at row zero.
@@ -570,10 +574,15 @@ internal fun QueueList(
                 val movable = !entry.isCurrent
                 val up = movable && at > order.fixed
                 val down = movable && at < shown.lastIndex
+                val download = downloads(entry.uri)
                 QueueRow(
                     entry = entry,
                     playing = playing,
-                    download = downloads(entry.uri),
+                    download = download,
+                    // As in a playlist: the phone's own files were never coming over the network. And the one that
+                    // is playing is there, wherever it came from.
+                    unavailable = offline && !entry.isCurrent && !entry.uri.startsWith("local:") &&
+                        download != dev.lelonio.square.data.DownloadState.Done,
                     state = stringResource(R.string.wf_i13_queue_position, at + 1, shown.size),
                     modifier = Modifier
                         .padding(horizontal = inset, vertical = 2.dp)
@@ -620,6 +629,8 @@ internal fun QueueRow(
     modifier: Modifier = Modifier,
     playing: Boolean = false,
     download: dev.lelonio.square.data.DownloadState = dev.lelonio.square.data.DownloadState.None,
+    /** Offline, and not on the phone. */
+    unavailable: Boolean = false,
     /** Its place in the queue, for TalkBack. */
     state: String? = null,
     onPlay: (() -> Unit)? = null,
@@ -661,6 +672,7 @@ internal fun QueueRow(
         durationMs = entry.durationMs,
         explicit = entry.explicit,
         download = download,
+        unavailable = unavailable,
         isCurrent = entry.isCurrent,
         playing = playing,
         actions = actions,

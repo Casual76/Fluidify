@@ -8,4 +8,5 @@
     <string name="lettore_video_controls">denetimleri göster veya gizle</string>
     <string name="lettore_video_close">Tam ekrandan çık</string>
     <string name="lettore_jam_end_message">Dinleyen herkes için biter.</string>
+    <string name="lettore_not_offline">çevrimdışı kullanılamaz</string>
 </resources>

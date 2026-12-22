@@ -8,4 +8,5 @@
     <string name="lettore_video_controls">mostrare o nascondere i comandi</string>
     <string name="lettore_video_close">Esci dallo schermo intero</string>
     <string name="lettore_jam_end_message">Finisce per tutti quelli che ascoltano.</string>
+    <string name="lettore_not_offline">non disponibile offline</string>
 </resources>

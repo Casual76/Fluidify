@@ -8,4 +8,5 @@
     <string name="lettore_video_controls">कंट्रोल दिखाएँ या छिपाएँ</string>
     <string name="lettore_video_close">फ़ुल स्क्रीन से बाहर जाएँ</string>
     <string name="lettore_jam_end_message">यह सभी सुनने वालों के लिए खत्म होगा।</string>
+    <string name="lettore_not_offline">ऑफ़लाइन उपलब्ध नहीं</string>
 </resources>

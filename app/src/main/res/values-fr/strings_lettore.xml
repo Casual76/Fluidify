@@ -8,4 +8,5 @@
     <string name="lettore_video_controls">afficher ou masquer les commandes</string>
     <string name="lettore_video_close">Quitter le plein écran</string>
     <string name="lettore_jam_end_message">Elle se termine pour tout le monde.</string>
+    <string name="lettore_not_offline">non disponible hors ligne</string>
 </resources>

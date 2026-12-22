@@ -967,6 +967,8 @@ fun SquareApp(
         dev.lelonio.square.ui.player.LocalQueueDownloads provides remember(
             downloadedFiles, downloadProgress, downloadFailures,
         ) { { uri: String -> viewModel.downloads.stateOf(uri) } },
+        // Not of a queue another device is playing: what is on this phone says nothing of that one.
+        dev.lelonio.square.ui.player.LocalQueueOffline provides (offlineNow && remote == null),
         dev.lelonio.square.ui.player.LocalQueueDurationSource provides
             queueTiming?.takeIf { remote == null && displayedQueue.isCurrent() }?.let {
                 dev.lelonio.square.ui.player.QueueDurationSource(it, positionMs, playback.speed)
