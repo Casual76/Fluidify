@@ -69,7 +69,8 @@ class AutomationContinuitySafetyTest {
         override fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean {
             if (readPhoneVolume() != expected) return false
             sent.add(Sent(main.target, MediaAction.SET_VOLUME, value, null))
-            main = main.copy(volume = MediaVolume(value, expected.volume.maximum))
+            // The real player cannot tell a level written past it from one moved by the person.
+            main = main.copy(volume = MediaVolume(value, expected.volume.maximum), volumeRevision = main.volumeRevision + 1)
             read()
             provider.currentTarget()?.let { provider.volumeObserved(it, value) }
             observer?.invoke()
@@ -571,6 +572,19 @@ class AutomationContinuitySafetyTest {
             r.env.main = r.env.main.copy(volume = MediaVolume(left, 15)); here(true)
             r.observe(); r.step(150); r.step(150)
             assertEquals("external=$external during=$during", 10, r.env.main.volume!!.current)
+        }
+    }
+    /** C-4: whoever starts talking again while the level is coming back hears it go down again. */
+    @Test fun aConversationThatStartsDuringTheRiseLowersTheMusicAgain() {
+        for (external in listOf(false, true)) for (after in 0..350 step 10) {
+            val r = ducked(external)
+            r.foreign(true); r.core.conversation(false); r.foreign(false)
+            repeat(after / 50) { r.step(50) }
+            r.now += after % 50
+            r.core.conversation(true); r.queue.drain(); repeat(8) { r.step(50) }
+            assertEquals("external=$external after=$after", 4, r.env.main.volume!!.current)
+            r.core.conversation(false); r.queue.drain(); repeat(8) { r.step(50) }
+            assertEquals("external=$external after=$after", 10, r.env.main.volume!!.current)
         }
     }
     @Test fun aHandOnTheVolumeDuringTheRiseStopsIt() {

@@ -111,6 +111,8 @@ class MediaRuntimeCore(
     private var recalled: LoweredVolume? = null
     private var remembered: LoweredVolume? = null
     private var rememberedHeld = false
+    /** The level being given back, until it is read: our own write is not somebody's move. */
+    private var givingBack: Int? = null
 
     fun start(value: AutomationSession, valueSettings: HostSettings) {
         stop()
@@ -214,7 +216,8 @@ class MediaRuntimeCore(
             c?.playback ?: Playback.UNKNOWN, c?.volume, c?.let(::allowed) == true,
             c != null, c?.routedToPair == true, c?.callActive == true,
             old?.target == c?.target && old?.transportRevision != c?.transportRevision,
-            old?.target == c?.target && old?.volumeRevision != c?.volumeRevision,
+            old?.target == c?.target && old?.volumeRevision != c?.volumeRevision &&
+                !(givingBack != null && c?.volume?.current == givingBack),
             c?.observedPauseEffect, c?.observedVolumeEffect, c?.foreignDuckActive ?: false,
             c?.evidence ?: MediaEvidence.LOCAL_CORROBORATED,
             settings.automationsEnabled && settings.otherAppsEnabled,
@@ -242,7 +245,8 @@ class MediaRuntimeCore(
         val accepted = runCatching { environment.writePhoneVolume(now, level) }.getOrDefault(false)
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
             session?.generation ?: 0, value = level, flags = if (accepted) 8 else 0))
-        refresh() // our own write is not the user's next choice
+        givingBack = level
+        try { refresh() } finally { givingBack = null } // our own write is not the user's next choice
     }
 
     fun ear(value: EarState) {
