@@ -237,9 +237,8 @@ class AirPodsUiReuseTest {
         mount { AirPodsSettingsContent(uiFixture().copy(nowMs = 301_000), {}) }
         compose.onNodeWithTag("airpods-summary-state").assertDoesNotExist()
         assertTrue(uiFixture().controlsReady)
-        compose.onAllNodesWithText("80%").assertCountEquals(0)
-        compose.onNode(hasTestTag("airpods-battery-4") and hasAnyDescendant(
-            hasText(label(R.string.airpods_ui_missing))), useUnmergedTree = true).assertExists()
+        compose.onNode(hasTestTag("airpods-battery-4") and hasAnyDescendant(hasText("80%")) and hasAnyDescendant(
+            hasText(label(R.string.airpods_header_not_live))), useUnmergedTree = true).assertExists()
     }
 
     @Test fun masterOffDisablesDependentSettingsWithoutDiscardingTheirSavedValues() {
@@ -291,13 +290,12 @@ class AirPodsUiReuseTest {
         val state = base.copy(nowMs = 301_000, domain = base.domain.copy(cachedValues =
             AirPodsPairValues(casePercent = SavedCasePercent(37, 1_700_000_000_000))))
         mount { AirPodsSettingsContent(state, {}) }
-        compose.onNode(hasTestTag("airpods-battery-4") and hasAnyDescendant(hasText(label(R.string.airpods_ui_missing))),
+        compose.onNode(hasTestTag("airpods-battery-4") and hasAnyDescendant(hasText("80%")),
             useUnmergedTree = true).assertExists()
-        compose.onAllNodesWithText("80%").assertCountEquals(0)
         compose.onNode(hasTestTag("airpods-battery-8") and hasAnyDescendant(hasText("37%")),
             useUnmergedTree = true).assertExists()
-        compose.onNodeWithText(label(R.string.airpods_header_not_live)).assertExists()
-        assertNull(state.freshBattery(8))
+        compose.onAllNodesWithText(label(R.string.airpods_header_not_live), useUnmergedTree = true).assertCountEquals(2)
+        assertNull(state.freshBattery(4)); assertNull(state.freshBattery(8))
         compose.onAllNodesWithText("last known", substring = true).assertCountEquals(0)
     }
 

@@ -150,7 +150,8 @@ class ExoResumeAuthorityRuntimeTest {
                 assertEquals("fixture reached EOS before the requested ear PAUSE", Player.STATE_READY, player.playbackState)
                 assertTrue("fixture must still be playing before the ear PAUSE", player.isPlaying)
                 assertTrue("fixture must not exhaust the 120-second PCM", player.currentPosition < player.duration)
-                core.ear(EarState.NONE); idle()
+                // One bud: with both off the conversation, and its duck, would be over (A-4).
+                core.ear(EarState.LEFT); idle()
             }
             await("PAUSE must be acknowledged by the real forwarding sink") {
                 !player.playWhenReady && read().observedPauseEffect != null
@@ -384,6 +385,28 @@ class ExoResumeAuthorityRuntimeTest {
                 assertTrue(r.executed.drop(sent).none { it.action == MediaAction.SET_VOLUME })
             } finally { r.close() }
         }
+    }
+
+    /** The real player and sink: what talking and then taking both buds off really does. */
+    @Test fun bothBudsOffWhileTalkingReturnTheVolumeAndTheMusicResumesInTheEars() {
+        val r = Rig()
+        try {
+            r.core.conversation(true); r.idle(800)
+            assertEquals(4, r.volume())
+            r.core.ear(EarState.NONE); r.idle()
+            r.await("PAUSE must be acknowledged by the real forwarding sink") {
+                !r.player.playWhenReady && r.read().observedPauseEffect != null
+            }
+            r.idle(800)
+            assertEquals("the conversation is over", 10, r.volume())
+            assertFalse("no music in empty ears", r.player.playWhenReady)
+            r.core.ear(EarState.BOTH); r.idle()
+            r.await("the real renderer must play again") { r.player.isPlaying && r.output.read().active }
+            assertEquals(1, r.executed.count { it.action == MediaAction.PLAY })
+            r.idle(800); assertEquals(10, r.volume())
+            r.core.conversation(true); r.idle(800)
+            assertEquals("the next conversation counts", 4, r.volume())
+        } finally { r.close() }
     }
 
     @Test fun secondPlayDuringOwnPendingResumeHoldsTheRouteOnlyUntilItsDeadline() {

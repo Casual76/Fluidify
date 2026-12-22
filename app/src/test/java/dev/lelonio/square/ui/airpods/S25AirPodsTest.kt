@@ -133,8 +133,9 @@ class S25AirPodsTest {
         val header = compose.onNodeWithTag("airpods-summary").fetchSemanticsNode().boundsInRoot
         val rings = compose.onAllNodesWithTag("airpods-ring", useUnmergedTree = true)
             .assertCountEquals(3).fetchSemanticsNodes().map { it.boundsInRoot }
-        // Same coordinates as the unmodified three-reading layout.
-        rings.forEach { assertEquals(698f, it.top - screen.positionInRoot.y, 1f) }
+        // The three-reading layout, 16 px higher than before 21/12: the space between the two
+        // pictures (G3b-20) makes both a little narrower, and so less tall.
+        rings.forEach { assertEquals(682f, it.top - screen.positionInRoot.y, 1f) }
         val pictures = listOf("buds", "case").map {
             compose.onNodeWithTag("airpods-picture-$it", useUnmergedTree = true).fetchSemanticsNode()
         }

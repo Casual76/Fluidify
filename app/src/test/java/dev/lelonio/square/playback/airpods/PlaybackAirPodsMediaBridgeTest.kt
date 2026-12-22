@@ -154,6 +154,74 @@ class PlaybackAirPodsMediaBridgeTest {
             assertFalse(f.provider.read(pair)!!.routedToPair)
         } finally { f.provider.close() }
     }
+    @Test fun anotherOutputThatComesOrGoesIsNotAChoiceOfVolume() {
+        val f = Fixture()
+        val audio = f.context.getSystemService(android.media.AudioManager::class.java)
+        val callback = org.robolectric.util.ReflectionHelpers.getField<android.media.AudioDeviceCallback>(f.provider, "deviceCallback")
+        try {
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 10, 0)
+            f.route = route()
+            val target = f.provider.read(pair)!!.target
+            assertTrue(f.provider.execute(target, MediaAction.SET_VOLUME, 4, 11))
+            val before = f.provider.read(pair)!!
+            callback.onAudioDevicesAdded(emptyArray()); callback.onAudioDevicesRemoved(emptyArray())
+            val after = f.provider.read(pair)!!
+            assertEquals(before.target, after.target); assertTrue(after.routedToPair)
+            assertEquals("nobody moved the volume", before.volumeRevision, after.volumeRevision)
+            assertEquals(4, after.volume!!.current)
+            assertTrue("a pause of ours is no longer sure of its output", after.transportRevision > before.transportRevision)
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 6, 0)
+            callback.onAudioDevicesAdded(emptyArray())
+            assertTrue("a real move still is one", f.provider.read(pair)!!.volumeRevision > after.volumeRevision)
+        } finally { f.provider.close() }
+    }
+    /** B-10: a command of the person is told apart from what the player does by itself. */
+    @Test fun onlyTheSessionAndTheGesturesCountAsCommandsOfThePerson() {
+        val f = Fixture()
+        try {
+            f.route = route()
+            fun commands() = f.provider.read(pair)!!.commandRevision
+            val start = commands()
+            f.sink.command() // focus, a next track, the app itself
+            assertTrue(f.provider.execute(f.provider.read(pair)!!.target, MediaAction.PAUSE, null, 21))
+            assertEquals(start, commands())
+            f.provider.sessionPlayer.play()
+            assertEquals(start + 1, commands())
+            f.provider.sessionPlayer.seekToNextMediaItem()
+            assertEquals(start + 2, commands())
+            assertTrue(f.provider.gesture(f.provider.read(pair)!!.target, dev.lelonio.square.airpods.runtime.AirPodsMediaGesture.NEXT))
+            assertEquals(start + 3, commands())
+        } finally { f.provider.close() }
+    }
+    /** B-5: the renderer can stay on while the player is paused. */
+    @Test fun ourOutputIsKnownToBeOnWhateverThePlayerSays() {
+        val f = Fixture()
+        try {
+            f.raw.playing = false
+            assertTrue(f.provider.outputOn())
+            f.track.pause()
+            assertFalse(f.provider.outputOn())
+        } finally { f.provider.close() }
+        assertFalse(f.provider.outputOn())
+    }
+    @Test fun aSettingThatIsNotTheVolumeWakesNobody() {
+        val f = Fixture()
+        var changes = 0
+        val observation = f.provider.observe { changes++ }
+        fun changesFor(uri: android.net.Uri?): Int {
+            changes = 0
+            org.robolectric.Shadows.shadowOf(f.context.contentResolver)
+                .getContentObservers(android.provider.Settings.System.CONTENT_URI).toList().forEach { it.dispatchChange(false, uri) }
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            return changes
+        }
+        try {
+            org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, changesFor(android.provider.Settings.System.getUriFor(android.provider.Settings.System.SCREEN_BRIGHTNESS)))
+            assertEquals(1, changesFor(android.provider.Settings.System.getUriFor("volume_music_bt_a2dp")))
+            assertEquals(1, changesFor(null))
+        } finally { observation.close(); f.provider.close() }
+    }
     @Test fun onlyKnownEmptyLocalPlayerReportsNonparticipantEvidence() {
         val f = Fixture()
         try {

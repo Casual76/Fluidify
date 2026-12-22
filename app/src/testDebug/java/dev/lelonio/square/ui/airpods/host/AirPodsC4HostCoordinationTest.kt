@@ -26,8 +26,10 @@ class AirPodsC4HostCoordinationTest {
             f.write(property, PropertyValue.Number(1))
             f.sent(property)
             val saved = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
-            assertFalse(saved.automationsEnabled); assertTrue(saved.earPause); assertTrue(saved.earResume)
-            assertFalse(saved.otherAppsEnabled); assertFalse(saved.fluidifyBackgroundEnabled)
+            // All that pause and resume need, and nothing else (A-2).
+            assertTrue(saved.automationsEnabled); assertTrue(saved.fluidifyBackgroundEnabled)
+            assertTrue(saved.earPause); assertTrue(saved.earResume)
+            assertFalse(saved.otherAppsEnabled); assertFalse(saved.disconnectUnworn)
             assertEquals(1, f.transport.count("04 00 04 00 09 00 0a 01 00 00 00"))
             assertNull(f.observed(property))
             assertEquals(PropertyValue.Number(1), f.host.state.value.domain.propertyEffective(property)?.value)
@@ -37,7 +39,25 @@ class AirPodsC4HostCoordinationTest {
             f.write(property, PropertyValue.Number(2))
             val off = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
             assertFalse(off.earPause); assertFalse(off.earResume)
-            assertFalse(off.automationsEnabled)
+            assertTrue("other features may use them", off.automationsEnabled && off.fluidifyBackgroundEnabled)
+        }
+    }
+
+    /** B-9: the earbuds ship with it on. Nothing to ask them, no answer to miss, no notice. */
+    @Test fun aDetectionThatIsAlreadyOnIsOnlySavedOnThePhone() {
+        HostProtocolFixture().use { f ->
+            f.start()
+            val property = CommandProperty.EAR_DETECTION_CONFIG
+            f.receive("04 00 04 00 09 00 0a 01 00 00 00", property, PropertyValue.Number(1))
+            val writes = f.transport.commandWrites.size
+            f.write(property, PropertyValue.Number(1))
+            val saved = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
+            assertTrue(saved.earPause && saved.earResume && saved.automationsEnabled && saved.fluidifyBackgroundEnabled)
+            assertEquals(writes, f.transport.commandWrites.size)
+            assertNull(f.host.state.value.mainToggleIssue)
+            assertFalse(f.host.state.value.domain.desired[property]?.wasRequestedIn(f.owner.state.value.generation) == true)
+            f.write(property, PropertyValue.Number(2)); f.sent(property)
+            assertEquals("off is asked for", writes + 1, f.transport.commandWrites.size)
         }
     }
 

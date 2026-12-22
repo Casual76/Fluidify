@@ -188,7 +188,8 @@ class CorrectiveMediaRuntimeTest {
         env.candidate = original; observe()
         core.conversation(false); step(300); core.stop(); queue.drain()
     }
-    @Test fun identityPermissionForeignDuckAndDomainChangesRevokeQueuedNextStepAndLateReceiptCannotRestore() {
+    /** The queued step never lands. The level already lowered comes back once the change is over. */
+    @Test fun identityPermissionForeignDuckAndDomainChangesRevokeQueuedNextStepAndReturnTheLevel() {
         val changes: List<(MediaCandidate) -> MediaCandidate> = listOf(
             { it.copy(target = it.target.copy(routeId = "different-domain")) },
             { it.copy(target = it.target.copy(sessionGeneration = 2)) },
@@ -198,7 +199,7 @@ class CorrectiveMediaRuntimeTest {
         for (external in listOf(false, true)) for (change in changes.indices) {
             val f = Rig(external, enabled.copy(conversationDuck = true))
             f.queueNextStepThenApply(changes[change])
-            assertEquals("external=$external change=$change", listOf(35), f.volumes())
+            assertEquals("external=$external change=$change", listOf(35, 50), f.volumes())
         }
     }
     @Test fun volumeRangeChangeRevokesQueuedNextStepAndLateReceiptCannotRestore() {
@@ -302,14 +303,15 @@ class CorrectiveMediaRuntimeTest {
             assertEquals("foreign evidence cannot be replaced by a later own receipt", listOf(20), f.volumes())
         }
     }
-    @Test fun cleanupAndRevocationAfterOwnedDuckNeverRollBackOrPlay() {
+    @Test fun afterOwnedDuckStopNeverRollsBackAndTurningOffGivesTheLevelBackWithoutPlay() {
         for (external in listOf(false, true)) for (stop in listOf(false, true)) {
             val f = Rig(external, enabled.copy(conversationDuck = true, conversationPause = true))
             f.core.conversation(true); f.queue.drain(); f.step(300)
             val count = f.env.sent.size
             if (stop) f.core.stop() else f.core.configure(enabled.copy(automationsEnabled = false))
             f.core.conversation(false); f.step(300)
-            assertEquals(count, f.env.sent.size)
+            if (stop) assertEquals(count, f.env.sent.size)
+            assertEquals(if (stop) 20 else 50, f.env.candidate.volume!!.current)
             assertFalse(f.env.sent.any { it.first == MediaAction.PLAY })
         }
     }

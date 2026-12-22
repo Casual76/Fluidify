@@ -377,7 +377,8 @@ class LocalResumeAuthorityRuntimeTest {
                 val restores = kind != 4 && kind != 6
                 assertEquals("kind=$kind", restores,
                     r.env.executed.drop(sent).any { it == MediaAction.SET_VOLUME })
-                assertEquals("kind=$kind", if (kind == 6) 6 else if (restores) 10 else 4, r.volume())
+                // Turning the automations off gives our own level back too, as a plain phone write.
+                assertEquals("kind=$kind", if (kind == 6) 6 else 10, r.volume())
                 assertEquals("manual transport cannot trigger another automatic command",
                     listOf(MediaAction.PAUSE, MediaAction.PLAY), r.transportSent())
                 if (restores) assertEquals("same session/account/renderer route", target, r.provider.read(pair)!!.target)
@@ -411,13 +412,29 @@ class LocalResumeAuthorityRuntimeTest {
         }
     }
 
+    @Test fun bothBudsOffWhileTalkingReturnTheVolumeAndTheMusicResumesInTheEars() {
+        val r = Rig(defaults.copy(earPause = true, earResume = true, conversationDuck = true))
+        try {
+            r.ear(EarState.BOTH); r.conversation(true); r.idle(800)
+            assertEquals(4, r.volume())
+            r.ear(EarState.NONE); r.idle(50)
+            assertEquals(1, r.pauses); r.emit("paused"); r.idle(800)
+            assertEquals("the conversation is over", 10, r.volume())
+            assertEquals("no music in empty ears", 0, r.plays)
+            r.ear(EarState.BOTH); r.idle(10)
+            assertEquals(1, r.plays); r.emit("playing"); r.idle(100)
+            assertEquals(10, r.volume())
+        } finally { r.close() }
+    }
+
     @Test fun earResumeWhileConversationDuckIsOwnedKeepsTheDuckThroughItsConfirmation() {
         // Extension of the reported mechanism: an ear-resume PLAY during an owned CA duck.
         val r = Rig(defaults.copy(earPause = true, earResume = true, conversationDuck = true))
         try {
             r.ear(EarState.BOTH); r.conversation(true); r.idle(800)
             assertEquals(4, r.volume())
-            r.ear(EarState.NONE); r.idle(50)
+            // One bud: with both off the conversation itself would be over (A-4).
+            r.ear(EarState.LEFT); r.idle(50)
             assertEquals(1, r.pauses); r.emit("paused"); r.idle(100)
             r.ear(EarState.BOTH); r.idle(10)
             assertEquals(1, r.plays); r.emit("playing"); r.idle(100)
