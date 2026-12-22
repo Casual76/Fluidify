@@ -1,5 +1,6 @@
 package dev.pampa.fluidify.wear.protocol
 
+import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,6 +85,32 @@ class UpdateCodecTest {
         assertEquals(hello, WearCodec.decode(Hello.serializer(), WearCodec.encode(Hello.serializer(), hello)))
         val old = """{"role":"PHONE","versionName":"1.6.4","versionCode":11}"""
         assertEquals("stable", WearCodec.decode(Hello.serializer(), old.encodeToByteArray()).updateChannel)
+    }
+
+    @Serializable
+    private data class HelloBeforeAutoUpdate(val role: Role, val versionName: String, val versionCode: Long, val updateChannel: String = "stable")
+
+    @Test
+    fun automaticUpdatesAreOptionalInTheHelloBothWays() {
+        for (choice in listOf(true, false)) {
+            val hello = Hello(Role.PHONE, "4.0.0", 40, autoUpdate = choice)
+            val sent = WearCodec.encode(Hello.serializer(), hello)
+            // "On" travels too: it is not the same as a phone that says nothing.
+            assertEquals(choice, WearCodec.decode(Hello.serializer(), sent).autoUpdate)
+            assertEquals("4.0.0", WearCodec.decode(HelloBeforeAutoUpdate.serializer(), sent).versionName)
+        }
+        val old = """{"role":"PHONE","versionName":"1.6.4","versionCode":11,"updateChannel":"beta"}"""
+        assertEquals(null, WearCodec.decode(Hello.serializer(), old.encodeToByteArray()).autoUpdate)
+        assertTrue("autoUpdate" !in WearCodec.encode(Hello.serializer(), Hello(Role.WATCH, "4.0.0", 40)).decodeToString())
+    }
+
+    @Test
+    fun whatThePhoneDecidesTravelsWithTheTimeItWasDecided() {
+        val settings = PhoneSettings(autoUpdate = false, updateChannel = UpdateChannels.BETA, setAtEpochMs = 5, sentAtEpochMs = 9)
+        assertEquals(settings, WearCodec.decode(PhoneSettings.serializer(), WearCodec.encode(PhoneSettings.serializer(), settings)))
+        // A hello of before the time was in it has none, and is taken as it comes.
+        val old = """{"role":"PHONE","versionName":"4.0.0","versionCode":40,"autoUpdate":true}"""
+        assertEquals(0L, WearCodec.decode(Hello.serializer(), old.encodeToByteArray()).settingsSetAtEpochMs)
     }
 
     @Test

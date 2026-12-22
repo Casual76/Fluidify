@@ -217,8 +217,10 @@ class WatchDownloadFiles internal constructor(
      * what the watch plays when there is no session to read the playlist through.
      */
     private fun offlineTracksImpl(ownerUri: String): List<dev.lelonio.square.data.CatalogTrack> {
-        val owner = _owners.value.firstOrNull { it.uri == ownerUri } ?: return emptyList()
-        return owner.tracks.filter(::has).mapNotNull { uri ->
+        // A song asked for by itself, whichever kept list it came with.
+        val wanted = _owners.value.firstOrNull { it.uri == ownerUri }?.tracks
+            ?: listOf(ownerUri).filter { it.startsWith("spotify:track:") }
+        return wanted.filter(::has).mapNotNull { uri ->
             val sidecar = sidecar(uri) ?: return@mapNotNull null
             val text = { key: String -> sidecar[key]?.jsonPrimitive?.contentOrNull }
             val artists = runCatching {

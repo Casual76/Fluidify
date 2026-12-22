@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orologio_battery_airpods">Batterie des AirPods</string>
+    <string name="orologio_battery_stale">pas à jour</string>
+    <string name="orologio_charging">en charge</string>
+    <string name="orologio_add_to_queue">Ajouter à la file</string>
+    <string name="orologio_added_to_queue">En file : %1$s</string>
+    <string name="orologio_queue_source">Le téléphone lit ses propres fichiers</string>
+    <string name="orologio_queue_unconfirmed">Ajout non confirmé : voir la file</string>
+    <string name="orologio_no_volume">Volume non réglable sur cet appareil</string>
+    <string name="orologio_no_other_devices">Aucun autre appareil</string>
+    <string name="orologio_preparing">En préparation</string>
+    <string name="orologio_drop_title">Supprimer de la montre ?</string>
+    <plurals name="orologio_drop_text">
+        <item quantity="one">%1$d titre déjà téléchargé</item>
+        <item quantity="many">%1$d titres déjà téléchargés</item>
+        <item quantity="other">%1$d titres déjà téléchargés</item>
+    </plurals>
+    <string name="orologio_drop_confirm">Supprimer</string>
+    <string name="orologio_unlike_question">Retirer le J’aime ?</string>
+    <string name="orologio_on_phone_choice">Se choisit sur le téléphone</string>
+    <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
+    <string name="orologio_name_audio_output">Sortie audio</string>
+    <string name="orologio_name_update">Mise à jour</string>
+    <string name="orologio_name_queue">File d\'attente</string>
+    <string name="orologio_name_add_to_playlist">Ajouter à une playlist</string>
+    <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
+    <string name="fluid_wear_confirm">Confirmer</string>
+    <string name="fluid_wear_cancel">Annuler</string>
+    <string name="fluid_wear_done">Terminé</string>
+    <string name="fluid_wear_refresh">Actualiser</string>
+    <string name="fluid_wear_refreshing">Actualisation en cours</string>
+</resources>
