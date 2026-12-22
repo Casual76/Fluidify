@@ -195,6 +195,12 @@ class PlaybackServiceReviewTest {
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (accountMutex.isLocked && System.nanoTime() < until) { main.idle(); Thread.sleep(5) }
             assertFalse("the account's lock is still held", accountMutex.isLocked)
+            // Nor is Soloist's engine this test's alone: the link has it stopped from a thread of its own, and one that
+            // comes late takes away what the next test has said of it (the odd falls of [acquire]'s, 22/12).
+            val stops = ReflectionHelpers.getStaticField<CoroutineScope>(SoloistLink::class.java, "PROCESS")
+                .coroutineContext[kotlinx.coroutines.Job]!!
+            while (stops.children.any() && System.nanoTime() < until) { main.idle(); Thread.sleep(5) }
+            assertFalse("Soloist is still being stopped", stops.children.any())
         } finally {
             SoloistProcessFlags.switches = switches
         }
