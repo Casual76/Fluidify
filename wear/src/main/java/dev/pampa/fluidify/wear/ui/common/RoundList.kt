@@ -38,7 +38,8 @@ import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
  *
  * It also opens on its title. What was kept on the watch shows first, and "not updated" comes in
  * over it when the phone does not answer: the list, holding on to the rows it had, was found
- * already scrolled by a row nobody had seen. Until a hand moves it, it goes back to the top.
+ * already scrolled by a row nobody had seen. Unless a hand has left it further down, it goes back
+ * to the top: a pull to refresh, or a finger that only touched it, leaves it there.
  */
 @Composable
 fun WatchList(
@@ -64,7 +65,12 @@ private fun KeepOnTitle(state: TransformingLazyColumnState) {
     // The list's own return to the top is a scroll too, and is not a hand.
     var returning by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress && !returning }.collect { if (it) moved = true }
+        var byHand = false
+        snapshotFlow { state.isScrollInProgress && !returning }.collect { scrolling ->
+            // Moved for as long as the hand is on it, and then by where it was left.
+            if (scrolling) moved = true else if (byHand) moved = state.canScrollBackward
+            byHand = scrolling
+        }
     }
     LaunchedEffect(state) {
         snapshotFlow { !moved && !returning && state.canScrollBackward }.collect { slipped ->

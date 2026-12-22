@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.app.ActivityOptionsCompat
@@ -40,6 +41,8 @@ import dev.pampa.fluidify.wear.screenshots.sampleSnapshot
 import dev.pampa.fluidify.wear.ui.browse.SearchScreen
 import dev.pampa.fluidify.wear.ui.browse.SectionScreen
 import dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen
+import dev.pampa.fluidify.wear.ui.common.WatchList
+import dev.pampa.fluidify.wear.ui.common.WatchRow
 import dev.pampa.fluidify.wear.ui.more.CellularScreen
 import dev.pampa.fluidify.wear.ui.more.MoreScreen
 import dev.pampa.fluidify.wear.ui.player.UnlikeDialog
@@ -186,6 +189,31 @@ class OrologioRoundEdgeTest(private val size: Int, private val scale: Float) {
             }
         }
         assertEquals(1, left)
+    }
+
+    /** Pulled down from the top, it is still at its top: "not updated" comes in under the title (second review, 4). */
+    @Test fun aListPulledDownStaysOnItsTitleWhenThePhoneDoesNotAnswer() {
+        app.link.accountSessions.accept(AccountState(true, "synthetic-preview", localDataSession = "s", localDataNamespace = "synthetic-preview"))
+        app.library.seed(sections = mapOf(LibrarySection.PLAYLISTS to LibraryPage(listOf(LibraryShelf("",
+            List(12) { LibraryItem("spotify:playlist:$it", "Elenco $it") })))))
+        show { SectionScreen(app, LibrarySection.PLAYLISTS, "Le mie", onOpen = { _, _ -> }, onPlayTrack = {}) }
+        fun said() = compose.onAllNodesWithText(text(R.string.orologio_name_not_updated)).fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(10_000) { said() }
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeDown(startY = height * 0.25f, endY = height * 0.95f, durationMillis = 400) }
+        compose.waitForIdle()
+        // Asked again, and again without an answer: the line goes, and comes back over the list.
+        compose.waitUntil(10_000) { said() }
+        compose.waitForIdle()
+        val title = compose.onNodeWithText("Le mie").assertIsDisplayed().fetchSemanticsNode()
+        assertTrue("the title at ${title.boundsInRoot}", title.boundsInRoot.top > size * 2 * 0.05f)
+    }
+
+    /** A list left further down by a hand is not taken away from it. */
+    @Test fun aListLeftFurtherDownStaysThere() {
+        show { WatchList("Titolo") { items((0 until 20).toList()) { WatchRow("Riga $it") } } }
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 800) }
+        compose.waitForIdle()
+        assertTrue(texts().none { layout(it).layoutInput.text.text == "Titolo" && it.boundsInRoot.top > size * 2 * 0.05f })
     }
 
     @Test fun g3b_14_aListOpensOnItsTitleWhenThePhoneDoesNotAnswer() {
