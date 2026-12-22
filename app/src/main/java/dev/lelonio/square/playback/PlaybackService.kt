@@ -73,6 +73,55 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var tokens: TokenStore
     private var session: MediaLibrarySession? = null
     private var airPodsPlayerAttachment: java.io.Closeable? = null
+    private var browseTree: MediaBrowseTree? = null
+
+    /**
+     * What is drawn away from the app's own screens, from whichever player is
+     * in front (R-4): the widget and the shuffle and repeat buttons of the
+     * notification and the car. Attached with each player ([attachAirPodsPlayer]):
+     * on the first one only, they stood still while Soloist, a file or a video
+     * played.
+     *
+     * The home screen cannot ask. A widget is drawn by the launcher's process
+     * out of state the system stored, possibly long after this one has died, so
+     * whatever knows the truth has to write it down first.
+     */
+    private val outsideListener = object : androidx.media3.common.Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) pushWidget()
+        }
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = redrawButtons()
+        override fun onRepeatModeChanged(repeatMode: Int) = redrawButtons()
+    }
+
+    private var widgetKey: List<Any?>? = null
+
+    /** Drawn again only for something it shows: Soloist and the covers change the timeline many times a song. */
+    private fun pushWidget() {
+        val key = listOf(player.currentMediaItem?.mediaId, player.mediaMetadata.title, player.mediaMetadata.artist,
+            player.mediaMetadata.artworkUri, player.playWhenReady, player.isPlaying, player.playbackState,
+            player.hasNextMediaItem(), player.hasPreviousMediaItem())
+        if (key == widgetKey) return
+        widgetKey = key
+        runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) }
+            .onFailure { android.util.Log.w(TAG, "widget not told: ${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * Per controller, because the two layouts differ: the shade shows radio
+     * where the car shows repeat, and one blanket update would hand every
+     * controller the same pair.
+     */
+    private fun redrawButtons() {
+        val live = session ?: return
+        val tree = browseTree ?: return
+        live.connectedControllers.forEach { controller ->
+            live.setMediaButtonPreferences(controller,
+                tree.layoutFor(player, radioInsteadOfRepeat = live.isMediaNotificationController(controller)))
+        }
+    }
     private var idleObservedPlayer: androidx.media3.common.Player? = null
     private val nativeConnectJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
     private var idleStopRequested = false
@@ -144,6 +193,7 @@ class PlaybackService : MediaLibraryService() {
     private fun detachAirPodsPlayer() {
         idleObservedPlayer?.removeListener(idleActivityListener)
         idleObservedPlayer?.removeListener(requestOwnershipListener)
+        idleObservedPlayer?.removeListener(outsideListener)
         nativeIntentBinding?.close()
         nativeIntentBinding = null
         idleObservedPlayer = null
@@ -159,6 +209,10 @@ class PlaybackService : MediaLibraryService() {
         ownedVolumeWrite = null
         player.addListener(idleActivityListener)
         player.addListener(requestOwnershipListener)
+        player.addListener(outsideListener)
+        // An empty player on its way to a queue is no news, and would blank a widget that is right.
+        if (player.mediaItemCount > 0) pushWidget()
+        redrawButtons()
         nativeIntentBinding = (player as? LibrespotPlayer)?.observeAirPodsCommands { playbackRevision++ }
         val bridge = PlaybackAirPodsProvider(this, player,
             if (player is LibrespotPlayer) audioOutput else null,
@@ -443,7 +497,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor)
+        val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor).also { this.browseTree = it }
         videoSelectionBinding = SpotifyVideoMode.bindSelection(::videoSelection)
         session = MediaLibrarySession.Builder(this, attachAirPodsPlayer(), browseTree)
             // Without this the notification is inert to a tap: Media3 has no way
@@ -491,58 +545,6 @@ class PlaybackService : MediaLibraryService() {
                 },
             ),
         )
-
-        // The car's shuffle and repeat buttons carry their own state, so they
-        // are redrawn whenever the mode changes here — from the app, from a
-        // headset, or from another Connect device.
-        player.addListener(object : androidx.media3.common.Player.Listener {
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = redrawButtons()
-
-            override fun onRepeatModeChanged(repeatMode: Int) = redrawButtons()
-
-            // The home screen, which cannot ask.
-            //
-            // A widget is drawn by the launcher's process out of state the
-            // system stored, possibly long after this one has died, so the only
-            // way for it to be right is for whatever knows the truth to write it
-            // down first. These three are every moment the truth changes: a
-            // different song, playing or not, and the queue arriving or emptying.
-            override fun onMediaMetadataChanged(
-                mediaMetadata: androidx.media3.common.MediaMetadata,
-            ) = pushWidget()
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) = pushWidget()
-
-            override fun onMediaItemTransition(
-                mediaItem: androidx.media3.common.MediaItem?,
-                reason: Int,
-            ) = pushWidget()
-
-            private fun pushWidget() {
-                dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(
-                    this@PlaybackService,
-                    player,
-                )
-            }
-
-            /**
-             * Per controller, because the two layouts differ: the shade shows
-             * radio where the car shows repeat, and one blanket update would
-             * hand every controller the same pair.
-             */
-            private fun redrawButtons() {
-                val live = session ?: return
-                live.connectedControllers.forEach { controller ->
-                    live.setMediaButtonPreferences(
-                        controller,
-                        browseTree.layoutFor(
-                            player,
-                            radioInsteadOfRepeat = live.isMediaNotificationController(controller),
-                        ),
-                    )
-                }
-            }
-        })
 
         // The sleep timer runs here rather than on the screen that set it; see
         // SleepTimer.
@@ -674,7 +676,10 @@ class PlaybackService : MediaLibraryService() {
         // The room follows the slider on whichever player is in front. The
         // Spotify path takes it below, in its own output; this is for the rest.
         scope.launch {
-            AudioEffects.reverb.collect { followReverb() }
+            AudioEffects.reverb.collect { amount ->
+                audioOutput.setReverbAmount(amount)
+                followReverb()
+            }
         }
 
         // Which stretcher does speed and pitch. Unlike the bitrate this one is
@@ -1903,10 +1908,9 @@ class PlaybackService : MediaLibraryService() {
         NativeBridge.setAudioOutput(audioOutput)
 
         // Reverb is not part of the Player interface, so it arrives here
-        // rather than through the media session.
-        scope.launch {
-            AudioEffects.reverb.collect(audioOutput::setReverbAmount)
-        }
+        // rather than through the media session. What it becomes later is
+        // followed once for all, in onCreate (R-26).
+        audioOutput.setReverbAmount(AudioEffects.reverb.value)
         playerKind = PlayerKind.SPOTIFY
         return built
     }
@@ -3066,13 +3070,15 @@ class PlaybackService : MediaLibraryService() {
                 artists = creditedArtists(metadata.extras),
                 durationMs = metadata.durationMs ?: 0L,
                 artworkUrl = metadata.artworkUri?.toString(),
-            )
+            ).withRecordOf(metadata)
         }
         val extras = handover.items.getOrNull(handover.index)?.mediaMetadata?.extras
         playbackStore.save(
             SavedPlayback(
                 tracks = tracks,
-                shuffleOrder = null,
+                // Shuffled it was, and shuffled it stays, in the order heard (R-19). The list's own
+                // order is Soloist's to know.
+                shuffleOrder = if (player.shuffleModeEnabled) tracks.indices.toList() else null,
                 index = handover.index,
                 manualIndices = handover.items.indices.filter {
                     handover.items[it].mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
@@ -3128,7 +3134,7 @@ class PlaybackService : MediaLibraryService() {
                 artists = creditedArtists(metadata.extras),
                 durationMs = metadata.durationMs ?: 0L,
                 artworkUrl = metadata.artworkUri?.toString(),
-            )
+            ).withRecordOf(metadata)
         }
         val shuffleOrder = original?.second ?: if (player.shuffleModeEnabled) i05TimelineOrder(player) else null
         val anchorInTimeline = (0 until count).firstOrNull { index ->
@@ -3191,6 +3197,7 @@ class PlaybackService : MediaLibraryService() {
                         androidx.media3.common.MediaMetadata.Builder()
                             .setTitle(track.name)
                             .setArtist(track.artist)
+                            .setAlbumTitle(track.album.ifEmpty { null })
                             .setDurationMs(track.durationMs.takeIf { it > 0 })
                             .setArtworkUri(track.artworkUrl?.let(android.net.Uri::parse))
                             .setExtras(
@@ -3200,6 +3207,8 @@ class PlaybackService : MediaLibraryService() {
                                     track.artistUri?.let {
                                         putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, it)
                                     }
+                                    track.albumUri?.let { putString(dev.lelonio.square.ui.EXTRA_ALBUM_URI, it) }
+                                    if (track.explicit) putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
                                     val credited = track.artists.filter { it.uri != null }
                                     if (credited.isNotEmpty()) {
                                         putStringArrayList(
@@ -3250,8 +3259,17 @@ class PlaybackService : MediaLibraryService() {
         artist = track.artist,
         artistUri = track.artistUri,
         artists = track.artists,
+        albumUri = track.albumUri,
+        explicit = track.explicit,
         durationMs = track.durationMs,
         artworkUrl = track.artworkUri?.toString(),
+    )
+
+    /** The record and the rating, as they came with the song (R-22): lost here, the player asked the network for them. */
+    private fun CatalogTrack.withRecordOf(metadata: androidx.media3.common.MediaMetadata) = copy(
+        album = metadata.albumTitle?.toString().orEmpty(),
+        albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
+        explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,
     )
 
     private fun toQueueTrack(track: CatalogTrack) = PlayQueue.Track(
@@ -3260,6 +3278,8 @@ class PlaybackService : MediaLibraryService() {
         artist = track.artist,
         artistUri = track.artistUri,
         artists = track.artists,
+        albumUri = track.albumUri,
+        explicit = track.explicit,
         durationMs = track.durationMs,
         artworkUri = track.artworkUrl?.let(android.net.Uri::parse),
     )

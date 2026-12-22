@@ -142,6 +142,7 @@ class PlaybackServiceReviewTest {
         local.release()
         RemoteConnect.clear()
         store.clear()
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", null)
         try {
             // Cancellation resumes the trial cleanup on Main. Keep the fake
             // installed through its finally block, including keepSounding(false).
@@ -1901,5 +1902,200 @@ class PlaybackServiceReviewTest {
         pass(5, sounding = false)
         assertSame(local, front)
         assertEquals(listOf("load 1 true 64000"), handback)
+    }
+
+    // ------------------------------------------------------------------ second part
+
+    /** R-4: the widget is told by whoever plays, not by librespot alone. */
+    @Test fun theWidgetFollowsSoloist() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        confirmTrack(request.uris[request.index + 1])
+        assertEquals(request.uris[request.index + 1], front.currentMediaItem!!.mediaId)
+        val drawn = ReflectionHelpers.getField<Any>(dev.lelonio.square.widget.media.NowPlayingWidgetBridge, "last")
+        assertEquals(front.currentMediaItem!!.mediaId, ReflectionHelpers.getField<String>(drawn, "mediaId"))
+        sessionPlayer.pause()
+        main.idle()
+        val paused = ReflectionHelpers.getField<Any>(dev.lelonio.square.widget.media.NowPlayingWidgetBridge, "last")
+        assertFalse(ReflectionHelpers.getField<Boolean>(paused, "isPlaying"))
+    }
+
+    private fun videoInFront(playing: Boolean = true): androidx.media3.exoplayer.ExoPlayer {
+        val kind = PlaybackService::class.java.declaredClasses.first { it.simpleName == "PlayerKind" }
+            .enumConstants!!.first { it.toString() == "VIDEO" }
+        val video = androidx.media3.exoplayer.ExoPlayer.Builder(context).build()
+        video.setMediaItem(MediaItem.Builder().setMediaId(local.currentMediaItem!!.mediaId).setUri("file:///video.mpd").build())
+        video.playWhenReady = playing
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", service)
+        ReflectionHelpers.setField(service, "parkedSpotify", local)
+        ReflectionHelpers.setField(service, "librespot", null)
+        ReflectionHelpers.setField(service, "player", video)
+        ReflectionHelpers.setField(service, "playerKind", kind)
+        return video
+    }
+
+    private fun videoRequest(request: dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request) {
+        val method = PlaybackService::class.java.declaredMethods.single { it.name == "playVideoRequest" }
+        method.isAccessible = true
+        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch {
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next -> method.invoke(service, request, next) }
+        }
+        main.idle()
+    }
+
+    /** R-10: from the video back to Soloist, the same song from where the video was. */
+    @Test fun leavingTheVideoGoesBackToSoloistAtTheSamePlace() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        videoInFront()
+        ready()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Listen(42_000L))
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        assertEquals(tracks.map { it.uri }, request.uris)
+        assertEquals(42_000L, request.positionMs)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    @Test fun leavingAPausedVideoStaysPaused() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        videoInFront(playing = false)
+        ready()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Listen(42_000L))
+        assertTrue(front is SoloistPlayer)
+        assertFalse(front.playWhenReady)
+        assertEquals(42_000L, front.currentPosition)
+        assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+    }
+
+    /** R-9: a video that ends is a song that ended. */
+    @Test fun theEndOfAVideoIsTheEndOfItsSong() {
+        val ended = dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Ended()
+        fun after() = afterVideo(ended, local, 200_000, playing = true)
+        choose()
+        assertEquals(AfterVideo(2, 0, true), after())
+        local.repeatMode = Player.REPEAT_MODE_ONE
+        assertEquals("repeat one plays it again", AfterVideo(1, 0, true), after())
+        local.setMediaItems(tracks.map { it.toQueueItem() }, 2, 0L)
+        local.repeatMode = Player.REPEAT_MODE_OFF
+        assertEquals("after the last song nothing plays", AfterVideo(2, 0, false), after())
+        local.repeatMode = Player.REPEAT_MODE_ALL
+        assertEquals(AfterVideo(0, 0, true), after())
+        val next = dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Skip(true)
+        local.repeatMode = Player.REPEAT_MODE_ONE
+        assertEquals("a skip is a skip on repeat one too", AfterVideo(2, 9_000, true), afterVideo(next, local, 9_000, true))
+    }
+
+    @Test fun theLastVideoOfAListEndsInSilence() {
+        observeSoloist()
+        choose()
+        main.idle()
+        local.setMediaItems(tracks.map { it.toQueueItem() }, 2, 0L)
+        main.idle()
+        videoInFront()
+        handback.clear()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Ended())
+        assertSame(local, front)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertEquals(2, local.currentMediaItemIndex)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** R-19: back from Smart Shuffle the list is still shuffled, in the order heard. */
+    @Test fun smartShuffleHandsOverAShuffledList() {
+        choose()
+        local.shuffleModeEnabled = true
+        val items = tracks.map { it.toQueueItem() }
+        val handover = dev.lelonio.square.playback.soloist.SoloistQueue.Handover(items, 1, 5_000L, null)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "saveHandover",
+            ReflectionHelpers.ClassParameter.from(dev.lelonio.square.playback.soloist.SoloistQueue.Handover::class.java, handover))
+        val saved = store.load()!!
+        assertEquals(listOf(0, 1, 2), saved.shuffleOrder)
+        assertEquals(1, saved.index)
+        assertEquals(tracks.map { it.uri }, saved.tracks.map { it.uri })
+    }
+
+    /** R-22: the record and the rating survive a restart and a passage between the players. */
+    @Test fun theRecordAndTheRatingAreSavedWithTheSong() {
+        val song = CatalogTrack("spotify:track:e", "E", "Artist", album = "Record", albumUri = "spotify:album:r", explicit = true)
+        local.setMediaItems(listOf(song.toQueueItem()), 0, 0L)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        store.load()!!.tracks.single().let { assertEquals("spotify:album:r" to true, it.albumUri to it.explicit) }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "saveTimeline")
+        store.load()!!.tracks.single().let {
+            assertEquals("spotify:album:r" to true, it.albumUri to it.explicit)
+        }
+        val file = song.copy(uri = "local:track:7", albumUri = null, explicit = false)
+        val player = fileInFront()
+        player.setMediaItem(file.toQueueItem())
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "saveTimeline")
+        assertEquals("Record", store.load()!!.tracks.single().album)
+        player.clearMediaItems()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "restoreTimeline")
+        assertEquals("Record", player.currentMediaItem?.mediaMetadata?.albumTitle?.toString())
+    }
+
+    /** R-20: a timer in minutes turns Soloist down before it stops it, as it does librespot. */
+    @Test fun theSleepTimerFadesSoloist() {
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        val soloist = front as SoloistPlayer
+        val method = PlaybackService::class.java.declaredMethods.single { it.name == "fadeOutAndPause" }
+        method.isAccessible = true
+        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch {
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next -> method.invoke(service, next) }
+        }
+        main.idleFor(Duration.ofMillis(3_000))
+        assertTrue(soloist.playWhenReady)
+        assertTrue("${soloist.outputGain}", soloist.outputGain in 0.3f..0.7f)
+        main.idleFor(Duration.ofMillis(4_000))
+        assertFalse(soloist.playWhenReady)
+        assertEquals(1f, soloist.outputGain)
+    }
+
+    /** R-21: said a crossfade early, the end of the last song is not its end yet. */
+    @Test fun theLastSongIsOverOnlyWhenItIsOver() {
+        val queue = PlayQueue()
+        val player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
+            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> }, playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
+            queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
+            elsewhereDevice = { null }, takeOverCommand = {},
+        ).also { it.shutdownEngineOnRelease = false }
+        try {
+            player.setMediaItems(tracks.map { it.toQueueItem() }, 2, 0L)
+            player.play()
+            main.idle()
+            player.onEvent("playing", tracks[2].uri, 50_000L)
+            player.onEvent("end_of_track", tracks[2].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+            main.idle()
+            assertTrue(player.isPlaying)
+            player.onEvent("end_of_track", tracks[2].uri, 0L)
+            main.idle()
+            assertEquals(Player.STATE_ENDED, player.playbackState)
+            assertFalse(player.playWhenReady)
+        } finally { player.release() }
+    }
+
+    /** R-23: with no engine a Play is given up, and the queue is still there. */
+    @Test fun aPlayWithNoEngineIsGivenUp() {
+        local.restore(tracks.map { PlayQueue.Track(it.uri, it.name, it.artist, durationMs = 60_000, artworkUri = null) },
+            null, 1, 3_000, Player.REPEAT_MODE_OFF, null, false, "", handOverNow = false)
+        assertFalse("nobody was waiting", local.giveUpWaitingForEngine())
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        assertTrue(local.giveUpWaitingForEngine())
+        assertFalse(local.playWhenReady)
+        assertEquals(Player.STATE_READY, local.playbackState)
+        assertEquals(1, local.currentMediaItemIndex)
+        assertEquals(0, loads)
     }
 }
