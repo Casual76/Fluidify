@@ -2583,6 +2583,37 @@ class PlaybackServiceReviewTest {
         pass(1, sounding = false)
     }
 
+    /** A2-4: as [aStopOfItsOwnOnADeadWifiIsNoPause], with Soloist's other word. */
+    @Test fun anIdleOfItsOwnOnADeadWifiIsNoStop() = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 70_000, "buffering")
+        pass(2, sounding = false)
+        saysPlaying(1, 70_000, "idle")
+        pass(3, sounding = false)
+        assertTrue(front.playWhenReady)
+        accountAnswers = true
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
+    /** And one at the end of the song goes on with the next. */
+    @Test fun anIdleAtTheEndOnADeadWifiGoesOnWithTheNextSong() = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 199_500)
+        pass(1, sounding = false)
+        saysPlaying(1, 199_900, "idle")
+        pass(3, sounding = false)
+        assertTrue(front.playWhenReady)
+        accountAnswers = true
+        pass(3, sounding = false)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        assertEquals(0L, request.positionMs)
+    }
+
     /** A2-6: a pause pressed on a PC while a song was loading. The account answers at once: it is somebody's. */
     @Test fun aPauseFromAPcWhileASongLoadsIsAPause() = leavingHome(setOf(1)) {
         pass(5, sounding = true)

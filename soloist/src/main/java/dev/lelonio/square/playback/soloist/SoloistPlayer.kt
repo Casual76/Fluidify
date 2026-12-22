@@ -246,6 +246,8 @@ class SoloistPlayer(
         /** Soloist's stop while the song was still to be heard: noise of the
          * start, unless music turns out to have been there. */
         var stop: SoloistEvent? = null
+        /** For how long there had been no music then: the stop is told again later ([watchStart]). */
+        var stopQuietMs = 0L
     }
     @Volatile private var selection: Start? = null
     private val starting get() = selection?.takeUnless { it.confirmed }
@@ -752,7 +754,11 @@ class SoloistPlayer(
             if (heard && (start.stop == null || !sound.growing)) {
                 selection = null
                 askedAt = null
-                start.stop?.let(::follow)
+                start.stop?.let { stop ->
+                    // It came with the music still sounding: somebody's, or the end, and no silence's.
+                    if (start.stopQuietMs < QUIET_MS && networkPresent()) believed = stop
+                    follow(stop)
+                }
                 return
             }
             // Without a network the time does not count: there is nothing to
@@ -1220,6 +1226,7 @@ class SoloistPlayer(
             else -> null
         }
         selection?.takeIf { it.confirmed && audio != null }?.let { start ->
+            if (stopped == true && start.stop == null) start.stopQuietMs = audio?.quietMs ?: 0L
             if (stopped != null) start.stop = event.takeIf { stopped }
             if (stopped == true) return false
         }
@@ -1444,10 +1451,17 @@ class SoloistPlayer(
         }
         // Android goes on believing for a while in a Wi-Fi left behind, which brings nothing any more (A-3, 22/12).
         // Whoever pauses from another device pauses music: a «paused» that comes after a silence, and that nobody
-        // here asked for, is the silence's. What the account says decides from there: with no answer it is a gap.
+        // here asked for, is the silence's, and so is an «idle» in the middle of a song (A2-4). What the account says
+        // decides from there ([stopInDoubt]): with no answer it is a gap.
         val quiet = audio?.quietMs ?: 0L
-        val unasked = quiet >= QUIET_MS && statusOf(event) == "paused" &&
-            (event as? SoloistEvent.PlaybackState)?.let { it.item != null } != false
+        val unasked = quiet >= QUIET_MS && (event as? SoloistEvent.PlaybackState)?.let { it.item != null } != false &&
+            when (statusOf(event)) {
+                "paused" -> true
+                // Not of a song just asked for, which has a watch of its own ([watchStart]), nor at the end of one of a
+                // list of ours whose next song the device did not have yet ([playNext]).
+                "idle" -> selection == null && !(ended && unsettled && managed)
+                else -> false
+            }
         if (!starved && networkPresent() && !unasked) return false
         if (!playbackRequested || resume != null || awaitingPause || starting != null || queue.current == null) return false
         // The last song of the list has ended: there is nothing to wait for.
@@ -1509,6 +1523,7 @@ class SoloistPlayer(
     /** The network is back: the song goes on from where the music ended. False when there is nothing to resume. */
     fun resumeStarved(): Boolean {
         if (!starved || !playbackRequested) return false
+        goToAwaitedSong()
         if (queue.hasPending) {
             // The next song, moved to in the gap, or one chosen just before a call: Soloist has never played it.
             starved = false
