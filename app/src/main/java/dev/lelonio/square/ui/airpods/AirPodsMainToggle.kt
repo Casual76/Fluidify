@@ -3,7 +3,6 @@
 // pinned 89356c08cea3db0b6b54792d9329d09a87cc85fa. Local authority remains Fluidify's.
 package dev.lelonio.square.ui.airpods
 
-import dev.lelonio.square.R
 import dev.lelonio.square.airpods.CommandProperty
 import dev.lelonio.square.airpods.protocol.PropertyValue
 import dev.lelonio.square.airpods.runtime.storage.PairSettings
@@ -20,13 +19,17 @@ internal val coordinatedMainProperties = setOf(CommandProperty.EAR_DETECTION_CON
 /** One atomic local update. Ear detection switches on all that its pause and resume need to really
  * work, also with the phone in a pocket: the automations and the background. Switching it off ends
  * only its own two, since other features may be using the rest. Other-app access, disconnect policy
- * and gesture preferences are never opted in.
+ * and head gestures are never opted in: choices left over from before the automations were switched
+ * off do not come back with them, they are asked for again where they belong.
  */
 internal fun mainToggleSettings(pair: PairSettings, property: CommandProperty, enabled: Boolean): PairSettings {
     val host = pair.host
     return pair.copy(host = when (property) {
         CommandProperty.EAR_DETECTION_CONFIG -> host.copy(
             earPause = enabled, earResume = enabled,
+            otherAppsEnabled = host.otherAppsEnabled && (host.automationsEnabled || !enabled),
+            disconnectUnworn = host.disconnectUnworn && (host.automationsEnabled || !enabled),
+            headGestures = host.headGestures && (host.automationsEnabled || !enabled),
             automationsEnabled = host.automationsEnabled || enabled,
             fluidifyBackgroundEnabled = host.fluidifyBackgroundEnabled || enabled,
         )
@@ -39,14 +42,13 @@ internal fun mainToggleSettings(pair: PairSettings, property: CommandProperty, e
     })
 }
 
-/** What ear detection does with the choices saved now. A choice made before this switch turned on
- * all it needs is left as it is, and its row says so instead of promising more. */
-internal fun PairSettings.earDetectionNote(): Int? = when {
-    !host.automationsEnabled || !host.earPause -> R.string.airpods_ear_detection_idle
-    !host.fluidifyBackgroundEnabled -> R.string.airpods_ear_detection_app_open
-    !host.earResume -> R.string.airpods_ear_detection_pause_only
-    else -> null
-}
+/** The earbuds ship with their own detection on, and that alone pauses nothing. The row is on only
+ * when taking them off really pauses, also with the phone in a pocket: one touch then does it all. */
+internal fun PairSettings.earPauseWorks(): Boolean =
+    host.automationsEnabled && host.earPause && host.fluidifyBackgroundEnabled
+
+internal fun AirPodsUiState.mainSwitchOn(property: CommandProperty): Boolean = effectiveNumber(this, property) == 1 &&
+    (property != CommandProperty.EAR_DETECTION_CONFIG || pair.earPauseWorks())
 
 internal fun AirPodsUiState.mainToggleAllowed(property: CommandProperty, enabled: Boolean): Boolean {
     if (property == CommandProperty.CONVERSATION && !pair.host.automationsEnabled) return false

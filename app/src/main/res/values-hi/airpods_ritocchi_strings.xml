@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_ear_detection_idle">AirPods उतारने का पता चलता है, लेकिन Fluidify ऑडियो नहीं रोकता। इसे इस्तेमाल करने के लिए बंद करके फिर चालू करें।</string>
-    <string name="airpods_ear_detection_app_open">सिर्फ़ Fluidify खुला होने पर रोकता और फिर चलाता है। हमेशा इस्तेमाल करने के लिए बंद करके फिर चालू करें।</string>
     <string name="airpods_ear_detection_pause_only">उतारने पर ऑडियो रोकता है। फिर से चलाना बंद है।</string>
 </resources>

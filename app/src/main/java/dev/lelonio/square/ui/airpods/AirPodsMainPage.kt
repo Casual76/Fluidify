@@ -336,7 +336,7 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
 }
 
 @Composable internal fun MainSwitchRow(state: AirPodsUiState, spec: PropertySpec, dispatch: (AirPodsUiAction) -> Unit) {
-    val checked = effectiveNumber(state, spec.property) == 1
+    val checked = state.mainSwitchOn(spec.property)
     val canToggle = state.mainToggleAllowed(spec.property, !checked)
     val desired = state.domain.desired[spec.property]?.takeIf { it.wasRequestedIn(state.domain.generation) }
     // The current request gets priority, followed by availability and then the feature description.
@@ -347,8 +347,8 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
         desired?.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT) ->
             stringResource(R.string.airpods_state_awaiting_confirmation)
         !canToggle -> state.availability["property.${spec.property}"]?.reason ?: ""
-        checked && spec.property == CommandProperty.EAR_DETECTION_CONFIG && state.pair.earDetectionNote() != null ->
-            stringResource(state.pair.earDetectionNote()!!)
+        checked && spec.property == CommandProperty.EAR_DETECTION_CONFIG && !state.pair.host.earResume ->
+            stringResource(R.string.airpods_ear_detection_pause_only)
         else -> featureDescriptions[spec.catalogId]?.let { stringResource(it) } ?: ""
     }
     FluidToggleRow(

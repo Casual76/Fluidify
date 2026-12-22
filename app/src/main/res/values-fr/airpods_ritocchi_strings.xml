@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_ear_detection_idle">Vos AirPods détectent quand vous les retirez, mais Fluidify ne met pas en pause. Désactivez puis réactivez pour l’utiliser.</string>
-    <string name="airpods_ear_detection_app_open">Met en pause et reprend seulement quand Fluidify est ouvert. Désactivez puis réactivez pour l’utiliser toujours.</string>
     <string name="airpods_ear_detection_pause_only">Met le son en pause quand vous les retirez. La reprise est désactivée.</string>
 </resources>

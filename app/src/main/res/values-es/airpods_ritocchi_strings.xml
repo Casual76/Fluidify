@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_ear_detection_idle">Tus AirPods notan cuándo te los quitas, pero Fluidify no pausa. Desactívalo y vuelve a activarlo para usarlo.</string>
-    <string name="airpods_ear_detection_app_open">Pausa y reanuda solo con Fluidify abierto. Desactívalo y vuelve a activarlo para usarlo siempre.</string>
     <string name="airpods_ear_detection_pause_only">Pausa el audio cuando te los quitas. La reanudación está desactivada.</string>
 </resources>

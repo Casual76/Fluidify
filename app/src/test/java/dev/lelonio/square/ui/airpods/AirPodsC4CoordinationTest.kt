@@ -28,8 +28,15 @@ class AirPodsC4CoordinationTest {
             headGestures = true, disconnectUnworn = true))
         val enabled = mainToggleSettings(old, CommandProperty.EAR_DETECTION_CONFIG, true)
         assertTrue(enabled.host.earPause); assertTrue(enabled.host.earResume)
+        // The automations were off: what else had been left saved under them does not wake up.
         assertEquals(old.host.copy(earPause = true, earResume = true, automationsEnabled = true,
-            fluidifyBackgroundEnabled = true), enabled.host)
+            fluidifyBackgroundEnabled = true, headGestures = false, disconnectUnworn = false), enabled.host)
+        val active = PairSettings(host = HostSettings(automationsEnabled = true, otherAppsEnabled = true,
+            headGestures = true, disconnectUnworn = true))
+        assertEquals("choices in use stay", active.host.copy(earPause = true, earResume = true, fluidifyBackgroundEnabled = true),
+            mainToggleSettings(active, CommandProperty.EAR_DETECTION_CONFIG, true).host)
+        assertEquals("switching off touches only its own two", old.host,
+            mainToggleSettings(old, CommandProperty.EAR_DETECTION_CONFIG, false).host)
         val neverOptedIn = mainToggleSettings(PairSettings(), CommandProperty.EAR_DETECTION_CONFIG, true)
         assertFalse(neverOptedIn.host.otherAppsEnabled); assertFalse(neverOptedIn.host.disconnectUnworn)
         val disabled = mainToggleSettings(enabled, CommandProperty.EAR_DETECTION_CONFIG, false)

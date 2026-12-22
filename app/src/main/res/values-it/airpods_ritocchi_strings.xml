@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_ear_detection_idle">Le AirPods si accorgono quando le togli, ma Fluidify non mette in pausa. Spegni e riaccendi per usarlo.</string>
-    <string name="airpods_ear_detection_app_open">Mette in pausa e riprende solo con Fluidify aperto. Spegni e riaccendi per usarlo sempre.</string>
     <string name="airpods_ear_detection_pause_only">Mette in pausa l\'audio quando le togli. La ripresa è spenta.</string>
 </resources>

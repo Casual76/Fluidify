@@ -79,10 +79,34 @@ class AirPodsRevisionPageTest {
     private fun spoken(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
         .config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString()
 
-    @Test fun earDetectionSwitchedOnBeforeWithoutAutomationsPromisesNothing() {
-        show(earSwitchOn(dev.lelonio.square.airpods.runtime.storage.HostSettings(earPause = true, earResume = true)))
-        compose.onNodeWithTag("airpods-switch-EAR_DETECTION_CONFIG").performScrollTo().assertIsOn()
-        assertFalse(spoken("airpods-switch-EAR_DETECTION_CONFIG").contains(context.getString(R.string.airpods_desc_ear_detection)))
+    /** The earbuds report their factory setting as on. The row follows what really happens. */
+    @Test fun earDetectionIsOnOnlyWhenThePauseReallyWorksAndOneTouchDoesItAll() {
+        val works = dev.lelonio.square.airpods.runtime.storage.HostSettings(earPause = true, earResume = true,
+            automationsEnabled = true, fluidifyBackgroundEnabled = true)
+        val shown = androidx.compose.runtime.mutableStateOf(earSwitchOn(works))
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                CompositionLocalProvider(LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                    MainSwitchRow(shown.value, requireNotNull(dev.lelonio.square.airpods.protocol.AirPodsProperties
+                        .spec(CommandProperty.EAR_DETECTION_CONFIG)), actions::add)
+                }
+            }
+        }
+        val row = compose.onNodeWithTag("airpods-switch-EAR_DETECTION_CONFIG")
+        row.assertIsOn()
+        for (missing in listOf(works.copy(automationsEnabled = false), works.copy(fluidifyBackgroundEnabled = false),
+            works.copy(earPause = false), dev.lelonio.square.airpods.runtime.storage.HostSettings())) {
+            compose.runOnIdle { shown.value = earSwitchOn(missing) }
+            row.assertIsOff().assertIsEnabled()
+            assertTrue("it says what it does, not what is missing",
+                spoken("airpods-switch-EAR_DETECTION_CONFIG").contains(context.getString(R.string.airpods_desc_ear_detection)))
+        }
+        row.performClick()
+        assertEquals(listOf(AirPodsUiAction.Write(uiFixture().domain.generation, CommandProperty.EAR_DETECTION_CONFIG,
+            dev.lelonio.square.airpods.protocol.PropertyValue.Number(1))), actions)
+        compose.runOnIdle { shown.value = earSwitchOn(works.copy(earResume = false)) }
+        row.assertIsOn()
+        assertTrue(spoken("airpods-switch-EAR_DETECTION_CONFIG").contains(context.getString(R.string.airpods_ear_detection_pause_only)))
     }
     @Test fun earDetectionThatWorksKeepsItsDescription() {
         show(earSwitchOn(dev.lelonio.square.airpods.runtime.storage.HostSettings(earPause = true, earResume = true,
