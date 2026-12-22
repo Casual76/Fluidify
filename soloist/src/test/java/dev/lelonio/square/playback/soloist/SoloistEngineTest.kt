@@ -1814,8 +1814,13 @@ class SoloistEngineTest {
             assertTrue(s.state(), s.state().contains("\"paired\":true"))
             assertEquals("nothing to start again for without a network", 1, s.launcher.processes.size)
             (s.host as Host).online = true
-            s.scope.advanceTimeBy(5_001)
+            // It has some seconds to sign in by itself, with the music it has in memory (D-3).
+            s.scope.advanceTimeBy(14_000)
+            assertEquals(1, s.launcher.processes.size)
+            assertTrue(s.engine.mayBeHeard())
+            s.scope.advanceTimeBy(6_001)
             assertEquals(2, s.launcher.processes.size)
+            assertFalse(s.engine.mayBeHeard())
         } finally { s.engine.stop() }
     }
 
@@ -1858,11 +1863,14 @@ class SoloistEngineTest {
             assertFalse(s.engine.mayBeHeard())
             host.networkAllowed = true
             assertTrue(s.engine.mayBeHeard())
-            // With a network somebody could sign in: from there on the account has to be confirmed.
+            // The network is back: it has a while to sign in, and then the account has to be confirmed (D-3).
             host.online = true
             s.engine.checkQuality()
+            assertTrue(s.engine.mayBeHeard())
+            host.user = "bob"
             assertFalse(s.engine.mayBeHeard())
-            s.scope.advanceTimeBy(5_001)
+            host.user = "alice"
+            s.scope.advanceTimeBy(20_001)
             waitFor("signed in again") { s.engine.accountConfirmed() }
             assertTrue(s.engine.mayBeHeard())
         } finally { s.engine.stop() }
@@ -1893,7 +1901,7 @@ class SoloistEngineTest {
             assertFalse("another account's app", s.engine.send(SoloistMessages.play()))
             host.user = "alice"
             host.online = true
-            s.engine.checkQuality()
+            s.scope.advanceTimeBy(20_001)
             assertFalse(s.engine.send(SoloistMessages.play()))
         } finally { s.engine.stop() }
     }

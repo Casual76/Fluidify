@@ -2812,6 +2812,30 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[1].uri, requests.poll()!!.let { it.uris[it.index] })
     }
 
+    /** D-3: the network is back, and Soloist, signed out with it, takes some seconds to sign in. Its music goes on. */
+    @Test fun theNetworkDoesNotCutTheMusicItWasWaitedFor() = leavingHome {
+        soloistSays("playing")
+        networkIs(nothing)
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(5, sounding = true)
+        networkIs(mobile)
+        fun seconds(count: Int) = repeat(count) {
+            pass(1, sounding = true)
+            phone.scope.testScheduler.advanceTimeBy(1_000)
+            phone.scope.runCurrent()
+        }
+        seconds(12)
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer && front.isPlaying)
+        assertTrue(phone.engine.mayBeHeard())
+        assertEquals("started over with music in its memory", 1, phone.processes.size)
+        phone.says("""{"type":"auth_state","logged_in":true,"is_active":true}""")
+        refresh()
+        seconds(20)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+        assertEquals(1, phone.processes.size)
+        assertEquals(emptyList<String>(), handback)
+    }
+
     /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
     @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
         networkIs(nothing)

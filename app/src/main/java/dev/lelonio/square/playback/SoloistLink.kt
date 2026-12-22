@@ -389,9 +389,10 @@ class SoloistLink(
         val ready = now?.soloist == true && accountConfirmed()
         val transient = SoloistPlaysGrace.transient(now, status.loggedIn)
         // In front with no network, the music it has in memory goes on (R-6): how long is for the
-        // service to say, which knows whether any is heard ([SoloistSilence]), not for a clock here.
-        val holds = _playsNow.value && SoloistFront.active.value && status.running && !networkPresent &&
-            !SpotifyNetworkPolicy.manual.value
+        // service to say, which knows whether any is heard ([SoloistSilence]), not for a clock here. The same in the
+        // seconds a Soloist that was signed out with the network takes to sign in again (D-3).
+        val holds = _playsNow.value && SoloistFront.active.value && status.running &&
+            (!networkPresent || !engine.accountConfirmed() && engine.mayBeHeard()) && !SpotifyNetworkPolicy.manual.value
         val plays = holds || accountConfirmed() && grace.update(ready, transient)
         // A short drop: asked again once the grace has run out.
         // Not while it is held: the network's return asks by itself.

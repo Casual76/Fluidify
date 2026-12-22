@@ -708,7 +708,6 @@ class SoloistEngine(
 
     fun checkQuality() {
         val online = host.online()
-        if (online) signedOutOffline = false
         noteGap("(the network changes)")
         // No network is no choice of one: the quality of the next is known when it is there.
         if (!online) return
@@ -1306,7 +1305,9 @@ class SoloistEngine(
     /**
      * Soloist, confirmed as the app's account, says that it is not signed in while the phone has no network. What it
      * still has in memory is that account's: it is the same run, and nobody signs in without a network. Over when it
-     * is signed in again, or with the network, when somebody else could be.
+     * is signed in again, or a while after the network is back ([doubtSignOut]): it takes Soloist some seconds to
+     * sign in, and the music in memory was cut off in the middle by the very network it was waiting for (D-3, 22/12).
+     * Whoever else signed in meanwhile would say so first, and [sameAccountRuns] would not hold.
      */
     @Volatile private var signedOutOffline = false
 
@@ -1562,7 +1563,7 @@ class SoloistEngine(
         val was = _status.value.loggedIn
         _status.update { it.copy(loggedIn = loggedIn, active = active ?: it.active) }
         // Said again it is the same word, and takes nothing back (A2-5).
-        signedOutOffline = !loggedIn && (was || signedOutOffline && sameAccountRuns()) && !host.online()
+        signedOutOffline = !loggedIn && (was && !host.online() || signedOutOffline && sameAccountRuns())
         if (loggedIn) {
             signOutJob?.cancel()
             signOutJob = null
@@ -1584,6 +1585,9 @@ class SoloistEngine(
      * moment of the network (R-17, 21/12). So Soloist starts again with its
      * session kept, and only one that stays out for [SIGN_OUT_MS], with a
      * network there and up all the while, has really been signed out.
+     *
+     * One that went out with the network gets [SIGN_IN_AGAIN_MS] of network
+     * first, to sign in by itself: a new run loses the music it has in memory.
      */
     private fun doubtSignOut() {
         if (signOutJob?.isActive == true) return
@@ -1591,13 +1595,21 @@ class SoloistEngine(
         val account = runningOwner
         signedOutMs = 0
         var restarted = false
+        var backMs = 0L
         signOutJob = scope.launch {
             while (true) {
                 synchronized(this@SoloistEngine) {
                     val status = _status.value
-                    if (status.loggedIn || account == null || account != owner() || !readState().paired) return@launch
-                    if (host.online() && host.networkAllowed() && status.running) {
-                        if (!restarted) {
+                    if (status.loggedIn || account == null || account != owner() || !readState().paired) {
+                        signedOutOffline = false
+                        return@launch
+                    }
+                    if (!host.online()) backMs = 0
+                    else if (host.networkAllowed() && status.running) {
+                        if (signedOutOffline && backMs < SIGN_IN_AGAIN_MS) {
+                            backMs += SIGN_OUT_STEP_MS
+                        } else if (!restarted) {
+                            signedOutOffline = false
                             restarted = true
                             diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
                             restart()
@@ -1894,6 +1906,9 @@ class SoloistEngine(
         private val GAP_STATES = setOf("playing", "paused", "buffering", "idle", "loading", "stopped", "ended")
 
         private const val SIGN_OUT_STEP_MS = 5_000L
+
+        /** How long a Soloist that lost its session with the network has to find it again, once that is back. */
+        private const val SIGN_IN_AGAIN_MS = 15_000L
 
         /** How many times the port file is read, or a lost socket tried, before waiting for the log again. */
         private const val PORT_TRIES = 5
