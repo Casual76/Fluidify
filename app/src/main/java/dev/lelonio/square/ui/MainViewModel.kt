@@ -1399,9 +1399,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelWebApiSetup() {
         cancelWebApiAuthorization()
-        invalidateWebPersonalData()
-        container.webApi.disconnect()
-        _webApi.value = _webApi.value.copy(connecting = false, connected = false,
+        if (!container.webApi.isReady) {
+            invalidateWebPersonalData()
+            container.webApi.disconnect()
+        }
+        // The key of before, if it is still good, goes on being the one in use (F-13).
+        _webApi.value = _webApi.value.copy(connecting = false, connected = container.webApi.isReady,
             error = string(R.string.wf_i10_login_cancelled))
     }
 
@@ -1453,9 +1456,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _webApi.value = _webApi.value.copy(error = string(R.string.wf_i10_identity_native))
                 return@launch
             }
-            invalidateWebPersonalData()
-            _webApi.value = _webApi.value.copy(connecting = true, connected = false, error = null, expired = false)
             container.webApi.setClientId(clientId)
+            if (!container.webApi.isReady) invalidateWebPersonalData()
+            val wasExpired = _webApi.value.expired
+            _webApi.value = _webApi.value.copy(connecting = true, connected = container.webApi.isReady,
+                error = null, expired = false)
             try {
                 // Only the session that opened the browser may accept its eventual answer.
                 val permit = SpotifyNetworkPolicy.capture()
@@ -1471,6 +1476,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 if (!accepted || attempt != webApiAttempt) return@launch
+                invalidateWebPersonalData()
                 _webApi.value = _webApi.value.copy(
                     connecting = false,
                     connected = true,
@@ -1490,7 +1496,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: Exception) {
                 if (attempt == webApiAttempt) {
                     android.util.Log.e(TAG, "web api login failed: ${chain(error)}", error)
-                    _webApi.value = _webApi.value.copy(connected = false, error = when (error) {
+                    _webApi.value = _webApi.value.copy(connected = container.webApi.isReady, expired = wasExpired, error = when (error) {
                         is SpotifyOAuth.AuthorizationDenied -> string(R.string.wf_i10_login_denied)
                         is SpotifyOAuth.BrowserDismissed -> string(R.string.wf_i10_login_cancelled)
                         is java.net.SocketTimeoutException -> string(R.string.wf_i10_login_timeout)
@@ -1502,7 +1508,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     })
                 }
             } finally {
-                if (attempt == webApiAttempt) _webApi.value = _webApi.value.copy(connecting = false)
+                if (attempt == webApiAttempt) _webApi.value = _webApi.value.copy(connecting = false,
+                    connected = container.webApi.isReady)
             }
         }.also { webApiJob = it }
     }

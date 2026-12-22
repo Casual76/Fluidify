@@ -396,7 +396,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.web_api),
                 footnote = if (webApi.connected && webApi.incomplete) stringResource(R.string.web_api_regrant_why) else null,
             ) {
-                if (webApi.connected) {
+                if (webApi.connected && !webApi.connecting) {
                     InfoRow(stringResource(R.string.application), stringResource(R.string.connected))
                     FluidListDivider()
                     InfoRow(
@@ -414,6 +414,8 @@ fun SettingsScreen(
                             onClick = onConnectWebApi,
                         )
                     }
+                    // A new sign-in that did not go through: the key above is still the one in use.
+                    webApi.error?.let { SectionNote(it) }
                     FluidListDivider()
                     ActionRow(stringResource(R.string.disconnect), destructive = true, onClick = onDisconnectWebApi)
                 } else {

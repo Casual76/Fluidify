@@ -142,6 +142,52 @@ class I10WebApiIdentityTest {
         assertEquals(before, native.authority.binding())
     }
 
+    /** F-13: giving up on a new sign-in, or failing it, used to cost the key that was already working. */
+    @Test fun aNewSignInGivenUpOrRefusedLeavesTheGrantOfBeforeInUse() = runBlocking {
+        native.connect(); web.setClientId("client"); assertTrue(connect())
+        val entered = CompletableDeferred<Unit>()
+        val old = async {
+            web.authorizeIfCurrent(identify = { "account-a" }) {
+                entered.complete(Unit)
+                assertTrue("still in use while the browser is open", web.isReady)
+                awaitCancellation()
+            }
+        }
+        entered.await(); old.cancelAndJoin()
+        assertTrue(web.isReady)
+        assertEquals("candidate-account-a", web.tokens.validAccessToken())
+
+        assertTrue(runCatching { web.authorizeIfCurrent(identify = { "account-a" }) { throw IOException("denied") } }.isFailure)
+        assertTrue(web.isReady)
+        // Another account's browser is refused, and is never the one presented as connected.
+        assertTrue(runCatching { connect("account-b") }.exceptionOrNull() is WebApiAccount.IdentityMismatch)
+        assertTrue(web.isReady)
+        assertEquals("candidate-account-a", web.tokens.validAccessToken())
+        assertEquals("account-a", ownerPrefs.getString("verified_spotify_account", null))
+    }
+
+    /** And the one of before stops answering in the meantime, which is why a new one was asked for. */
+    @Test fun aNewSignInIsKeptThoughTheOldGrantIsRefusedMeanwhile() = runBlocking {
+        native.connect(); web.setClientId("client"); assertTrue(connect(fresh = false))
+        assertTrue(web.authorizeIfCurrent(identify = { "account-a" }) {
+            val dying = async { runCatching { web.tokens.validAccessToken() } }
+            withTimeout(5_000) { refreshEntered.await() } // never, if the old grant is thrown away first
+            refreshAnswer.completeExceptionally(SpotifyOAuth.SessionExpired("synthetic"))
+            assertTrue(dying.await().isFailure)
+            assertFalse(web.tokens.isLoggedIn)
+            token("new")
+        })
+        assertTrue(web.isReady)
+        assertEquals("candidate-new", web.tokens.validAccessToken())
+    }
+
+    @Test fun anUnverifiedGrantIsNotKeptWhenTheNewSignInFails() = runBlocking {
+        native.connect(); web.setClientId("client")
+        web.tokens.save(token("unknown-old-profile"))
+        assertTrue(runCatching { web.authorizeIfCurrent(identify = { "account-a" }) { throw IOException("denied") } }.isFailure)
+        assertFalse(web.isReady); assertFalse(web.tokens.isLoggedIn)
+    }
+
     @Test fun cancelledUncooperativeBrowserCannotCommitItsLateAnswer() = runBlocking {
         native.connect(); web.setClientId("client")
         val entered = CompletableDeferred<Unit>()
