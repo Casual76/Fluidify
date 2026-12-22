@@ -4083,8 +4083,8 @@ class PlaybackServiceReviewTest {
     private fun read(what: String) = reads.getOrPut(what) { kotlinx.coroutines.CompletableDeferred() }
     private val theirs = CatalogTrack("spotify:track:theirs", "theirs", "Artist")
 
-    /** A PC starts [song] here, of a list this phone has never opened. */
-    private fun aPcStarts(song: CatalogTrack, list: String) {
+    /** A PC starts [song] here, of a list this phone has never opened: heard at once, or still [first] to load. */
+    private fun aPcStarts(song: CatalogTrack, list: String, first: String = "playing") {
         val context: suspend (String) -> List<CatalogTrack> = { read(it).await() }
         val named: suspend (List<String>, dev.lelonio.square.data.SpotifyNetworkPolicy.Permit?) -> List<CatalogTrack> =
             { uris, _ -> if (uris.isEmpty()) emptyList() else read(uris.first()).await() }
@@ -4092,7 +4092,7 @@ class PlaybackServiceReviewTest {
         ReflectionHelpers.setField(service, "songsOf", context)
         ReflectionHelpers.setField(service, "songsNamed", named)
         ReflectionHelpers.setField(service, "engineSays", says)
-        local.onEvent("playing", song.uri, 0L)
+        local.onEvent(first, song.uri, 0L)
         pumpUntil { reads.containsKey(list) }
     }
 
@@ -4141,6 +4141,102 @@ class PlaybackServiceReviewTest {
         local.togglePlay()
         main.idle()
         assertEquals(plays + 1, localPlays)
+    }
+
+    /** E-1 (22/12): the list is there before the music, and nothing sounds yet, whatever the PC has asked for. */
+    private fun aPcsSongIsLoadingWithItsListHere() {
+        playingOnLibrespot()
+        networkHere = false
+        theServiceIsTold()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+    }
+
+    /** Of a song it is loading the engine confirms no pause: the button was left on Pause for good (L-1, E-1). */
+    @Test fun aPauseOfAPcsSongThatIsLoadingIsAPause() {
+        aPcsSongIsLoadingWithItsListHere()
+        assertTrue(local.playWhenReady)
+        local.togglePlay()
+        main.idle()
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        local.onEvent("unavailable", theirs.uri, 0L)
+        assertPausedForGood("load 1 true 0")
+    }
+
+    /** And nobody pauses it: the time does not run, the wait is said, and has its end. */
+    @Test fun aPcsSongThatDoesNotLoadIsWaitedForAsAnyOther() {
+        aPcsSongIsLoadingWithItsListHere()
+        assertFalse("music that is not there", local.isPlaying)
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+        main.idleFor(Duration.ofSeconds(30))
+        assertEquals("the time runs with no music", 0L, local.currentPosition)
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idleFor(Duration.ofMinutes(16))
+        assertFalse("a wait with no end", local.playWhenReady)
+        handback.clear()
+        networkHere = true
+        theServiceIsTold()
+        main.idleFor(Duration.ofSeconds(5))
+        assertEquals("the music starts by itself", emptyList<String>(), handback)
+    }
+
+    /** Music handed to this phone, while its list is read: what the engine has said last is what is so (E-4). */
+    private fun handedOver(playing: Boolean, first: String = "loading") {
+        playingOnLibrespot()
+        // Its list as the engine has it is never read: the account's comes first.
+        aPcStarts(theirs, "spotify:playlist:never", first)
+        inTheService("adoptRemoteQueue", projection("").copy(uri = theirs.uri, contextUri = "spotify:playlist:handed",
+            positionMs = 9_000, playing = playing), accountLifecycle.generation)
+        pumpUntil { reads.containsKey("spotify:playlist:handed") }
+    }
+
+    private fun itsListComes() {
+        read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+    }
+
+    @Test fun musicHandedOverPausedAndPlayedMeanwhilePlays() {
+        handedOver(playing = false)
+        local.onEvent("paused", theirs.uri, 9_000L)
+        main.idle()
+        local.togglePlay()
+        main.idle()
+        local.onEvent("playing", theirs.uri, 9_000L)
+        main.idle()
+        itsListComes()
+        assertTrue("music, with the button on Play", local.isPlaying)
+        val before = pauses
+        local.togglePlay()
+        main.idle()
+        assertEquals("the button does not stop it", before + 1, pauses)
+    }
+
+    /** The same, with the engine that has not answered the Play yet. */
+    @Test fun musicHandedOverPausedKeepsThePlayPressedMeanwhile() {
+        handedOver(playing = false)
+        local.onEvent("paused", theirs.uri, 9_000L)
+        main.idle()
+        local.togglePlay()
+        main.idle()
+        itsListComes()
+        assertTrue("the Play is lost", local.playWhenReady)
+        assertFalse(local.isPlaying)
+    }
+
+    /** The other way round: the PC takes it back before the list is read. */
+    @Test fun musicHandedOverAndTakenBackDoesNotPlay() {
+        handedOver(playing = true, first = "playing")
+        ReflectionHelpers.setField(service, "engineSays", { "{}" } as () -> String)
+        local.onEvent("stopped", theirs.uri, 0L)
+        main.idle()
+        itsListComes()
+        assertFalse("nothing sounds, with the button on Pause", local.playWhenReady)
+        // The engine holds nothing: a bare Play would do nothing there.
+        handback.clear()
+        local.togglePlay()
+        main.idle()
+        assertEquals(listOf("load 0 true 9000"), handback)
     }
 
     /** The same lock, for music handed to this phone from another device. */

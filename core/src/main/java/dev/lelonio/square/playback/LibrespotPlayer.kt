@@ -2697,7 +2697,6 @@ class LibrespotPlayer(
         // learned of it.
         engineIndex = queue.currentIndex
         engineQueueStale = false
-        engineEmpty = false
         trackEnded = false
         endedSincePlaying = false
         val awaited = awaitedOutside
@@ -2710,11 +2709,13 @@ class LibrespotPlayer(
         }
 
         this.positionMs = positionMs
-        // Paused while the list was being read: the engine has said so already, and says it once (L-1).
-        val plays = playing && !pausedSince
+        // The engine's last word is what is so, not what was asked for when the list began to be read: played since,
+        // paused since, and it says that once (L-1), or let go of by whoever took the music back (E-4).
+        val plays = enginePlays || (playing || wantPlay) && !pausedSince && !engineEmpty
         playWhenReady = plays
         wantPlay = plays
-        playbackState = Player.STATE_READY
+        // Still loading: nothing sounds, and of a pause it will say nothing (E-1).
+        playbackState = if (plays && !enginePlays) Player.STATE_BUFFERING else Player.STATE_READY
         // The account's last track has been answered: the queue behind it is
         // here, so this side can draw the whole of it again. Held until now
         // rather than let go at the first event, because between taking the
