@@ -343,8 +343,11 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
  * PC moves Android's media volume, never Soloist's samples (which would end a
  * bit-perfect path), and the phone's keys move Soloist's (so the PC shows it).
  *
- * One source for Soloist's side: its WebSocket (`volume_changed`, the
- * `volume` of `playback_state`, 0..100). libsqpulse's 'V' is only for the
+ * One source for Soloist's side: `volume_changed` on its WebSocket, 0..100,
+ * which is somebody turning it now. Not the `volume` of `playback_state`: that
+ * is what Soloist remembers, read again at every play, song and connection, and
+ * headphones plugged in during a pause were turned up to what the loudspeaker
+ * had been at (C-1, 22/12). Nor libsqpulse's 'V', which is only for the
  * diagnostics: every new stream starts at full volume there, and taken as
  * the listener's word it put the phone at full volume at each song.
  *
@@ -356,7 +359,9 @@ class MusicClock(private val now: () -> Long, private val historyMs: Long = 8_00
  *   raises Android's volume by at most [capSteps] steps (lowering is free);
  * - what the cap cut off is taken back ([cut]): the other side is told where
  *   the phone stopped, or it went on asking for the rest of it later;
- * - the echo of a change made here is not taken for a new one.
+ * - the echo of a change made here is not taken for a new one, nor that of
+ *   the one before it, when the keys are pressed fast;
+ * - with another output ([onOutput]) all of it starts afresh.
  */
 class SoloistVolume(
     private val now: () -> Long,
@@ -367,7 +372,9 @@ class SoloistVolume(
     private var lastSetIndex: Int? = null
     private var lastSetAt = Long.MIN_VALUE / 2
     private var lastSentPercent: Int? = null
-    private var lastSentAt = Long.MIN_VALUE / 2
+
+    /** What was sent of late, and when: each of them comes back. */
+    private val echoes = ArrayDeque<Pair<Int, Long>>()
     private var streamAt = Long.MIN_VALUE / 2
     private var synced = false
 
@@ -398,6 +405,7 @@ class SoloistVolume(
         } else {
             synced = false
             lastSentPercent = null
+            echoes.clear()
         }
     }
 
@@ -406,7 +414,7 @@ class SoloistVolume(
     fun onSoloist(percent: Int, androidIndex: Int, maxIndex: Int): Action {
         if (!synced) return sync(androidIndex, maxIndex)
         val p = percent.coerceIn(0, 100)
-        if (p == lastSentPercent && now() - lastSentAt < echoMs) return Action.None
+        if (echoes.any { (sent, at) -> sent == p && now() - at < echoMs }) return Action.None
         var index = indexFor(p, maxIndex)
         if (index > androidIndex && now() - streamAt < capWindowMs) index = minOf(index, androidIndex + capSteps)
         if (index == androidIndex) return Action.None
@@ -414,6 +422,7 @@ class SoloistVolume(
         lastSetAt = now()
         // What was sent last is no longer what the other side is at: going back there is news to it.
         lastSentPercent = null
+        echoes.clear()
         return Action.SetAndroid(index)
     }
 
@@ -434,12 +443,24 @@ class SoloistVolume(
     fun reset() {
         synced = false
         lastSentPercent = null
+        echoes.clear()
+    }
+
+    /**
+     * The music may have another output, with a volume of its own: the other side is told again before it is obeyed.
+     * What it asks for in the next moments may have been meant for the output before: two steps up at most (C-8).
+     */
+    @Synchronized
+    fun onOutput() {
+        reset()
+        onStream()
     }
 
     private fun send(percent: Int, force: Boolean): Action {
         if (!force && percent == lastSentPercent) return Action.None
         lastSentPercent = percent
-        lastSentAt = now()
+        while (echoes.isNotEmpty() && now() - echoes.first().second >= echoMs) echoes.removeFirst()
+        echoes += percent to now()
         return Action.SetSoloist(percent)
     }
 

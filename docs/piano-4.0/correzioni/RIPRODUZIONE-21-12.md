@@ -175,8 +175,8 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Fine di un video | Come la fine del brano | Uguale | Sì |
 | File del telefono illeggibile | Si salta al file dopo | — | — |
 | Brano mandato dal PC con un file o un video davanti | L'integrato viene davanti, il resto si ferma | Soloist viene davanti, con sorveglianza e coda a mano | Sì |
-| Volume dal PC | Muove il volume del telefono. Il telefono non si muove mai per una parola sua | Uguale | Sì |
-| Cuffie attaccate, uscita cambiata | Il volume vero va detto all'account | Uguale | Sì |
+| Volume dal PC | Muove il volume del telefono, e solo quando qualcuno lo gira in quel momento: mai per uno stato riletto | Uguale | Sì, dal 22/12 sera (C-1): prima con Soloist lo alzava anche lo stato riletto a ogni Play |
+| Cuffie attaccate, uscita cambiata | Il volume vero va detto all'account, subito e dopo 1,5 s. Per 5 s un altro dispositivo lo alza di due passi al massimo | Uguale, lo si dice a Soloist | Sì, dal 22/12 sera (C-1, C-8): prima a Soloist non lo diceva nessuno |
 | Notifica o voce del navigatore, durante la sfumatura del timer | Due livelli separati | Due livelli separati | Sì |
 | Smart Shuffle | Non c'è. Ereditando la coda resta il casuale | C'è | Quasi |
 | Timer a minuti | Sfuma in 6 s | Uguale, tranne in «bit-perfect» | Sì |

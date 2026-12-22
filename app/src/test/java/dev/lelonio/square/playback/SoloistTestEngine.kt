@@ -35,6 +35,9 @@ internal class SoloistTestEngine(private val home: File, metered: Boolean = fals
     @Volatile var resolverWrites = 0
     val processes = CopyOnWriteArrayList<Process>()
     private val texts = CopyOnWriteArrayList<(String) -> Unit>()
+
+    /** What Soloist was told on its channel. */
+    val sent = CopyOnWriteArrayList<String>()
     val scope = TestScope()
 
     val engine = SoloistEngine(
@@ -47,7 +50,7 @@ internal class SoloistTestEngine(private val home: File, metered: Boolean = fals
         connector = { _, onText, _ ->
             texts += onText
             object : SoloistChannel {
-                override fun send(text: String) = true
+                override fun send(text: String) = sent.add(text)
                 override fun close() = Unit
             }
         },

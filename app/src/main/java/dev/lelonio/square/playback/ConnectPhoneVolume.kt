@@ -3,13 +3,12 @@ package dev.lelonio.square.playback
 
 import android.content.Context
 import android.database.ContentObserver
-import android.media.AudioDeviceCallback
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import dev.lelonio.square.nativecore.NativeBridge
+import dev.lelonio.square.playback.soloist.AudioOutputs
 import dev.lelonio.square.playback.soloist.SoloistVolume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,11 +51,8 @@ internal class ConnectPhoneVolume(
     private val words = Channel<Int>(Channel.CONFLATED)
     private var teller: Job? = null
 
-    private val outputs = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = outputChanged()
-        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = outputChanged()
-    }
-    private val sayAgainLater = Runnable { sayAgain() }
+    /** Headphones in or out: another volume, and the account is told of it. */
+    private var outputs: AudioOutputs? = null
 
     /** There is an engine: it is told where the phone is, and told again whenever that moves. */
     fun engineIsUp() {
@@ -70,9 +66,13 @@ internal class ConnectPhoneVolume(
             teller = scope.launch(Dispatchers.IO) {
                 for (percent in words) rules.sent(tell(percent * RAW_MAX / 100))
             }
-            audio.registerAudioDeviceCallback(outputs, handler)
+            outputs = AudioOutputs(audio, handler) {
+                rules.onOutput()
+                tellAgain(audio)
+            }.also { it.start() }
         }
-        sayAgain()
+        rules.reset()
+        tellAgain(audio)
     }
 
     /** Another device asked for [raw], 0..65535. */
@@ -89,28 +89,15 @@ internal class ConnectPhoneVolume(
     fun onPlaying() = rules.onStream()
 
     fun close() {
-        observer?.let {
-            context.contentResolver.unregisterContentObserver(it)
-            manager?.unregisterAudioDeviceCallback(outputs)
-        }
+        observer?.let { context.contentResolver.unregisterContentObserver(it) }
         observer = null
-        handler.removeCallbacks(sayAgainLater)
+        outputs?.stop()
+        outputs = null
         teller?.cancel()
         teller = null
     }
 
-    /** Headphones in or out: another volume. The music follows the device a moment later, so it is read then too. */
-    private fun outputChanged() {
-        sayAgain()
-        handler.removeCallbacks(sayAgainLater)
-        handler.postDelayed(sayAgainLater, ROUTE_MS)
-    }
-
-    private fun sayAgain() {
-        val audio = manager ?: return
-        rules.reset()
-        perform(rules.sync(index(audio), max(audio)))
-    }
+    private fun tellAgain(audio: AudioManager) = perform(rules.sync(index(audio), max(audio)))
 
     private fun perform(action: SoloistVolume.Action) {
         when (action) {
@@ -123,7 +110,6 @@ internal class ConnectPhoneVolume(
 
     companion object {
         private const val RAW_MAX = 65_535
-        private const val ROUTE_MS = 1_500L
 
         private fun index(audio: AudioManager) = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         private fun max(audio: AudioManager) = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)

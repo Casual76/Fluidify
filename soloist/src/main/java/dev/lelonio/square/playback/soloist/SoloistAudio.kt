@@ -473,7 +473,9 @@ class SoloistAudio internal constructor(
  * Keeps Soloist's volume and Android's media volume as one while Soloist runs
  * (see [SoloistVolume]): a PC that turns the phone down moves Android's
  * volume, the phone's keys move Soloist's. Soloist's samples are never scaled.
- * Soloist's side is read from its WebSocket only.
+ * The phone is moved only by somebody turning Soloist now, never by what
+ * Soloist says of itself when asked (C-1), and Soloist is told again when the
+ * output changes, as the account is with librespot (ConnectPhoneVolume).
  */
 class SoloistVolumeBridge(
     private val context: Context,
@@ -485,6 +487,7 @@ class SoloistVolumeBridge(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var jobs: List<Job> = emptyList()
     private var observer: ContentObserver? = null
+    private var outputs: AudioOutputs? = null
 
     @Synchronized
     fun start() {
@@ -494,13 +497,7 @@ class SoloistVolumeBridge(
         audio.onStream = { volume.onStream() }
         jobs = listOf(
             scope.launch {
-                engine.events.collect { event ->
-                    when (event) {
-                        is SoloistEvent.VolumeChanged -> onSoloist(event.volume)
-                        is SoloistEvent.PlaybackState -> event.volume?.let(::onSoloist)
-                        else -> Unit
-                    }
-                }
+                engine.events.collect { event -> if (event is SoloistEvent.VolumeChanged) onSoloist(event.volume) }
             },
             // Restore Android's volume after the connection confirms the account.
             scope.launch {
@@ -512,7 +509,12 @@ class SoloistVolumeBridge(
                 }
             },
         )
-        observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        val handler = Handler(Looper.getMainLooper())
+        outputs = AudioOutputs(m, handler) {
+            volume.onOutput()
+            sync()
+        }.also { it.start() }
+        observer = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
                 perform(volume.onAndroid(m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
             }
@@ -526,6 +528,8 @@ class SoloistVolumeBridge(
         audio.onStream = null
         observer?.let { context.contentResolver.unregisterContentObserver(it) }
         observer = null
+        outputs?.stop()
+        outputs = null
     }
 
     private fun sync() {

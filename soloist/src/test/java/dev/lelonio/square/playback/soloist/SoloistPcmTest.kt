@@ -217,6 +217,40 @@ class SoloistPcmTest {
         assertEquals(15, SoloistVolume.indexFor(100, 15))
     }
 
+    /** The keys pressed fast: Soloist repeats each step, and an old one is nobody turning the phone up again. */
+    @Test
+    fun `the echo of the step before does not turn the phone back up`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        volume.sync(10, 15)
+        volume.sent(true)
+        t = 10_000
+        assertEquals(SoloistVolume.Action.SetSoloist(60), volume.onAndroid(9, maxIndex = 15))
+        t += 200
+        assertEquals(SoloistVolume.Action.SetSoloist(53), volume.onAndroid(8, maxIndex = 15))
+        t += 100
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(60, androidIndex = 8, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(53, androidIndex = 8, maxIndex = 15))
+        // A while later 60 is somebody's wish.
+        t += 5_000
+        assertEquals(SoloistVolume.Action.SetAndroid(9), volume.onSoloist(60, androidIndex = 8, maxIndex = 15))
+    }
+
+    /** C-8: a word sent for the loudspeaker that arrives once the headphones are in. */
+    @Test
+    fun `with another output the other side is told first and raises it two steps at most`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        volume.sync(13, 15)
+        volume.sent(true)
+        t = 60_000
+        volume.onOutput()
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+        volume.sent(true)
+        assertEquals(SoloistVolume.Action.SetAndroid(6), volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.SetSoloist(40), volume.cut(87, androidIndex = 6, maxIndex = 15))
+    }
+
     @Test
     fun `at the start of a stream a word of 100 percent raises the phone two steps at most`() {
         var t = 0L
