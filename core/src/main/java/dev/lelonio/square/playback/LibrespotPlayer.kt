@@ -140,6 +140,7 @@ class LibrespotPlayer(
         val requestedTrack = queue.items.getOrNull(queue.currentIndex) ?: return
         val generation = ++queueLoadGeneration
         queueLoadPending = true
+        stepped = false
         forgetFailedLoad()
         // This side has chosen something, so the account's last track has been
         // answered and stops standing in for it; see [standby].
@@ -1977,10 +1978,20 @@ class LibrespotPlayer(
         handler.postDelayed(skipGaveUp, SKIP_CONFIRM_MS)
     }
 
+    /** The last skip was a step of the engine's own, and not a queue given to it. */
+    private var stepped = false
+
     /** The engine never confirmed the skip; stop ignoring what it says. */
     private val skipGaveUp = Runnable {
         skipPending = false
         skipInFlight = false
+        // An engine that neither plays nor loads has let the step go by, and would let a Play go by as well: the song
+        // counts as one that did not load, to be asked for again.
+        if (stepped && !enginePlays && engineLoads == null && playbackState == Player.STATE_BUFFERING) {
+            onLoadFailed()
+            invalidateState()
+            return@Runnable
+        }
         // Or it went elsewhere: a step is one of the list the engine has, and of a list a PC has just begun here
         // this side may have read nothing yet. What sounds is what is shown.
         val (song, at) = enginePlace?.takeIf { enginePlays } ?: return@Runnable
@@ -2054,6 +2065,7 @@ class LibrespotPlayer(
             !engineQueueStale && from >= 0 && target == from + 1 -> fadeOutThen {
                 handler.post {
                     if (released) return@post
+                    stepped = true
                     runCatching { stepCommand(true) }
                     if (wantPlay) fadeIn()
                 }
@@ -2062,6 +2074,7 @@ class LibrespotPlayer(
             !engineQueueStale && from >= 0 && target == from - 1 -> fadeOutThen {
                 handler.post {
                     if (released) return@post
+                    stepped = true
                     runCatching { stepCommand(false) }
                     if (wantPlay) fadeIn()
                 }

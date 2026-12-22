@@ -4677,6 +4677,31 @@ class PlaybackServiceReviewTest {
         handback.clear()
     }
 
+    /** Found by the sequences (22/12): a step that an engine with nothing loaded does not take, as one that has just lost its session. */
+    @Test fun aStepTheEngineDoesNotTakeIsASongToAskForAgain() {
+        for (paused in listOf(false, true)) {
+            playingOnLibrespot()
+            theNextIsLoading()
+            theNextDoesNotLoad()
+            local.seekToPreviousMediaItem()
+            if (paused) local.pause()
+            main.idleFor(Duration.ofSeconds(1))
+            assertEquals(tracks[1].uri, local.currentMediaItem!!.mediaId)
+            handback.clear()
+            networkHere = true
+            theServiceIsTold()
+            main.idleFor(Duration.ofSeconds(15))
+            if (paused) {
+                assertEquals("paused, it starts by itself", emptyList<String>(), handback)
+                local.play()
+                main.idle()
+            }
+            assertEquals("paused=$paused: silence for good", listOf("load 1 true 0"), handback)
+            release()
+            setup()
+        }
+    }
+
     /** The next song is asked for by the engine itself, with no network to bring it. */
     private fun theNextIsLoading() {
         networkHere = false
@@ -5539,7 +5564,7 @@ class PlaybackServiceReviewTest {
 
         /** The Connect device's own Next and Previous: a song that was playing, or was to, goes on as such. */
         fun steps(forward: Boolean) {
-            val to = index + if (forward) 1 else -1
+            val to = if (repeats) (index + if (forward) 1 else uris.size - 1) % uris.size else index + if (forward) 1 else -1
             if (hasADevice && to in uris.indices) goesTo(to, starts, 0L)
         }
 
@@ -6291,6 +6316,8 @@ class PlaybackServiceReviewTest {
     @Test fun pcAndLibrespot249() = pcAndLibrespot(249)
     @Test fun pcAndLibrespot387() = pcAndLibrespot(387)
     @Test fun pcAndLibrespot448() = pcAndLibrespot(448)
+    @Test fun pcAndLibrespot2559() = pcAndLibrespot(2_559)
+    @Test fun pcAndLibrespot3649() = pcAndLibrespot(3_649)
     @Test fun anotherPcAndLibrespotSequence() = pcAndLibrespot(java.lang.Long.getLong("sequence", 1L))
 
     /** These fell before L-1 was put right: a button on Pause for good, with a word of a wait and without, and silence. */
