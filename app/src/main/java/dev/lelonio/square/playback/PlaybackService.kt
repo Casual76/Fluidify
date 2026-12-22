@@ -291,6 +291,10 @@ class PlaybackService : MediaLibraryService() {
             }
             return
         }
+        (player as? SoloistPlayer)?.let { soloist ->
+            fadeSoloistOutAndPause(soloist)
+            return
+        }
         if (!player.isCommandAvailable(androidx.media3.common.Player.COMMAND_SET_VOLUME)) {
             pauseApplicationPlayer()
             return
@@ -307,6 +311,23 @@ class PlaybackService : MediaLibraryService() {
             write = { level -> ownedVolumeWrite = level; target.volume = level },
             pause = { target.pause() },
         )
+    }
+
+    /**
+     * Soloist's own output down to silence, as the engine's (R-20): on the way
+     * out of the phone, never in the music, and back to full once it is paused.
+     * The timer is about the time: whatever plays when it is over is paused.
+     */
+    private suspend fun fadeSoloistOutAndPause(soloist: SoloistPlayer) {
+        val ticket = accountLifecycle.generation
+        try {
+            for (step in 1..SLEEP_FADE_STEPS) {
+                if (player !== soloist || !accountLifecycle.current(ticket) || !soloist.playWhenReady) break
+                soloist.outputGain = 1f - step.toFloat() / SLEEP_FADE_STEPS
+                delay(SLEEP_FADE_MS / SLEEP_FADE_STEPS)
+            }
+            if (accountLifecycle.current(ticket)) pauseApplicationPlayer()
+        } finally { soloist.outputGain = 1f }
     }
 
     /**
@@ -557,7 +578,10 @@ class PlaybackService : MediaLibraryService() {
                     kotlinx.coroutines.delay(END_WATCH_MS)
                     val id = player.currentMediaItem?.mediaId
                     if (id != watched) {
-                        if (lastLeft <= END_NEAR_MS) {
+                        // In a Mix playlist Soloist lets the next song in long before this one is over.
+                        val mixed = (player as? SoloistPlayer)?.changedByItself == true &&
+                            soloistLink.soloist.engine.status.value.let { it.automix || it.ownCrossfade }
+                        if (lastLeft <= (if (mixed) MIX_NEAR_MS else END_NEAR_MS)) {
                             pauseApplicationPlayer()
                             SleepTimer.cancel()
                             return@collectLatest
@@ -3403,6 +3427,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** How close a song has to have been for a change of track to be its end. */
         private const val END_NEAR_MS = 2_500L
+
+        /** And in a Mix playlist, when nobody asked for the change. */
+        private const val MIX_NEAR_MS = 30_000L
 
         /** One step of a fade through the engine's volume. */
         private const val ENGINE_FADE_STEP_MS = 50L

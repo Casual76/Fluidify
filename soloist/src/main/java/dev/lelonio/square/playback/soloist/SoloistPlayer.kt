@@ -365,6 +365,17 @@ class SoloistPlayer(
     var starved = false
         private set
 
+    /** The output's own level, 1 but for the end of a sleep timer (R-20). */
+    var outputGain = 1f
+        set(value) {
+            field = value
+            audio?.gain(value)
+        }
+
+    /** The song in front came by itself, not by a choice or a step of this app's (R-14). */
+    var changedByItself = false
+        private set
+
     /** Nothing is heard and the service is waiting for the network: shown as a song still loading. */
     var waitingForNetwork = false
         set(value) {
@@ -1238,6 +1249,7 @@ class SoloistPlayer(
             positionMs = heardAt())
         if (starting == null && (before != queue.current?.uri || indexBefore != queue.appIndex)) {
             plan = null
+            changedByItself = before != null && queue.current?.uri !in steps
             if (queue.current?.uri != next) verified = false
             // Those on the way to it are past. One nobody asked for starts the count anew.
             steps.indexOf(queue.current?.uri).let { at -> if (at < 0) steps.clear() else repeat(at + 1) { steps.removeFirst() } }

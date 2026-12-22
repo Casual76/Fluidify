@@ -5248,4 +5248,18 @@ class SoloistLostListPlayerTest {
             assertEquals(track(2), r.plays.last().let { it.uris[it.index] })
         }
     }
+
+    /** R-14: for a sleep timer «at the end of the song», what comes by itself is the end of one, and a skip is not. */
+    @Test fun onlyASongThatComesByItselfEndsTheOneBefore() {
+        Rig(withFocus = false).use { r ->
+            r.player.setMediaItems((0 until 3).map { MediaItem.Builder().setMediaId(track(it)).build() }, 0, 0L)
+            r.settle()
+            r.player.prepare(); r.player.play()
+            r.settle()
+            r.says(state("playing", track(0), 10_000, 1.0))
+            r.says(state("playing", track(1), 0, 1.0))
+            assertEquals(track(1), r.player.currentMediaItem?.mediaId)
+            assertTrue(r.player.changedByItself)
+        }
+    }
 }

@@ -130,6 +130,9 @@ class SoloistAudio internal constructor(
     /** Lowers (or restores) the music while another app speaks over it (audio focus). */
     fun duck(on: Boolean) = output.duck(on)
 
+    /** Turns the output down on the way to a sleep timer's end (R-20), or back up. Bit-perfect output ignores it. */
+    fun gain(level: Float) = output.gain(level)
+
     // Loss is synchronous on the main thread. The FIFO stays open and paced even
     // without a control socket. A later grant never revives a partially written packet.
     // Account confirmation may precede the session player (a transfer from a PC).
