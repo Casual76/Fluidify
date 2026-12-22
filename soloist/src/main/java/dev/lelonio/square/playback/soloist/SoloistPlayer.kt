@@ -1471,7 +1471,8 @@ class SoloistPlayer(
         // The last song of the list has ended: there is nothing to wait for.
         if (heardOut && nextUri == null && !goesRound) return false
         if (!starved) engine.queueNote("no more music, status kept: said=${statusOf(event)} network=${networkPresent()} quiet_ms=$quiet")
-        if (!networkPresent()) stop = null
+        // Nobody waits so long to pause a song that is loading: it is the gap (D-1).
+        if (!networkPresent() || quiet >= SILENT_FOR_LONG_MS) stop = null
         else if (!starved && unasked) stop = Stop(event, SystemClock.elapsedRealtime())
         starved = true
         position = position?.let { held(it, moving = false) }
@@ -2829,6 +2830,9 @@ class SoloistPlayer(
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
+
+        /** A silence this long before a stop leaves no doubt about whose it is. */
+        private const val SILENT_FOR_LONG_MS = 5_000L
 
         /** Music this long after a step is still of the song before; any later, the step was not taken. */
         private const val STEP_HEARD_MS = 3_000L

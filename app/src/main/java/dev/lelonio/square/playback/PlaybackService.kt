@@ -1474,6 +1474,10 @@ class PlaybackService : MediaLibraryService() {
             // The stop being asked about, and when the asking began.
             var stop: Long? = null
             var stopAskedAt = 0L
+            // The song, the network it began on, and whether it is on another since (D-1).
+            var song: String? = null
+            var songNetwork = soloistLink.networkNow
+            var networkMoved = false
             var command = commandRevision
             while (player === front) {
                 // The phone may have slept through the end of the wait: looked at before anything resumes.
@@ -1488,9 +1492,14 @@ class PlaybackService : MediaLibraryService() {
                 else if (heard != written) soloistSawNoNetwork = false
                 if (heard != written || !network) gapAt = android.os.SystemClock.elapsedRealtime()
                 written = heard
+                if (uri != song) {
+                    song = uri
+                    songNetwork = soloistLink.networkNow
+                    networkMoved = false
+                } else if (soloistLink.networkNow != songNetwork) networkMoved = true
                 if (stop != front.stopInDoubt) stopAskedAt = android.os.SystemClock.elapsedRealtime()
                 stop = front.stopInDoubt
-                stop?.let { settleStop(front, since = it, askedAt = stopAskedAt) }
+                stop?.let { settleStop(front, since = it, askedAt = stopAskedAt, networkMoved) }
                 // A PC may have the music by now: then it stays there, and this phone shows it.
                 if (network && front.waitsToResume && front.stopInDoubt == null && accountSaidSince(gapAt)) {
                     if (soloistLink.anotherDevicePlays(front.localDevice)) leaveSilentSoloist(front, forCopy = false)
@@ -1531,10 +1540,13 @@ class PlaybackService : MediaLibraryService() {
      * it? An account that answers within [SOMEBODYS_STOP_MS] is one that can be
      * reached, and so could whoever pressed pause on a PC while a song was
      * loading. No answer, or a network that has been away since the last music,
-     * is the gap.
+     * is the gap. So is one that has changed during the song: out of the house
+     * on a Wi-Fi that brought nothing any more, Android goes over to mobile data
+     * without a word, the account answers at once from there, and the music
+     * stayed still for good (D-1, 22/12). A pause to press twice costs less.
      */
-    private fun settleStop(front: SoloistPlayer, since: Long, askedAt: Long) {
-        if (soloistSawNoNetwork) return front.stopWasTheGap()
+    private fun settleStop(front: SoloistPlayer, since: Long, askedAt: Long, networkMoved: Boolean) {
+        if (soloistSawNoNetwork || networkMoved) return front.stopWasTheGap()
         val said = accountSaidSince(since)
         val took = (if (said) accountSaidAt else android.os.SystemClock.elapsedRealtime()) - askedAt
         when {

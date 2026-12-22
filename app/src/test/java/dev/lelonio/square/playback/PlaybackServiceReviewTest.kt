@@ -2769,6 +2769,28 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** D-1: out of the house on a Wi-Fi that brings nothing, and on to mobile data with Android never saying «none».
+     * The account answers at once from there: it is the gap all the same. */
+    @Test fun aStopRightAfterTheMoveToMobileIsTheGap() = straightToMobile("paused", 3)
+    @Test fun anIdleRightAfterTheMoveToMobileIsTheGap() = straightToMobile("idle", 3)
+
+    /** D-1: and so is a stop after a silence nobody would have waited through, on the same network too. */
+    @Test fun aStopAfterALongSilenceIsTheGap() = straightToMobile("paused", 9, to = wifi)
+
+    private fun straightToMobile(word: String, silence: Int, to: DownloadNetwork = mobile) = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 70_000, "buffering")
+        pass(silence, sounding = false)
+        networkIs(to)
+        accountAnswers = true
+        accountTakesMs = 1_200
+        saysPlaying(1, 70_000, word)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
     /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
     @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
         networkIs(nothing)

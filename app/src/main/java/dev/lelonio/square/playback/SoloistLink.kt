@@ -120,6 +120,9 @@ class SoloistLink(
     /** Android says a network works. Not asked yet is no reason to think there is none. */
     val networkPresent: Boolean get() = downloadNetwork?.validated != false
 
+    /** The network as last seen: another one, even with no moment without any in between, is a phone on its way out. */
+    internal val networkNow: DownloadNetwork? get() = downloadNetwork
+
     /** Soloist runs at another quality than this network's: the next song waits for it to start again. */
     val qualityWaits: Boolean get() = networkPresent && soloist.engine.qualityWaits
 
