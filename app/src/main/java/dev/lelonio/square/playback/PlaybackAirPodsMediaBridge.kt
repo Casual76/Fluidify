@@ -273,8 +273,16 @@ internal class PlaybackAirPodsProvider(
         }
     }
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = signal(true)
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = signal(true)
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = outputsChanged()
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = outputsChanged()
+    }
+    /** Another output came or went. The route must be proven again and a PLAY of ours would no longer
+     * be sure of it, but nobody has touched the volume: only a level really read as different is a choice. */
+    private fun outputsChanged() {
+        if (closed) return
+        evidence.invalidate(); revokeTransport()
+        observeStreamVolume()
+        signal()
     }
     private val volumeObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {

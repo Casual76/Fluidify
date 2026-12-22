@@ -154,6 +154,27 @@ class PlaybackAirPodsMediaBridgeTest {
             assertFalse(f.provider.read(pair)!!.routedToPair)
         } finally { f.provider.close() }
     }
+    @Test fun anotherOutputThatComesOrGoesIsNotAChoiceOfVolume() {
+        val f = Fixture()
+        val audio = f.context.getSystemService(android.media.AudioManager::class.java)
+        val callback = org.robolectric.util.ReflectionHelpers.getField<android.media.AudioDeviceCallback>(f.provider, "deviceCallback")
+        try {
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 10, 0)
+            f.route = route()
+            val target = f.provider.read(pair)!!.target
+            assertTrue(f.provider.execute(target, MediaAction.SET_VOLUME, 4, 11))
+            val before = f.provider.read(pair)!!
+            callback.onAudioDevicesAdded(emptyArray()); callback.onAudioDevicesRemoved(emptyArray())
+            val after = f.provider.read(pair)!!
+            assertEquals(before.target, after.target); assertTrue(after.routedToPair)
+            assertEquals("nobody moved the volume", before.volumeRevision, after.volumeRevision)
+            assertEquals(4, after.volume!!.current)
+            assertTrue("a pause of ours is no longer sure of its output", after.transportRevision > before.transportRevision)
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 6, 0)
+            callback.onAudioDevicesAdded(emptyArray())
+            assertTrue("a real move still is one", f.provider.read(pair)!!.volumeRevision > after.volumeRevision)
+        } finally { f.provider.close() }
+    }
     @Test fun aSettingThatIsNotTheVolumeWakesNobody() {
         val f = Fixture()
         var changes = 0
