@@ -1606,6 +1606,18 @@ class PlaybackServiceReviewTest {
         assertTrue(local.isPlaying)
     }
 
+    /** The same with the song the account was left at, that this phone was showing before the file. */
+    @Test fun theAccountsSongSentFromThePcNeverSoundsOverALocalFile() {
+        theAccountsLastSongIsShown()
+        val file = fileInFront()
+        ReflectionHelpers.setField(service, "parkedAt", -60_000L)
+        file.playWhenReady = true
+        local.onEvent("playing", "spotify:track:theirs", 0L)
+        main.idle()
+        assertSame("two players at once", local, front)
+        assertTrue(local.isPlaying)
+    }
+
     private fun failToLoad(index: Int = 1, at: Long = 1_000L) {
         bindCallbacks()
         choose(index, at)
@@ -4231,6 +4243,19 @@ class PlaybackServiceReviewTest {
         assertFalse(local.isPlaying)
     }
 
+    /** E-10: paused before its list came, a song a PC has started here stays where it was heard to. */
+    @Test fun aPcsSongPausedBeforeItsListComesKeepsItsPlace() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        local.onEvent("position", theirs.uri, 40_000L)
+        local.pause()
+        local.onEvent("paused", theirs.uri, 41_000L)
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs, tracks[2]))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertEquals(41_000L, local.currentPosition)
+    }
+
     /** The other way round: the PC takes it back before the list is read. */
     @Test fun musicHandedOverAndTakenBackDoesNotPlay() {
         handedOver(playing = true, first = "playing")
@@ -4254,10 +4279,12 @@ class PlaybackServiceReviewTest {
         inTheService("adoptRemoteQueue", here, accountLifecycle.generation)
         pumpUntil { reads.containsKey("spotify:playlist:handed") }
         assertFalse(accountMutex.isLocked)
+        // The account knows where it began, the engine where it is.
+        local.onEvent("position", theirs.uri, 12_000L)
         read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
         pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
         assertEquals(2, local.mediaItemCount)
-        assertEquals(9_000L, local.currentPosition)
+        assertTrue("${local.currentPosition}", local.currentPosition in 12_000L..13_000L)
     }
 
     /** And for the name of a song that plays elsewhere. */
@@ -4726,6 +4753,42 @@ class PlaybackServiceReviewTest {
         assertEquals(before + 1, pauses)
         local.onEvent("paused", "spotify:track:theirs", 7_000L)
         assertTheAccountsSongIsPaused()
+    }
+
+    /** E-10 (22/12): paused before its list is read, it goes on from where it was, and not from where the PC left it. */
+    @Test fun theAccountsSongPausedHereKeepsItsPlace() {
+        theAccountsSongIsTakenHere()
+        local.onUnknownTrack = { }
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        local.onEvent("playing", "spotify:track:theirs", 7_000L)
+        local.onEvent("position", "spotify:track:theirs", 40_000L)
+        main.idle()
+        assertEquals(40_000L, local.currentPosition)
+        local.togglePlay()
+        local.onEvent("paused", "spotify:track:theirs", 41_000L)
+        assertTheAccountsSongIsPaused(at = 41_000)
+    }
+
+    /** And moved in while it plays, it is the music that moves. */
+    @Test fun theAccountsSongHeardHereCanBeMovedIn() {
+        theAccountsSongIsTakenHere()
+        local.onUnknownTrack = { }
+        local.seekTo(30_000)
+        main.idle()
+        commandsHaveLeft()
+        assertEquals("on its way, it is asked for from there", listOf("spotify:track:theirs of spotify:playlist:theirs at 30000"), taken)
+        taken.clear()
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        local.onEvent("playing", "spotify:track:theirs", 30_000L)
+        main.idle()
+        org.robolectric.shadows.ShadowLog.clear()
+        local.seekTo(50_000)
+        main.idle()
+        commandsHaveLeft()
+        // There is no engine under the tests, and what it is asked for says so in the log.
+        assertTrue("only the bar moves", org.robolectric.shadows.ShadowLog.getLogs().any { it.msg.startsWith("seek ") })
+        assertEquals(emptyList<String>(), taken)
+        assertEquals(50_000L, local.currentPosition)
     }
 
     /** What the engine says when it takes a load: whose request it is, and that it sounds. */

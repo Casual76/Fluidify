@@ -1436,6 +1436,9 @@ class LibrespotPlayer(
     /** The engine's last word was that it plays, whichever song: it has music, and confirms a pause of it. */
     private var enginePlays = false
 
+    /** Where the engine last said it was, and in which song: null once it is loading another, or holds none (E-10). */
+    private var enginePlace: Pair<String, Long>? = null
+
     private fun setPlaybackIntent(wanted: Boolean) {
         // A native pause revokes a still-unacknowledged recovery. A later explicit play
         // must send the current queue anew rather than play an abandoned native load.
@@ -2306,7 +2309,11 @@ class LibrespotPlayer(
             if (seekCommand == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM ||
                 seekCommand == Player.COMMAND_SEEK_TO_MEDIA_ITEM
             ) {
-                standby = account.copy(positionMs = newPositionMs.coerceAtLeast(0))
+                val moved = account.copy(positionMs = newPositionMs.coerceAtLeast(0))
+                standby = moved
+                // Taken here already, it is the music that moves, or the request for it.
+                if (wantPlay && enginePlace?.first == moved.uri) engine("seek") { NativeBridge.seek(moved.positionMs) }
+                else if (wantPlay) takeAccountsSong(moved)
                 invalidateState()
             }
             return Futures.immediateVoidFuture()
@@ -2751,7 +2758,8 @@ class LibrespotPlayer(
             skipPending = false
         }
 
-        this.positionMs = positionMs
+        // Whoever read the list may not know the place, or know the one the song was at when it began to.
+        this.positionMs = enginePlace?.takeIf { it.first == queue.items[queue.currentIndex].uri }?.second ?: positionMs
         // The engine's last word is what is so, not what was asked for when the list began to be read: played since,
         // paused since, and it says that once (L-1), or let go of by whoever took the music back (E-4).
         val plays = enginePlays || (playing || wantPlay) && !pausedSince && !engineEmpty
@@ -3124,6 +3132,14 @@ class LibrespotPlayer(
         // came in before the last command emptied the player all the same.
         // Events arrive in order, so a later load or play still clears it.
         if (type in setOf("playing", "loading", "paused", "stopped", "end_of_track")) enginePlays = type == "playing"
+        when (type) {
+            "playing", "paused", "position" -> {
+                enginePlace = uri to eventPositionMs
+                // The account's song, heard here: this is where it is now, and where the next Play takes it from.
+                standby?.let { if (it.uri == uri) standby = it.copy(positionMs = eventPositionMs) }
+            }
+            "loading", "stopped", "end_of_track" -> enginePlace = null
+        }
         when (type) {
             "stopped" -> {
                 engineEmpty = true
