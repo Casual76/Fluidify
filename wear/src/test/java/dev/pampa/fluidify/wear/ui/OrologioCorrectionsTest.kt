@@ -31,6 +31,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
@@ -318,10 +321,11 @@ class OrologioCorrectionsTest {
     }
 
     /** Over the first line only, above the volume's disc. */
+    @OptIn(ExperimentalRoborazziApi::class)
     private fun brightestOfTheTitle(): Int {
         val root = compose.onNodeWithText("Notturno sul lago", useUnmergedTree = false).fetchSemanticsNode().boundsInRoot
         val shot = File(app.cacheDir, "title.png")
-        compose.onNode(androidx.compose.ui.test.isRoot()).captureRoboImage(shot)
+        compose.onNode(androidx.compose.ui.test.isRoot()).captureRoboImage(shot, RoborazziOptions(taskType = RoborazziTaskType.Record))
         val bitmap = android.graphics.BitmapFactory.decodeFile(shot.path)
         val discTop = (bitmap.height * (0.5f - 0.29f)).toInt()
         var brightest = 0
