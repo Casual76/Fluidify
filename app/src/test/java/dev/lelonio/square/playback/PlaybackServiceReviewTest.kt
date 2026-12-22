@@ -78,6 +78,9 @@ class PlaybackServiceReviewTest {
     /** No engine yet: whatever is loaded into it is refused. */
     private var engineMissing = false
 
+    /** What the last load carried, for the engine to give back with its request. */
+    private var loadNonce: String? = null
+
     /** Whether the account answers when asked who has the music, and how many times it was asked. */
     private var accountAnswers = true
     private var accountAsked = 0
@@ -114,6 +117,7 @@ class PlaybackServiceReviewTest {
             loadQueueCommand = { _, index, play, at, _, _, nonce ->
                 check(!engineMissing) { "the engine is not running" }
                 handback += "load $index $play $at"
+                loadNonce = nonce
                 check(play || connectOwner == null) { "another device has playback" }
                 loads++
                 lastLoad = index to play
@@ -2755,6 +2759,45 @@ class PlaybackServiceReviewTest {
         main.idle()
         assertFalse(handback.any { "true" in it })
         assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    /** What the engine says when it takes a load: whose request it is, and that it sounds. */
+    private fun engineTakes(request: String, at: Long) {
+        loadNonce?.let {
+            local.onEvent("playback_restore_bound", """{"nonce":"$it","request":"$request"}""", 0L)
+        }
+        local.onEvent("playback_request", request, 0L)
+        local.onEvent("playing", local.currentMediaItem!!.mediaId, at)
+        main.idle()
+    }
+
+    /** B-11: a song cut short by the network, and asked for again from the same place, is one listen. */
+    @Test fun aSongAskedForAgainIsTheSameListen() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        engineTakes("request 1", 1_000L)
+        val listen = checkNotNull(local.listeningOccurrence.id)
+        for (tryAgain in listOf<() -> Unit>(
+            { local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED) },
+            { local.pause(); local.play() },
+        )) {
+            handback.clear()
+            doesNotLoad()
+            tryAgain()
+            main.idle()
+            assertEquals(1, handback.size)
+            engineTakes("request after $handback ${loads}", 1_000L)
+            assertEquals(listen, local.listeningOccurrence.id)
+            assertFalse("read back from what was saved", local.listeningOccurrence.restored)
+        }
+        // The same song chosen anew is another.
+        choose()
+        local.play()
+        main.idle()
+        engineTakes("request of the listener's", 1_000L)
+        assertTrue(listen != local.listeningOccurrence.id)
     }
 
 }

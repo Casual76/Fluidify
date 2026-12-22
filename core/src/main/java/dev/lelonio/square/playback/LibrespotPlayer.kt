@@ -1630,8 +1630,14 @@ class LibrespotPlayer(
                 return@launch
             }
             android.util.Log.i("SquarePlayer", "asking again for the song that did not load, ${queue.currentIndex}")
-            pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+            loadSameSongAgain()
         }
+    }
+
+    /** The song on screen, from where it was left: the same listen goes on, not another (B-11). */
+    private fun loadSameSongAgain() {
+        queue.items.getOrNull(queue.currentIndex)?.let { listeningOccurrence.goesOnWithNextLoad(it.uri) }
+        pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt(), ownedRestore = true)
     }
 
     /** Half a minute, a minute, and so on up to five. */
@@ -2048,6 +2054,8 @@ class LibrespotPlayer(
             // turned IDLE into BUFFERING by the time this runs.
             if (engineEmpty) {
                 loadIntoEmptyEngine()
+            } else if (loadFailed && !trackEnded) {
+                loadSameSongAgain()
             } else if (loadFailed || engineQueueStale || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
                 // A song heard to its end starts over (see trackEnded): offline,
                 // the end of the queue is ENDED rather than a stop.
