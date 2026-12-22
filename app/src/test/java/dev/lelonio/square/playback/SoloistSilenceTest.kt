@@ -38,6 +38,16 @@ class SoloistSilenceTest {
         assertEquals(Step.LEAVE, after(2, playing.copy(copy = true, copyPreferred = true)).last())
     }
 
+    /** A-3: Android believes in a Wi-Fi left behind for a good while. With a copy nobody waits for it to find out. */
+    @Test fun withACopySecondsOfSilenceAreEnoughWhateverAndroidSays() {
+        after(5, playing, sounding = true)
+        assertEquals(listOf(Step.NOTHING), after(2, playing.copy(copy = true)))
+        assertEquals(Step.LEAVE, after(1, playing.copy(copy = true)).last())
+        silence.reset()
+        assertEquals("a song still on its way has its own time", listOf(Step.NOTHING),
+            after(9, playing.copy(copy = true, starting = true)))
+    }
+
     @Test fun withoutACopyItWaitsForAsLongAsItTakes() {
         after(5, playing, sounding = true)
         assertEquals(listOf(Step.NOTHING, Step.WAIT), after(3_600, playing.copy(network = false)))

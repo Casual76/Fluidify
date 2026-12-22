@@ -93,6 +93,12 @@ class SoloistAudio internal constructor(
     private val renderedPackets = java.util.concurrent.atomic.AtomicLong()
     val audioWriteRevision: Long get() = renderedPackets.get()
 
+    /** When the last of them went out. */
+    @Volatile private var renderedAt = android.os.SystemClock.elapsedRealtime()
+
+    /** For how long no music has gone out. */
+    val quietMs: Long get() = android.os.SystemClock.elapsedRealtime() - renderedAt
+
     /**
      * A cheap level of the music (its peak, 0..1), for the lights that follow
      * it: read from what goes out, never changing it. Null: nobody listens and
@@ -305,7 +311,10 @@ class SoloistAudio internal constructor(
                 val written = output.write(packet.data, packet.length, ::allowed)
                 if (!allowed()) return
                 val playedMs = heard()
-                if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
+                if (written > 0 && playedMs > beforeWriteMs) {
+                    renderedAt = android.os.SystemClock.elapsedRealtime()
+                    renderedPackets.incrementAndGet()
+                }
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
                     toldAt = t

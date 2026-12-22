@@ -1364,14 +1364,26 @@ class SoloistPlayer(
             starved = false
             return false
         }
-        if (!starved && networkPresent()) return false
+        // Android goes on believing for a while in a Wi-Fi left behind, which brings nothing any more (A-3, 22/12).
+        // Whoever pauses from another device pauses music: a «paused» that comes after a silence, and that nobody
+        // here asked for, is the silence's. What the account says decides from there: with no answer it is a gap.
+        val quiet = audio?.quietMs ?: 0L
+        val unasked = quiet >= QUIET_MS && statusOf(event) == "paused" &&
+            (event as? SoloistEvent.PlaybackState)?.let { it.item != null } != false
+        if (!starved && networkPresent() && !unasked) return false
         if (!playbackRequested || resume != null || awaitingPause || starting != null || queue.current == null) return false
         // The last song of the list has ended: there is nothing to wait for.
-        if (ended && queue.shownInApp && queue.nextUri == null && repeat != "track") return false
-        if (!starved) engine.queueNote("no network and no more music, status kept")
+        if (ended && nextUri == null && !goesRound) return false
+        if (!starved) engine.queueNote("no more music, status kept: said=${statusOf(event)} network=${networkPresent()} quiet_ms=$quiet")
         starved = true
         position = position?.let { held(it, moving = false) }
         return true
+    }
+
+    private fun statusOf(event: SoloistEvent): String? = when (event) {
+        is SoloistEvent.PlaybackState -> event.status
+        is SoloistEvent.PlaybackChanged -> event.status
+        else -> null
     }
 
     /** Soloist has stopped by itself for want of a network, and the music is still wanted: [resumeStarved] is due. */
@@ -2561,6 +2573,9 @@ class SoloistPlayer(
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
+
+        /** No music for this long before a stop: it is the silence that stopped it, not somebody (A-3). */
+        private const val QUIET_MS = 800L
 
         /** A check of the queue lasts this long at most, and this many equal pictures make an order. */
         private const val CHECK_S = 20

@@ -1514,8 +1514,7 @@ class PlaybackService : MediaLibraryService() {
                 noteWaiting()
                 if (step == SoloistSilence.Step.LEAVE) {
                     // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
-                    val forCopy = copy && (wantsCopy || !network)
-                    if (forCopy || accountSaidSince(gapAt)) leaveSilentSoloist(front, forCopy)
+                    if (copy || accountSaidSince(gapAt)) leaveSilentSoloist(front, forCopy = copy)
                 }
                 val closely = front.playbackRequested && (!network || wantsCopy || step != SoloistSilence.Step.NOTHING)
                 delay(if (closely) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
@@ -1531,7 +1530,7 @@ class PlaybackService : MediaLibraryService() {
             if (player !== front || !front.playbackRequested || front.awaitingFocusResume) return@runCurrent
             val elsewhere = soloistLink.anotherDevice(front.localDevice)
             val song = front.currentMediaItem?.mediaId
-            noteReturn(if (forCopy) "no more music and no network, using download" else "silent with a network there")
+            noteReturn((if (forCopy) "no more music, using download" else "silent") + " network=${soloistLink.networkPresent}")
             pendingSoloistTransfer = false
             swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
             if (!elsewhere) {
@@ -1542,7 +1541,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
             // It did not get over the change of network by itself: a new run reads the new name servers.
-            if (!forCopy) soloistLink.restartSilent()
+            if (!forCopy || soloistLink.networkPresent) soloistLink.restartSilent()
         }
     }
 

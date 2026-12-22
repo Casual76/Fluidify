@@ -30,6 +30,9 @@ object NetworkWait {
  *
  *  - the song has a copy on the phone, and there is no network (or the listener
  *    wants the copy on this one): the copy, from the same place, at once;
+ *  - it has a copy and Android says there is a network: the copy all the same,
+ *    after [COPY_MS]. A Wi-Fi left behind is believed in for a good while after
+ *    it has stopped bringing anything (A-3, 22/12);
  *  - no copy and no network: wait. No deadline runs, and nothing is given up;
  *  - a network, and still silence after [STALL_MS]: librespot, from the same
  *    place. That is also a Soloist which did not get over a change of network.
@@ -87,7 +90,7 @@ internal class SoloistSilence(private val now: () -> Long) {
         }
         val silent = at - silentSince
         if (silent < DRY_MS) return Step.NOTHING
-        if (facts.copy && (!facts.network || facts.copyPreferred)) return Step.LEAVE
+        if (facts.copy && (!facts.network || facts.copyPreferred || !facts.starting && silent >= COPY_MS)) return Step.LEAVE
         if (!facts.network) {
             waited = true
             return Step.WAIT
@@ -101,6 +104,9 @@ internal class SoloistSilence(private val now: () -> Long) {
     companion object {
         /** No music for this long is the end of what Soloist had in memory: pieces of it go out many times a second. */
         const val DRY_MS = 1_200L
+
+        /** The same with a copy on the phone, when Android says that the network works. */
+        const val COPY_MS = 2_500L
 
         /** How long Soloist has to be heard again with a network there. */
         const val STALL_MS = 10_000L

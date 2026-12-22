@@ -325,7 +325,7 @@ class PlaybackServiceReviewTest {
     }
 
     private fun writeAudio() {
-        ReflectionHelpers.getField<AtomicLong>(link.soloist.audioBridge, "renderedPackets").incrementAndGet()
+        musicGoesOut()
         main.idleFor(Duration.ofMillis(100))
     }
 
@@ -1844,10 +1844,15 @@ class PlaybackServiceReviewTest {
         refresh()
     }
 
+    private fun musicGoesOut() {
+        ReflectionHelpers.getField<AtomicLong>(link.soloist.audioBridge, "renderedPackets").incrementAndGet()
+        ReflectionHelpers.setField(link.soloist.audioBridge, "renderedAt", android.os.SystemClock.elapsedRealtime())
+    }
+
     /** [seconds] go by, with music coming out or in silence. */
     private fun pass(seconds: Int, sounding: Boolean) = repeat(seconds) {
         repeat(5) {
-            if (sounding) ReflectionHelpers.getField<AtomicLong>(link.soloist.audioBridge, "renderedPackets").incrementAndGet()
+            if (sounding) musicGoesOut()
             main.idleFor(Duration.ofMillis(200))
         }
         refresh()
@@ -2141,6 +2146,50 @@ class PlaybackServiceReviewTest {
         local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
         main.idle()
         assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    /** A-3a: the Wi-Fi is left behind and Android still believes in it. The copy does not wait for it to change its mind. */
+    @Test fun onADeadWifiTheCopyGoesOnAfterSeconds() = leavingHome(setOf(1)) {
+        pass(3, sounding = true)
+        saysPlaying(1, 64_000, "buffering")
+        pass(4, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 64000"), handback)
+    }
+
+    /** A-3b: a stop nobody asked for, after a silence, is no pause, although Android says the network is there. */
+    @Test fun aStopOfItsOwnOnADeadWifiIsNoPause() = leavingHome {
+        pass(5, sounding = true)
+        accountAnswers = false
+        saysPlaying(1, 70_000, "buffering")
+        pass(2, sounding = false)
+        saysPlaying(1, 70_000, "paused")
+        pass(3, sounding = false)
+        assertTrue(front.playWhenReady)
+        networkIs(nothing)
+        pass(5, sounding = false)
+        assertWaiting()
+        accountAnswers = true
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 70000"), handback)
+    }
+
+    /** The other half: whoever pauses from a PC pauses music that sounds, and it stays paused whatever the network does. */
+    @Test fun aPauseFromAnotherDeviceIsNeverTakenBack() = leavingHome(setOf(1)) {
+        pass(5, sounding = true)
+        saysPlaying(1, 65_000, "paused")
+        pass(5, sounding = false)
+        assertFalse(front.playWhenReady)
+        networkIs(nothing)
+        pass(5, sounding = false)
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertFalse(NetworkWait.waiting.value)
+        assertTrue("$handback", handback.none { "true" in it })
     }
 
     /** 5. Wi-Fi to mobile data: the song ends in its quality, the next one is librespot's while Soloist starts again. */
