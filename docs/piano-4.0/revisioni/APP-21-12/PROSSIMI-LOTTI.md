@@ -48,6 +48,16 @@ Da [REV-OROLOGIO-3](REV-OROLOGIO-3.md), nessuno blocca: 1 playlist scaricata sce
 
 Dal ramo «lettore» (capitolo 10 del suo rapporto): `FluidGlassTabs` senza nessuna scelta accesa; la lente che non segue la scelta fra due schede larghe uguali (`initialized` dev'essere uno stato, `FluidGlassTabs.kt:877`); `FluidReorderState` con partenza e arrivo; azioni di TalkBack ai capi della lista riordinabile; `FluidMarkdown` legge `surfaceVariant` trasparente come pieno (aggiunta alla FY-89); indicatore ad anello.
 
+## A che cosa serve davvero la chiave personale (per il ramo dei testi)
+
+Letto nel codice dall'autore del ramo «coerenza» (`0cd23100`, 22/12), non ancora visto su un telefono.
+
+- **Telefono, solo con la chiave:** importare gli ascolti recenti; nome e foto del profilo; descrizione delle playlist; generi nella pagina di un artista; gli strumenti dell'assistente che leggono o cambiano le playlist.
+- **Telefono, solo riserva** se Spotify non risponde all'accesso normale: album salvati, artisti seguiti, ricerca, Home, elenco e brani delle playlist, pagina artista, seguire e salvare, modificare le playlist.
+- **Orologio:** le sezioni Album e Artisti (chiesto di leggerle dalla sessione normale, come il telefono).
+
+Frasi da correggere in otto lingue, perché il codice le smentisce: `onboarding_key_intro`, `library_needs_app`, `web_api_expired_body`, `disconnect_key_keeps`, `needs_your_app`. In più, da REV-COERENZA-A: il doppio «Facoltativo» nella guida; «Sign out?» in inglese; la frase dei «Brani che ti piacciono» detta due volte in «Rimuovi tutti i download»; «telefono»/«dispositivo», «Libreria» maiuscola, virgolette; `soloist_effects_off` e le `effect_quality*` senza più uso.
+
 ## Domande per Alessio, da fare di giorno
 
 Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, in sospeso, C. Resta la 3, copertina bianca nello scuro: si guarda l'immagine rifatta su Home o Cerca, poi si decide.
