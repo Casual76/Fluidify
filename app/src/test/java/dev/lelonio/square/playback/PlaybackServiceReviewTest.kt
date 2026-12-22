@@ -1795,6 +1795,71 @@ class PlaybackServiceReviewTest {
         assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
     }
 
+    /** Alessio, 22/12: whoever touches the phone at the fourteenth minute is there, and has their quarter of an hour. */
+    private fun atTheFourteenthMinute(command: (Player) -> Unit) {
+        val person = ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        failToLoadWithNoNetwork()
+        main.idleFor(Duration.ofMinutes(14))
+        assertFalse(awake.isHeld)
+        command(person)
+        main.idle()
+        doesNotLoad()
+        assertTrue("the phone may sleep before it is asked again", awake.isHeld)
+    }
+
+    private fun assertWaitsAnew(command: (Player) -> Unit) {
+        atTheFourteenthMinute(command)
+        main.idleFor(Duration.ofMinutes(14))
+        assertTrue("it is not waited for as long as any other", local.isLocalPlaybackRequested)
+        main.idleFor(Duration.ofMinutes(1).plusSeconds(1))
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    @Test fun nextBeginsTheWaitAnew() = assertWaitsAnew { it.seekToNextMediaItem() }
+    @Test fun previousBeginsTheWaitAnew() = assertWaitsAnew { it.seekToPreviousMediaItem() }
+    @Test fun aSongChosenBeginsTheWaitAnew() = assertWaitsAnew {
+        it.setMediaItems(tracks.map { track -> MediaItem.Builder().setMediaId(track.uri).build() }, 2, 0L)
+        it.play()
+    }
+
+    /** From a car or the headphones, which do not see that the button is already on Pause. */
+    @Test fun playBeginsTheWaitAnew() = assertWaitsAnew { it.play() }
+
+    /** The network that comes and goes is nobody's command, nor are the tries it brings; a call has its own test. */
+    @Test fun aNetworkThatComesAndGoesDoesNotBeginTheWaitAnew() {
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        failToLoadWithNoNetwork()
+        main.idleFor(Duration.ofMinutes(14))
+        doesNotLoad()
+        handback.clear()
+        networkHere = true
+        theServiceIsTold()
+        assertEquals("not even asked for", 1, handback.size)
+        doesNotLoad()
+        networkHere = false
+        theServiceIsTold()
+        main.idleFor(Duration.ofMinutes(1).plusSeconds(1))
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** The same with Soloist. */
+    @Test fun nextBeginsTheWaitOfSoloistAnew() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(13))
+        sessionPlayer.seekToNextMediaItem()
+        pass(5, sounding = false)
+        main.idleFor(Duration.ofMinutes(14))
+        assertTrue(front.playWhenReady)
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+        main.idleFor(Duration.ofMinutes(1))
+        assertFalse(front.playWhenReady)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(dev.lelonio.square.R.string.rete_non_tornata)))
+    }
+
     /** The tries of librespot, ever further apart: the last comes before the end, and an answer after it loads nothing. */
     @Test fun noTryComesAfterTheEndOfTheWait() {
         failToLoad()

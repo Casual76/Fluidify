@@ -218,9 +218,9 @@ class PlaybackService : MediaLibraryService() {
         val bridge = PlaybackAirPodsProvider(this, player,
             if (player is LibrespotPlayer) audioOutput else null,
             { mediaAccountEpoch }, { sleepFadeActive || AudioEffects.reverb.value > 0f ||
-                (player as? LibrespotPlayer)?.airPodsForeignDuckActive == true })
+                (player as? LibrespotPlayer)?.airPodsForeignDuckActive == true }, onGesture = ::waitAnew)
         airPodsPlayerAttachment = PlaybackAirPodsMediaBridge.attach(bridge)
-        return I05PlaybackIntentPlayer(bridge.sessionPlayer, ::transportIntent) { volumeRevision++ }
+        return I05PlaybackIntentPlayer(bridge.sessionPlayer, { transportIntent(); waitAnew() }) { volumeRevision++ }
     }
 
     @Volatile private var commandRevision = 0L
@@ -1584,8 +1584,9 @@ class PlaybackService : MediaLibraryService() {
      * what is missing. With a network there it says that the song does not load,
      * which is the truth of it (B-10).
      *
-     * One wait goes from the last music heard to the next, or to a pause,
-     * however many tries it holds. The phone is kept awake for its first
+     * One wait goes from the last music heard, or the last command of
+     * somebody's ([waitAnew]), to the next music, or to a pause, however many
+     * tries it holds. The phone is kept awake for its first
      * minutes, or the music would not start again before somebody turned the
      * screen on; once for each wait, not for each try, which on a network that
      * lets nothing through kept it awake for good (A-12). And it has an end
@@ -1648,6 +1649,17 @@ class PlaybackService : MediaLibraryService() {
         waitEnd = scope.launch {
             while (!endOverdueWait()) delay(WAIT_LOOK_MS)
         }
+    }
+
+    /**
+     * Somebody has asked for something: they are there, and the wait begins from now (Alessio, 22/12). Called for what
+     * comes through the session, from the app, the headphones, the notification, the watch or a car, and for a gesture
+     * of the AirPods: never for what is tried by itself, a call, or a network that comes and goes.
+     */
+    private fun waitAnew() {
+        if (waitingSince == 0L) return
+        endWait()
+        beginWait()
     }
 
     private fun endWait() {
