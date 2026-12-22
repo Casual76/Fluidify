@@ -1,16 +1,19 @@
-# Le quattro scelte di Alessio
+# Le scelte di Alessio
 
-**Scelto il 22 dicembre.** Colore: A. Aura: C. Pagina bianca: A. Canvas quasi bianco: C. Il codice del ramo
-`t3/fluidify-lettore-21-12` è così.
+**Scelto il 22 dicembre.** Il codice del ramo `t3/fluidify-lettore-21-12` è così.
 
-| Immagine | Scelta | Che cosa vuol dire | Per tornare indietro |
+| Che cosa | Scelta | Immagine | Per cambiarla |
 |---|---|---|---|
-| `colore.png` | **A** | Le parole colorate si leggono sempre, e per questo a volte si allontanano dalla copertina | `CoverWordContrast` in `theme/ReadableColor.kt` |
-| `aura.png` | **C** | Sfondo vivo attorno alla copertina, scuro solo dove ci sono parole. Con coda, testo, info o dispositivi aperti è scuro tutto | Annullare il commit `b2992ea3` |
-| `pagina-bianca.png` | **A** | Pagina grigio scuro con una copertina bianca: con B le parole piccole scendono a 3,4 | `PageWordsContrast` in `theme/PictureTone.kt` |
-| `canvas-bianco.png` | **C** | Filmato quasi bianco più scuro solo in alto e in basso | Annullare il commit `86127208` |
+| Colore delle parole | **A**: si leggono sempre, e per questo a volte si allontanano dalla copertina | `colore.png` | `CoverWordContrast` in `theme/ReadableColor.kt` |
+| Sfondo del lettore | **1**, quasi niente | `leggera-1-chiusa.png` | `VeilEnds` in `player/CoverAura.kt` |
+| Con coda, testo, info o dispositivi aperti | **2**, leggerissima, uguale su tutta la pagina | `leggera-2-coda.png` | `VeilOpen`, stesso file |
+| Canvas quasi bianco | **1**, quasi niente; coi pannelli aperti nessun velo; gli altri filmati non si toccano | `leggera-4-canvas.png` | `ClipVeilEnds`, stesso file |
+| Riquadro con titolo, artista e cuore | **A metà strada** fra com'era e il vetro scuro; artista più pieno | – | `HalfWay` in `player/GlassSurface.kt` |
+| Pagina con copertina bianca, nello scuro | **A**: grigio scuro. Con B le parole piccole scendono a 3,4 | `pagina-bianca.png` | `PageWordsContrast` in `theme/PictureTone.kt` |
+| Titolo lungo | **Scorre piano una volta** e si ferma | – | `player/SlidingText.kt` |
 
-I file sono in `app/src/main/java/dev/lelonio/square/ui/`. I due commit si annullano da soli, in qualunque ordine.
+I file sono in `app/src/main/java/dev/lelonio/square/ui/`. **Per lo sfondo la regola del 4,5 non vale, ed è voluto:** la
+pagina più scura sotto le parole Alessio l'ha vista e rimandata indietro. Non «correggerla».
 
 ## Com'è venuta
 
@@ -22,19 +25,27 @@ Immagini disegnate dal codice del ramo, non da un telefono. Copertine e titoli s
 | `dopo-aura-2.png` | Copertina rossa e verde acqua nei tre temi, coda e dispositivi |
 | `dopo-aura-larga.png` | Telefono girato e tablet, coda chiusa e aperta |
 | `dopo-canvas.png` | Canvas quasi bianco, chiuso e con la coda aperta, e un Canvas non chiaro, che non cambia |
+| `dopo-momenti.png` | Le luci fanno un giro in un minuto: quattro momenti di cinque copertine, le più difficili |
+| `dopo-titolo.png` | Il titolo lungo: fermo, mentre scorre, mentre torna, di nuovo fermo |
 
-**Che cosa è diverso dall'immagine che ha scelto Alessio.**
-- La fascia in alto è un po' più scura: è la stessa pagina di Home e Cerca. Così anche il resto che sta lassù (capsula delle
-  AirPods, segno di Soloist, tasto dei dispositivi acceso) si legge come prima, senza regole in più.
-- La capsula del titolo è più scura, così il nome dell'artista si legge a 4,5. Nell'immagine era a 3,4.
-- Anche un filmato di chiarezza media si scurisce sotto la barra, se lì i minuti non si leggono: in una delle immagini di
-  riferimento erano a 2,8, adesso sono a 5. Un filmato su cui si leggono già non cambia in nessun punto.
-- Il cuore acceso è un po' più chiaro sulle copertine scure o rosse: sul suo tondo era a 1,9, adesso è almeno a 3.
+**Da guardare prima dell'unione.**
+- **Il nome su una copertina bianca, in Scuro** (prima riga di `dopo-momenti.png`). Nei quattro momenti è fra 2,2 e
+  3,7, come nell'immagine scelta. Per qualche secondo, mentre una luce gli passa dietro, con una copertina tutta bianca
+  scende a 1,7.
+- **La barra con una copertina tutta di un colore chiaro** (quarta riga). È del colore della copertina, come lo sfondo:
+  la parte già suonata si distingue poco. Il pallino bianco si vede sempre. Si può fare a inchiostro pieno.
+- **Il nome della cassa che suona** (`dopo-aura-2.png`, dispositivi) è a inchiostro pieno, non più del colore della
+  copertina: con la gialla sarebbe sceso a 2,1.
+- **Copertina nera nel tema chiaro** (terza riga). Non era fra le immagini della scelta. Le luci nere coprivano del
+  tutto i minuti per qualche secondo: ora in Chiaro non sono più scure di un grigio.
 
-## Da scegliere: l'aura molto più leggera
+I contrasti misurati sono in [`LETTORE-21-12.md`](../../../correzioni/LETTORE-21-12.md), capitolo 0.
 
-Alessio ha visto l'aura C e la vuole «estremamente più leggera»: non si deve notare nessuna fascia. Queste immagini vengono da
-un prototipo, **non dal codice del ramo**. Colonne: «Com'era», 1 quasi niente, 2 leggerissima, 3 leggera.
+## Le immagini con cui ha scelto
+
+`leggera-*.png` vengono da un prototipo. Colonne: «Com'era», 1 quasi niente, 2 leggerissima, 3 leggera. Il contrasto
+sotto è quello del punto peggiore accanto alle parole in quel momento; «riga» è la riga piccola della coda. «Fondo» dice
+quanto cambia la luce dello sfondo rispetto a «Com'era», in punti su 100.
 
 | Immagine | Che cosa mostra |
 |---|---|
@@ -44,24 +55,7 @@ un prototipo, **non dal codice del ramo**. Colonne: «Com'era», 1 quasi niente,
 | `leggera-4-canvas.png` | Canvas quasi bianco, chiuso e con la coda, e un Canvas medio, che resta intatto |
 | `leggera-5-tablet.png` | Gialla sul tablet |
 
-**Com'è fatta.** Un velo solo da cima a fondo: niente a metà pagina, il massimo ai due capi, e ogni sfumatura è lunga mezza
-altezza. Nome, minuti e icone sullo sfondo hanno l'inchiostro pieno, le righe piccole della coda l'86% invece del 66%. Dietro
-nome e minuti c'è un'ombra del testo sfocatissima. Con la coda aperta il velo è uguale su tutta la pagina.
-
-**I numeri sotto.** Il contrasto è quello del punto peggiore accanto alle parole; «riga» è la riga piccola della coda. «Fondo» dice
-quanto cambia la luce dello sfondo rispetto a «Com'era», in punti su 100, in alto e all'altezza dei minuti. Con la gialla l'aura C di
-adesso è a −26 e −11; con la coda a −19 e −22.
-
-**Consiglio: 2 per la pagina e per la coda, 1 per il Canvas quasi bianco.** Quasi tutto il guadagno viene dalle parole, non dal velo:
-coi minuti si passa da 3,0 a 4,9 già con la 1. La 3 in alto si comincia a vedere, soprattutto sul Canvas. Con la coda aperta sopra un
-Canvas basta l'inchiostro: lì toglierei il velo del tutto. Resta basso il nome su una copertina gialla o bianca: 3,1 e 2,7 con la 2.
-
-## Le immagini con cui ha scelto
-
-`colore.png`, `aura.png`, `pagina-bianca.png` e `canvas-bianco.png` sono quelle di prima della scelta: non vengono dal codice
-di adesso. Sotto ogni telefono, tranne che in `colore.png`, c'è il contrasto misurato sull'immagine, nel punto più chiaro
-accanto alle parole. Serve 4,5 per le parole, 3 per le icone.
-
-- In `aura.png` la colonna «Com'era» è l'app prima di queste correzioni: con la gialla il nome è a 2,6 e i minuti a 2,8.
-- `pagina-bianca.png` è la pagina di Cerca. Vale per Home, Cerca, Libreria e le altre pagine, e anche al contrario: una
-  copertina nera col tema chiaro.
+`colore.png`, `aura.png`, `pagina-bianca.png` e `canvas-bianco.png` sono del primo giro: non vengono dal codice di
+adesso. In `aura.png` e `canvas-bianco.png` Alessio aveva scelto C, scuro solo dove ci sono parole; vista dal vero dava
+fastidio, e non c'è più. `pagina-bianca.png` è la pagina di Cerca. Vale per Home, Cerca, Libreria e le altre pagine, e
+anche al contrario: una copertina nera col tema chiaro.

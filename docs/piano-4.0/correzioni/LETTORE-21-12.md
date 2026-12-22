@@ -4,10 +4,11 @@ Ramo `t3/fluidify-lettore-21-12`, da `52f60cfa`. Parte dal rapporto [`G2.md`](..
 voci G1-13, G3-45, F-29, G3b-05, B-07, B-12 e B-13 degli altri rapporti e le decisioni di Alessio (cuore, brano in
 riproduzione, seconda azione della notifica, tinte sopra le foto).
 
-**Stato: finito, rivisto due volte da due revisori, con le quattro scelte di Alessio e la riproduzione unita dentro.** Le
-voci assegnate e quelle dei quattro rapporti di revisione sono corrette o hanno una spiegazione (capitoli 0 e 9). La base
-`t3/fluidify-4` è unita qui fino a `5225b98a`: orologio, AirPods, riproduzione. Le prove passano (capitolo 13). Niente è
-stato guardato su un telefono vero: la lista è nel capitolo 11. **Da rivedere: tutto quello che c'è dopo `39898fe0`.**
+**Stato: finito. Rivisto tre volte, con le scelte definitive di Alessio e la riproduzione unita dentro.** Le voci
+assegnate e quelle dei cinque rapporti di revisione sono corrette o hanno una spiegazione (capitoli 0 e 9). La base
+`t3/fluidify-4` è unita qui fino a `9d849aba`. Le prove passano (capitolo 13). Niente è stato guardato su un telefono
+vero: la lista è nel capitolo 11. **Da rivedere: tutto quello che c'è dopo `8b333141`.** Prima dell'unione Alessio
+guarda le immagini [`dopo-*.png`](../revisioni/APP-21-12/scelte-alessio/LEGGIMI.md).
 
 *Dove sono i file.* `P/` = `app/src/main/java/dev/lelonio/square/ui/player/`; `U/` = `…/ui/`; `A/` = `…/square/`.
 Le immagini sono in `/home/builder/verifiche-private/fluidify-revisione-app-21-12/lettore-dopo/`, cartelle `prima/` e
@@ -20,13 +21,15 @@ dispositivi all'angolo e i colori con l'aura della seconda.
   playlist» resta scuro anche tirato in cima; su Android 8–11 il vetro è scuro e si legge.
 - **Tema nero:** i riquadri si vedono (erano neri su nero).
 - **Colori della copertina:** le parole sempre leggibili, con qualunque copertina, anche di più colori, e nei tre temi;
-  barre e icone restano più vicine alla copertina.
+  barre e icone restano più vicine alla copertina. Nel lettore a tutto schermo vale la scelta di Alessio (capitolo 0).
 - **Copertine chiarissime in scuro, e nerissime in chiaro:** la pagina si scurisce o si schiarisce quanto basta per
   leggere le parole piccole.
-- **Nel lettore** lo sfondo è vivo attorno alla copertina, con le luci della copertina che si muovono, e scuro (chiaro,
-  nel tema chiaro) solo dove ci sono parole. Aprendo coda, testo, info o dispositivi si scurisce tutto, insieme al
-  pannello.
-- **Canvas quasi bianco:** più scuro solo in alto e in basso, dove stanno il nome e i minuti.
+- **Nel lettore** lo sfondo è vivo da cima a fondo, con le luci della copertina che si muovono, e senza nessuna fascia.
+  Nome, minuti e icone sono a inchiostro pieno. Aprendo coda, testo, info o dispositivi la pagina si scurisce appena,
+  tutta uguale (si schiarisce, nel tema chiaro).
+- **Canvas quasi bianco:** appena più scuro in alto e in basso. Gli altri filmati non si toccano.
+- **Titolo lungo, nel lettore a tutto schermo:** dopo due secondi scorre una volta, piano, e torna fermo. Poi tocca al
+  nome dell'artista, se non ci sta. Il mini lettore resta coi puntini.
 - **Tasti secondari** («Riprova», «Crea la chiave»): hanno una forma, nel colore dell'app.
 - **Il cuore:** un tocco mette «Mi piace», subito. Se il brano ce l'ha già, o tenendo premuto, si apre la scelta delle
   playlist. Uguale su telefono e tablet. Se la rete cade a metà lo dice, col titolo del brano, e ricontrolla da solo.
@@ -38,8 +41,8 @@ dispositivi all'angolo e i colori con l'aura della seconda.
   Soloist e lettere grandi. Il video entra tutto nello schermo, si chiude con un tasto o con Indietro.
 - **Tablet:** i comandi scorrono al loro posto quando si apre la coda, invece di saltare.
 - **Widget:** la barra si vede su ogni copertina, il tempo scorre da solo, dopo un riavvio resta l'ultimo brano con Play
-  acceso.
-  Uno spostamento fatto dal computer, «Ripeti» e la chiusura dell'app si vedono subito.
+  acceso. Uno spostamento fatto dal computer, «Ripeti» e la chiusura dell'app si vedono subito; e anche quello che si fa
+  partire dall'orologio o dall'auto con l'app chiusa.
 - **«In attesa della rete»:** quando la musica manca, il lettore, il mini lettore e il widget dicono che cosa si aspetta,
   con le stesse parole della notifica.
 - **Coda mentre Soloist si ricollega:** la croce e la maniglia sono spente, e TalkBack dice perché.
@@ -50,8 +53,9 @@ dispositivi all'angolo e i colori con l'aura della seconda.
 ## 0. Dopo le revisioni
 
 I rapporti sono in `docs/piano-4.0/revisioni/APP-21-12/`: `REV-LETTORE-A.md` e `-A2.md` (tema, colori, lettore),
-`REV-LETTORE-B.md` e `-B2.md` (cuore, coda, volume, widget). Un commit per punto, o per gruppo di punti vicini. «Caduta
-prima» vuol dire: la stessa prova, sul codice di prima, cade per il difetto che descrive.
+`REV-LETTORE-B.md` e `-B2.md` (cuore, coda, volume, widget), `REV-LETTORE-3.md` (tutto, dopo l'unione). Un commit per
+punto, o per gruppo di punti vicini. «Caduta prima» vuol dire: la stessa prova, sul codice di prima, cade per il difetto
+che descrive.
 
 ### Revisione B
 
@@ -93,7 +97,7 @@ mandare una misura sola, e allora la scheda non si adatta più quando la si ridi
 | A-3 | La scheda scelta stacca dalla pista anche con una copertina bianca: un'ombra dietro alle sole schede (`TabsGround`) | `theChosenTabStandsOutOverEveryCover` |
 | A-4 | Il velo è steso **sul** filmato, non sullo schermo: se ne va con lui. Anche il vetro cambia in dissolvenza | `aPlayingClipTakesItsVeilWithIt`, `aPausedClipTakesItsVeilWithIt`, fotogramma per fotogramma |
 | Nuovo, trovato provando A-4 | All'inizio della dissolvenza il filmato mancava per un fotogramma, e così scorrendo per cambiare brano. Vedi sotto | le stesse due prove e `aSwipeNeverLosesTheClip` (cadute prima) |
-| A-5 | *Superata dalla scelta C, qui sotto.* L'aura si vede sempre un poco: dove la luce ha il colore della pagina diventa un'ombra, o una luce in chiaro | `theAuraIsSeenOnEveryPageAndNeverInTheWayOfTheWords` |
+| A-5 | *Superata dalla scelta di Alessio, qui sotto.* L'aura si vede sempre un poco: dove la luce ha il colore della pagina diventa un'ombra, o una luce in chiaro | `theAuraIsSeenOnEveryPageAndNeverInTheWayOfTheWords` |
 | A-6 | Il tasto secondario ha una forma anche sulla pagina con la copertina sotto | `theSecondaryButtonHasAShapeOnTheRealPage` |
 | A-7, A-15 | Il filmato si guarda tre volte e non nove, dopo 0,7, 2,4 e 7,2 secondi: mai mentre compare, e di nuovo quando riparte | `ClipLooksTest` |
 | A-8 | Tasti tondi: il vetro nuovo misura da solo quello che ha dietro, l'app non gli impone più una tinta fissa. Quella densa vale per il vetro classico. Le capsule di titolo e verso, sopra un'immagine, tengono la loro pellicola: vedi N-8 | dal codice, da guardare sul telefono |
@@ -159,7 +163,7 @@ Rapporto `REV-LETTORE-A2.md`, sullo stesso commit.
 |---|---|---|
 | N-1 | Telefono girato: il tasto dei dispositivi è all'angolo e il titolo al centro, con e senza Soloist. In una finestra sotto i 640 dp, con Soloist acceso, il titolo si sposta quanto serve al segno | `inALowWindowTheDevicesEndTheRowAndTheNameIsInTheMiddle` |
 | N-2 | Pagine AirPods: le azioni hanno il colore delle parole. `actionAccent` non ha più un valore di serie: chi chiede il colore dice sempre se è per una parola | `S25AirPodsTest.aSetupActionIsWrittenInTheWordsAccent` |
-| N-3 | Nome della cassa almeno a 4,5, barra e icone a 3, in ogni momento. *Con la scelta C* si ottiene in un altro modo: dove ci sono parole le luci non ci sono, e i colori tornano quelli del resto dell'app, più vicini alla copertina | `theWordsAreReadWhereverTheLampsAre` |
+| N-3 | Nome della cassa almeno a 4,5, barra e icone a 3, in ogni momento. *Superata:* sulla pagina scelta da Alessio valgono i suoi numeri, vedi «Le scelte di Alessio» | `theWordsOfThePlayerAreAsTheyWereChosen` |
 | N-4 | Quando arriva un Canvas l'aura resta finché il filmato non la copre tutta | `aClipOnItsWayDoesNotTakeTheAuraAway` |
 | N-6 | Schermo diviso: due colonne da 360 dp, anche in una finestra più alta che larga, fino a 440 dp di altezza. Se non c'è posto se ne va la copertina, mai Play | `aLowWindowKeepsPlayWhole…`, con le finestre 384×312 e 360×354 |
 | N-7 | La misura della copertina che arriva a tutta l'app ora ha una prova che passa dalla radice | `RootPageToneTest` |
@@ -170,7 +174,7 @@ Rapporto `REV-LETTORE-A2.md`, sullo stesso commit.
 | N-13 | La terza misura del filmato è dopo 7,2 secondi, non più 4,1 | `ClipLooksTest` |
 | N-14 | Il filmato che esce non avvisa più per il brano dopo | dal codice |
 | N-15 | 320 dp girato, lettere al 200%: titolo un corpo più piccolo, Play intero | dentro `aLowWindowKeepsPlayWhole…` |
-| N-5 | Il tema Scuro non è mai più scuro del Nero, in nessun punto della pagina: nei due temi le luci sono le stesse | `theWordsAreReadWhereverTheLampsAre` |
+| N-5 | Il tema Scuro non è mai più scuro del Nero, in nessun punto della pagina: nei due temi le luci sono le stesse | `theInkOnTheLivePageIsAsItWasChosen` |
 | N-10 | Sotto Android 12 restano le tre luci larghe e le sfumature | `withoutBlurThereIsNoEdge`, su Android 11 |
 
 Anche qui ho tolto le correzioni in una copia: cadono dodici prove, ciascuna per il suo difetto. N-15 l'ho tolta insieme
@@ -186,62 +190,105 @@ tema chiaro non cambia. Ora sull'immagine è sopra 4,5 dappertutto.
 
 ### Le scelte di Alessio
 
-Fatte il 22 dicembre sulle immagini in [`scelte-alessio/`](../revisioni/APP-21-12/scelte-alessio/LEGGIMI.md), dove ci sono
-anche quelle di com'è venuto.
+Fatte il 22 dicembre sulle immagini in [`scelte-alessio/`](../revisioni/APP-21-12/scelte-alessio/LEGGIMI.md), dove ci
+sono anche quelle di com'è venuto. Per lo sfondo aveva scelto prima la versione C, con la pagina scura dove ci sono
+parole; vista dal vero: «si vede troppo e dà fastidio, deve essere estremamente più leggero». Quella versione non c'è
+più.
 
-| Scelta | Che cosa fa il codice | Dove | Per tornare indietro |
+| Scelta | Che cosa fa il codice | Dove | Il numero da cambiare |
 |---|---|---|---|
-| Colore delle parole: **A** | Come prima, con un filo di margine in più (da 4,6 a 4,65): sopra le luci una parola usciva a 4,497 | `U/theme/ReadableColor.kt` | `CoverWordContrast` |
-| Aura: **C** | Viva attorno alla copertina, scura dove ci sono parole | `P/CoverAura.kt` (`LivePage`), `P/WordShade.kt`, `P/GlassSurface.kt` (`WordsGround`) | Annullare `b2992ea3` |
+| Colore delle parole: **A** | Come prima, con un filo di margine in più (da 4,6 a 4,65) | `U/theme/ReadableColor.kt` | `CoverWordContrast` |
+| Sfondo del lettore: **1, quasi niente** | Un velo solo da cima a fondo: niente a metà pagina, 5% ai due capi | `P/CoverAura.kt` (`LivePage`) | `VeilEnds` |
+| Con un pannello aperto: **2, leggerissima** | 16%, uguale su tutta la pagina | come sopra | `VeilOpen` |
+| Canvas quasi bianco: **1** | 9% ai due capi; niente con un pannello aperto, niente sugli altri filmati | `P/PlayerScreen.kt` | `ClipVeilEnds` |
+| Riquadro del titolo: **a metà strada** | Metà dell'ombra che servirebbe per leggere l'artista come nelle altre pagine | `P/GlassSurface.kt` (`WordsGround`) | `HalfWay` |
+| Inchiostro | Pieno per nome, minuti e icone sullo sfondo; 86% per le parole piccole, artista compreso (nelle altre pagine 66%) | `P/PlayerScreen.kt` (`PlayerInks`, `BareInk`) | `PlayerQuietInk` |
 | Pagina con copertina bianca: **A** | Come prima | `U/theme/PictureTone.kt` | `PageWordsContrast` |
-| Canvas quasi bianco: **C** | Più scuro solo in alto e in basso | `P/PlayerScreen.kt`, `U/TabSelectionAccent.kt` | Annullare `86127208` |
 
-**Aura C, com'è fatta.**
-- **Dove ci sono parole sulla pagina nuda** (la riga in alto, e dalla barra in giù) la pagina è quella del resto
-  dell'app, e le luci non ci sono. Le due fasce si leggono dalla posizione vera di quelle righe, e sfumano in 72 e 90
-  punti.
-- **Dove le parole stanno sul vetro** (titolo, verso, tasto del video, e su tablet o telefono girato tutta la lastra dei
-  comandi) la pagina resta viva fino al bordo, e il vetro ci vede dietro una pagina più scura. Il nome dell'artista è a
-  4,5. Nessun altro vetro cambia.
-- **Con un pannello aperto** è scura tutta la pagina, sull'orologio con cui il pannello arriva e se ne va. Chiudendo a
-  metà si torna indietro da lì. Le luci riprendono da dov'erano. Con le animazioni ridotte non si muove niente; con
-  quelle del sistema spente il cambio è immediato. Il gesto Indietro lasciato a metà non chiude il pannello, quindi non
-  cambia niente.
-- **Tema chiaro:** la stessa regola al contrario, solo se serve.
-- **Cambio di copertina:** la pagina, le fasce e le luci cambiano in dissolvenza. Ho trovato un difetto di prima:
-  passando da una copertina di un colore a una di più colori, due luci su tre cambiavano in un fotogramma. Corretto.
-- **Il fotogramma vuoto** (richiesta 12) qui si vedeva: aprendo un pannello la pagina spariva per un fotogramma. Ora sta
-  fuori dal livello che si sfoca, e non succede più. Resta il caso del Canvas.
+**Qui la regola del 4,5 non vale, ed è una decisione di Alessio.** Scurire di nuovo la pagina per arrivarci è quello che
+ha rimandato indietro. È scritto anche accanto al codice (`LivePage`) e nelle prove (`Chosen`), perché nessuno lo
+«corregga».
 
-**Il cuore acceso.** Provando le icone a 3:1 ho trovato che il cuore e il tasto Coda accesi, sul loro tondo colorato,
-stavano fra 1,7 e 2,9 anche prima di questa scelta. Il vetro nuovo è più chiaro di quello su cui era fatta la regola.
-Ora i tasti accesi del lettore contano il vetro vero e il tondo (`litIcon`): almeno 3. Con le copertine rosse e scure il
-cuore è un po' più chiaro. Sopra un Canvas chiaro il cuore usciva scuro su scuro: corretto allo stesso modo.
+**I contrasti che ne vengono.** Sono i peggiori: nel punto peggiore, con la copertina peggiore di otto, nei pochi
+secondi in cui una luce passa proprio lì dietro.
 
-**Canvas C.** Il nome è a 4,5, i minuti anche, e il centro è identico a prima al livello di colore. Si guarda il filmato
-proprio sotto quelle righe: dove si leggono già non cambia niente, dove no si aggiunge solo quello che manca, anche in
-pausa. **Quindi può scurirsi in basso anche un filmato di chiarezza media**, non solo uno quasi bianco. Con un pannello
-aperto un filmato quasi bianco si scurisce tutto quanto basta per leggere le righe piccole della lista: prima erano a 3,7.
+| | Scuro | Nero | Chiaro |
+|---|---|---|---|
+| Nome in alto | 1,7 (bianca) | 2,1 (bianca) | 4,0 (nera) |
+| Minuti | 2,0 (lavanda) | 2,5 (gialla) | 2,8 (nera) |
+| Titolo, nel riquadro | 4,8 | 5,6 | 9,0 |
+| Artista, nel riquadro | 4,2 | 4,9 | 7,1 |
+| Cuore acceso | 2,7 | 2,6 | 3,1 |
+| Parte già suonata della barra | 1,2 (lavanda) | 1,7 (gialla) | 1,2 (rossa) |
+| Riga piccola della coda | 2,7 (gialla) | – | 4,3 (nera) |
+
+- Il resto del giro va meglio. `dopo-momenti.png` mostra quattro momenti dello stesso brano: con la copertina bianca in
+  Scuro il nome sta fra 2,2 e 3,7, con la gialla fra 2,6 e 2,8.
+- **La barra** è del colore della copertina, e adesso lo è anche lo sfondo. Con una copertina tutta di un colore chiaro la
+  parte già suonata si distingue poco; il pallino bianco si vede sempre. Se non piace, la si fa a inchiostro pieno.
+- **Il nome della cassa che suona**, nei dispositivi, era del colore della copertina: con la gialla sarebbe sceso a 2,1.
+  Ora è a inchiostro pieno, come il brano in corso nella coda; il colore resta sull'icona e sul volume.
+- Sul tablet e sul telefono girato la lastra dei comandi sta a 6 per l'artista e a 7 per i minuti.
+
+**Una cosa in più, solo nel tema chiaro.** Con una copertina nera le luci erano nere, e per i secondi in cui una passava
+sui minuti questi sparivano del tutto (1,06). Ora in Chiaro nessuna luce è più scura di un grigio (`AuraDarkest`). È la
+stessa ovunque, quindi non fa fasce. Alessio quel caso non l'aveva visto: è la terza riga di `dopo-momenti.png`.
+
+**Il codice è più semplice.** `P/WordShade.kt` non c'è più, e con lui la misura di dove stanno le parole, quella delle
+righe del filmato e le due dissolvenze delle fasce.
+
+**Le regole che restano.**
+- Scuro mai più scuro del Nero, in nessun punto della pagina.
+- Il velo compare e sparisce **insieme ai comandi** quando si tocca la copertina, anche sul Canvas.
+- **All'apertura di un pannello** i vetri stanno fermi per mezzo secondo, come prima della versione C: la pagina cambia
+  così poco che alla fine non si vede uno scatto.
+- **Il filmato quasi bianco** si misura appena c'è il primo fotogramma, prima che si veda. Se il telefono dice che c'è
+  ma non lo dà ancora, si richiede fino a quattro volte in due decimi di secondo.
+- **Cambio di copertina:** pagina, velo e luci cambiano in una dissolvenza sola, anche con la coda aperta. Da bianca a
+  nera la pagina non si schiarisce in mezzo.
+- Chiudendo un pannello a metà si torna indietro da lì. Con le animazioni ridotte non si muove niente. Sotto Android 12
+  nessun bordo netto.
+- **Il fotogramma vuoto** (richiesta 12): aprendo un pannello la pagina spariva per un fotogramma. Sta fuori dal livello
+  che si sfoca, e non succede. Resta il caso del Canvas.
+
+**Il cuore acceso.** Sul suo tondo colorato stava fra 1,7 e 2,9 anche prima di queste scelte. I tasti accesi del lettore
+contano il vetro vero e il tondo (`litIcon`). Col riquadro a metà strada il peggiore è 2,6.
 
 | Prova | Che cosa guarda |
 |---|---|
-| `theWordsAreReadWhereverTheLampsAre` | 65 copertine (le 40 del revisore e le 25 nostre), tre temi, quattro punti del giro: parole, parole colorate e barra; le luci si vedono; Scuro mai sotto Nero |
-| `theNameTheTimesAndTheArtistAreReadInThePlayer` | Lettore intero, otto copertine, tre temi: nome, minuti, barra, artista, titolo, cuore |
-| `aPanelMakesAllOfThePageDarkInOneFadeAndBack` | Coda e dispositivi, in scuro e in chiaro, fotogramma per fotogramma: la pagina e il vetro del titolo |
-| `closedHalfWayItGoesBackFromThere`, `withoutAnimationsNothingMoves` | Chiuso a metà; animazioni ridotte |
-| `fromAWhiteCoverToABlackOneIsOneFade`, `theLampsOfACoverOfManyColoursComeOutOfTheOneBefore` | Cambio di copertina, fotogramma per fotogramma |
-| `onItsSideTheShadeIsWhereTheWordsAre`, `onATabletTheShadeIsWhereTheWordsAre` | Telefono girato e tablet |
-| `aWhiteClipIsDarkerOnlyWhereItsWordsAre` | Canvas bianco in corso, in pausa e con la coda; Canvas grigio identico a prima |
-| `LiquidLookTest` | Il conto del vetro nuovo contro il vetro disegnato, ai due capi del cursore |
+| `theInkOnTheLivePageIsAsItWasChosen` | 65 copertine (le 40 del revisore e le 25 nostre), tre temi, quattro punti del giro: nome e minuti; le luci si vedono; Scuro mai sotto Nero |
+| `theWordsOfThePlayerAreAsTheyWereChosen` | Lettore intero, otto copertine, tre temi, tre momenti: i numeri della tabella |
+| `theVeilHasNoPlaceWhereItBegins`, `norOnAPhoneOnItsSide`, `norOnATablet` | Il velo: niente a metà pagina, mai uno scalino fra una riga e l'altra |
+| `aPanelTakesALittleLightFromAllOfThePageInOneFadeAndBack` | Coda e dispositivi, fotogramma per fotogramma: la stessa quota in ogni punto, e il vetro del titolo |
+| `theVeilGoesAndComesWithTheControls` | Il tocco sulla copertina, fotogramma per fotogramma |
+| `closedHalfWayItGoesBackFromThere`, `withoutAnimationsNothingMoves`, `withoutBlurThereIsNoEdge` | Chiuso a metà; animazioni ridotte; Android 11 |
+| `fromAWhiteCoverToABlackOneIsOneFade…`, `theLampsOfACoverOfManyColoursComeOutOfTheOneBefore` | Cambio di copertina, anche sotto un pannello |
+| `onItsSideTheSlabIsRead`, `onATabletTheSlabIsRead` | Telefono girato e tablet |
+| `aWhiteClipIsALittleDarkerAtItsEnds` | Canvas bianco, chiuso e con la coda; due Canvas grigi identici a prima |
+| `ClipLooksTest` | Quando si guarda il filmato |
 
-**Il lettore intero, con tutte le copertine.** In una copia ho misurato le 65 copertine nei tre temi e in sei momenti del
-giro delle luci. Il punto peggiore di tutti: nome della playlist 8,1; minuti 4,53; artista 5,16; titolo 8,6; barra 3,09;
-cuore acceso 3,06. La prova è lunga e non sta nel ramo (`TutteLeCopertine.kt`, nella cartella delle prove temporanee).
+### Il titolo che scorre
 
-**Viste cadere.** In una copia ho tolto le luci spente sotto le parole, la pagina scura col pannello aperto, la
-dissolvenza dei colori delle luci, la regola sotto Android 12 e le fasce sul filmato: cadono dieci prove su dieci
-dell'aura e quella del Canvas, ciascuna per il suo difetto. Il fotogramma vuoto, il tema Scuro più scuro del Nero, il
-cuore acceso a 1,9 e la riga piccola a 4,3 le prove li avevano già trovati da sole, mentre scrivevo il codice.
+Scelta di Alessio del 22 dicembre. Codice in `P/SlidingText.kt`, prove in `Lettore2112TitleTest`.
+
+- Se il titolo non ci sta, dopo **due secondi** scorre **una volta** e torna fermo all'inizio, coi puntini. Va a 32
+  punti al secondo: un titolo di quaranta lettere passa in circa undici secondi. Se le lettere sono più grandi va più
+  svelto, in proporzione.
+- Riparte solo se cambia brano o si riapre il lettore. Aprire un pannello o girare il telefono non lo fa ripartire.
+- Ai due bordi sfuma, e non passa mai sotto i tasti.
+- **Fermo coi puntini** in pausa, con le animazioni ridotte, mentre il lettore si chiude o è coperto da un'altra
+  finestra. Se era a metà torna all'inizio, e scorre quando si riprende.
+- L'artista fa lo stesso, **dopo** il titolo. Mentre scorre, un tocco su un nome apre quell'artista.
+- TalkBack ha un testo solo, intero.
+- Si muove solo il disegno: in sessanta fotogrammi, nessuna ricomposizione.
+- Vale in verticale, girato e su tablet.
+
+**Perché non `basicMarquee` di Compose:** riparte da capo ogni volta che cambia la larghezza (i tasti accanto si
+ripiegano, si apre un pannello), taglia il testo di netto ai bordi, e non dice né quando ha finito né dove sono le
+parole sotto il dito.
+
+**Viste cadere.** Senza lo scorrimento cadono nove prove su dieci. La decima, `aTitleThatFitsStandsStill`, guarda che un
+titolo corto stia fermo.
 
 ### Con la riproduzione unita
 
@@ -267,6 +314,23 @@ che c'erano già: nessuna frase nuova. TalkBack le dice da solo quando compaiono
 **Viste cadere.** Le dieci prove sono girate prima sul codice unito e basta: cadono tutte e dieci, ciascuna per il suo
 difetto. Le altre 282 di quei file passavano. Quella di Soloist l'ho poi riscritta: senza lo sguardo
 al posto del brano (`keepWidgetClock`) cade, con il widget a 2 secondi e il brano a un minuto.
+
+### Terza revisione
+
+Rapporto `REV-LETTORE-3.md`, sul commit `8b333141`. L-1 (Pausa in attesa della rete) e L-2 (le 132 cadute) erano
+nel lettore comune e nelle sue prove: li ha corretti chi segue la riproduzione, e sono uniti qui.
+
+| Voce | Che cosa cambia | Prova |
+|---|---|---|
+| L-3 | App chiusa, ma orologio o auto tengono vivo il servizio: quello che si fa partire da lì arriva al widget, e anche i brani dopo | `whatAWatchPlaysWithTheAppClosedIsOnTheCard` |
+| L-4 | Il widget grande dice «Caricamento» solo se la musica è voluta; se no «In pausa» | `theCardSaysWhatTheMusicWaitsFor` |
+| L-5 | Il widget si disegna fuori dal blocco, una scheda alla volta e in ordine: chi porta una notizia non aspetta il disegno di quella prima | `theDrawingKeepsNobodyWaiting` |
+| Limite ai ridisegni | Se il brano non avanza anche se il lettore dice che suona, l'orologio della scheda si ferma con lui e riparte con lui: al massimo tre disegni, non uno ogni due secondi | `aSongThatDoesNotMoveIsNotDrawnAgainAndAgain` |
+| Prove che mancavano | Una riga in mano quando la coda si ferma; il servizio che finisce da solo; la fine del brano a schermo spento | `aRowInTheHandGoesBackWhenTheQueueCanNoLongerBeChanged`, `aServiceThatEndsByItselfStopsTheCard`, `theClockStopsWithTheSongInAPocket` |
+| Versione leggera, 1–4 | Velo insieme ai comandi, vetri fermi all'apertura, prima misura del filmato, bianca e nera con la coda aperta | «Le regole che restano», qui sopra |
+
+**Viste cadere.** Le prime quattro cadono sul codice di prima. Le tre che mancavano cadono togliendo in una copia la
+riga che ciascuna protegge.
 
 ---
 
@@ -327,9 +391,9 @@ Un'icona accanto a una parola colorata prende il colore della parola.
 | Voce | Prima | Adesso | Prova |
 |---|---|---|---|
 | G1-13 | Un passo fisso, senza guardare il risultato: sotto 4,5:1 il 57% dei 4096 colori in chiaro e il 51% in scuro; peggiore 1,98:1 | Tutti i 4096 colori almeno a 4,5:1, nei tre temi | `ReadableColorTest.theAccentReadsOnEverythingItIsWrittenOn` |
-| G2-7 | Brano in corso, «suona su…», dispositivo attivo: da 2,3:1 | Stessa regola; nella coda il titolo in corso è inchiostro grassetto, non più accento | come sopra, immagini `mini-*`, `telefono-coda-*` |
+| G2-7 | Brano in corso, «suona su…», dispositivo attivo: da 2,3:1 | Stessa regola; nella coda il titolo in corso è inchiostro grassetto, non più accento, e così il nome del dispositivo attivo | come sopra, immagini `mini-*`, `telefono-coda-*` |
 | G2-18 | Copertina bianca in scuro: titolo 3,2:1, parole piccole 2,2:1 | Almeno 4,5:1 | `ReadableColorTest.theVeilHoldsTheQuietWordsOverAnyCover` |
-| G2-18, nel lettore | Peggio di quanto dice G2: misurate sulle immagini, 1,5:1 le parole piccole e 1,9:1 il titolo (copertina bianca in scuro); 1,4 e 1,6 (nera in chiaro) | 4,5:1 e oltre 8:1 | `Lettore2112AuraTest`; `telefono-copertina-*` |
+| G2-18, nel lettore | Peggio di quanto dice G2: misurate sulle immagini, 1,5:1 le parole piccole e 1,9:1 il titolo (copertina bianca in scuro); 1,4 e 1,6 (nera in chiaro) | Con le prime correzioni 4,5:1 e oltre 8:1; con la scelta di Alessio quelli della tabella nel capitolo 0 | `Lettore2112AuraTest`; `telefono-copertina-*` |
 | FY-67 | Vetro sopra le foto sempre leggero | Più scuro solo se la foto dietro è chiara e il contrasto non basta | `ReadableColorTest.theGlassGetsDenserOverALightPictureOnly` |
 
 - La usano il tema (`ArtworkAccentTheme`), le pagine che si dipingono da sole (`SelfPaintedPage`, quindi anche il segno
@@ -338,9 +402,8 @@ Un'icona accanto a una parola colorata prende il colore della parola.
 - **Il velo** (`veilFloor`, `U/theme/PictureTone.kt`) guarda la zona più chiara e quella più scura della copertina,
   sfumata come la sfuma la pagina, sulla stessa miniatura da cui si prendono i colori. Se il velo di sempre basta non
   cambia niente; se no diventa più fitto quanto serve, con la stessa dissolvenza della copertina.
-- **Le luci dell'aura** (`P/CoverAura.kt`) hanno i colori della copertina, com'è, e non stanno dove ci sono parole: vedi
-  «Aura C» nel capitolo 0. Se una luce ha lo stesso colore della pagina si sposta di poco, quanto basta per vederla
-  (`auraLight`).
+- **Le luci dell'aura** (`P/CoverAura.kt`) hanno i colori della copertina, com'è: vedi «Le scelte di Alessio» nel
+  capitolo 0. Se una luce ha lo stesso colore della pagina si sposta di poco, quanto basta per vederla (`auraLight`).
 - **Tinte sopra le foto, strada (c).** La stessa misura decide fra la nostra tinta e quella dell'engine
   (`denserOverPhoto`, `U/components/GlassButton.kt`), a passi piccoli e in dissolvenza. Vale dove dietro al vetro c'è
   davvero un'immagine: il Canvas nel lettore e nel pannello del tablet. Per un Canvas in movimento l'app guarda il
@@ -509,8 +572,9 @@ quella comune.
 | G2-30, tasto «Apri» | Lasciato, vedi sopra |
 | G2-51, icona della notifica AirPods | È in `airpods/`, fuori dal lotto |
 | G2-12 in widget e notifica | Il limite col video è in `PlaybackService`, ramo della riproduzione |
+| Contrasti sotto 4,5 nel lettore | Scelti da Alessio: capitolo 0 |
 | B-17, solo la barra del widget | Non funziona con le schede a più misure: capitolo 0 |
-| «La rete non è tornata», dopo un'ora | Il lettore e il widget mostrano la pausa. La frase è nella notifica e sulla schermata di blocco, dov'era |
+| «La rete non è tornata», dopo 15 minuti | Il lettore e il widget mostrano la pausa. La frase è nella notifica e sulla schermata di blocco, dov'era |
 | Attesa della rete sull'orologio | È di `wear`, fuori dal lotto, e mancano le frasi (`OROLOGIO-21-12.md`) |
 | Orologio del verso nel pannello laterale aperto a tutta larghezza | Gira ancora mentre un pannello lo copre (nota ad A-21). Non si vede: costa solo lavoro |
 | Cuori messi **da un altro telefono**, con «Scarica tutti i Mi piace» | Arrivano, come prima, quando l'app si apre. Quelli messi qui si scaricano subito (N-5 di B) |
@@ -573,8 +637,9 @@ quella comune.
 12. «Soloist è pronto», la croce della ricerca, «Riprova» e la guida di Soloist (al 200%): cambiano per il tema.
 13. La luce a ritmo con una copertina bianca: non passa dalla regola dei colori, perché c'è solo a tratti e attorno
     alla copertina.
-14. L'aura C: sfondo vivo attorno alla copertina e scuro in alto e in basso, nei tre temi. **Aprire e chiudere la coda**
-    più volte: una dissolvenza sola, senza scatti nella capsula del titolo; guardare se perde fotogrammi. Su Android
+14. **Lo sfondo leggero:** nessuna fascia, nei tre temi. Con copertine bianche, gialle e lavanda, per un minuto intero:
+    nome, minuti e barra si trovano ancora? **Aprire e chiudere la coda** più volte: una dissolvenza sola, senza scatti
+    nella capsula del titolo; guardare se perde fotogrammi. Due tocchi sulla copertina: niente lampo in alto. Su Android
     8–11 nessun bordo netto.
 15. Info → Crediti e ritorno: la lente deve scivolare, non saltare.
 16. Un brano che si carica (rete lenta): l'anello attorno a Play, nel lettore e nel mini.
@@ -591,14 +656,19 @@ quella comune.
 25. Cambiare lingua con la musica in pausa, dall'app e dalle impostazioni del telefono: notifica e widget cambiano subito.
 26. A rallentatore: iniziare a scorrere una playlist (il titolo manca per un istante?), poi aprire la coda con e senza
     Canvas (manca il fondo?). È la richiesta 12 all'engine.
-27. Un Canvas quasi bianco vero: nome e minuti, in corso e in pausa; il cuore acceso.
-28. Fotogrammi persi 0,7, 2,4 e 7,2 secondi dopo l'inizio di un Canvas.
+27. Un Canvas quasi bianco vero: arriva già un po' più scuro in alto e in basso, senza scurirsi una seconda volta; nome
+    e minuti, in corso e in pausa; il cuore acceso.
+28. Fotogrammi persi all'inizio di un Canvas, e poi dopo 1,8 e 6,6 secondi.
 29. **Widget, dopo l'unione.** Con Soloist e con l'integrato: spostarsi nel brano dal computer, anche in pausa; «Ripeti:
     Questo brano» per due giri; chiudere l'app dai recenti con la musica che va e guardare dopo un minuto.
 30. **Modalità aereo con un brano non scaricato:** «In attesa della rete» sotto la barra del lettore, nel mini lettore e
     nel widget, nello stesso momento; poi di nuovo in linea: le scritte devono sparire da sole. Con TalkBack si deve
     sentire una volta sola.
 31. Soloist che si ricollega con la coda aperta: croce e maniglia spente, poi di nuovo accese.
+32. **Un titolo lungo:** scorre una volta e torna fermo; poi un artista lungo. La velocità va bene? Mettere in pausa a
+    metà, aprire la coda, girare il telefono. Con TalkBack si legge una volta sola.
+33. App chiusa con l'orologio o l'auto collegati, poi Play da lì: il widget cambia. Avanti e indietro veloci col widget
+    in Home: niente scatti nell'app.
 
 **Tablet**
 1. Aprire e chiudere la coda: i comandi scorrono, il pannello sfuma al suo posto.
@@ -608,6 +678,7 @@ quella comune.
 5. Fine del Canvas nel pannello laterale: deve sfumare.
 6. Finestra ridimensionata attorno a 360 dp di larghezza.
 7. La lastra dei comandi sopra lo sfondo vivo, con copertine chiare: non ha più l'ombra attorno, che si vedeva tagliata.
+8. Un titolo lungo nella lastra dei comandi: scorre come sul telefono.
 
 ## 12. Prove del progetto cambiate
 
@@ -618,13 +689,14 @@ quella comune.
 | `SaltoPlayerControlsTest`, `SaltoNarrowPhoneTest` (schede) | Dove le tre parole non stanno, le schede sono icone col nome per TalkBack: non più una striscia tagliata |
 | `SceneWidgetTest`, `WidgetUtilityContrastProbe` | L'ingranaggio non c'è più: due tasti, non tre |
 | `SettingsGlassTest` | Provava la pagina di prima; ora quella vera, col velo della copertina |
-| `ReadableColorTest`, `Lettore2112CanvasTest` | Con la scelta C le luci non passano più sotto le parole: le prove che lo controllavano sono in `Lettore2112AuraTest` |
+| `ReadableColorTest`, `Lettore2112CanvasTest`, `Lettore2112AuraTest` | Chiedevano 4,5 alle parole sulla pagina nuda. Ora chiedono i contrasti scelti da Alessio (`Chosen`), appena sotto quelli misurati |
+| `ClipLooksTest` | La prima misura del filmato è prima che si veda, non dopo |
 | `AdaptivePlayerScreenshots` | `playerStageSource` non c'è più: la pagina e il filmato hanno livelli diversi |
 | `ReadableColorTest` | Il colore della copertina ora è due: parole a 4,5, forme a 3 |
 | `TabPlaybackTest` | L'aura chiede anche la misura della copertina |
 
-Immagini di riferimento, in tre commit a parte (`dc50f53d`, «Immagini di riferimento del lettore rifatte» e, dopo le
-scelte di Alessio, «Immagini di riferimento con l'aura C e il Canvas C»: capitolo 13). Le nove vecchie di
+Immagini di riferimento, in quattro commit a parte: `dc50f53d`, «Immagini di riferimento del lettore rifatte» e, dopo le
+scelte di Alessio, prima quelle della versione C e poi quelle dello sfondo leggero (capitolo 13). Le nove vecchie di
 `app/screenshots` le ho guardate una per una, prima e dopo. Le differenze sono tutte volute, e molte vengono da prima di
 questo ramo: schede con le parole, cuore al posto del «+», vetro nuovo, barra del mini colorata e non più nera. In
 `audio_light_mini_disabled` non c'è più la lastra attorno al mini: senza luce la disegna la barra dell'app, che in
@@ -639,41 +711,45 @@ Le prove che ho usato solo per fare le immagini sono in
 
 ## 13. Corse
 
-Corsa completa del 22 dicembre, dalla coda condivisa della VM, su `c06e2ae7`: revisioni, scelte di Alessio, riproduzione e
-orologio uniti, B-4, B-5, B-20 e coda ferma. Dopo sono cambiati solo i documenti e le due immagini di riferimento.
+Corsa completa del 22 dicembre, dalla coda condivisa della VM, con tutto quello che c'è in questo rapporto. La base con
+L-1 e i 15 minuti (`9d849aba`) è arrivata a metà corsa. I gruppi che può toccare sono girati sul codice unito; gli
+altri, segnati con un asterisco, su quello di prima: l'unione non cambia nessun file loro.
 
 | Gruppo | Prove | Esito |
 |---|---|---|
-| Lettore, tema, cuore | 281 | passano |
-| Riproduzione e notifiche | 825 | passano |
-| Widget, download, accesso | 145 | passano |
-| Navigazione, Home, Cerca, richieste, immagini di riferimento | 180 | passano |
+| Lettore, tema, cuore * | 298 | passano |
+| Riproduzione e notifiche | 875 | passano |
+| Widget, download, accesso | 147 | passano |
+| Navigazione, Home, Cerca, richieste, immagini di riferimento * | 180 | passano |
 | Radice dell'app, dati, orologio, aggiornamenti | 534 | passano |
-| Libreria e playlist | 190 | passano |
-| Impostazioni e Wrapped | 61 | passano |
-| Soloist e pagine AirPods | 616 | passano |
+| Libreria e playlist * | 190 | passano |
+| Impostazioni e Wrapped * | 61 | passano |
+| Soloist e pagine AirPods * | 616 | passano |
 | AirPods, esperimenti, profilo | 1054 | passano |
 | Attrezzi delle prove | 24 | passano |
 | `core` | 70 | passano |
 | `wear-protocol` | 100 | passano |
 | `soloist` | 318 | passano |
-| `wear` | 422 | passano |
+| `wear` | 423 | passano |
 
-Sono 4820 prove, nessuna caduta né saltata. Ho confrontato i risultati con i sorgenti: sono girate tutte le 538 classi di
-prova.
+Sono 4890 prove in 539 classi. Ho confrontato i risultati con i sorgenti: nessun file di prove è rimasto fuori.
 
-**Una corsa andata male, in una copia.** Durante il lavoro, in una corsa di `PlaybackServiceReviewTest` sono cadute 132
-prove su 224: da un certo punto in poi Soloist non partiva più in nessuna. Non ho trovato la causa. La stessa classe è
-girata altre due volte: nella prima è caduta solo una prova nuova, scritta male e poi corretta; nella corsa completa
-nessuna. In quel momento la macchina era molto carica, e quelle prove aspettano Soloist al massimo cinque secondi veri.
-Se ricapita, è da guardare lì.
+**Due cadute lungo la strada, tutte e due risolte.** `SoloistLostListPlayerTest` è caduta nella prima metà per colpa di
+una mia prova nuova, `aServiceThatEndsByItselfStopsTheCard`: lasciava in coda lo spegnimento del motore, che si faceva
+sentire in un'altra classe. L'ho corretta e il gruppo è verde. `InotifyInstancesTest` è caduta una volta perché le è
+sparita da `/tmp` la cartella temporanea mentre girava; da sola, subito dopo, passa.
 
-**Commit per commit.** L'unione, i tre commit dopo e il ramo senza l'aura C, senza il Canvas C e senza tutti e due
-compilano, prove comprese. I due commit delle scelte si annullano in qualunque ordine senza conflitti.
+**Una corsa andata male, in una copia.** Prima della terza revisione, in una corsa di `PlaybackServiceReviewTest` erano
+cadute 132 prove su 224. La causa l'ha trovata il revisore (`REV-LETTORE-3.md`, punto 7): una prova lasciava chiuso un
+blocco che vale per tutto il processo. Era nelle prove, non nell'app, e chi segue la riproduzione l'ha corretta:
+`9d849aba`.
 
-**Le due immagini di riferimento cambiate** sono `audio_light_phone_disabled` (l'aura C) e `audio_light_canvas_ready`.
-Nella seconda il filmato è di chiarezza media: sotto la barra è più scuro, perché lì i minuti erano a 2,8. Ora sono a 5.
-In alto e al centro è identico.
+**Commit per commit.** I commit di quest'ultimo giro (sfondo leggero, titolo che scorre, widget, prova della coda)
+compilano uno per uno, prove comprese.
+
+**Le immagini di riferimento cambiate** sono sette, tutte del lettore, guardate una per una. In tutte minuti e icone
+hanno più inchiostro. In `audio_light_phone_disabled` lo sfondo è vivo da cima a fondo, senza le due fasce. In
+`audio_light_canvas_ready` il filmato, di chiarezza media, è di nuovo com'era prima della scelta C.
 
 **Rosse prima, seconda parte.** Vedi le tabelle del capitolo 0: le correzioni tolte una per una in una copia.
 
