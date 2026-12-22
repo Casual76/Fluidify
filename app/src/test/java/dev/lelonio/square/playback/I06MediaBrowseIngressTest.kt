@@ -242,6 +242,25 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** CB-8: the controller goes with the activity, and the addition does not: its answer is still to be had. */
+    @Test fun theAnswerOutlivesTheControllerThatAsked() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            h.player.setMediaItem(item("spotify:track:a"))
+            val receipt = I06QueueReceipt.open()
+            h.tree.onCustomCommand(h.session, h.controller, SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY),
+                i06QueueArgs(listOf(item("spotify:track:b"), item("spotify:track:c")), receipt))
+            runCurrent()
+            assertEquals(2, receipt.await(2))
+
+            val refused = I06QueueReceipt.open()
+            h.tree.onCustomCommand(h.session, h.controller, SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY),
+                i06QueueArgs(listOf(item("local:track:1")), refused))
+            runCurrent()
+            assertEquals(0, refused.await(1))
+        }
+    }
+
     private suspend fun ListenableFuture<*>.awaitDone() { runCatching { await() } }
 
     /** CB-4: nothing goes on arriving after whoever asked has been told it did not. */

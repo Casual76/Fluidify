@@ -28,6 +28,8 @@ import dev.lelonio.square.playback.i06CurrentPlaybackAccess
 import dev.lelonio.square.playback.i06PlaybackSelection
 import dev.lelonio.square.playback.I06_ENQUEUE_CONFIRMED
 import dev.lelonio.square.playback.I06EnqueueRejected
+import dev.lelonio.square.playback.I06Outcome
+import dev.lelonio.square.playback.I06QueueReceipt
 import dev.lelonio.square.playback.i06FailureMessage
 import dev.lelonio.square.playback.i06QueueArgs
 import dev.lelonio.square.playback.i06AwaitEnqueueReply
@@ -80,9 +82,9 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun playbackOwner(): PlaybackOwner? {
+    private fun playbackOwner(failure: Int = R.string.wf_i06_connection_failed): PlaybackOwner? {
         val access = playbackApp.accountLocalData.capture()
-        if (access == null) showPlaybackFailure(R.string.wf_i06_connection_failed)
+        if (access == null) showPlaybackFailure(failure)
         return access?.let { PlaybackOwner(it, PlaybackService.mediaAccountEpoch) }
     }
 
@@ -629,7 +631,8 @@ class MainActivity : ComponentActivity() {
     private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueRest(tracks, tracks.size)
 
     /** What is still to go of [total]. None at all has its own words, said by the intents; see i06FailureMessage. */
-    private fun enqueueRest(rest: List<CatalogTrack>, total: Int): Unit = enqueueAll(rest) { added ->
+    private fun enqueueRest(rest: List<CatalogTrack>, total: Int): Unit = enqueueAll(rest) said@{ added ->
+        if (added == null) return@said
         val left = rest.drop(added)
         if (left.isEmpty()) AppNotices.say(this, getString(R.string.wf_root_queue_added),
             dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Success, group = "queue-added")
@@ -643,18 +646,36 @@ class MainActivity : ComponentActivity() {
     /**
      * Adds to the queue and answers how many the service took. Everything goes through the acknowledged
      * command: sent and forgotten, an addition that failed was not said, and one that worked was not either (F-10).
+     *
+     * Null when another song was chosen meanwhile: that queue is gone, and there is nothing to say of it.
      */
-    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: (Int) -> Unit) {
+    private fun enqueueAll(tracks: List<CatalogTrack>, onResult: (Int?) -> Unit) {
         if (tracks.isEmpty()) return
         val block = tracks.toList()
-        val owner = playbackOwner()
+        val owner = playbackOwner(R.string.wf_root_queue_failed)
         if (owner == null) {
             onResult(0)
             return
         }
         connectController()
         var added = 0
-        playbackIntents.submit(owner, onFinished = { onResult(added) }) { player, current ->
+        var receipt: I06QueueReceipt? = null
+        fun finished(outcome: I06Outcome) {
+            val under = receipt
+            when {
+                outcome == I06Outcome.DONE -> onResult(added)
+                outcome == I06Outcome.SUPERSEDED -> onResult(null)
+                // The app went behind another one before it left: nobody would have said so (CB-8).
+                under == null -> { showPlaybackFailure(R.string.wf_root_queue_failed); onResult(0) }
+                // Or while the service was at it, which goes on: its answer is awaited without the activity.
+                else -> behind.launch {
+                    val taken = under.await(block.size)
+                    if (taken == 0) showPlaybackFailure(R.string.wf_root_queue_failed)
+                    onResult(taken)
+                }
+            }
+        }
+        playbackIntents.submit(owner, onFinished = ::finished) { player, current ->
             if (!current()) return@submit
             check(player.isConnected)
             val access = currentPlaybackAccess(owner)
@@ -665,7 +686,8 @@ class MainActivity : ComponentActivity() {
             i06RequireEnqueueSource(player.currentMediaItem?.mediaId, items)
             val reply = playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
                 // One block; the service handles its place in the queue and empty-queue startup.
-                player.sendCustomCommand(SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items))
+                player.sendCustomCommand(SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY),
+                    i06QueueArgs(items, I06QueueReceipt.open().also { receipt = it }))
             }
             added = try { i06AwaitEnqueueReply(reply, items.size) }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -677,6 +699,9 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val AIRPODS_USER_OPENING = "airpods_user_opening"
         const val CONTROLLER_CONNECT_MS = 4_000L
+
+        /** For an answer that comes with the activity out of sight; see enqueueAll. */
+        val behind = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
     }
 }
 /** A `spotify:` URI the app was opened with, and which opening it was. */

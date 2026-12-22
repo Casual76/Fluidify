@@ -21,6 +21,7 @@ internal const val I06_ENQUEUE_CONFIRMED = "dev.lelonio.square.ENQUEUE_CONFIRMED
 internal const val I06_QUEUE_ADDED = "added"
 /** Every item of the block, in order; see [i06QueueArgs]. */
 private const val I06_QUEUE_ITEMS = "items"
+private const val I06_QUEUE_RECEIPT = "receipt"
 // Connect allows up to 5 s to start dispatch and 30 s for the native request.
 internal const val I06_ENQUEUE_REPLY_TIMEOUT_MS = 40_000L
 // Another device takes a block one song at a time.
@@ -66,8 +67,39 @@ internal suspend fun i06AddInOrder(
 }
 
 /** The block as the command carries it: through Media3's own list binder, which a long album does not outgrow. */
-internal fun i06QueueArgs(items: List<MediaItem>) = android.os.Bundle().apply {
+internal fun i06QueueArgs(items: List<MediaItem>, receipt: I06QueueReceipt? = null) = android.os.Bundle().apply {
     putBinder(I06_QUEUE_ITEMS, androidx.media3.common.BundleListRetriever(items.map(MediaItem::toBundle)))
+    receipt?.let { putString(I06_QUEUE_RECEIPT, it.id) }
+}
+
+/**
+ * The service's answer to an addition, for when the controller that asked is gone: it goes with the activity out of
+ * sight, and the addition does not (CB-8). The service and the activity share the process.
+ */
+internal class I06QueueReceipt private constructor(val id: String) {
+    private val taken = CompletableDeferred<Int>()
+
+    suspend fun await(items: Int): Int = try {
+        withTimeoutOrNull(i06ReplyTimeout(items)) { taken.await() } ?: 0
+    } finally {
+        waiting.remove(id)
+    }
+
+    companion object {
+        /** The last few: most are answered by the controller, and never asked for here. */
+        private val waiting = object : LinkedHashMap<String, I06QueueReceipt>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, I06QueueReceipt>?) = size > 16
+        }.let { java.util.Collections.synchronizedMap(it) }
+
+        fun open() = I06QueueReceipt(java.util.UUID.randomUUID().toString()).also { waiting[it.id] = it }
+
+        fun answer(args: android.os.Bundle, reply: ListenableFuture<SessionResult>) {
+            val receipt = args.getString(I06_QUEUE_RECEIPT)?.let(waiting::get) ?: return
+            reply.addListener({
+                receipt.taken.complete(runCatching { reply.get().extras.getInt(I06_QUEUE_ADDED) }.getOrDefault(0))
+            }, com.google.common.util.concurrent.MoreExecutors.directExecutor())
+        }
+    }
 }
 
 internal fun i06QueueItems(args: android.os.Bundle): List<MediaItem> =

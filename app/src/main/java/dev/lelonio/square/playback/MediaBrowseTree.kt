@@ -320,7 +320,7 @@ class MediaBrowseTree private constructor(
             }
             CMD_LIKE, CMD_IS_LIKED -> return likeCommand(player, customCommand.customAction, args)
             I06_WIDGET_TRANSPORT -> return widgetTransport(session, controller, args)
-            I06_ENQUEUE_CONFIRMED -> return enqueueConfirmed(session, args)
+            I06_ENQUEUE_CONFIRMED -> return enqueueConfirmed(session, args).also { I06QueueReceipt.answer(args, it) }
 
             else -> return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED),
