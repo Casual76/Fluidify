@@ -331,17 +331,21 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         duck = null
     }
 
+    /** The host is about to lose the right to act: what is lowered must be given back now. */
+    @Synchronized fun interruptDuck() = dropDuck()
+
     @get:Synchronized val owesVolume: Boolean get() = owed != null
 
     /** The level to give back now, or null. [current] is the phone's own volume on the pair,
      * [safe] that nobody else governs it. Any other level is somebody's choice: nothing is owed.
-     * While the same player goes on and the user is still talking, the level can wait. */
-    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean): Int? {
+     * While the same player goes on and the user is still talking, the level can wait,
+     * unless [lastChance]. */
+    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean, lastChance: Boolean = false): Int? {
         val due = owed ?: return null
         if (current.maximum != due.maximum || current.current != due.written) { yieldVolume(); return null }
         val samePlayer = media?.target?.let { it.applicationId == due.target.applicationId &&
             it.sessionId == due.target.sessionId && it.sessionGeneration == due.target.sessionGeneration } == true
-        if (!safe || duck != null || (speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) return null
+        if (!safe || duck != null || (!lastChance && speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) return null
         owed = null
         return due.baseline
     }

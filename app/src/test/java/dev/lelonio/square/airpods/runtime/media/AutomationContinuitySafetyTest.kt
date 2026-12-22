@@ -242,16 +242,17 @@ class AutomationContinuitySafetyTest {
         }
     }
 
-    @Test fun visibilityWithoutBackgroundConsentRestoresOwnedDuckOnlyOnReturn() {
+    @Test fun hidingWithoutBackgroundConsentGivesTheLoweredVolumeBackAtOnce() {
         for (external in listOf(false, true)) {
             val r = Rig(external, enabled.copy(fluidifyBackgroundEnabled = false, conversationDuck = true))
             r.core.conversation(true); r.step(300)
-            r.core.visible(false)
+            r.core.visible(false); r.queue.drain()
+            assertEquals("while it is still ours", listOf(4, 10), r.volumes())
             r.core.conversation(false); r.step(300)
-            assertEquals("nothing without the consent", listOf(4), r.volumes())
-            r.core.visible(true)
-            r.core.conversation(false); r.step(300)
-            assertEquals("the level only we had lowered", listOf(4, 10), r.volumes())
+            r.core.conversation(true); r.step(300)
+            assertEquals("a hidden app without consent lowers nothing", listOf(4, 10), r.volumes())
+            r.core.visible(true); r.step(300)
+            assertEquals(10, r.env.main.volume!!.current)
         }
     }
 
@@ -372,6 +373,24 @@ class AutomationContinuitySafetyTest {
         assertNull(paused.correlatedPauseEffect)
     }
 
+    /** The navigator, or any other attenuation that is not ours. */
+    private fun Rig.foreign(active: Boolean) {
+        env.main = env.main.copy(foreignDuckActive = active)
+        env.facts = env.facts.copy(foreignDuckActive = active)
+        observe()
+    }
+    @Test fun hidingDuringACallOrAnotherAttenuationWaitsForTheReturn() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
+            r.foreign(true); r.core.visible(false); r.queue.drain()
+            assertEquals("not over someone else's", listOf(4), r.volumes())
+            r.core.conversation(false); r.foreign(false)
+            assertEquals("hidden", listOf(4), r.volumes())
+            r.core.visible(true); r.step(300)
+            assertEquals(listOf(4, 10), r.volumes())
+        }
+    }
+
     // A-3: a level lowered by us goes back once it is safe, and only while it is still ours.
     private fun ducked(external: Boolean, settings: HostSettings = enabled) =
         Rig(external, settings.copy(conversationDuck = true)).also {
@@ -395,14 +414,9 @@ class AutomationContinuitySafetyTest {
     @Test fun volumeReturnsWhenAnotherAttenuationEnds() {
         for (external in listOf(false, true)) {
             val r = ducked(external)
-            fun foreign(active: Boolean) {
-                r.env.main = r.env.main.copy(foreignDuckActive = active)
-                r.env.facts = r.env.facts.copy(foreignDuckActive = active)
-                r.observe()
-            }
-            foreign(true); r.core.conversation(false); r.step(300)
+            r.foreign(true); r.core.conversation(false); r.step(300)
             assertEquals("not over someone else's", listOf(4), r.volumes())
-            foreign(false)
+            r.foreign(false)
             assertEquals("external=$external", listOf(4, 10), r.volumes())
         }
     }
@@ -418,20 +432,20 @@ class AutomationContinuitySafetyTest {
     }
     @Test fun volumeChosenByHandMeanwhileIsNeverCovered() {
         for (external in listOf(false, true)) for (level in listOf(3, 7)) {
-            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
-            r.core.visible(false); r.step(300)
+            val r = ducked(external)
+            r.foreign(true)
             r.env.main = r.env.main.copy(volume = MediaVolume(level, 15)); r.observe()
             r.env.main = r.env.main.copy(volume = MediaVolume(4, 15)); r.observe()
-            r.core.visible(true); r.step(300)
+            r.core.conversation(false); r.foreign(false); r.step(300)
             assertEquals("external=$external level=$level", listOf(4), r.volumes())
         }
     }
     @Test fun theSameLevelChosenByHandIsAChoiceToo() {
         for (external in listOf(false, true)) {
-            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
-            r.core.visible(false); r.step(300)
+            val r = ducked(external)
+            r.foreign(true)
             assertTrue(r.core.manualVolume(4))
-            r.core.visible(true); r.step(300)
+            r.core.conversation(false); r.foreign(false); r.step(300)
             assertEquals(listOf(4, 4), r.volumes())
         }
     }

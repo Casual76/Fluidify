@@ -135,6 +135,13 @@ class MediaRuntimeCore(
 
     fun visible(value: Boolean) {
         if (visible == value) return
+        // Without the consent for the background this is the last moment in which the level is
+        // ours to touch. Undoing our own change is not a new action of a hidden app.
+        if (!value && session != null && !settings.fluidifyBackgroundEnabled) {
+            refresh()
+            coordinator.interruptDuck()
+            settleVolume(lastChance = true)
+        }
         visible = value
         if (session == null) return
         // Visibility revokes media authority without discarding live sensor facts from this
@@ -196,12 +203,12 @@ class MediaRuntimeCore(
     /** Gives back a level that we lowered and could not raise in time. Never over a call, someone
      * else's attenuation or a level that is no longer the one we wrote; never without the user's
      * consent to act in the background. */
-    private fun settleVolume() {
+    private fun settleVolume(lastChance: Boolean = false) {
         if (!coordinator.owesVolume || !runCatching { environment.musicOnPair() }.getOrDefault(false)) return
         val now = phoneVolume() ?: return // also while a call is on
         val c = previous
         val level = coordinator.settleVolume(now.volume, (visible || settings.fluidifyBackgroundEnabled) &&
-            c?.callActive != true && c?.foreignDuckActive != true) ?: return
+            c?.callActive != true && c?.foreignDuckActive != true, lastChance) ?: return
         val accepted = runCatching { environment.writePhoneVolume(now, level) }.getOrDefault(false)
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
             session?.generation ?: 0, value = level, flags = if (accepted) 8 else 0))
