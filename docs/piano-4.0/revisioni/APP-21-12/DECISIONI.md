@@ -15,7 +15,7 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Chiave personale nella guida iniziale | Il passo **resta, ma chiaramente facoltativo** |
 | «Passa al video» mentre suona Soloist | **Farlo funzionare**: si passa al video e poi si torna a Soloist |
 | Senza rete, brano non scaricato | **Aspettare e riprendere da soli** quando la rete torna, dicendo «In attesa della rete» |
-| Quanto dura l'attesa della rete | **Un'ora**, poi serve Play (scelta dell'orchestratore del 22/12, da confermare: evita che la musica riparta da sola dopo un volo) |
+| Quanto dura l'attesa della rete | **15 minuti**, poi serve Play (scelta di Alessio del 22/12; prima era un'ora, messa dall'orchestratore) |
 | Lossless uscendo dal Wi-Fi | La qualità cambia **fra due brani**, per non interrompere la musica |
 | Titoli di sezione | **Grandi in Home** (28), **una sola misura media** (17) in tutte le altre pagine |
 | Tasto «…» sulle righe dei brani | **Ovunque**. Tenere premuto continua a funzionare |
@@ -28,6 +28,7 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Sfondo del lettore, copertine in tinta unita (immagine 2) | **C**: vivo attorno alla copertina, scuro solo dove stanno le parole; si scurisce tutto quando si apre un pannello |
 | Pagina con copertina bianca nello scuro (immagine 3) | **A**, com'è adesso (parole piccole a 4,6). Decisa dall'orchestratore il 22/12 sull'immagine rifatta: B scende a 3,4 e guadagna poco. Alessio può cambiarla |
 | Canvas quasi bianco (immagine 4) | **C**: scuro solo sopra e sotto |
+| Titolo lungo nel lettore a tutto schermo | **Scorre piano una volta** e si ferma; radio, coda e cuore restano dove sono (Alessio, 22/12) |
 
 ## Che cosa succede davvero uscendo di casa (parole di Alessio)
 
