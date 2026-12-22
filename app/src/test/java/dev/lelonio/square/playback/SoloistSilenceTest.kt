@@ -48,6 +48,14 @@ class SoloistSilenceTest {
             after(9, playing.copy(copy = true, starting = true)))
     }
 
+    /** A2-12: a resume that takes three seconds is no silence of three seconds: its music is about to be heard. */
+    @Test fun theTimeASongTakesToStartIsNotASilence() {
+        after(5, playing, sounding = true)
+        assertEquals(listOf(Step.NOTHING), after(4, playing.copy(copy = true, starting = true)))
+        assertEquals(listOf(Step.NOTHING), after(2, playing.copy(copy = true)))
+        assertEquals(Step.LEAVE, after(1, playing.copy(copy = true)).last())
+    }
+
     @Test fun withoutACopyItWaitsForAsLongAsItTakes() {
         after(5, playing, sounding = true)
         assertEquals(listOf(Step.NOTHING, Step.WAIT), after(3_600, playing.copy(network = false)))

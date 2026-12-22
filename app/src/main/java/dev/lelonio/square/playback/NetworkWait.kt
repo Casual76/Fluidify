@@ -91,6 +91,7 @@ internal class SoloistSilence(private val now: () -> Long) {
     private var networkSince = 0L
     private var hadNetwork = true
     private var waited = false
+    private var wasStarting = false
 
     fun reset() {
         written = -1L
@@ -99,6 +100,8 @@ internal class SoloistSilence(private val now: () -> Long) {
 
     fun update(facts: Facts): Step {
         val at = now()
+        val started = wasStarting && !facts.starting
+        wasStarting = facts.starting
         if (facts.network != hadNetwork) {
             hadNetwork = facts.network
             networkSince = at
@@ -113,6 +116,8 @@ internal class SoloistSilence(private val now: () -> Long) {
             waited = false
             return Step.NOTHING
         }
+        // The time a song takes to begin is not a silence of its music: it is counted from when it should be heard (A2-12).
+        if (started) silentSince = at
         val silent = at - silentSince
         if (silent < DRY_MS) return Step.NOTHING
         if (facts.copy && (!facts.network || facts.copyPreferred || !facts.starting && silent >= COPY_MS)) return Step.LEAVE
