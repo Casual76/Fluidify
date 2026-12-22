@@ -2049,6 +2049,8 @@ class PlaybackService : MediaLibraryService() {
                     artist = track.artist,
                     album = track.album,
                     coverUri = track.artworkUrl.orEmpty(),
+                    durationMs = track.durationMs,
+                    explicit = track.explicit,
                 )
             },
         ) }
