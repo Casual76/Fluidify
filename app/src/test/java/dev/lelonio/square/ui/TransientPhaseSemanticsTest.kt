@@ -58,7 +58,6 @@ class TransientPhaseSemanticsTest {
         var opened = 0
         var logins = 0
         var retries = 0
-        var logouts = 0
         compose.setContent {
             val ground = rememberGlassBackdrop()
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
@@ -73,7 +72,6 @@ class TransientPhaseSemanticsTest {
                             ground = ground,
                             onLogIn = { logins++ },
                             onRetry = { retries++ },
-                            onLogOut = { logouts++ },
                             onOpenPlaylist = {},
                             onOpenSettings = { opened++ },
                             playlistOrder = emptyList(),
@@ -85,7 +83,6 @@ class TransientPhaseSemanticsTest {
                             ground = ground,
                             onLogIn = { logins++ },
                             onRetry = { retries++ },
-                            onLogOut = { logouts++ },
                             onOpenPlaylist = {},
                             playlistOrder = emptyList(),
                             recent = emptyList(),
@@ -110,7 +107,6 @@ class TransientPhaseSemanticsTest {
             assertEquals(1, opened)
             assertEquals(0, logins)
             assertEquals(0, retries)
-            assertEquals(0, logouts)
         }
     }
 }

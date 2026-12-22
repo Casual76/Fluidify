@@ -183,7 +183,6 @@ fun HomeScreen(
     ground: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
     onLogIn: () -> Unit,
     onRetry: () -> Unit,
-    onLogOut: () -> Unit,
     onOpenPlaylist: (CatalogPlaylist) -> Unit,
     /** URIs most recently opened first; see PlaylistOrderStore. */
     playlistOrder: List<String>,
@@ -267,7 +266,13 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
             GlassAction(stringResource(R.string.retry), onRetry)
-            GlassAction(stringResource(R.string.log_out), onLogOut)
+            // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
+            // no way back in. The settings have it, with a question first (F-14, G1-06).
+            FluidButton(
+                text = stringResource(R.string.settings),
+                onClick = onOpenSettings,
+                style = FluidButtonStyle.Plain,
+            )
         }
 
         is MainViewModel.UiState.Ready -> {

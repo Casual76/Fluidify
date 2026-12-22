@@ -189,7 +189,10 @@ internal fun RootPlaylistAlerts(
         item = downloadRemoval,
         onDismissRequest = { downloadRemoval?.let(viewModel::dismissDownloadRemoval) },
         title = { removalTitle },
-        message = { asked -> res.getString(R.string.download_removal_message, asked.name) },
+        message = { asked ->
+            res.getString(
+                if (asked.fromWatch) R.string.download_removal_watch else R.string.download_removal_message, asked.name)
+        },
         actions = { asked ->
             listOf(
                 FluidAlertAction(cancel, { viewModel.dismissDownloadRemoval(asked) }),

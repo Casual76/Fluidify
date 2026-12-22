@@ -51,11 +51,17 @@ class TransientSettingsEntryTest {
     @Test fun loadingLibraryOffersSettingsWithoutAccountActions() =
         assertSettingsEntry(MainViewModel.UiState.Loading, library = true)
 
+    /** F-14, G1-06: with the network down the way out of the account stood beside «Retry», as large as it. */
+    @Test fun aHomeThatFailedOffersSettingsAndNotTheWayOut() =
+        assertSettingsEntry(MainViewModel.UiState.Failed("No network"), library = false)
+
+    @Test fun aLibraryThatFailedOffersSettingsAndNotTheWayOut() =
+        assertSettingsEntry(MainViewModel.UiState.Failed("No network"), library = true)
+
     private fun assertSettingsEntry(state: MainViewModel.UiState, library: Boolean) {
         var opened = 0
         var logins = 0
         var retries = 0
-        var logouts = 0
         compose.setContent {
             val ground = rememberGlassBackdrop()
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
@@ -70,7 +76,6 @@ class TransientSettingsEntryTest {
                             ground = ground,
                             onLogIn = { logins++ },
                             onRetry = { retries++ },
-                            onLogOut = { logouts++ },
                             onOpenPlaylist = {},
                             onOpenSettings = { opened++ },
                             playlistOrder = emptyList(),
@@ -82,7 +87,6 @@ class TransientSettingsEntryTest {
                             ground = ground,
                             onLogIn = { logins++ },
                             onRetry = { retries++ },
-                            onLogOut = { logouts++ },
                             onOpenPlaylist = {},
                             playlistOrder = emptyList(),
                             recent = emptyList(),
@@ -98,6 +102,7 @@ class TransientSettingsEntryTest {
         }
 
         val context = ApplicationProvider.getApplicationContext<Context>()
+        compose.onNodeWithText(context.getString(R.string.log_out)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.settings))
             .assertIsDisplayed()
             .assertHasClickAction()
@@ -106,7 +111,6 @@ class TransientSettingsEntryTest {
             assertEquals(1, opened)
             assertEquals(0, logins)
             assertEquals(0, retries)
-            assertEquals(0, logouts)
         }
     }
 }

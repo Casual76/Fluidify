@@ -3317,18 +3317,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_playlist.value !== page) return
         val remote = container.wearBridge.watchDownloads
         val access = remote.capture() ?: return
-        viewModelScope.launch {
-            remote.request(
-                dev.pampa.fluidify.wear.protocol.DownloadRequest(
-                    owner = uri,
-                    title = page.name,
-                    keep = !remote.keeps(uri),
-                    artUrl = page.artworkUrl,
-                ),
-                access,
-            )
+        val keep = !remote.keeps(uri)
+        // Files already on the watch are gone at once, as the phone's are: the same question first (G3-04).
+        if (!keep && holdsFiles(remote.status.value, uri)) {
+            _downloadRemoval.value = DownloadRemoval(access, uri, page.name, fromWatch = true)
+            return
         }
+        viewModelScope.launch { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
     }
+
+    private suspend fun requestOnWatch(
+        uri: String,
+        name: String,
+        keep: Boolean,
+        artworkUrl: String?,
+        access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
+    ) = container.wearBridge.watchDownloads.request(
+        dev.pampa.fluidify.wear.protocol.DownloadRequest(owner = uri, title = name, keep = keep, artUrl = artworkUrl),
+        access,
+    )
 
     private val collectionDownloadReads = dev.lelonio.square.ui.library.CollectionDownloadReads()
 
@@ -3413,6 +3420,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         internal val access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
         val ownerUri: String,
         val name: String,
+        /** What the watch keeps, rather than this phone. */
+        val fromWatch: Boolean = false,
     )
 
     private val _downloadRemoval = MutableStateFlow<DownloadRemoval?>(null)
@@ -3426,6 +3435,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Reference identity prevents an old button from consuming a later prompt.
         if (!_downloadRemoval.compareAndSet(asked, null)) return
         if (!container.downloads.isCurrent(asked.access)) return
+        if (asked.fromWatch) {
+            viewModelScope.launch { requestOnWatch(asked.ownerUri, asked.name, keep = false, artworkUrl = null, asked.access) }
+            return
+        }
         removeDownload(asked.ownerUri, asked.access)
     }
 
@@ -4995,3 +5008,12 @@ internal suspend fun waitForProfileConnection(
 /** Both the cached row and the network response belong to this playlist request's account. */
 internal fun playlistOwnedBy(owner: String?, accountId: String): Boolean? =
     if (owner.isNullOrBlank() || accountId.isBlank()) null else owner == accountId
+
+/** The profile is not there (404, 400): the link. Anything else is the way to Spotify (F-16). */
+internal fun addFriendFailure(failure: Throwable): MainViewModel.AddFriend =
+    if ((failure as? retrofit2.HttpException)?.code() in listOf(400, 404)) MainViewModel.AddFriend.FAILED
+    else MainViewModel.AddFriend.ERROR
+
+/** Whether the watch already has songs of [uri]: letting it go deletes them, so it is asked first (G3-04). */
+internal fun holdsFiles(watch: dev.pampa.fluidify.wear.protocol.WatchDownloads?, uri: String): Boolean =
+    (watch?.owners?.firstOrNull { it.uri == uri }?.done ?: 0) > 0

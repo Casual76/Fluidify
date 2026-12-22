@@ -417,7 +417,12 @@ fun SettingsScreen(
                     // A new sign-in that did not go through: the key above is still the one in use.
                     webApi.error?.let { SectionNote(it) }
                     FluidListDivider()
-                    ActionRow(stringResource(R.string.disconnect), destructive = true, onClick = onDisconnectWebApi)
+                    AskedActionRow(
+                        label = stringResource(R.string.disconnect),
+                        question = stringResource(R.string.disconnect_key_question),
+                        what = stringResource(R.string.disconnect_key_keeps),
+                        onConfirm = onDisconnectWebApi,
+                    )
                 } else {
                     // The full explanation, because with no application
                     // connected search does not work at all and the reason is
@@ -678,7 +683,12 @@ fun SettingsScreen(
         if (ready != null && open == SettingsPage.Account) {
             item("logout") {
                 Section(null) {
-                    ActionRow(stringResource(R.string.log_out), destructive = true, onClick = onLogOut)
+                    AskedActionRow(
+                        label = stringResource(R.string.log_out),
+                        question = stringResource(R.string.log_out_question),
+                        what = stringResource(R.string.log_out_keeps),
+                        onConfirm = onLogOut,
+                    )
                 }
             }
         }
@@ -1302,6 +1312,42 @@ internal fun ActionRow(label: String, destructive: Boolean, onClick: () -> Unit)
         subtitle = "",
         onClick = onClick,
         disclosure = false,
+    )
+}
+
+/** One line about the choices just above it, inside their own group: what they do not say of themselves. */
+@Composable
+internal fun SectionNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 12.dp),
+    )
+}
+
+/** A row in red that asks first, and says [what] is lost and what stays: for what cannot be put back (F-14). */
+@Composable
+internal fun AskedActionRow(label: String, question: String, what: String, onConfirm: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    val cancel = stringResource(R.string.cancel)
+    ActionRow(label, destructive = true) { asking = true }
+    FluidAlert(
+        item = if (asking) Unit else null,
+        onDismissRequest = { asking = false },
+        title = { question },
+        message = { what },
+        actions = {
+            listOf(
+                FluidAlertAction(cancel, { asking = false }),
+                FluidAlertAction(
+                    label,
+                    // Once: the alert is still there on its way out.
+                    { if (asking) { asking = false; onConfirm() } },
+                    FluidAlertAction.Emphasis.Destructive,
+                ),
+            )
+        },
     )
 }
 
