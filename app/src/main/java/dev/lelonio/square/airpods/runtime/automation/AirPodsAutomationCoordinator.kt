@@ -63,9 +63,16 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     private var duck: Duck? = null
     /** A level lowered by us whose duck ended before giving it back: a call, someone else's
      * attenuation, another player, the background. It is given back at the first safe moment,
-     * and only while the phone is still at exactly the level we wrote. */
-    private data class Owed(val target: MediaTarget?, val baseline: Int, val written: Int, val maximum: Int)
+     * only while the phone is still at exactly the level we wrote, and only for
+     * [LOWERED_LIFETIME_MILLIS] after we last had it in hand ([since]): whoever has listened at that
+     * level for longer must not hear it jump. [rising] is the start of a rise under way from [from]. */
+    private data class Owed(val target: MediaTarget?, val baseline: Int, val written: Int, val maximum: Int,
+        val since: Long, val from: Int = written, val rising: Long? = null)
     private var owed: Owed? = null
+    private fun due(): Owed? {
+        if (owed?.let { clock.nowMillis() - it.since >= LOWERED_LIFETIME_MILLIS } == true) owed = null
+        return owed
+    }
     // The audio moved while our player was between two tracks: the pause waits for the next one to
     // start. Bounded, since the same UNKNOWN also means a player that stopped for good.
     private var pauseWhenLoaded: Long? = null
@@ -348,39 +355,60 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
     private fun dropDuck() {
         val d = duck ?: return
         d.awaiting?.let { host.cancelEffect(it) }
-        d.written?.takeIf { it != d.initial }?.let { owed = Owed(d.target, d.initial, it, d.maximum) }
+        d.written?.takeIf { it != d.initial }?.let { owed = Owed(d.target, d.initial, it, d.maximum, clock.nowMillis()) }
         duck = null
     }
 
     /** The host is about to lose the right to act: what is lowered must be given back now. */
     @Synchronized fun interruptDuck() = dropDuck()
 
-    @get:Synchronized val owesVolume: Boolean get() = owed != null
+    @get:Synchronized val owesVolume: Boolean get() = due() != null
+    /** Lowered, and still governed by a conversation of this session. */
+    @get:Synchronized val holdsVolume: Boolean get() = duck != null
 
     /** What a session that died now would leave behind, for the next one on the same pair. */
     @get:Synchronized val lowered: LoweredVolume? get() =
         duck?.let { d -> d.written?.takeIf { it != d.initial }?.let { LoweredVolume(d.initial, it, d.maximum) } }
-            ?: owed?.let { LoweredVolume(it.baseline, it.written, it.maximum) }
+            ?: due()?.let { LoweredVolume(it.baseline, it.written, it.maximum) }
 
     /** An earlier session of this pair ended before giving the level back. It counts exactly like
      * one of this session: only while the phone is still where that session left it. */
     @Synchronized fun recall(value: LoweredVolume) {
         if (session != null && duck == null && owed == null)
-            owed = Owed(null, value.baseline, value.written, value.maximum)
+            owed = Owed(null, value.baseline, value.written, value.maximum, clock.nowMillis() - value.ageMillis)
     }
 
-    /** The level to give back now, or null. [current] is the phone's own volume on the pair,
+    /** Somebody moved it while nobody here could see: it may be back at our level by chance. */
+    @Synchronized fun forgetLowered() { owed = null }
+
+    /** The phone's volume cannot be read or is not the pair's now: no rise goes on unseen. */
+    @Synchronized fun holdRise() { owed = owed?.let { it.copy(from = it.written, rising = null) } }
+
+    /** The next level to write now, or null. [current] is the phone's own volume on the pair,
      * [safe] that nobody else governs it. Any other level is somebody's choice: nothing is owed.
      * While the same player goes on and the user is still talking, the level can wait,
-     * unless [lastChance]. */
-    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean, lastChance: Boolean = false): Int? {
-        val due = owed ?: return null
+     * unless [lastChance]. When something [audible] is on it rises like at the end of any
+     * conversation, never in one jump. */
+    @Synchronized fun settleVolume(current: MediaVolume, safe: Boolean, audible: Boolean, lastChance: Boolean = false): Int? {
+        val due = due() ?: return null
         if (current.maximum != due.maximum || current.current != due.written) { yieldVolume(); return null }
         val samePlayer = media?.target?.let { it.applicationId == due.target?.applicationId &&
             it.sessionId == due.target.sessionId && it.sessionGeneration == due.target.sessionGeneration } == true
-        if (!safe || duck != null || (!lastChance && speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) return null
-        owed = null
-        return due.baseline
+        if (!safe || duck != null || (!lastChance && speaking && config?.conversationDuck == true && eligible(media) && samePlayer)) {
+            holdRise()
+            return null
+        }
+        if (!audible || lastChance) { owed = null; return due.baseline }
+        val began = due.rising ?: clock.nowMillis()
+        val next = rampLevel(due.from, due.baseline, began)
+        owed = if (next == due.baseline) null else due.copy(written = next, rising = began)
+        return next.takeIf { it != current.current }
+    }
+
+    private fun rampLevel(from: Int, goal: Int, began: Long): Int {
+        val whole = config?.rampMillis ?: 0L
+        val fraction = if (whole == 0L) 1.0 else ((clock.nowMillis() - began).toDouble() / whole).coerceIn(0.0, 1.0)
+        return (from + (goal - from) * fraction).roundToInt()
     }
 
     /** Someone else's receipt at a level nobody moved: no proof of a choice, only that the level
@@ -647,8 +675,10 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         if (!eligible(s) || s.foreignDuckActive || s.volumeOverride ||
             s.playback == Playback.UNKNOWN) return
+        // The level read now is another output's: what is owed to the pair is not decided on it.
+        if (owed != null && !s.routedToPair) return
         // Still at the level of an interrupted duck: go on from it, with its own starting level.
-        val due = owed?.takeIf { it.maximum == v.maximum && it.written == v.current }
+        val due = due()?.takeIf { it.maximum == v.maximum && it.written == v.current }
         val initial = due?.baseline ?: v.current
         val base = if (c.volumeMode == VolumeMode.RELATIVE) initial else v.maximum
         val goal = min(initial, (base.toDouble() * c.clampedVolumePercent / 100).roundToInt())
@@ -690,9 +720,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         if (d.awaiting != null) { d.awaiting = null; media?.volume?.current?.let { d.lastWrite = it }
             if (d.restoring && d.lastWrite == d.initial) { duck = null; return } }
-        val fraction = if (c.rampMillis == 0L) 1.0 else
-            ((now - d.started).toDouble() / c.rampMillis).coerceIn(0.0, 1.0)
-        val next = (d.from + (d.goal - d.from) * fraction).roundToInt().coerceIn(0, d.maximum)
+        val next = rampLevel(d.from, d.goal, d.started).coerceIn(0, d.maximum)
         if (next == d.lastWrite) return
         val e = effect(MediaAction.SET_VOLUME, next) ?: run { dropDuck(); return }
         if (host.submit(e)) {
@@ -707,12 +735,16 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         pending != null, ownedPause != null, duck?.observedWrite == true,
         duck?.let { it.awaiting != null || it.lastWrite != it.goal } == true,
         (lastVoice + SPEECH_SILENCE_MILLIS - clock.nowMillis()).coerceAtLeast(0)
-            .takeIf { speaking && (duck != null || owed != null || PauseReason.CONVERSATION in reasons) })
+            .takeIf { speaking && (duck != null || owed != null || PauseReason.CONVERSATION in reasons) },
+        due()?.rising != null)
 
     internal companion object {
         /** Longer than a talk usually goes without the detector reporting; short enough that a lost
          * end does not leave the volume low, nor the next conversation unheard, for the whole day. */
         const val SPEECH_SILENCE_MILLIS = 10 * 60_000L
+        /** Long enough for a call, a reconnection, a trip away from the phone; beyond it the level is
+         * the one they have been listening at. */
+        const val LOWERED_LIFETIME_MILLIS = 15 * 60_000L
         /** The longest that a next track may take to start and still be the one already on its way. */
         const val LOADING_MILLIS = 15_000L
     }

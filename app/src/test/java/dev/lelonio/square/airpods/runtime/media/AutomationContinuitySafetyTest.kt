@@ -54,10 +54,14 @@ class AutomationContinuitySafetyTest {
             observer = changed
             return Closeable { if (observer === changed) observer = null }
         }
+        var onPair = true
+        override fun musicOnPair() = onPair
         var othersPlay = false
         override fun otherMediaPlaying() = othersPlay
         // Outlives the core, like the file of the real environment.
         var remembered: LoweredVolume? = null
+        var moved = false
+        override fun loweredVolumeMoved() = moved
         override fun recallLoweredVolume() = remembered
         override fun rememberLoweredVolume(value: LoweredVolume?) { remembered = value }
         override fun readPhoneVolume() = PhoneStreamVolume("pair", main.volume!!)
@@ -414,7 +418,7 @@ class AutomationContinuitySafetyTest {
             }
             call(true); r.core.conversation(false); r.step(300)
             assertEquals("not during the call", listOf(4), r.volumes())
-            call(false)
+            call(false); r.step(300)
             assertEquals("external=$external", listOf(4, 10), r.volumes())
         }
     }
@@ -423,7 +427,7 @@ class AutomationContinuitySafetyTest {
             val r = ducked(external)
             r.foreign(true); r.core.conversation(false); r.step(300)
             assertEquals("not over someone else's", listOf(4), r.volumes())
-            r.foreign(false)
+            r.foreign(false); r.step(300)
             assertEquals("external=$external", listOf(4, 10), r.volumes())
         }
     }
@@ -431,7 +435,7 @@ class AutomationContinuitySafetyTest {
         for (external in listOf(false, true)) {
             val r = ducked(external)
             r.env.main = r.env.main.copy(target = r.env.main.target.copy(sessionId = "session-9", sessionGeneration = 9))
-            r.observe()
+            r.observe(); r.step(300)
             assertEquals("external=$external", listOf(4, 10), r.volumes())
             r.core.conversation(false); r.step(300)
             assertEquals(listOf(4, 10), r.volumes())
@@ -486,7 +490,8 @@ class AutomationContinuitySafetyTest {
             r.core.stop(); r.queue.drain()
             assertEquals("a session that ended writes nothing", listOf(4), r.volumes())
             r.core.start(AutomationSession("pair", 8), r.settings); r.queue.drain()
-            assertEquals("external=$external", listOf(4, 10), r.volumes())
+            r.step(150); r.step(150)
+            assertEquals("step by step, external=$external", listOf(4, 7, 10), r.volumes())
             assertNull("given back once", r.env.remembered)
             r.core.conversation(true); r.step(300)
             assertEquals("the next conversation starts from the real level", 4, r.env.main.volume!!.current)
@@ -504,6 +509,83 @@ class AutomationContinuitySafetyTest {
             assertEquals(listOf(4), r.volumes()); assertNull(r.env.remembered)
         }
     }
+    /** B-1: after hours at that level, opening the app must not raise it. */
+    @Test fun aLevelListenedToForHoursIsNotRaisedWhenTheAppOpens() {
+        for (external in listOf(false, true)) for (sameSession in listOf(false, true)) {
+            val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
+            if (sameSession) r.foreign(true) else r.core.stop()
+            r.core.visible(false)
+            if (!sameSession) { r.core.start(AutomationSession("pair", 8), r.settings); r.queue.drain() }
+            r.now += 5 * 3_600_000L
+            if (sameSession) r.foreign(false)
+            r.observe(); r.core.visible(true); r.queue.drain(); r.step(300)
+            assertEquals("external=$external sameSession=$sameSession", listOf(4), r.volumes())
+            assertNull(r.env.remembered)
+        }
+    }
+    @Test fun aLoweredLevelLastsAQuarterOfAnHourFromTheEndOfItsConversation() {
+        for (external in listOf(false, true)) for ((away, back) in listOf(14 to true, 15 to false)) {
+            val r = ducked(external)
+            repeat(4) { r.core.conversationActivity(3, 0L); r.step(5 * 60_000L) }
+            r.foreign(true)
+            r.now += away * 60_000L
+            r.core.conversation(false); r.foreign(false); r.step(150); r.step(300)
+            assertEquals("external=$external away=$away", if (back) 10 else 4, r.env.main.volume!!.current)
+        }
+    }
+    /** B-1: with music on, whatever ended the conversation, the level never comes back in one jump. */
+    @Test fun aLevelGivenBackLateRisesInStepsOnlyWhileSomethingPlays() {
+        for (external in listOf(false, true)) for (playing in listOf(true, false)) {
+            val r = ducked(external)
+            r.foreign(true); r.core.conversation(false); r.queue.drain()
+            if (!playing) r.env.main = r.env.main.copy(playback = Playback.PAUSED)
+            r.foreign(false)
+            assertEquals(if (playing) listOf(4) else listOf(4, 10), r.volumes())
+            r.step(100); r.step(100); r.step(100)
+            assertEquals("external=$external", if (playing) listOf(4, 6, 8, 10) else listOf(4, 10), r.volumes())
+            r.step(300)
+            assertTrue("nothing is left running", r.queue.timers.isEmpty())
+        }
+    }
+    /** Android keeps a level for each output: the one read while music goes elsewhere is not theirs. */
+    @Test fun whileTheMusicGoesToAnotherOutputNothingIsWrittenAndNothingIsForgotten() {
+        for (external in listOf(false, true)) for (during in listOf(false, true)) {
+            val r = ducked(external)
+            r.foreign(true); r.core.conversation(false)
+            if (during) { r.foreign(false); r.step(150); assertEquals(7, r.env.main.volume!!.current) }
+            val left = r.env.main.volume!!.current
+            r.env.main = r.env.main.copy(volume = MediaVolume(12, 15))
+            fun here(on: Boolean) {
+                r.env.onPair = on
+                if (external) r.env.facts = r.env.facts.copy(exactPairConnected = on) else r.env.main = r.env.main.copy(routedToPair = on)
+            }
+            here(false)
+            r.foreign(false); r.observe(); r.step(100); r.step(300)
+            r.core.conversation(true); r.step(300); r.core.conversation(false); r.step(300)
+            assertEquals("the speaker's own level", 12, r.env.main.volume!!.current)
+            assertTrue("no rise goes on unseen", r.queue.timers.isEmpty())
+            r.env.main = r.env.main.copy(volume = MediaVolume(left, 15)); here(true)
+            r.observe(); r.step(150); r.step(150)
+            assertEquals("external=$external during=$during", 10, r.env.main.volume!!.current)
+        }
+    }
+    @Test fun aHandOnTheVolumeDuringTheRiseStopsIt() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.foreign(true); r.core.conversation(false); r.foreign(false); r.step(150)
+            assertEquals(7, r.env.main.volume!!.current)
+            r.env.main = r.env.main.copy(volume = MediaVolume(5, 15)); r.observe(); r.step(100); r.step(300)
+            assertEquals("external=$external", 5, r.env.main.volume!!.current)
+        }
+    }
+    @Test fun aLevelMovedWhileNobodyLookedIsNotGivenBackEvenIfItIsTheSameAgain() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.foreign(true); r.env.moved = true
+            r.core.conversation(false); r.foreign(false); r.step(300); r.step(300)
+            assertEquals("external=$external", listOf(4), r.volumes())
+        }
+    }
     @Test fun aRememberedLevelWaitsForTheEndOfACallAndForTheConsent() {
         for (external in listOf(false, true)) {
             val r = ducked(external, enabled.copy(fluidifyBackgroundEnabled = false))
@@ -513,8 +595,8 @@ class AutomationContinuitySafetyTest {
             r.core.visible(true); r.queue.drain()
             assertEquals("during a call", listOf(4), r.volumes())
             r.env.main = r.env.main.copy(callActive = false); r.env.facts = r.env.facts.copy(callActive = false)
-            r.observe()
-            assertEquals(listOf(4, 10), r.volumes())
+            r.observe(); r.step(150); r.step(150)
+            assertEquals(listOf(4, 7, 10), r.volumes())
         }
     }
 

@@ -50,9 +50,11 @@ interface MediaRuntimeEnvironment {
     fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean = false
     /** Someone else is playing media on this phone right now, known without any special access. */
     fun otherMediaPlaying(): Boolean = false
-    /** Outlives the session, the port and the process; bound to the pair of this session. */
+    /** Outlives the session and the port, never the process; bound to the pair of this session. */
     fun recallLoweredVolume(): LoweredVolume? = null
     fun rememberLoweredVolume(value: LoweredVolume?) {}
+    /** Someone moved the pair's volume since it was remembered, even if it is back by now. */
+    fun loweredVolumeMoved(): Boolean = false
     /** Android keeps one media volume per output: the level read is the pair's only while media goes there. */
     fun musicOnPair(): Boolean = true
     /** Reconfigure/revoke before observation; implementations clear all C6 history. */
@@ -100,12 +102,13 @@ class MediaRuntimeCore(
 
     private var recalled: LoweredVolume? = null
     private var remembered: LoweredVolume? = null
+    private var rememberedHeld = false
 
     fun start(value: AutomationSession, valueSettings: HostSettings) {
         stop()
         session = value
         recalled = runCatching { environment.recallLoweredVolume() }.getOrNull()
-        remembered = recalled
+        remembered = recalled?.copy(ageMillis = 0)
         configure(valueSettings)
     }
 
@@ -222,11 +225,16 @@ class MediaRuntimeCore(
      * else's attenuation or a level that is no longer the one we wrote; never without the user's
      * consent to act in the background. */
     private fun settleVolume(lastChance: Boolean = false) {
-        if (!coordinator.owesVolume || !runCatching { environment.musicOnPair() }.getOrDefault(false)) return
-        val now = phoneVolume() ?: return // also while a call is on
+        if (!coordinator.owesVolume) return
+        rememberLowered()
+        if (runCatching { environment.loweredVolumeMoved() }.getOrDefault(true)) return coordinator.forgetLowered()
+        val now = (if (runCatching { environment.musicOnPair() }.getOrDefault(false)) phoneVolume() else null)
+            ?: return coordinator.holdRise() // also while a call is on
         val c = previous
         val level = coordinator.settleVolume(now.volume, (visible || settings.fluidifyBackgroundEnabled) &&
-            c?.callActive != true && c?.foreignDuckActive != true, lastChance) ?: return
+            c?.callActive != true && c?.foreignDuckActive != true,
+            audible = c?.playback == Playback.PLAYING || runCatching { environment.otherMediaPlaying() }.getOrDefault(true),
+            lastChance) ?: return
         val accepted = runCatching { environment.writePhoneVolume(now, level) }.getOrDefault(false)
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
             session?.generation ?: 0, value = level, flags = if (accepted) 8 else 0))
@@ -307,7 +315,7 @@ class MediaRuntimeCore(
     private fun scheduleTick() {
         val status = coordinator.status()
         // One timer: close steps while something is moving, else the far bound of a conversation.
-        val moving = status.pausePending || status.rampActive
+        val moving = status.pausePending || status.rampActive || status.volumeRising
         val delay = if (moving) 50L else status.speechLeftMillis?.coerceAtLeast(50L)
         if (delay == null) { tick?.close(); tick = null; return }
         // A far bound that has moved on meanwhile finds itself early when it fires, and waits again.
@@ -427,6 +435,9 @@ class MediaRuntimeCore(
         observer?.close(); observer = null
         environment.configureExternal(false)
         tick?.close(); tick = null
+        if (coordinator.holdsVolume) coordinator.lowered?.let {
+            runCatching { environment.rememberLoweredVolume(it) } // in hand until this very moment
+        }
         coordinator.stop()
         conversationBlocked = false
         conversationRequestAt = Long.MIN_VALUE
@@ -434,7 +445,7 @@ class MediaRuntimeCore(
         conversationOffAwaitingReport = false
         environment.retainAutomation(null)
         // What this session leaves lowered stays remembered: its own rights ended before this.
-        recalled = null; remembered = null
+        recalled = null; remembered = null; rememberedHeld = false
         session = null; previous = null
         cancelledEffects.clear()
         onVolume(null)
@@ -444,12 +455,17 @@ class MediaRuntimeCore(
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
     }
 
-    private fun publishRetention() {
+    /** Again when a conversation lets go of it: its time runs from there. */
+    private fun rememberLowered() {
         val lowered = coordinator.lowered
-        if (lowered != remembered) {
-            remembered = lowered
-            runCatching { environment.rememberLoweredVolume(lowered) }
-        }
+        val held = lowered != null && coordinator.holdsVolume
+        if (lowered == remembered && held == rememberedHeld) return
+        remembered = lowered; rememberedHeld = held
+        runCatching { environment.rememberLoweredVolume(lowered) }
+    }
+
+    private fun publishRetention() {
+        rememberLowered()
         val status = coordinator.status()
         val retained = status.pausePending || status.ownsPause || status.volumeOwned || status.rampActive
         environment.retainAutomation(previous?.takeIf { retained && allowed(it) }?.target)

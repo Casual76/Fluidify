@@ -53,8 +53,9 @@ data class MediaVolume(val current: Int, val maximum: Int) {
     init { require(maximum > 0 && current in 0..maximum) }
 }
 
-/** A phone volume lowered by us and not given back yet: where it was, where we left it. */
-data class LoweredVolume(val baseline: Int, val written: Int, val maximum: Int)
+/** A phone volume lowered by us and not given back yet: where it was, where we left it, and how
+ * long ago we last had it in hand (only when it comes from an earlier session). */
+data class LoweredVolume(val baseline: Int, val written: Int, val maximum: Int, val ageMillis: Long = 0)
 
 /**
  * Adapter observations, never optimistic command echoes. sequence strictly increases per
@@ -124,4 +125,6 @@ data class AutomationStatus(
     val rampActive: Boolean,
     /** Time left before a conversation that sends nothing more is taken as ended; null when nothing waits for it. */
     val speechLeftMillis: Long? = null,
+    /** A level left lowered is on its way back, one step at a time. */
+    val volumeRising: Boolean = false,
 )

@@ -41,11 +41,31 @@ internal fun mayConcernVolume(uri: android.net.Uri?): Boolean {
     return key.contains("volume", ignoreCase = true)
 }
 
+private fun bluetoothGranted(app: Context) = Build.VERSION.SDK_INT < 31 ||
+    app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+/** Whether the phone plays its music on this pair now: only then its media volume is the pair's. */
+internal fun AudioManager.musicGoesTo(app: Context, pair: PairAddress): Boolean {
+    if (!bluetoothGranted(app)) return false
+    return runCatching {
+        @Suppress("DEPRECATION")
+        val outputs = when {
+            Build.VERSION.SDK_INT >= 33 -> getAudioDevicesForAttributes(android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+            isBluetoothA2dpOn -> getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()
+            else -> emptyList()
+        }
+        outputs.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
+            (Build.VERSION.SDK_INT < 28 || it.address.equals(pair.value, true)) }
+    }.getOrDefault(false)
+}
+
 /** Android discovery with conservative per-target routing. No privileged API or media-key fallback. */
 class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsMediaBridge? = null) : MediaRuntimeEnvironment {
-    private val lowered = LoweredVolumeMemory(context)
+    private val lowered = LoweredVolumeMemory.of(context)
     override fun recallLoweredVolume() = pair?.let { lowered.recall(it) }
     override fun rememberLoweredVolume(value: LoweredVolume?) { pair?.let { lowered.remember(it, value) } }
+    override fun loweredVolumeMoved() = pair?.let { lowered.recall(it) } == null
     override fun retainAutomation(target: MediaTarget?) {
         local?.retainAutomation(target?.takeIf { it.applicationId == app.packageName })
         external.retainAutomation(target?.takeUnless { it.applicationId == app.packageName })
@@ -110,8 +130,7 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
         else app.packageName in NotificationManagerCompat.getEnabledListenerPackages(app)
     }.getOrDefault(false)
 
-    private fun bluetoothGranted() = Build.VERSION.SDK_INT < 31 ||
-        app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    private fun bluetoothGranted() = bluetoothGranted(app)
 
     private fun controllers(): List<MediaController> = if (!nlsGranted()) emptyList() else
         runCatching { sessions.getActiveSessions(listener) }.getOrDefault(emptyList())
@@ -144,21 +163,7 @@ class AndroidMediaEnvironment(context: Context, private val local: LocalAirPodsM
             android.media.AudioAttributes.USAGE_GAME, android.media.AudioAttributes.USAGE_UNKNOWN)
     }
 
-    override fun musicOnPair(): Boolean {
-        val selected = pair ?: return false
-        if (!bluetoothGranted()) return false
-        return runCatching {
-            @Suppress("DEPRECATION")
-            val outputs = when {
-                Build.VERSION.SDK_INT >= 33 -> audio.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
-                audio.isBluetoothA2dpOn -> audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).asList()
-                else -> emptyList()
-            }
-            outputs.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
-                (Build.VERSION.SDK_INT < 28 || it.address.equals(selected.value, true)) }
-        }.getOrDefault(false)
-    }
+    override fun musicOnPair(): Boolean = pair?.let { audio.musicGoesTo(app, it) } == true
 
     override fun read(): List<MediaCandidate> {
         val selected = pair ?: return emptyList()
