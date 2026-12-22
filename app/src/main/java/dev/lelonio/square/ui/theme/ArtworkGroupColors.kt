@@ -36,16 +36,15 @@ internal fun artworkGroupColors(panel: Color = artworkGroupReference(), page: Co
     val colors = MaterialTheme.colorScheme
     return remember(colors, panel, page) {
         fun quietOn(background: Color) = Oklch.contrast(colors.onSurfaceVariant.compositeOver(background), background)
-        // The page is made to hold it, and that is where it stops: see [veilFloor]. A second line in a row is the
-        // smallest writing there is, and drawn that thin it never gets to the whole of its ink; and the glass it is
-        // on is brighter over a vivid page than the sum of the two says, because it makes it more vivid still.
-        if (quietOn(panel) >= SmallQuietContrast && quietOn(page) >= 4.5f) colors
+        // The other pages' rule, and no other (decided on 22/12): the ink they all have where it is read, and
+        // the stronger one only where it is not. Asked for more than that, these three were in the stronger one on
+        // every light cover and on most of the dark, and did not look like the rest (N-12).
+        if (quietOn(panel) >= ReadableContrast && quietOn(page) >= ReadableContrast) colors
         else colors.copy(onSurfaceVariant = colors.onSurface.copy(alpha = SecondaryInkOnBusy))
     }
 }
 
 private const val SecondaryInkOnBusy = 0.85f
-private const val SmallQuietContrast = 5.75f
 
 /**
  * An engine group with no `glass` parameter yet (the Lab and the diagnostics, FY-85 and FY-86) among
