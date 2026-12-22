@@ -86,7 +86,7 @@ class DownloadService : android.app.Service() {
         // may take longer than that if it has to wait for a session.
         if (!goForeground(container.downloadQueue.status.value)) {
             // A denied promotion must not start/revive native work without a foreground owner.
-            try { container.downloadQueue.stop() } finally { stop() }
+            try { container.downloadQueue.startRefused() } finally { stop() }
             return START_NOT_STICKY
         }
 
@@ -239,22 +239,25 @@ class DownloadService : android.app.Service() {
          * Safe to call whenever that might have changed — adding a playlist,
          * removing one, the app starting. A service already running simply
          * wakes its queue, which was going to ask the store again anyway.
+         *
+         * @return whether it was asked to start: Android refuses a service in
+         *   the foreground to an app that is not on screen.
          */
-        fun start(context: Context) {
+        fun start(context: Context): Boolean {
             val app = context.applicationContext as SquareApplication
-            if (app.downloadSettings.offlineMode.value) return
-            if (!PlaybackService.accountAllowsDownloads) return
-            val access = app.accountLocalData.captureOnline() ?: return
+            if (app.downloadSettings.offlineMode.value) return false
+            if (!PlaybackService.accountAllowsDownloads) return false
+            val access = app.accountLocalData.captureOnline() ?: return false
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_ACCOUNT_SESSION, access.requestSession)
                 .putExtra(EXTRA_NETWORK_REVISION, dev.lelonio.square.data.SpotifyNetworkPolicy.revision)
-            runCatching {
+            return runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
                 }
-            }
+            }.isSuccess
         }
     }
 }

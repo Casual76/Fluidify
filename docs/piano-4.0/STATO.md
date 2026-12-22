@@ -19,7 +19,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | Orologio | `t3/fluidify-orologio-21-12` | Opus 5.6 high |
 | Testi in otto lingue | `t3/fluidify-testi-21-12` | Sonnet 5.6 high |
 
-**Unioni in `t3/fluidify-4`:** orologio il 22/12 alle 03:21 (`61a8b0b5`, tre revisioni); AirPods il 22/12 alle 06:1x (`7242614e`, tre revisioni, ultime modifiche lette dall'orchestratore). Rapporti delle revisioni: `REV-*.md` nella cartella `APP-21-12`; lavori che seguono in [PROSSIMI-LOTTI](revisioni/APP-21-12/PROSSIMI-LOTTI.md).
+**Unioni in `t3/fluidify-4`:** orologio il 22/12 alle 03:21 (`61a8b0b5`, tre revisioni); AirPods il 22/12 alle 06:1x (`7242614e`, tre revisioni, ultime modifiche lette dall'orchestratore); riproduzione il 22/12 alle 11:5x (`41f08c74`, tre revisioni; 3.072 prove con una caduta della prova stessa, poi corretta; 1.200 sequenze a caso: 51 cadute sul codice di prima, 0 adesso); giro breve dell'orologio il 22/12 alle 12:1x (`e50df1fa`, letto dall'orchestratore). Rapporti delle revisioni: `REV-*.md` nella cartella `APP-21-12`; lavori che seguono in [PROSSIMI-LOTTI](revisioni/APP-21-12/PROSSIMI-LOTTI.md).
 
 Dopo ogni lotto: revisione di un agente nuovo, ritocchi, unione `--no-ff`. Il settimo lotto (grafica delle pagine del telefono: resto di `G1` e `G3`, ordine delle Impostazioni, titoli e margini AirPods) parte dopo l'unione di «coerenza» e «lettore», che toccano gli stessi file. Poi corsa completa sulla VM, nuova `.e4`, immagini vere sul Tab S9 e infine l'S25, quando lo dà Alessio. Richieste per l'engine (superficie trasparente letta come piena, popover che non scorre, ST-07) mandate al suo thread alle 22:5x.
 

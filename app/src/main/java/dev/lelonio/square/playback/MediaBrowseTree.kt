@@ -444,13 +444,24 @@ class MediaBrowseTree private constructor(
     }
 
     /**
+     * A list has been asked for now, and is still to be read: what is chosen
+     * from here on is newer. Without it a playlist chosen on the watch, read
+     * slowly, took the place of the one chosen on the phone meanwhile (A-11,
+     * 22/12). Any choice in progress ends here, as with one of the phone's.
+     */
+    fun selectionAsked(): Long = ++playbackSelectionRevision
+
+    /**
      * A list chosen outside Media3's own way in (the watch, the radio): the
      * right player first, then the list, one selection at a time with those of
      * [resolvePlayback]. True only when the player has taken it.
+     *
+     * [asked] is the number taken with [selectionAsked] when the request came,
+     * by whoever has to read the list first.
      */
     suspend fun playList(live: () -> androidx.media3.common.Player?, items: List<MediaItem>, start: Int,
-        shuffle: Boolean? = null): Boolean {
-        val revision = ++playbackSelectionRevision
+        shuffle: Boolean? = null, asked: Long? = null): Boolean {
+        val revision = asked ?: ++playbackSelectionRevision
         return playbackRouting.withLock {
             if (revision != playbackSelectionRevision) throw kotlinx.coroutines.CancellationException("Queue selection superseded")
             playSelection(ensurePlayerFor, live, items, start, shuffle = shuffle)

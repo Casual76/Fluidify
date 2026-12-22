@@ -9,7 +9,7 @@ italiano e tedesco: `verifiche-private/fluidify-revisione-app-21-12/orologio-dop
 `orologio-prima/`). Dopo G3-bis sono rifatte tutte anche al 200 %, con la cima (nome), un passo (`-2`) e il fondo
 (`-fine`) di ogni elenco.
 
-Il lavoro è in tre giri: prima G3 e F; poi [G3-bis](#secondo-giro-g3-bis), la [revisione indipendente](#secondo-giro-revisione)
+Il lavoro è in tre giri, più un [giro breve](#giro-breve-22-dicembre) dopo l'unione della riproduzione: prima G3 e F; poi [G3-bis](#secondo-giro-g3-bis), la [revisione indipendente](#secondo-giro-revisione)
 e la [batteria non aggiornata](#batteria-non-aggiornata-g-4); infine il [ricontrollo](#terzo-giro-ricontrollo). Dove un giro dopo ha
 cambiato una voce di prima c'è scritto **→**, o lo dice il terzo giro.
 
@@ -181,6 +181,43 @@ Provato in una copia: nessun altro conflitto, nessuna frase senza uso, nessuna m
 - Al 200 % su 192 dp alcuni titoli di pagina francesi finiscono coi puntini («Ajouter à une playl…», «Votre bibliothè…»). Nel riquadro vuoto la frase
   «Choisissez quelque chose à écouter» è tagliata già al 130 %.
 
+## Giro breve (22 dicembre)
+
+Punti di `REV-OROLOGIO-3.md`, sopra `t3/fluidify-4` a `5a11850f`, col lettore comune definitivo.
+
+| N. | Prima | Adesso | File | Prova |
+|---|---|---|---|---|
+| **1** | Una playlist scaricata, scelta a orologio fermo, restava in attesa per sempre | Il lettore comune ora rimanda anche la lista che il motore spento aveva rifiutato (B-9). In più il motore non si spegne più fra un servizio e il successivo. Se non parte, si legge perché, il tasto torna su Play e il Play dopo riprova | `standalone/WatchPlaybackService.kt`, `WatchEngine.kt`, `LocalControls.kt` | `aListPickedBefore*`, `aListPickedAtRest*`, `anEngineThatDoesNotStart*` |
+| **2** | Dopo un riposo i brani in coda passavano nella playlist scelta dopo | Restano nella coda in cui erano | `LibrespotPlayer.restore` (un parametro, il telefono non cambia), `WatchQueueMemory.kt` | `aSongAddedBeforeARest*` |
+| **3** | I due minuti potevano scadere mentre l'orologio leggeva una lista | Ogni richiesta li fa ripartire | `LocalControls.kt` | `aListAskedFor*`, `aSongAskedFor*` |
+| **4** | Play premuto e brano che non arriva: il motore non si spegneva più | Dopo dieci minuti senza musica l'orologio si riposa (al più dodici, il controllo è ogni due). Brano e coda restano, col tasto Play | `LocalControls.kt` | `aSongThatNeverComes*` |
+| **5** | Il secondo riposo senza rete perdeva i secondi | Già risolto dal lettore comune (R-3): qui c'è la prova che lo tiene fermo | nessuno | `aSongThatNeverLoaded*` |
+| **6** | «Impostazioni Bluetooth» tagliato in tedesco e portoghese | **Non fatto**: la frase è in `strings.xml`, del ramo dei testi. Vedi sotto | | |
+| **7** | L'ultima playlist restava anche cambiando account | Si dimentica con la credenziale | `WatchAuth.kt`, `StandalonePrefs.kt` | `anotherAccountDoesNotResume*` |
+
+**Il servizio vero.** `WatchPlaybackServiceTest` avvia `WatchPlaybackService`, il motore dell'orologio, la sessione e il lettore. Di finto c'è solo
+la libreria nativa (`NativeBridgeShadow`), che come quella vera non prende niente finché non è partita. Non è provato che il motore resti acceso fra un
+servizio e l'altro: serve l'orologio.
+
+**Punto 6, frasi proposte** per il ramo dei testi, in tre righe a 192 dp: tedesco «Bluetooth lässt sich nicht öffnen», portoghese «Não abriu os ajustes de
+Bluetooth». Poi va aggiunta `headphone_picker_unavailable` all'elenco di `aShortNoticeIsReadToItsEnd`, che gira in tedesco.
+
+### Che cosa cambia sull'orologio col lettore comune nuovo
+
+| Cosa | Sull'orologio | Dove |
+|---|---|---|
+| Chi suona (C-4, C-5) | Giusto. Un PC in pausa non blocca più Play; uno che suona tiene la musica anche alla fine di un brano scaricato | |
+| Volume | Come prima: l'orologio non chiama `setConnectVolume`, quindi un PC abbassa i campioni e non il volume di sistema | `NativeBridge.kt`, `setConnectVolume` |
+| Brano scelto da Spotify a fine lista (C-6) | **Era sbagliato, corretto.** Il lettore lo richiedeva, ma il servizio scartava la seconda richiesta | `WatchPlaybackService.kt`, `adoptPlayingTrack` |
+| Limite dell'attesa | **Mancava.** Quello di un'ora lo mette il servizio del telefono; qui valgono i dieci minuti del punto 4 | `LibrespotPlayer.kt:1606`, `waitIsOver` |
+| Brani tutti non disponibili (C-3) | **Da fare.** La musica si ferma senza dire perché: `WearApp` non risponde a `onNothingPlayable`, e sull'orologio non c'è la frase | `LibrespotPlayer.kt:1737`, `WearApp.kt` |
+| Attesa della rete | **Da fare.** Il tasto resta su pausa e non c'è scritto che si aspetta. Mancano le frasi | `LibrespotPlayer.kt:1595`, `waitingForSong` |
+| Play con un PC che suona e il motore vuoto | **Da fare.** Il tasto torna su Play e basta; sul telefono compare l'altro dispositivo | `LibrespotPlayer.kt:1527`, `leaveTheMusicElsewhere` |
+| «C'è rete?» | **Da fare, raro.** Il lettore guarda la rete principale di Android, l'orologio a volte usa un Wi-Fi chiesto apposta. Allora un brano difettoso si aspetta invece di essere saltato | `LibrespotPlayer.kt:3507`, `NetworkBroker.select` |
+
+L'ultimo si risolve in una riga nel costruttore del lettore: `networkPresent = { app.standalone.network.route.value != Route.NONE }`. È il costruttore che sta
+cambiando il ramo «coerenza», quindi non l'ho toccato.
+
 ## Compatibilità
 
 Campi e dati nuovi, tutti facoltativi: `Hello.autoUpdate`, `Hello.settingsSetAtEpochMs`, il dato `PhoneSettings`,
@@ -237,7 +274,9 @@ vecchio ignora il dato nuovo; con un telefono vecchio l'orologio torna alle sue 
 11. Orologio da solo, con Casuale: brano in coda, tre minuti di pausa, pagina Coda, Play. Poi un altro brano in coda senza Play: dopo due
     minuti l'orologio deve sparire dai dispositivi di Spotify.
 12. AirPods collegati e fermi per più di 5 minuti: valore sbiadito, uguale al telefono.
-13. Fine degli elenchi al polso: ultima riga intera e toccabile, anche con «Rimuovi animazioni».
+13. Orologio da solo: tre minuti di pausa, poi una playlist scaricata. Deve partire da sola. Ripetere subito dopo il riposo.
+14. Senza rete, Play su un brano non scaricato: dopo dieci-dodici minuti l'orologio si riposa e il tasto è su Play.
+15. Fine degli elenchi al polso: ultima riga intera e toccabile, anche con «Rimuovi animazioni».
 
 ## Corse
 
@@ -271,6 +310,18 @@ fermo (`aListPickedAfterARest*`) e Play premuto prima del motore (`playPressedBe
 
 Immagini rifatte tutte (1.902). Nuove: undici avvisi brevi (`avviso-breve-*`, 192 dp, tre lingue) e tutte le pagine in francese a
 192 dp. Guardate in fogli: gli avvisi brevi al 130 e 200 %, il francese, e i tre punti del testo grande.
+
+Giro breve:
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fy-or2112-rosse10` | difetti dei punti 2, 3, 4, 5 e 7 rimessi in una copia, e il servizio che non rimette la coda | 34 prove, **9 cadute**: una o due per difetto |
+| `fy-or2112-rosse8` | gli stessi, più il lettore comune che non rimanda la lista rifiutata (punto 1) | 26 cadute su 34: quel difetto ferma anche l'inizio di quasi tutte le altre prove |
+| `fy-or2112-rosse9` | il servizio che non dà la coda al motore e non riprova | 4 prove del servizio, tutte cadute |
+| `fy-or2112-breve2` | tutto `:wear`, `:wear-protocol` e `:core` | verde: **422**, **100** e **70** prove |
+
+Senza prova: il motore che resta acceso fra un servizio e l'altro (`WatchEngine`) e la seconda richiesta del brano scelto da
+Spotify (C-6). `:app` non l'ho rifatto: di suo non è cambiato niente, e `restore` ha solo un parametro in più col valore di prima.
 
 I punti 2, 4 e 5 della revisione usano pezzi che prima non esistevano: le loro prove non si potevano compilare sul codice
 vecchio, quindi lì non c'è una corsa rossa.

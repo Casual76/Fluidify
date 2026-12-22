@@ -52,6 +52,7 @@ class SoloistDiagnostics(
         ACCOUNT_MISMATCH(Kind.FALLBACK, "account mismatch"),
         ACCOUNT_CONFIRMED(Kind.ENGINE, "account confirmed"),
         NETWORK_RETRY(Kind.ENGINE, "retrying sign-in after network error"),
+        SIGNED_OUT(Kind.ENGINE, "Soloist says it is signed out, starting again"),
         SOCKET_CONNECTING(Kind.SOCKET, "control connection attempt"),
         SOCKET_OPENED(Kind.SOCKET, "control connection opened"),
         SOCKET_FAILED(Kind.SOCKET, "control connection failed"),

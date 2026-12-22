@@ -90,6 +90,10 @@ struct SpircTask {
     /// LOCAL PATCH: when the queue last moved on, whatever moved it. See
     /// [`SpircTask::advanced_recently`].
     last_advance: Option<Instant>,
+
+    /// LOCAL PATCH: the current track cannot be played, and playback was paused
+    /// when that was known: the next play goes past it.
+    refused_while_paused: bool,
     /// LOCAL PATCH: who to tell about the account's picture of its devices,
     /// whenever a state update brings one back; see [`Spirc::set_cluster_listener`].
     cluster_listener: Arc<std::sync::Mutex<Option<ClusterListener>>>,
@@ -408,6 +412,7 @@ impl Spirc {
             play_request_id: None,
             play_status: SpircPlayStatus::Stopped,
             last_advance: None,
+            refused_while_paused: false,
 
             connection_id_update,
             connect_state_update,
@@ -750,7 +755,7 @@ impl SpircTask {
                 volume_update = self.connect_state_volume_update.next() => unwrap! {
                     volume_update,
                     match |volume_update| match volume_update.volume.try_into() {
-                        Ok(volume) => self.set_volume(volume),
+                        Ok(volume) => self.set_volume_asked(volume, true),
                         Err(why) => error!("can't update volume, failed to parse i32 to u16: {why}")
                     }
                 },
@@ -953,6 +958,13 @@ impl SpircTask {
             }
             SpircCommand::RefreshCluster => {
                 return self.handle_refresh_cluster().await;
+            }
+            // LOCAL PATCH: what the phone's volume is, is so whether or not this
+            // is the account's active device. Dropped while it was not, the
+            // account went on showing the old one (B-2). `update_volume` says it.
+            SpircCommand::SetVolume(volume) if crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) => {
+                self.set_volume(volume);
+                return Ok(());
             }
             // Do not fall through to notify for an ignored, revoked load
             // even if the device has also become inactive in the meantime.
@@ -1198,6 +1210,16 @@ impl SpircTask {
         }
 
         match event {
+            // LOCAL PATCH: early, and no other track follows (R-21, B-8). Acting
+            // on it now cut the last seconds of the last song of a list, and of
+            // every round of a song on repeat; the player says it again when it
+            // has played them.
+            PlayerEvent::EndOfTrack { early: true, .. }
+                if !self.connect_state.another_track_follows() =>
+            {
+                debug!("no other track to fade into: this one plays to its real end");
+                return Ok(());
+            }
             PlayerEvent::EndOfTrack { track_id, .. } => {
                 // LOCAL PATCH: only the track that is still current can end.
                 //
@@ -1325,10 +1347,28 @@ impl SpircTask {
                 self.handle_preload_next_track();
                 return Ok(());
             }
+            // LOCAL PATCH: a song that did not load is not a song that cannot be
+            // played. Without a network every song fails, and going past each of
+            // them ran the queue out in silence, all of it marked unavailable for
+            // the rest of the session. The app, which knows the network, asks for
+            // the same song again (LibrespotPlayer.onLoadFailed).
+            PlayerEvent::Unavailable { track_id, unplayable: false, .. } => {
+                warn!("<{track_id:?}> did not load: staying on it");
+                return Ok(());
+            }
             PlayerEvent::Unavailable { track_id, .. } => {
                 self.handle_unavailable(&track_id)?;
                 if self.connect_state.current_track(|t| &t.uri) == &track_id.to_uri()? {
-                    self.handle_next(None)?
+                    // LOCAL PATCH: nothing moves on in a pause. A pause pressed
+                    // while a list of such songs went by did not stop it.
+                    if matches!(
+                        self.play_status,
+                        SpircPlayStatus::Paused { .. } | SpircPlayStatus::LoadingPause { .. }
+                    ) {
+                        self.refused_while_paused = true;
+                    } else {
+                        self.handle_next(None)?
+                    }
                 }
             }
             _ => return Ok(()),
@@ -1813,8 +1853,11 @@ impl SpircTask {
             self.session.client_model_name(),
         );
 
+        // LOCAL PATCH: false, nobody asked for this volume. The app that keeps
+        // the phone's took it for a request, and a phone left at 87% on its
+        // speaker put the headphones there at the first play (B-2, 22/12).
         self.player
-            .emit_volume_changed_event(self.connect_state.device_info().volume as u16);
+            .emit_volume_changed_event(self.connect_state.device_info().volume as u16, false);
 
         self.player
             .emit_auto_play_changed_event(self.session.autoplay());
@@ -2031,6 +2074,15 @@ impl SpircTask {
     }
 
     fn handle_play(&mut self) {
+        // LOCAL PATCH: see `refused_while_paused`.
+        if std::mem::take(&mut self.refused_while_paused) {
+            self.play_status = SpircPlayStatus::LoadingPlay { position_ms: 0 };
+            self.connect_state.set_status(&self.play_status);
+            if let Err(why) = self.handle_next(None) {
+                error!("could not go past a track that cannot be played: {why}");
+            }
+            return;
+        }
         match self.play_status {
             SpircPlayStatus::Paused {
                 position_ms,
@@ -2053,8 +2105,12 @@ impl SpircTask {
 
         // Synchronize the volume from the mixer. This is useful on
         // systems that can switch sources from and back to librespot.
-        let current_volume = self.mixer.volume();
-        self.set_volume(current_volume);
+        // LOCAL PATCH: not where the app keeps it (APP_OWNS_VOLUME): the mixer
+        // is then at full scale whatever this device's volume is.
+        if !crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            let current_volume = self.mixer.volume();
+            self.set_volume(current_volume);
+        }
     }
 
     fn handle_play_pause(&mut self) {
@@ -2409,6 +2465,7 @@ impl SpircTask {
         // Publish the selected occurrence before the decoder can emit Playing.
         // URI equality cannot distinguish repeated rows in a queue.
         self.publish_local_state();
+        self.refused_while_paused = false;
         self.player.load_with_restore_nonce(id, start_playing, position_ms, restore_nonce);
 
         self.connect_state
@@ -2473,7 +2530,33 @@ impl SpircTask {
     }
 
     fn set_volume(&mut self, volume: u16) {
-        debug!("SpircTask::set_volume({volume})");
+        self.set_volume_asked(volume, false)
+    }
+
+    /// LOCAL PATCH: `remote` when another device of the account asked for it.
+    ///
+    /// With APP_OWNS_VOLUME the volume of this device is the phone's own, moved
+    /// by the app: the samples stay at full scale, the account is told what the
+    /// phone is at, and what another device asks for goes to the app (R-11). A
+    /// phone that is not the active device is not moved: the account is told
+    /// again what it is at.
+    fn set_volume_asked(&mut self, volume: u16, remote: bool) {
+        debug!("SpircTask::set_volume({volume}, remote={remote})");
+
+        if crate::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            if remote && !self.connect_state.is_active() {
+                self.update_volume = true;
+                return;
+            }
+            if self.connect_state.device_info().volume != volume as u32 {
+                self.update_volume = true;
+                self.connect_state.set_volume(volume as u32);
+            }
+            if remote {
+                self.player.emit_volume_changed_event(volume, true);
+            }
+            return;
+        }
 
         let old_volume = self.connect_state.device_info().volume;
         let new_volume = volume as u32;
@@ -2486,7 +2569,7 @@ impl SpircTask {
                 cache.save_volume(volume)
             }
             if self.connect_state.is_active() {
-                self.player.emit_volume_changed_event(volume);
+                self.player.emit_volume_changed_event(volume, remote);
             }
         }
     }
@@ -2518,7 +2601,7 @@ fn offline_spirc(session: Session, player: Arc<Player>, active: bool) -> (Spirc,
         player:player.clone(),mixer:Arc::new(SoftMixer::open(MixerConfig::default()).unwrap()),connect_state,
         active:Arc::new(AtomicBool::new(active)),playing:Arc::new(Mutex::new(PlayingHere::default())),
         established:Arc::new(AtomicBool::new(true)),connect_established:true,
-        play_request_id:None,play_status:SpircPlayStatus::Stopped,last_advance:None,
+        play_request_id:None,play_status:SpircPlayStatus::Stopped,last_advance:None,refused_while_paused:false,
         cluster_listener:Arc::new(Mutex::new(None)),state_timeouts:0,state_retry_after:None,
         connection_id_update:Box::pin(futures_util::stream::pending()),
         connect_state_update:Box::pin(futures_util::stream::pending()),
@@ -2562,6 +2645,50 @@ impl OfflineCommands {
         assert!(matches!(command, SpircCommand::Activate(_)));
         let _ = self.0.handle_command(command).await;
         assert!(self.0.connect_state.is_active());
+    }
+
+    /// What the player has said since, taken one by one as the loop takes it.
+    #[doc(hidden)]
+    pub fn listen(&mut self) -> Vec<PlayerEvent> {
+        let mut heard = Vec::new();
+        while let Ok(event) = self.0.player_events.as_mut().unwrap().try_recv() {
+            heard.push(event.clone());
+            let _ = self.0.handle_player_event(event);
+        }
+        heard
+    }
+
+    /// One of the player's events, as if the player had just said it.
+    #[doc(hidden)]
+    pub fn hears(&mut self, event: PlayerEvent) {
+        let _ = self.0.handle_player_event(event);
+    }
+
+    /// The account's word that somebody moved this device's volume.
+    #[doc(hidden)]
+    pub fn volume_from_the_account(&mut self, volume: u16) {
+        self.0.set_volume_asked(volume, true);
+    }
+
+    /// Another device, or this phone's own buttons, pausing and playing this one.
+    #[doc(hidden)]
+    pub fn pause_from_the_account(&mut self) {
+        self.0.handle_pause();
+    }
+    #[doc(hidden)]
+    pub fn play_from_the_account(&mut self) {
+        self.0.handle_play();
+    }
+
+    /// The volume the account shows for this device.
+    #[doc(hidden)]
+    pub fn shown_volume(&self) -> u32 {
+        self.0.connect_state.device_info().volume
+    }
+
+    #[doc(hidden)]
+    pub fn current_uri(&self) -> String {
+        self.0.connect_state.current_track(|t| t.uri.clone())
     }
 
     #[doc(hidden)]

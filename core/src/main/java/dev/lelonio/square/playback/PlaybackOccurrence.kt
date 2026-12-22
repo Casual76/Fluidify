@@ -13,7 +13,9 @@ class PlaybackOccurrence {
     private var nativeRequest: String? = null
     private var selectionAwaitingRequest = false
     private data class OwnedRestore(val nonce: String, val token: String, val uri: String,
-        val valid: () -> Boolean, var dispatched: Boolean = false, var request: String? = null)
+        val valid: () -> Boolean, var dispatched: Boolean = false, var request: String? = null,
+        /** [id] has been [token] all along: nothing is read back from what was saved. */
+        val sameListen: Boolean = false)
     private var ownedRestore: OwnedRestore? = null
     private val listeners = mutableSetOf<() -> Unit>()
     fun addListener(listener: () -> Unit) { listeners += listener }
@@ -36,6 +38,18 @@ class PlaybackOccurrence {
             id = null; restored = false; selectionAwaitingRequest = false
             ownedRestore = OwnedRestore(UUID.randomUUID().toString(), token, uri, valid)
         }
+    }
+
+    /**
+     * The song being listened to stopped for want of a network, and is asked
+     * for again from the same place: the load that carries the nonce goes on
+     * with the same listen, or one song counted as two, or as none (B-11). Any
+     * other request ends it, as always.
+     */
+    fun goesOnWithNextLoad(uri: String) {
+        val token = id ?: return
+        if (key?.second != uri || selectionAwaitingRequest) return
+        ownedRestore = OwnedRestore(UUID.randomUUID().toString(), token, uri, { true }, sameListen = true)
     }
 
     /** One command receives the nonce; retries/fallbacks carry that command's same nonce natively. */
@@ -61,7 +75,8 @@ class PlaybackOccurrence {
             if (ticket != null && ticket.request == uri && ticket.valid() && !remote) {
                 ownedRestore = null
                 nativeRequest = uri
-                key = index to ticket.uri; id = ticket.token; restored = true
+                key = index to ticket.uri; id = ticket.token
+                if (!ticket.sameListen) restored = true
                 selectionAwaitingRequest = false
                 if (notify) notifyListeners()
                 return

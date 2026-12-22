@@ -354,6 +354,13 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         }
     }
 
+    override fun onNothingPlayable() {
+        val message = language.wrap(this).getString(R.string.rete_brani_non_disponibili)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Which file the engine asks Spotify for. */
     val quality: dev.lelonio.square.data.QualityStore by lazy {
         dev.lelonio.square.data.QualityStore(this)

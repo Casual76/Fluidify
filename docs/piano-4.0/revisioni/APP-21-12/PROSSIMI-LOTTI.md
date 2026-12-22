@@ -48,13 +48,31 @@ Da [REV-OROLOGIO-3](REV-OROLOGIO-3.md), nessuno blocca: 1 playlist scaricata sce
 
 Dal ramo «lettore» (capitolo 10 del suo rapporto): `FluidGlassTabs` senza nessuna scelta accesa; la lente che non segue la scelta fra due schede larghe uguali (`initialized` dev'essere uno stato, `FluidGlassTabs.kt:877`); `FluidReorderState` con partenza e arrivo; azioni di TalkBack ai capi della lista riordinabile; `FluidMarkdown` legge `surfaceVariant` trasparente come pieno (aggiunta alla FY-89); indicatore ad anello.
 
+## A che cosa serve davvero la chiave personale (per il ramo dei testi)
+
+Letto nel codice dall'autore del ramo «coerenza» (`0cd23100`, 22/12), non ancora visto su un telefono.
+
+- **Telefono, solo con la chiave:** importare gli ascolti recenti; nome e foto del profilo; descrizione delle playlist; generi nella pagina di un artista; gli strumenti dell'assistente che leggono o cambiano le playlist.
+- **Telefono, solo riserva** se Spotify non risponde all'accesso normale: album salvati, artisti seguiti, ricerca, Home, elenco e brani delle playlist, pagina artista, seguire e salvare, modificare le playlist.
+- **Orologio:** da `b9ec9bb2` Album e Artisti arrivano dalla sessione normale, come sul telefono; la chiave è solo riserva.
+
+Dopo `b9ec9bb2`: `needs_your_app` non è più usata (si toglie in otto lingue); `library_needs_app` esce solo quando Spotify non ha dato l'elenco e la chiave sarebbe un'altra strada, per esempio «Spotify non ha dato l'elenco. Con una chiave personale si può riprovare.»; `connect_app_in_settings` resta solo sull'orologio, nello stesso caso.
+
+Frasi da correggere in otto lingue, perché il codice le smentisce: `onboarding_key_intro`, `library_needs_app`, `web_api_expired_body`, `disconnect_key_keeps`, `needs_your_app`. In più, da REV-COERENZA-A: il doppio «Facoltativo» nella guida; «Sign out?» in inglese; la frase dei «Brani che ti piacciono» detta due volte in «Rimuovi tutti i download»; «telefono»/«dispositivo», «Libreria» maiuscola, virgolette; `soloist_effects_off` e le `effect_quality*` senza più uso.
+
+## Orologio da solo: frasi che mancano (col ramo dei testi, in otto lingue)
+
+Dal rapporto del giro breve (`OROLOGIO-21-12.md`). Il codice comune lo sa già, l'orologio non lo dice:
+1. brani tutti non disponibili: la musica si ferma e basta (`onNothingPlayable`, `WearApp`);
+2. attesa della rete: «In attesa della rete» (`NetworkWait`);
+3. Play con un PC che suona e il motore vuoto: il tasto torna su Play senza spiegazione.
+4. `headphone_picker_unavailable` resta tagliata: tedesco «Bluetooth lässt sich nicht öffnen», portoghese «Não abriu os ajustes de Bluetooth».
+
+Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standalone.network.route.value != Route.NONE }`.
+
 ## Domande per Alessio, da fare di giorno
 
-**Quattro scelte di gusto, con le immagini** (ramo `t3/fluidify-lettore-21-12`, `scelte-alessio/`, `1587de63`). Mostrate in chat il 22/12 alle 05:2x; le domande si fanno col tool, di giorno. Fra parentesi il parere dell'orchestratore:
-1. colore delle parole: più leggibile (A, adesso) o più vicino alla copertina (B). (A)
-2. luce dietro al lettore con copertina in tinta unita: ombre (A), ferma (B), viva e scura solo sotto le parole (C). (C; è una regola nuova: rischio all'apertura dei pannelli, codice di prova in `prove-temporanee/scelte-alessio/`)
-3. pagina con copertina bianca nello scuro: grigio scuro (A) o più chiara (B). (B; con C al punto 2 va riguardata insieme)
-4. Canvas quasi bianco: com'è (A), scuro tutto (B), scuro solo sopra e sotto (C). (C)
+Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, A, C.
 
 - L'attesa della rete dura un'ora: va bene?
 

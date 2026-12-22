@@ -91,6 +91,21 @@ class SoloistRuntimeTest {
         assertEquals("nameserver 1.1.1.1\nnameserver 1.0.0.1\n", SoloistRuntime.resolverText(emptyList()))
     }
 
+    /** R-5 (21/12): glibc reads the file again when it is another one, and never finds half of it. */
+    @Test
+    fun `other name servers come as another file, and the same ones change nothing`() {
+        val file = File(tempDir(), "r")
+        fun inode() = Files.getAttribute(file.toPath(), "unix:ino")
+        SoloistRuntime.replaceResolver(file, SoloistRuntime.resolverText(listOf("192.168.1.1")))
+        val home = inode()
+        SoloistRuntime.replaceResolver(file, SoloistRuntime.resolverText(listOf("192.168.1.1")))
+        assertEquals(home, inode())
+        SoloistRuntime.replaceResolver(file, SoloistRuntime.resolverText(listOf("10.0.0.1")))
+        assertEquals("nameserver 10.0.0.1\n", file.readText())
+        assertTrue(home != inode())
+        assertEquals(listOf("r"), file.parentFile!!.list()!!.toList())
+    }
+
     @Test
     fun `certificates become one bundle, rewritten only when the store changes`() {
         val store = tempDir()

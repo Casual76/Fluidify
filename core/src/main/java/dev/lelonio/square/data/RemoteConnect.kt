@@ -53,6 +53,8 @@ object RemoteConnect {
         val id = deviceId?.trim()?.takeIf { it.isNotEmpty() }
         if (id == soloistId) return
         soloistId = id
+        // The engine keeps the last one: the account goes on naming it for a while after it has gone.
+        if (id != null) runCatching { NativeBridge.setSiblingDevice(id) }
         // The lists already drawn say which device is this phone: told again.
         _devices.value = _devices.value.map { it.copy(isThisPhone = it.id == ownId || (id != null && it.id == id)) }
         if (id == null) _soloistActive.value = false

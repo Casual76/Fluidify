@@ -307,6 +307,20 @@ class PlaybackCoherenceTest {
         }
     }
 
+    /** R-7: while Soloist reconnects no song is taken out or moved, and one can still be chosen. */
+    @Test fun aQueueThatRefusesEditsIsNotAskedForAny() {
+        val p = producer()
+        val before = p.queue.items.map { it.uri }
+        val displayed = DisplayedPlaybackQueue(p.player, refusesEdits = { true })
+        displayed.move(4, 2)
+        displayed.remove(3)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(before, p.queue.items.map { it.uri })
+        displayed.select(3)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(before[3], p.player.currentMediaItem?.mediaId)
+    }
+
     @Test fun ordinaryQueueRetainsSelectionRemovalAndMoveWithoutVideo() {
         val p = producer()
         DisplayedPlaybackQueue(p.player).move(4, 2)

@@ -103,6 +103,11 @@ class LocalControls(
         _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.keyRefusal(accountWide))
     }
 
+    /** A song was waiting for the engine, and there is none to come; see WatchPlaybackService. */
+    fun engineDidNotStart(status: EngineStatus) {
+        _errors.tryEmit(ActivePlayback.engineError(status))
+    }
+
     private var controller: MediaController? = null
     private var connecting = false
 
@@ -135,6 +140,7 @@ class LocalControls(
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            silentSince = SystemClock.elapsedRealtime()
             if (isPlaying) main.removeCallbacks(idle) else restLater()
         }
 
@@ -149,9 +155,21 @@ class LocalControls(
 
     private val idle = Runnable { rest() }
 
+    /** When music was last heard here, or something asked for; see [rest]. */
+    private var silentSince = 0L
+
     private fun restLater() {
         main.removeCallbacks(idle)
         main.postDelayed(idle, IDLE_MS)
+    }
+
+    /**
+     * The listener asked something of this player: the two minutes start again. A list still being
+     * read when they ran out was dropped with the engine that was reading it, and not a word said.
+     */
+    private fun noteAsked() {
+        silentSince = SystemClock.elapsedRealtime()
+        if (controller?.isPlaying == false) restLater()
     }
 
     /** "At the end of this song": what the sleep timer waits for on the watch's own player. */
@@ -252,15 +270,24 @@ class LocalControls(
     private fun rest() {
         val current = controller ?: return
         if (current.isPlaying) return
-        // Play was pressed and the song is still on its way: not a pause, but it may come to nothing.
-        if (current.playWhenReady) return restLater()
+        if (current.playWhenReady) {
+            // Play was pressed and the song is still on its way: not a pause, but it may come to
+            // nothing. Without a network it is waited for and asked for again, and with nobody
+            // looking the engine and the Wi-Fi were held for it until the battery ran out.
+            if (SystemClock.elapsedRealtime() - silentSince < SILENCE_MS) return restLater()
+            Log.i(TAG, "play was pressed and nothing has come: not waiting any longer")
+            current.pause()
+            publish(current)
+        }
         if (!memory.save(current.currentPosition.coerceAtLeast(0), current.repeatMode, current.shuffleModeEnabled)) {
             disconnect()
             return
         }
         Log.i(TAG, "paused for a while: letting the engine go")
         releaseController()
-        // The service has been idle as long; with nothing bound it now stops, and the engine goes.
+        // The service has been idle as long, and with nothing bound it goes, and the engine with it.
+        // Asked to, because one that was still trying to play is kept up by its own notification.
+        runCatching { context.stopService(android.content.Intent(context, WatchPlaybackService::class.java)) }
     }
 
     /** Other music is about to play here: what was left before a rest is not coming back. */
@@ -360,6 +387,7 @@ class LocalControls(
      * or a playlist needs the account, and a rested watch has let its engine go.
      */
     private suspend fun engineReady(): Boolean {
+        noteAsked()
         val asked = tenure
         // Asked of the engine off the main thread, and less and less often while it starts.
         suspend fun connected() = withContext(Dispatchers.IO) { runCatching { engineConnected() }.getOrDefault(false) }
@@ -390,6 +418,7 @@ class LocalControls(
             it.lastContext = contextUri
             it.lastContextLabel = label
         }
+        noteAsked()
         val asked = tenure
         scope.launch {
             val loaded = loadTracks(contextUri)
@@ -460,6 +489,7 @@ class LocalControls(
      * no queue here any more, and [ActivePlayback] asks the phone for it.
      */
     override suspend fun addToQueue(uri: String): Boolean {
+        noteAsked()
         val asked = tenure
         // On the watch already: no need of the engine. Otherwise it is woken first, as for a like: a
         // rested watch has let it go, and the song asked for then was "not found".
@@ -546,6 +576,7 @@ class LocalControls(
     }
 
     private fun withController(action: (MediaController) -> Unit) {
+        noteAsked()
         val current = controller
         if (current != null) {
             action(current)
@@ -722,6 +753,9 @@ class LocalControls(
 
         /** Paused this long, the watch lets its engine go; see [rest]. The service's own idle stop. */
         private const val IDLE_MS = WatchPlaybackService.IDLE_MS
+
+        /** Play pressed and nothing heard for this long: the watch goes to rest all the same. */
+        private const val SILENCE_MS = 10 * 60_000L
 
         /** How much of the queue the queue screen is given, around the song playing. */
         private const val QUEUE_BEFORE = 3

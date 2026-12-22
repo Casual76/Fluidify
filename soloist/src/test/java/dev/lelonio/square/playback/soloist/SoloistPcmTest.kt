@@ -207,8 +207,66 @@ class SoloistPcmTest {
         // The phone's keys: Soloist is told.
         t = 9_000
         assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onAndroid(4, maxIndex = 15))
+        // Turned down from the PC and put back with the keys: news to the PC, the same number as before or not.
+        t = 12_000
+        assertEquals(SoloistVolume.Action.SetAndroid(3), volume.onSoloist(20, androidIndex = 4, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.cut(20, androidIndex = 3, maxIndex = 15))
+        t = 15_000
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onAndroid(4, maxIndex = 15))
         assertEquals(50, SoloistVolume.percentOfPulse(32768))
         assertEquals(15, SoloistVolume.indexFor(100, 15))
+    }
+
+    /** The keys pressed fast: Soloist repeats each step, and an old one is nobody turning the phone up again. */
+    @Test
+    fun `the echo of the step before does not turn the phone back up`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        volume.sync(10, 15)
+        volume.sent(true)
+        t = 10_000
+        assertEquals(SoloistVolume.Action.SetSoloist(60), volume.onAndroid(9, maxIndex = 15))
+        t += 200
+        assertEquals(SoloistVolume.Action.SetSoloist(53), volume.onAndroid(8, maxIndex = 15))
+        t += 100
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(60, androidIndex = 8, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(53, androidIndex = 8, maxIndex = 15))
+        // A while later 60 is somebody's wish.
+        t += 5_000
+        assertEquals(SoloistVolume.Action.SetAndroid(9), volume.onSoloist(60, androidIndex = 8, maxIndex = 15))
+    }
+
+    /** C-8: a word sent for the loudspeaker that arrives once the headphones are in. */
+    @Test
+    fun `with another output the other side is told first and raises it two steps at most`() {
+        var t = 0L
+        val volume = SoloistVolume({ t })
+        volume.sync(13, 15)
+        volume.sent(true)
+        t = 60_000
+        volume.onOutput()
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+        volume.sent(true)
+        assertEquals(SoloistVolume.Action.SetAndroid(6), volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.SetSoloist(40), volume.cut(87, androidIndex = 6, maxIndex = 15))
+    }
+
+    /** Found by the sequences at random (22/12): the keys, and headphones at once after them. */
+    @Test
+    fun `what was told for the output before comes back and moves nothing on the new one`() {
+        var t = 60_000L
+        val volume = SoloistVolume({ t })
+        volume.sync(13, 15)
+        volume.sent(true)
+        t += 20
+        volume.onOutput()
+        assertEquals(SoloistVolume.Action.SetSoloist(27), volume.sync(4, 15))
+        volume.sent(true)
+        t += 20
+        assertEquals("the echo of 13", SoloistVolume.Action.None, volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
+        assertEquals("the echo of 4", SoloistVolume.Action.None, volume.onSoloist(27, androidIndex = 4, maxIndex = 15))
+        t += 6_000
+        assertEquals("somebody, later", SoloistVolume.Action.SetAndroid(13), volume.onSoloist(87, androidIndex = 4, maxIndex = 15))
     }
 
     @Test
@@ -221,6 +279,9 @@ class SoloistPcmTest {
         volume.onStream()
         t = 11_000
         assertEquals(SoloistVolume.Action.SetAndroid(6), volume.onSoloist(100, androidIndex = 4, maxIndex = 15))
+        // And the PC is told so (B-2): left at 100%, it was obeyed a moment later.
+        assertEquals(SoloistVolume.Action.SetSoloist(40), volume.cut(100, androidIndex = 6, maxIndex = 15))
+        assertEquals(SoloistVolume.Action.None, volume.onSoloist(40, androidIndex = 6, maxIndex = 15))
         // Lowering is never held back.
         assertEquals(SoloistVolume.Action.SetAndroid(1), volume.onSoloist(6, androidIndex = 6, maxIndex = 15))
         // Past the first seconds, the listener's word from a PC is followed.

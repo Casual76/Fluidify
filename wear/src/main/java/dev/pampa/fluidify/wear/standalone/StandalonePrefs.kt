@@ -43,6 +43,9 @@ class StandalonePrefs(context: Context) {
         get() = prefs.getString(KEY_LAST_LABEL, null).orEmpty()
         set(value) = prefs.edit { putString(KEY_LAST_LABEL, value) }
 
+    /** What the last account played here is not the next one's to resume. */
+    fun forgetLastContext() = prefs.edit { remove(KEY_LAST_CONTEXT).remove(KEY_LAST_LABEL) }
+
     /** Who the watch is signed in as, for Altro. Not a secret; the credential lives with the engine. */
     var username: String?
         get() = prefs.getString(KEY_USERNAME, null)

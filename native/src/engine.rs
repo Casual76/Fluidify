@@ -22,6 +22,7 @@ use librespot_playback::{
 };
 use crate::events::{self, EndReason, EventService, Listen};
 use crate::inactive_rules::{Heard, LetGo, Now};
+use crate::sounding::{Said, Sounding};
 use once_cell::sync::OnceCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -379,6 +380,31 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(45);
 /// anyway. See `PlayerConfig::session_ready`.
 const SESSION_WAIT: Duration = Duration::from_secs(30);
 
+/// How long such a load then waits to hear who has the music now. The account
+/// says it as soon as the device is in its list, well within a second.
+const ACCOUNT_WAIT: Duration = Duration::from_secs(5);
+
+/// For how long what the listener does on this phone comes before a device
+/// that is playing: opening the app next to a PC that plays, and tapping a song
+/// while the session is still being made, takes the music here. A song that has
+/// been waiting for a network since before the PC started does not.
+const CHOICE_HOLDS_MS: u64 = 60_000;
+
+/// When the listener last chose something to hear on this phone, in
+/// [`uptime_ms`]; 0 for never.
+static CHOSEN_AT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The listener chose a song, pressed play or skipped, here. Not the queue going
+/// on by itself, nor a song asked for again when the network is back.
+pub fn listener_chose() {
+    CHOSEN_AT_MS.store(uptime_ms().max(1), Ordering::SeqCst);
+}
+
+fn chosen_lately() -> bool {
+    let at = CHOSEN_AT_MS.load(Ordering::SeqCst);
+    at != 0 && uptime_ms().saturating_sub(at) < CHOICE_HOLDS_MS
+}
+
 /// How long the Connect device is given to start loading a track it was handed.
 ///
 /// A device whose task has died still accepts the message and nobody reads
@@ -735,11 +761,16 @@ pub fn init_android_context(context: &JObject) -> EngineResult<()> {
 /// whatever session the engine has by then — the connected one if the
 /// handshake landed, the placeholder if it did not, in which case the load
 /// fails the ordinary way and is retried by the player.
+///
+/// A load that has waited also waits to hear who has the music by now, and is
+/// dropped if another device took it meanwhile (B-4): the song would have
+/// started by itself in a pocket, and stopped the PC.
 fn session_ready() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Session>> + Send>> {
     let lease = online_lease().unwrap_or_else(|_| NetworkLease::denied());
     Box::pin(async move {
         if lease.check().is_err() { return None; }
         if !CONNECTED.load(Ordering::SeqCst) {
+            let said = crate::remote::words();
             if let Some(up) = SESSION_UP.get() {
                 let mut rx = up.subscribe();
                 let waited = tokio::time::timeout(SESSION_WAIT, async move {
@@ -752,6 +783,14 @@ fn session_ready() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<
                 .await;
                 if waited.is_err() {
                     log::warn!("no session after {SESSION_WAIT:?}; loading against what there is");
+                } else if !chosen_lately() {
+                    let _ = tokio::time::timeout(ACCOUNT_WAIT, crate::remote::word_after(said)).await;
+                    // One that is only paused there has nothing to lose (C-5).
+                    if crate::remote::another_device().is_some_and(|(_, playing)| playing) {
+                        log::info!("another device took the music while this song waited: leaving it there");
+                        let _ = with_engine(|engine| engine.player.stop());
+                        return None;
+                    }
                 }
             }
         }
@@ -1195,6 +1234,8 @@ pub(crate) mod host_device {
         engine.spirc = Some(spirc);
         CONNECTED.store(true, Ordering::SeqCst);
         SPIRC_KNOWS.store(false, Ordering::SeqCst);
+        // What another test left on its way to its own device is not on its way to this one.
+        ADOPTION_PENDING.store(false, Ordering::SeqCst);
         commands
     }
 
@@ -1214,6 +1255,23 @@ pub(crate) mod host_device {
 
     pub(crate) fn adopt() -> EngineResult<()> {
         adopt_now()
+    }
+
+    /// What a streamed load waits for, begun with no session; the session comes, then `after`.
+    pub(crate) async fn load_that_waited(after: impl std::future::Future<Output = ()>) -> bool {
+        CONNECTED.store(false, Ordering::SeqCst);
+        let up = SESSION_UP.get_or_init(|| tokio::sync::watch::channel(false).0);
+        up.send_replace(false);
+        let load = tokio::spawn(session_ready());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        CONNECTED.store(true, Ordering::SeqCst);
+        up.send_replace(true);
+        after.await;
+        load.await.unwrap().is_some()
+    }
+
+    pub(crate) fn nothing_chosen() {
+        CHOSEN_AT_MS.store(0, Ordering::SeqCst);
     }
 }
 
@@ -1563,8 +1621,9 @@ fn install_device(
     let listener_tx = with_engine(|engine| engine.events_tx.clone())?;
     spirc.set_cluster_listener(Some(Arc::new(move |cluster| {
         let _ = listener_lease.admit(|| {
-            STATE_ACKS.fetch_add(1, Ordering::SeqCst);
+            // Counted once it is there to be read: whoever waits for the count reads it at once.
             crate::remote::set_cluster(cluster);
+            STATE_ACKS.fetch_add(1, Ordering::SeqCst);
             let _ = listener_tx.send(Pump::Cluster(listener_lease.clone()));
         });
     })));
@@ -1579,6 +1638,11 @@ fn install_device(
             old.set_cluster_listener(None);
         }
         engine.session = session.clone();
+        // The phone's volume may have moved while this device was being made,
+        // with the volume of before (B-2).
+        if librespot_connect::APP_OWNS_VOLUME.load(Ordering::Relaxed) {
+            let _ = spirc.set_volume(engine.recipe.connect_config.initial_volume);
+        }
         engine.spirc = Some(spirc);
         SPIRC_KNOWS.store(false, Ordering::SeqCst);
         INSTALLED_AT_MS.store(uptime_ms(), Ordering::SeqCst);
@@ -1682,23 +1746,35 @@ fn spawn_event_forwarder(
         let mut preloaded: Option<String> = None;
         // The device letting go of the account's playback; see `inactive_rules`.
         let mut let_go = LetGo::default();
+        let mut sounding = Sounding::default();
 
         while let Some(event) = events.recv().await {
             if GENERATION.load(Ordering::SeqCst) != generation {
                 break;
             }
 
+            if let Some(said) = match &event {
+                PlayerEvent::Playing { .. } => Some(Said::Playing),
+                PlayerEvent::Paused { .. } => Some(Said::Paused),
+                PlayerEvent::Stopped { .. } => Some(Said::Stopped),
+                PlayerEvent::EndOfTrack { early, .. } => Some(Said::Ended { early: *early }),
+                PlayerEvent::Loading { .. } => Some(Said::Loading),
+                PlayerEvent::Unavailable { .. } => Some(Said::Unavailable),
+                _ => None,
+            } {
+                sounding.heard(said);
+                LOCAL_PLAYING.store(sounding.now, Ordering::SeqCst);
+                SONG_ON_ITS_WAY.store(sounding.on_its_way, Ordering::SeqCst);
+            }
+
             match &event {
                 PlayerEvent::Playing { position_ms, .. } => {
-                    LOCAL_PLAYING.store(true, Ordering::SeqCst);
                     CURRENT_POSITION_MS.store(*position_ms, Ordering::SeqCst);
                 }
                 PlayerEvent::Paused { position_ms, .. } => {
-                    LOCAL_PLAYING.store(false, Ordering::SeqCst);
                     CURRENT_POSITION_MS.store(*position_ms, Ordering::SeqCst);
                 }
                 PlayerEvent::Stopped { .. } => {
-                    LOCAL_PLAYING.store(false, Ordering::SeqCst);
                     if let Ok(mut current) = CURRENT_URI.lock() {
                         current.clear();
                     }
@@ -2048,12 +2124,21 @@ fn spawn_event_pump(
                         ..
                     } => ("position", uri_string(&track_id), position_ms as i64),
                     PlayerEvent::Stopped { track_id, .. } => ("stopped", uri_string(&track_id), 0),
-                    PlayerEvent::EndOfTrack { track_id, .. } => {
-                        ("end_of_track", uri_string(&track_id), 0)
+                    // 1 when it is said a crossfade early (NativeBridge.END_EARLY).
+                    PlayerEvent::EndOfTrack { track_id, early, .. } => {
+                        ("end_of_track", uri_string(&track_id), early as i64)
+                    }
+                    // Another device of the account moved this one's volume.
+                    PlayerEvent::VolumeChanged { volume, remote: true }
+                        if librespot_connect::APP_OWNS_VOLUME.load(Ordering::Relaxed) =>
+                    {
+                        ("connect_volume", String::new(), volume as i64)
                     }
                     PlayerEvent::Loading { track_id, .. } => ("loading", uri_string(&track_id), 0),
-                    PlayerEvent::Unavailable { track_id, .. } => {
-                        ("unavailable", uri_string(&track_id), 0)
+                    // NativeBridge.SONG_UNPLAYABLE, or 0 for a song that only
+                    // did not load.
+                    PlayerEvent::Unavailable { track_id, unplayable, .. } => {
+                        ("unavailable", uri_string(&track_id), unplayable as i64)
                     }
                     // Shuffle and repeat belong to the account, so the app has
                     // to hear about them rather than only ever set them: they
@@ -2078,8 +2163,7 @@ fn spawn_event_pump(
                             0
                         },
                     ),
-                    // Volume and the session's own comings and goings are not
-                    // surfaced yet.
+                    // The session's own comings and goings are not surfaced yet.
                     _ => continue,
                 };
 
@@ -2130,6 +2214,10 @@ struct Playing {
     duration_ms: u32,
     started_at: u128,
     reason_start: &'static str,
+    /// Its end has been said, a crossfade early: whatever closes this listen
+    /// from here on, the track was heard to its end. Closed at the real one
+    /// when no other track follows, or a pause in between was a second listen.
+    ending: bool,
 }
 
 impl History {
@@ -2217,6 +2305,9 @@ impl History {
             PlayerEvent::PositionChanged { position_ms, .. }
             | PlayerEvent::Seeked { position_ms, .. } => {
                 if let Some(playing) = self.current.as_mut() {
+                    if matches!(event, PlayerEvent::Seeked { .. }) && *position_ms < playing.position_ms {
+                        playing.ending = false;
+                    }
                     playing.position_ms = *position_ms;
                 }
                 // Once a second, which is what this event arrives at.
@@ -2246,13 +2337,26 @@ impl History {
                     .current
                     .as_ref()
                     .map(|playing| {
-                        playing.duration_ms > 0
-                            && playing.position_ms + END_MARGIN_MS >= playing.duration_ms
+                        playing.ending
+                            || playing.duration_ms > 0
+                                && playing.position_ms + END_MARGIN_MS >= playing.duration_ms
                     })
                     .unwrap_or(false);
                 if !at_end {
                     self.finish(EndReason::EndPlay);
                 }
+            }
+
+            // About to give way to the next, or to play on if there is none.
+            PlayerEvent::EndOfTrack { early: true, .. } => {
+                if let Some(playing) = self.current.as_mut() {
+                    playing.ending = true;
+                }
+            }
+            PlayerEvent::Loading { track_id, .. }
+                if self.current.as_ref().is_some_and(|playing| playing.ending && playing.uri != uri_string(track_id)) =>
+            {
+                self.finish(EndReason::TrackDone)
             }
 
             // Ran to the end: the one that counts as a full listen.
@@ -2266,7 +2370,8 @@ impl History {
         if let Some(playing) = self.current.as_ref() {
             // Un-pausing and seeking both arrive as `Playing` on a track that is
             // already open, and neither is a new listen.
-            if playing.uri == uri {
+            // Unless its end had been said and it starts over.
+            if playing.uri == uri && !(playing.ending && position_ms < playing.position_ms) {
                 if let Some(playing) = self.current.as_mut() {
                     playing.position_ms = position_ms;
                 }
@@ -2310,6 +2415,7 @@ impl History {
             duration_ms,
             started_at: events::now_ms(),
             reason_start: "playbtn",
+            ending: false,
         });
         self.remember();
     }
@@ -2337,6 +2443,7 @@ impl History {
         let Some(playing) = self.current.take() else {
             return;
         };
+        let reason = if playing.ending { EndReason::TrackDone } else { reason };
         // A stretch too short to have been listened to at all — a pause landing
         // in the same instant as the start, a track that failed to open.
         if playing.position_ms.saturating_sub(playing.start_ms) < MIN_LISTEN_MS
@@ -2911,13 +3018,20 @@ fn prepare_adoption() -> EngineResult<AdoptRequest> {
     if uri.is_empty() {
         return Err("nothing to adopt".into());
     }
-    let playing = LOCAL_PLAYING.load(Ordering::SeqCst);
-    // Paused, with another device active: adopting activates this one, which
+    let sounding = LOCAL_PLAYING.load(Ordering::SeqCst);
+    // Silent, with another device active: adopting activates this one, which
     // would take the session away from the device that is playing, for
     // nothing anybody asked for. The next play here is that request.
-    if !playing && crate::remote::elsewhere_active() {
+    if !sounding && crate::remote::elsewhere_active() {
         return Err("another device has playback".into());
     }
+    // Sounding, from a file or from memory, since before the other one began to
+    // play: each keeps its music (B-4). Told when the other stops, or when the
+    // listener chooses something here.
+    if !chosen_lately() && crate::remote::another_device().is_some_and(|(_, playing)| playing) {
+        return Err("another device is playing".into());
+    }
+    let playing = sounding || SONG_ON_ITS_WAY.load(Ordering::SeqCst);
 
     let uris = QUEUE.lock().map(|queue| queue.clone()).unwrap_or_default();
     let index = queue_row(&uris, &uri)
@@ -3128,6 +3242,9 @@ fn watch_skip(before: String, forward: bool, intent: u64) {
 /// other two sources disagree; see [`elsewhere_active`].
 static LOCAL_PLAYING: AtomicBool = AtomicBool::new(false);
 
+/// Silent, and loading a song meant to be heard; see `sounding`.
+static SONG_ON_ITS_WAY: AtomicBool = AtomicBool::new(false);
+
 /// Whether the account's playback belongs to another device.
 ///
 /// Asked of librespot rather than of the cluster, because the two disagree for
@@ -3140,6 +3257,15 @@ static LOCAL_PLAYING: AtomicBool = AtomicBool::new(false);
 /// at all.
 pub fn elsewhere_active() -> bool {
     elsewhere_device().is_some()
+}
+
+/// Whether music is coming out of the device [`elsewhere_active`] is about.
+///
+/// Spotify leaves the account with a device long after it was paused there. A
+/// play pressed on this phone takes nothing away from anybody then, and it used
+/// to be ignored (C-5).
+pub fn elsewhere_plays() -> bool {
+    elsewhere_active() && crate::remote::active_plays()
 }
 
 /// The device [`elsewhere_active`] says has the account's playback, by its
@@ -3220,8 +3346,8 @@ pub fn play() -> EngineResult<()> {
     // arrives then is Android's, not the listener's: focus coming back, a
     // service waking. The listener's own play is sent to the device that is
     // actually playing, by the app, and never reaches this.
-    if soloist_active() || elsewhere_active() {
-        log::info!("play: another device has playback, ignoring");
+    if soloist_active() || elsewhere_plays() {
+        log::info!("play: another device is playing, ignoring");
         return Ok(());
     }
     // A device that is there but does not know the track is told first, so
@@ -3610,6 +3736,20 @@ pub fn set_volume(volume: u16) -> EngineResult<()> {
     with_engine(|e| e.mixer.set_volume(volume))
 }
 
+/// What this phone's volume is, for the account to show and for the next session
+/// to start from. Once called, the volume other devices ask for comes to the app
+/// as a `connect_volume` event and no longer touches the samples (R-11).
+pub fn set_connect_volume(volume: u16) -> EngineResult<()> {
+    librespot_connect::APP_OWNS_VOLUME.store(true, Ordering::Relaxed);
+    let mut guard = engine_lock();
+    let engine = guard.as_mut().ok_or("engine not started")?;
+    engine.recipe.connect_config.initial_volume = volume;
+    if let Some(spirc) = engine.spirc.as_ref() {
+        let _ = spirc.set_volume(volume);
+    }
+    Ok(())
+}
+
 pub fn volume() -> EngineResult<u16> {
     with_engine(|e| e.mixer.volume())
 }
@@ -3714,6 +3854,8 @@ pub fn shutdown() {
 /// Shuffle and repeat stay: they are the listener's, not the player's.
 fn forget_playback() {
     LOCAL_PLAYING.store(false, Ordering::SeqCst);
+    SONG_ON_ITS_WAY.store(false, Ordering::SeqCst);
+    CHOSEN_AT_MS.store(0, Ordering::SeqCst);
     PLAYBACK_ARMED.store(true, Ordering::SeqCst);
     ARM_BY_MS.store(0, Ordering::SeqCst);
     CURRENT_PLAY_REQUEST_ID.store(0, Ordering::SeqCst);
@@ -3747,6 +3889,62 @@ mod tests {
 
     fn uris(n: usize) -> Vec<String> {
         (0..n).map(|i| format!("spotify:track:{i}")).collect()
+    }
+
+    /// What went to the account of a run of events, as (first ms, last ms, why it ended).
+    fn listens(events: impl FnOnce(&str) -> Vec<PlayerEvent>) -> Vec<(u32, u32, String)> {
+        let dir = std::env::temp_dir().join(format!("fluidify-listens-{}", events::random_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let network = NetworkLease::denied();
+        let mut history = History::new(
+            Session::new_with_network(SessionConfig::default(), None, network), dir.to_str().unwrap().into());
+        let song = "spotify:track:0000000000000000000001";
+        history.durations.insert(song.into(), 200_000);
+        for event in events(song) {
+            history.observe(&event);
+        }
+        let sent = std::fs::read_to_string(dir.join("listen-outbox")).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(dir);
+        sent.lines().map(|line| {
+            let part: Vec<&str> = line.split('\t').collect();
+            (part[3].parse().unwrap(), part[4].parse().unwrap(), part[7].to_string())
+        }).collect()
+    }
+
+    /// B-14: a pause in the last seconds of the last song, after its end was
+    /// said early, was a second listen of a few seconds.
+    #[tokio::test]
+    async fn a_song_whose_end_was_said_early_is_one_listen() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        CONNECTED.store(false, Ordering::SeqCst);
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        let id = |uri: &str| SpotifyUri::from_uri(uri).unwrap();
+        let playing = |uri: &str, at| PlayerEvent::Playing { play_request_id: 1, track_id: id(uri), position_ms: at };
+        let end = |uri: &str, early| PlayerEvent::EndOfTrack { play_request_id: 1, track_id: id(uri), early };
+        let at = |uri: &str, at| PlayerEvent::PositionChanged { play_request_id: 1, track_id: id(uri), position_ms: at };
+        let whole = vec![(0, 200_000, "trackdone".to_string())];
+
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true),
+            PlayerEvent::Paused { play_request_id: 1, track_id: id(song), position_ms: 196_000 },
+            playing(song, 196_000), at(song, 199_000), end(song, false),
+        ]), whole, "paused in its last seconds");
+        // With another song coming, the early end is the end: one listen each.
+        let other = "spotify:track:0000000000000000000002";
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true), playing(other, 0),
+        ]), whole, "given way to the next");
+        // On repeat every round is a listen of its own.
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true), end(song, false),
+            playing(song, 0), at(song, 60_000), PlayerEvent::Stopped { play_request_id: 1, track_id: id(song) },
+        ]), [whole[0].clone(), (0, 60_000, "endplay".into())], "on repeat");
+        // Taken back from the last seconds, it is not at its end any more.
+        assert_eq!(listens(|song| vec![
+            playing(song, 0), at(song, 194_000), end(song, true),
+            PlayerEvent::Seeked { play_request_id: 1, track_id: id(song), position_ms: 30_000 }, at(song, 40_000),
+            PlayerEvent::Paused { play_request_id: 1, track_id: id(song), position_ms: 40_000 },
+        ]), [(0, 40_000, "endplay".to_string())], "sought back");
     }
 
     #[test]

@@ -11,6 +11,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 object SoloistFront {
     val active = MutableStateFlow(false)
+
+    /**
+     * Soloist plays and its channel is down: no song can be taken out of its
+     * queue or moved, until it is back (R-7). Choosing and adding are kept.
+     */
+    internal fun refusesEdits(): Boolean = active.value &&
+        dev.lelonio.square.playback.soloist.Soloist.existing()?.let { it.engine.status.value.reconnecting } == true
+
     /** The settings page needs a reason, never an account or media identifier. */
     @Volatile internal var localReason: dev.lelonio.square.playback.soloist.FallbackReason? = null
 }

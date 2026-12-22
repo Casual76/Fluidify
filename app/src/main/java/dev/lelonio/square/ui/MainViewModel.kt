@@ -707,7 +707,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     else if (dev.lelonio.square.data.RemoteConnect.isThisPhone(deviceId)) {
                         accounts.use(access) {
                             if (!current()) return@use false
-                            NativeBridge.volume = clamped
+                            dev.lelonio.square.playback.ConnectPhoneVolume.moveThisPhone(getApplication(), clamped)
                             true
                         }
                     } else dev.lelonio.square.data.RemoteConnect.setVolume(deviceId, clamped,

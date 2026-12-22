@@ -61,6 +61,15 @@ class PlaybackStore(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
+    // A file of its own: Android writes the whole of one at every change, and the queue may be large.
+    private val placePrefs = context.applicationContext
+        .getSharedPreferences(PLACE_FILE_NAME, Context.MODE_PRIVATE)
+
+    /**
+     * Returns at once: the text of a queue of thousands of songs is made on a
+     * thread of its own (R-25), and until it is there [load] answers with
+     * [state] itself.
+     */
     fun save(state: SavedPlayback) {
         if (state.tracks.isEmpty()) {
             clear()
@@ -68,13 +77,52 @@ class PlaybackStore(context: Context) {
         }
         // This is the playback state, not a preview. Dropping the tail changes
         // both the selected occurrence and what comes next after a restart.
-        prefs.edit()
-            .putString(KEY_STATE, json.encodeToString(SavedPlayback.serializer(), state))
-            .apply()
-        invalidate()
+        // Copied: the caller's lists are its own to change once this returns.
+        val kept = state.copy(tracks = state.tracks.toList(), shuffleOrder = state.shuffleOrder?.toList(),
+            manualIndices = state.manualIndices.toSet())
+        synchronized(cacheLock) {
+            unwritten = Unwritten(prefs, kept)
+            invalidate()
+        }
+        writer.execute(::sync)
+    }
+
+    /** Writes now, here, what [save] has left to its thread. For a service that is about to end. */
+    fun sync() {
+        while (true) {
+            val next = synchronized(cacheLock) { unwritten } ?: return
+            val text = json.encodeToString(SavedPlayback.serializer(), next.state)
+            synchronized(cacheLock) {
+                // Saved or cleared again meanwhile: the last word is the one to write.
+                if (unwritten === next) {
+                    next.prefs.edit().putString(KEY_STATE, text).putLong(KEY_REVISION, next.revision).apply()
+                    unwritten = null
+                    invalidate()
+                    // What it reads back as, for as long as somebody else holds it.
+                    decoded = Decoded(WeakReference(text), WeakReference(next.state))
+                    return
+                }
+            }
+        }
+    }
+
+    /** Where the song of the last [save] has got to; nothing else of it has changed. */
+    fun savePlace(positionMs: Long) {
+        val revision = unwritten()?.revision ?: prefs.getLong(KEY_REVISION, 0L)
+        placePrefs.edit().putLong(KEY_REVISION, revision).putLong(KEY_PLACE, positionMs).apply()
     }
 
     fun load(): SavedPlayback? {
+        val (state, revision) = unwritten()?.let { it.state to it.revision }
+            ?: ((read() ?: return null) to prefs.getLong(KEY_REVISION, 0L))
+        if (revision == 0L || placePrefs.getLong(KEY_REVISION, 0L) != revision) return state
+        val place = placePrefs.getLong(KEY_PLACE, state.positionMs)
+        return if (place == state.positionMs) state else state.copy(positionMs = place)
+    }
+
+    private fun unwritten(): Unwritten? = synchronized(cacheLock) { unwritten?.takeIf { it.prefs === prefs } }
+
+    private fun read(): SavedPlayback? {
         val raw = prefs.getString(KEY_STATE, null) ?: return null
         // The mini player, local-file restore and service can all read the same
         // queue during startup. Check the actual prefs value every time. Neither
@@ -96,8 +144,17 @@ class PlaybackStore(context: Context) {
     }
 
     fun clear() {
-        prefs.edit().remove(KEY_STATE).apply()
-        invalidate()
+        synchronized(cacheLock) {
+            unwritten = null
+            prefs.edit().remove(KEY_STATE).remove(KEY_REVISION).apply()
+            placePrefs.edit().clear().apply()
+            invalidate()
+        }
+    }
+
+    private class Unwritten(val prefs: android.content.SharedPreferences, val state: SavedPlayback) {
+        /** Ties the place saved on its own to this queue: never 0, and never the one before. */
+        val revision = maxOf(System.currentTimeMillis(), lastRevision + 1).also { lastRevision = it }
     }
 
     // Nothing pins a large queue or its JSON after restore. A miss just
@@ -116,11 +173,21 @@ class PlaybackStore(context: Context) {
         val cacheLock = Any()
         var loading: Read? = null
         var decoded: Decoded? = null
+
+        /** Saved and not written yet, for every store of the process: they share one file. Under [cacheLock]. */
+        var unwritten: Unwritten? = null
+        var lastRevision = 0L
+        val writer: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+            Thread(task, "square-playback-store").apply { isDaemon = true }
+        }
         fun invalidate() = synchronized(cacheLock) {
             loading = null
             decoded = null
         }
         const val FILE_NAME = "square_playback"
+        const val PLACE_FILE_NAME = "square_playback_place"
+        const val KEY_REVISION = "revision"
+        const val KEY_PLACE = "place"
         const val KEY_STATE = "state"
     }
 }

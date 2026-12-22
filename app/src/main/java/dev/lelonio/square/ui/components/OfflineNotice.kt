@@ -21,6 +21,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
+import dev.lelonio.square.playback.NetworkWait
 import dev.lelonio.square.playback.OfflineMode
 
 /**
@@ -38,9 +39,12 @@ import dev.lelonio.square.playback.OfflineMode
 @Composable
 fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
     val reason by OfflineMode.reason.collectAsStateWithLifecycle()
+    // The song on now waits for the network and starts again by itself: said first, it is what is
+    // happening to the music the listener is not hearing.
+    val waiting by NetworkWait.waiting.collectAsStateWithLifecycle()
 
     AnimatedVisibility(
-        visible = reason != null,
+        visible = reason != null || waiting,
         enter = fadeIn(FluidMotion.fadeIn()) + expandVertically(FluidMotion.intSize()),
         exit = fadeOut(FluidMotion.fadeOut()) + shrinkVertically(FluidMotion.intSize()),
         modifier = modifier,
@@ -51,9 +55,10 @@ fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
         FluidInlineMessage(
             glass = true,
             message = stringResource(
-                when (reason) {
-                    OfflineMode.Reason.MANUAL -> R.string.offline_banner_manual
-                    OfflineMode.Reason.SLOW -> R.string.offline_banner_slow
+                when {
+                    manual -> R.string.offline_banner_manual
+                    waiting -> R.string.rete_in_attesa
+                    reason == OfflineMode.Reason.SLOW -> R.string.offline_banner_slow
                     else -> R.string.offline_banner_no_network
                 },
             ),

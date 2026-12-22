@@ -117,6 +117,7 @@ class WatchAuth(
         // C18: what the shared player learnt about this account's refusals.
         dev.lelonio.square.playback.KeyRefusalNotes.forget(context)
         prefs.username = null
+        prefs.forgetLastContext()
         _state.value = AuthState.SIGNED_OUT
     }
     fun signOutIfCurrent(phone: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope?) {

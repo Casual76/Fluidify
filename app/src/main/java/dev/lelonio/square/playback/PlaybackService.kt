@@ -15,6 +15,7 @@ import dev.lelonio.square.data.restoredListeningOccurrence
 import dev.lelonio.square.data.listeningRestoreAuthorization
 import dev.lelonio.square.data.PlaybackStore
 import dev.lelonio.square.backend.spotify.SpotifyVideoMode
+import dev.lelonio.square.backend.spotify.VideoManifest
 import dev.lelonio.square.backend.spotify.licenseUrl
 import dev.lelonio.square.backend.spotify.toMpd
 import dev.lelonio.square.data.SavedPlayback
@@ -73,6 +74,47 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var tokens: TokenStore
     private var session: MediaLibrarySession? = null
     private var airPodsPlayerAttachment: java.io.Closeable? = null
+    private var browseTree: MediaBrowseTree? = null
+
+    /**
+     * What is drawn away from the app's own screens, from whichever player is
+     * in front (R-4): the widget and the shuffle and repeat buttons of the
+     * notification and the car. Attached with each player ([attachAirPodsPlayer]):
+     * on the first one only, they stood still while Soloist, a file or a video
+     * played.
+     *
+     * The home screen cannot ask. A widget is drawn by the launcher's process
+     * out of state the system stored, possibly long after this one has died, so
+     * whatever knows the truth has to write it down first.
+     */
+    private val outsideListener = object : androidx.media3.common.Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) pushWidget()
+        }
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = redrawButtons()
+        override fun onRepeatModeChanged(repeatMode: Int) = redrawButtons()
+    }
+
+    private var widgetKey: List<Any?>? = null
+
+    /** Drawn again only for something it shows: Soloist and the covers change the timeline many times a song. */
+    private fun pushWidget() {
+        val key = listOf(player.currentMediaItem?.mediaId, player.mediaMetadata.title, player.mediaMetadata.artist,
+            player.mediaMetadata.artworkUri, player.playWhenReady, player.isPlaying, player.playbackState,
+            player.hasNextMediaItem(), player.hasPreviousMediaItem())
+        if (key == widgetKey) return
+        widgetKey = key
+        runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) }
+            .onFailure { android.util.Log.w(TAG, "widget not told: ${it.javaClass.simpleName}") }
+    }
+
+    /** One pair for the shade and for the car; see [MediaBrowseTree.layoutFor]. */
+    private fun redrawButtons() {
+        session?.setMediaButtonPreferences(browseTree?.layoutFor(player) ?: return)
+    }
+
     private var idleObservedPlayer: androidx.media3.common.Player? = null
     private val nativeConnectJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
     private var idleStopRequested = false
@@ -144,6 +186,7 @@ class PlaybackService : MediaLibraryService() {
     private fun detachAirPodsPlayer() {
         idleObservedPlayer?.removeListener(idleActivityListener)
         idleObservedPlayer?.removeListener(requestOwnershipListener)
+        idleObservedPlayer?.removeListener(outsideListener)
         nativeIntentBinding?.close()
         nativeIntentBinding = null
         idleObservedPlayer = null
@@ -159,6 +202,10 @@ class PlaybackService : MediaLibraryService() {
         ownedVolumeWrite = null
         player.addListener(idleActivityListener)
         player.addListener(requestOwnershipListener)
+        player.addListener(outsideListener)
+        // An empty player on its way to a queue is no news, and would blank a widget that is right.
+        if (player.mediaItemCount > 0) pushWidget()
+        redrawButtons()
         nativeIntentBinding = (player as? LibrespotPlayer)?.observeAirPodsCommands { playbackRevision++ }
         val bridge = PlaybackAirPodsProvider(this, player,
             if (player is LibrespotPlayer) audioOutput else null,
@@ -180,6 +227,10 @@ class PlaybackService : MediaLibraryService() {
     private fun transportIntent() {
         commandRevision++
         playbackRevision++
+        if (engineFailed && !engineStarted) {
+            engineFailed = false
+            connectEngine()
+        }
         SpotifyVideoMode.invalidateRequests()
         // The worker can outlive the trial. A new local command needs the
         // native grant before it returns from this synchronous callback.
@@ -197,6 +248,7 @@ class PlaybackService : MediaLibraryService() {
                     Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
                     Player.EVENT_POSITION_DISCONTINUITY)) {
                 soloistChanges.trySend(Unit)
+                noteWaiting()
             }
         }
         override fun onPlayWhenReadyChanged(value: Boolean, reason: Int) { playbackRevision++ }
@@ -209,15 +261,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun videoSelection(): SpotifyVideoMode.Selection? {
-        if (!::player.isInitialized || playerKind != PlayerKind.SPOTIFY) return null
+        // Soloist's song as well (R-10): its queue is handed to librespot before the video takes its place.
+        val onSoloist = playerKind == PlayerKind.SOLOIST
+        if (!::player.isInitialized || playerKind != PlayerKind.SPOTIFY && !onSoloist) return null
         val item = player.currentMediaItem ?: return null
         if (!item.mediaId.startsWith("spotify:")) return null
         val index = player.currentMediaItemIndex
         val timeline = player.currentTimeline
         val uid = if (index in 0 until timeline.windowCount)
             timeline.getWindow(index, androidx.media3.common.Timeline.Window()).uid else null
+        // Soloist says where it is by itself, and each word of it counts as a change of place.
         return SpotifyVideoMode.Selection(player, item.mediaId, index, uid,
-            librespot?.listeningOccurrence?.id, playbackRevision, player.playWhenReady)
+            librespot?.listeningOccurrence?.id, if (onSoloist) commandRevision else playbackRevision, player.playWhenReady)
     }
 
     private var engineStarted = false
@@ -287,6 +342,10 @@ class PlaybackService : MediaLibraryService() {
             }
             return
         }
+        (player as? SoloistPlayer)?.let { soloist ->
+            fadeSoloistOutAndPause(soloist)
+            return
+        }
         if (!player.isCommandAvailable(androidx.media3.common.Player.COMMAND_SET_VOLUME)) {
             pauseApplicationPlayer()
             return
@@ -306,20 +365,35 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Soloist's own output down to silence, as the engine's (R-20): on the way
+     * out of the phone, never in the music, and back to full once it is paused.
+     * The timer is about the time: whatever plays when it is over is paused.
+     */
+    private suspend fun fadeSoloistOutAndPause(soloist: SoloistPlayer) {
+        val ticket = accountLifecycle.generation
+        try {
+            for (step in 1..SLEEP_FADE_STEPS) {
+                if (player !== soloist || !accountLifecycle.current(ticket) || !soloist.playWhenReady) break
+                soloist.outputGain = 1f - step.toFloat() / SLEEP_FADE_STEPS
+                delay(SLEEP_FADE_MS / SLEEP_FADE_STEPS)
+            }
+            if (accountLifecycle.current(ticket)) pauseApplicationPlayer()
+        } finally { soloist.outputGain = 1f }
+    }
+
+    /**
      * Spotify's engine down to silence over [durationMs], then paused, then put
      * back to the level it was at.
      *
-     * Through the engine's own volume, which is the one this player has: the
-     * same one the ducking for a notification uses. Given up, with the level put
+     * Through the engine's own volume, which is the one this player has; the
+     * ducking for a notification has a level of its own ([EngineLevel]). Given up, with the level put
      * back, if the song changes or stops playing on the way down, since the fade
      * was for a song that is no longer the one being heard.
      *
      * @return true when it got to the end and paused.
      */
     private suspend fun fadeEngineOutAndPause(durationMs: Long, mediaId: String?): Boolean {
-        val level = withContext(Dispatchers.IO) {
-            runCatching { dev.lelonio.square.nativecore.NativeBridge.volume }.getOrNull()
-        }
+        val level = librespot?.level
         if (level == null || durationMs <= 0) {
             pauseApplicationPlayer()
             return true
@@ -328,20 +402,13 @@ class PlaybackService : MediaLibraryService() {
         try {
             for (step in 1..steps) {
                 if (!player.isPlaying || player.currentMediaItem?.mediaId != mediaId) return false
-                val gain = 1f - step.toFloat() / steps
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        dev.lelonio.square.nativecore.NativeBridge.volume = (level * gain).toInt()
-                    }
-                }
+                withContext(Dispatchers.IO) { level.fade = 1f - step.toFloat() / steps }
                 kotlinx.coroutines.delay(durationMs / steps)
             }
             pauseApplicationPlayer()
             return true
         } finally {
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                runCatching { dev.lelonio.square.nativecore.NativeBridge.volume = level }
-            }
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { level.fade = 1f }
         }
     }
 
@@ -414,7 +481,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor)
+        val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor).also { this.browseTree = it }
         videoSelectionBinding = SpotifyVideoMode.bindSelection(::videoSelection)
         session = MediaLibrarySession.Builder(this, attachAirPodsPlayer(), browseTree)
             // Without this the notification is inert to a tap: Media3 has no way
@@ -443,8 +510,7 @@ class PlaybackService : MediaLibraryService() {
         // The watch remote follows whichever player is current; see PhoneWearBridge.
         container.wearBridge.browseTree = browseTree
         container.wearBridge.attach(session?.player ?: player)
-        // A watch setting that changes how the notification is built, applied now.
-        scope.launch { container.wearBridge.notificationRefresh.collect { session?.let { onUpdateNotification(it, false) } } }
+        redrawNotificationWhenItsWordsChange()
 
         // The app's own mark in the shade, instead of Media3's generic note.
         // The provider is built rather than subclassed: the small icon is the
@@ -455,27 +521,12 @@ class PlaybackService : MediaLibraryService() {
                     .build()
                     .apply { setSmallIcon(dev.lelonio.square.R.drawable.ic_notification) },
                 localOnly = { container.wearBridge.phoneMediaLocalOnly },
+                status = { waitWords(NetworkWait.missing.value) },
             ),
         )
 
-        // The car's shuffle and repeat buttons carry their own state, so they
-        // are redrawn whenever the mode changes here — from the app, from a
-        // headset, or from another Connect device.
-        player.addListener(object : androidx.media3.common.Player.Listener {
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = redrawButtons()
-
-            override fun onRepeatModeChanged(repeatMode: Int) = redrawButtons()
-
-            /** One pair for the shade and for the car; see MediaBrowseTree.layoutFor. */
-            private fun redrawButtons() {
-                session?.setMediaButtonPreferences(browseTree.layoutFor(player))
-            }
-        })
         // Their names are written in them, and are all TalkBack has of the icons: again when the language changes (N-7).
-        scope.launch {
-            container.language.spoken.drop(1).collect { session?.setMediaButtonPreferences(browseTree.layoutFor(player)) }
-        }
-        player.addListener(WidgetNews { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) })
+        scope.launch { container.language.spoken.drop(1).collect { redrawButtons() } }
 
         // The sleep timer runs here rather than on the screen that set it; see
         // SleepTimer.
@@ -515,7 +566,10 @@ class PlaybackService : MediaLibraryService() {
                     kotlinx.coroutines.delay(END_WATCH_MS)
                     val id = player.currentMediaItem?.mediaId
                     if (id != watched) {
-                        if (lastLeft <= END_NEAR_MS) {
+                        // In a Mix playlist Soloist lets the next song in long before this one is over.
+                        val mixed = (player as? SoloistPlayer)?.changedByItself == true &&
+                            soloistLink.soloist.engine.status.value.let { it.automix || it.ownCrossfade }
+                        if (lastLeft <= (if (mixed) MIX_NEAR_MS else END_NEAR_MS)) {
                             pauseApplicationPlayer()
                             SleepTimer.cancel()
                             return@collectLatest
@@ -604,7 +658,10 @@ class PlaybackService : MediaLibraryService() {
         // The room follows the slider on whichever player is in front. The
         // Spotify path takes it below, in its own output; this is for the rest.
         scope.launch {
-            AudioEffects.reverb.collect { followReverb() }
+            AudioEffects.reverb.collect { amount ->
+                audioOutput.setReverbAmount(amount)
+                followReverb()
+            }
         }
 
         // Which stretcher does speed and pitch. Unlike the bitrate this one is
@@ -1027,14 +1084,20 @@ class PlaybackService : MediaLibraryService() {
                     return@runCurrent
                 }
                 if (player !== expected) return@runCurrent
-                val elsewhere = RemoteConnect.anotherDeviceNow(expected.localDevice)
+                val elsewhere = soloistLink.anotherDevicePlays(expected.localDevice)
                 reason?.let(::noteReturn)
                 android.util.Log.w(TAG, "S2 return selection to librespot, elsewhere=$elsewhere")
                 pendingSoloistTransfer = false
+                val afterAGap = soloistSawNoNetwork
+                val song = expected.currentMediaItem?.mediaId
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
                 // Suppress just this occurrence. A natural transition does
                 // not increment commandRevision and may try Soloist again.
                 if (!elsewhere) failedSoloistSelection = librespot?.let(::sourceSelection)
+                if (afterAGap) {
+                    if (!elsewhere) endsOnLibrespot(song)
+                    soloistLink.restartSilent()
+                }
             }
         }
     }
@@ -1073,6 +1136,8 @@ class PlaybackService : MediaLibraryService() {
         val count: Int,
         val queueRevision: Long,
         val command: Long,
+        /** Which round of the song on «repeat one» (LibrespotPlayer.turn). */
+        val turn: Int,
     )
     private data class SoloistTrial(val selection: SoloistSelection, val candidate: SoloistPlayer, val device: String?)
     private var cleaningSource: LibrespotPlayer? = null
@@ -1096,6 +1161,43 @@ class PlaybackService : MediaLibraryService() {
     private var heldDownload: SoloistSelection? = null
     private var heldChoice: SoloistDownloads? = null
     private var outputSelections = 0
+
+    // A song changes neither player nor quality halfway because of the network
+    // (21/12, Alessio): the one that was playing it takes it to its end.
+    private data class SoloistSong(val uri: String?, val turn: Int, val choice: SoloistDownloads?)
+    private data class LibrespotSong(val uri: String, val turn: Int?, val choice: SoloistDownloads?)
+
+    /** The song Soloist is playing by right: the network and the choices allowed it when it began. */
+    private var songOnSoloist: SoloistSong? = null
+
+    /** Goes up each time a song on «repeat one» starts over: for the network it is another song. */
+    private var songTurn = 0
+
+    /** The song librespot took over from Soloist for the network's sake; Soloist comes back with the next one. */
+    private var songOnLibrespot: LibrespotSong? = null
+
+    /** Since then Soloist has not been back: it may be ready again in the middle of a later song. */
+    private var awaySinceNetwork = false
+
+    private fun endsOnLibrespot(uri: String?) {
+        songOnLibrespot = uri?.let { LibrespotSong(it, (librespot ?: parkedSpotify)?.turn, soloistLink.downloadChoice) }
+        awaySinceNetwork = uri != null
+    }
+
+    private fun stillOnLibrespot(selection: SoloistSelection): Boolean {
+        // Another round of a song on repeat is another song here: Soloist comes back with it (A-8).
+        val held = songOnLibrespot?.takeIf { it.uri == selection.uri && it.turn == selection.turn }
+        if (held != null && held.choice == soloistLink.downloadChoice) return true
+        songOnLibrespot = null
+        if (held != null) {
+            // The listener has just chosen otherwise for the songs on the phone: that counts at once.
+            awaySinceNetwork = false
+            return false
+        }
+        if (!awaySinceNetwork || selection.source.currentPosition < SONG_BEGUN_MS) return false
+        endsOnLibrespot(selection.uri)
+        return true
+    }
 
     private suspend fun <T> withOutputSelection(action: suspend () -> T): T {
         transportIntent()
@@ -1138,7 +1240,7 @@ class PlaybackService : MediaLibraryService() {
     private fun sourceSelection(source: LibrespotPlayer): SoloistSelection? {
         val uri = source.currentMediaItem?.mediaId ?: return null
         return SoloistSelection(source, uri, source.currentMediaItemIndex, source.mediaItemCount,
-            source.queueRevision, commandRevision)
+            source.queueRevision, commandRevision, source.turn)
     }
 
     /** Runs with the same account lock as a user selection, transfer or logout. */
@@ -1218,14 +1320,28 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         if (playerKind == PlayerKind.SOLOIST) {
-            if (!soloistLink.playsNow.value || onDisk) {
-                noteReturn(if (onDisk) "using download" else "Soloist cannot play now")
-                val elsewhere = onDisk && RemoteConnect.anotherDeviceNow((player as SoloistPlayer).localDevice)
+            val song = SoloistSong(uri, songTurn, soloistLink.downloadChoice)
+            // The song goes on where it is, even when the network now asks for
+            // the copy: only its silence takes it away (watchSoloist). Not for a
+            // paused one, which nobody hears change, nor for a new choice.
+            val goesOn = stream && song == songOnSoloist
+            val newQuality = soloistLink.qualityWaits && songOnSoloist != null && song != songOnSoloist
+            if (!soloistLink.playsNow.value || onDisk && !goesOn || newQuality) {
+                noteReturn(when {
+                    onDisk -> "using download"
+                    newQuality -> "another quality for this network"
+                    else -> "Soloist cannot play now"
+                })
+                val elsewhere = (onDisk || newQuality) && soloistLink.anotherDevice((player as SoloistPlayer).localDevice)
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
                 if (onDisk && !elsewhere) {
                     heldDownload = librespot?.let(::sourceSelection)
                     heldChoice = choice
                 }
+                if ((onDisk && stream || newQuality) && !elsewhere) endsOnLibrespot(uri)
+            } else {
+                awaySinceNetwork = false
+                if (!onDisk) songOnSoloist = song
             }
             return
         }
@@ -1239,7 +1355,8 @@ class PlaybackService : MediaLibraryService() {
         if (failed != null && (librespot !== failed.source || failed.source.queueRevision != failed.queueRevision ||
                 commandRevision != failed.command)
         ) failedSoloistSelection = null
-        if (selection == null || selection == failedSoloistSelection || selection == heldDownload) return
+        if (selection == null || selection == failedSoloistSelection || selection == heldDownload ||
+            stillOnLibrespot(selection)) return
 
         val source = selection.source
         // Do not install a paused candidate over a recently cancelled
@@ -1306,6 +1423,281 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
+    }
+
+    /** Since music was last heard from Soloist with a network there, there has been none for a while. */
+    private var soloistSawNoNetwork = false
+
+    /** Asks the account who has the music now ([AccountWord]). A field for the tests. */
+    private var accountAnew: suspend () -> Boolean = { AccountWord.anew() }
+
+    /** When the account last answered that question, and the question on its way. */
+    private var accountSaidAt = 0L
+    private var accountQuestion: Job? = null
+
+    /** Soloist is to be left, and the account has not said yet that the music may go on here: a wait like the others (A2-3). */
+    private var leavingUnanswered = false
+
+    /**
+     * Whether the account has said who has the music after [since]; asked if it
+     * has not. Nothing starts by itself after a gap before that (A-6).
+     */
+    private fun accountSaidSince(since: Long): Boolean {
+        if (accountSaidAt > since) return true
+        if (accountQuestion?.isActive != true) accountQuestion = scope.launch {
+            if (accountAnew()) accountSaidAt = android.os.SystemClock.elapsedRealtime() else delay(ACCOUNT_AGAIN_MS)
+        }
+        return false
+    }
+
+    /**
+     * While Soloist is in front: is it heard, and if not, what then (R-6 and the
+     * silent half of R-5)? [SoloistSilence] decides; here it is asked, more
+     * often while the network is away or the copy is due, since what it finds
+     * then is the end of the music in memory. Ends by itself with [front].
+     */
+    private fun watchSoloist(front: SoloistPlayer) {
+        val silence = SoloistSilence(android.os.SystemClock::elapsedRealtime)
+        songOnSoloist = null
+        soloistSawNoNetwork = false
+        leavingUnanswered = false
+        scope.launch {
+            var written = -1L
+            // The last moment with music, or without a network: what the account said before it is old.
+            var gapAt = android.os.SystemClock.elapsedRealtime()
+            var lastAt = 0L
+            // The stop being asked about, and when the asking began.
+            var stop: Long? = null
+            var stopAskedAt = 0L
+            // The song, the network it began on, and whether it is on another since (D-1).
+            var song: String? = null
+            var songNetwork = soloistLink.networkNow
+            var networkMoved = false
+            var command = commandRevision
+            while (player === front) {
+                // The phone may have slept through the end of the wait: looked at before anything resumes.
+                endOverdueWait()
+                val network = soloistLink.networkPresent
+                // Past the end of a song, the one that is to come (A-1).
+                val uri = front.awaitedSong
+                val copy = soloistLink.trackKind(uri) == TrackKind.DOWNLOADED
+                val wantsCopy = copy && !soloistLink.canStreamDownload()
+                val heard = soloistLink.audioWriteRevision
+                if (!network) soloistSawNoNetwork = true
+                else if (heard != written) soloistSawNoNetwork = false
+                if (heard != written || !network) gapAt = android.os.SystemClock.elapsedRealtime()
+                written = heard
+                if (uri != song) {
+                    song = uri
+                    songNetwork = soloistLink.networkNow
+                    networkMoved = false
+                } else if (soloistLink.networkNow != songNetwork) networkMoved = true
+                if (stop != front.stopInDoubt) stopAskedAt = android.os.SystemClock.elapsedRealtime()
+                stop = front.stopInDoubt
+                stop?.let { settleStop(front, since = it, askedAt = stopAskedAt, networkMoved) }
+                // A PC may have the music by now: then it stays there, and this phone shows it.
+                if (network && front.waitsToResume && front.stopInDoubt == null && accountSaidSince(gapAt)) {
+                    if (soloistLink.anotherDevicePlays(front.localDevice)) leaveSilentSoloist(front, forCopy = false)
+                    else front.resumeStarved()
+                }
+                // Nobody says that a song on repeat has started over: its place does.
+                val at = front.currentPosition
+                if (front.repeatMode == Player.REPEAT_MODE_ONE && command == commandRevision &&
+                    lastAt > at + SONG_AGAIN_MS && at < SONG_AGAIN_MS
+                ) {
+                    songTurn++
+                    soloistChanges.trySend(Unit)
+                }
+                lastAt = at
+                command = commandRevision
+                val found = silence.update(SoloistSilence.Facts(
+                    wanted = front.playbackRequested && !front.awaitingFocusResume,
+                    written = heard, network = network, copy = copy, copyPreferred = wantsCopy,
+                    starting = front.awaitingPlayback,
+                ))
+                // A pause of somebody's is not to be answered with a copy: it is settled in a moment.
+                val step = if (front.stopInDoubt != null) SoloistSilence.Step.NOTHING else found
+                if (step == SoloistSilence.Step.LEAVE || step == SoloistSilence.Step.WAIT && !network) front.goToAwaitedSong()
+                front.waitingForNetwork = step == SoloistSilence.Step.WAIT
+                // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
+                leavingUnanswered = step == SoloistSilence.Step.LEAVE && !copy && !accountSaidSince(gapAt)
+                noteWaiting()
+                if (step == SoloistSilence.Step.LEAVE && !leavingUnanswered) leaveSilentSoloist(front, forCopy = copy)
+                val closely = front.playbackRequested &&
+                    (!network || wantsCopy || step != SoloistSilence.Step.NOTHING || front.waitsToResume)
+                delay(if (closely) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
+            }
+        }
+    }
+
+    /**
+     * Soloist stopped after a silence, with a network there (A2-6): who stopped
+     * it? An account that answers within [SOMEBODYS_STOP_MS] is one that can be
+     * reached, and so could whoever pressed pause on a PC while a song was
+     * loading. No answer, or a network that has been away since the last music,
+     * is the gap. So is one that has changed during the song: out of the house
+     * on a Wi-Fi that brought nothing any more, Android goes over to mobile data
+     * without a word, the account answers at once from there, and the music
+     * stayed still for good (D-1, 22/12). A pause to press twice costs less.
+     */
+    private fun settleStop(front: SoloistPlayer, since: Long, askedAt: Long, networkMoved: Boolean) {
+        if (soloistSawNoNetwork || networkMoved) return front.stopWasTheGap()
+        val said = accountSaidSince(since)
+        val took = (if (said) accountSaidAt else android.os.SystemClock.elapsedRealtime()) - askedAt
+        when {
+            took >= SOMEBODYS_STOP_MS -> front.stopWasTheGap()
+            said -> front.believeStop()
+        }
+    }
+
+    /** The song goes on from librespot, from where the music stopped: its copy, or the same stream asked for anew. */
+    private suspend fun leaveSilentSoloist(front: SoloistPlayer, forCopy: Boolean) {
+        val ticket = accountLifecycle.generation
+        accountLifecycle.runCurrent(ticket) {
+            // A pause, a call or another choice may have come while waiting for the lock.
+            if (player !== front || !front.playbackRequested || front.awaitingFocusResume) return@runCurrent
+            val elsewhere = soloistLink.anotherDevicePlays(front.localDevice)
+            val song = front.currentMediaItem?.mediaId
+            noteReturn((if (forCopy) "no more music, using download" else "silent") + " network=${soloistLink.networkPresent}")
+            pendingSoloistTransfer = false
+            swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
+            if (!elsewhere) {
+                endsOnLibrespot(song)
+                if (forCopy) {
+                    heldDownload = librespot?.let(::sourceSelection)
+                    heldChoice = soloistLink.downloadChoice
+                }
+            }
+            // It did not get over the change of network by itself: a new run reads the new name servers.
+            if (!forCopy || soloistLink.networkPresent) soloistLink.restartSilent()
+        }
+    }
+
+    /** Android's word on the network, for what is said while librespot is in front ([watchForNetwork]). */
+    @Volatile private var networkWorks = true
+    private var waitingLock: android.os.PowerManager.WakeLock? = null
+
+    /**
+     * «In attesa della rete»: the music is wanted, none comes, and a network is
+     * what is missing. With a network there it says that the song does not load,
+     * which is the truth of it (B-10).
+     *
+     * One wait goes from the last music heard to the next, or to a pause,
+     * however many tries it holds. The phone is kept awake for its first
+     * minutes, or the music would not start again before somebody turned the
+     * screen on; once for each wait, not for each try, which on a network that
+     * lets nothing through kept it awake for good (A-12). And it has an end
+     * ([NetworkWait.LIMIT_MS]).
+     */
+    private fun noteWaiting() {
+        val front = player
+        val wanted = when (front) {
+            is SoloistPlayer -> front.playbackRequested && !front.awaitingFocusResume
+            is LibrespotPlayer -> front.isLocalPlaybackRequested
+            else -> false
+        }
+        val waits = wanted && when (front) {
+            is SoloistPlayer -> front.waitingForNetwork || front.waitsToResume && front.stopInDoubt == null || leavingUnanswered
+            is LibrespotPlayer -> front.waitingForSong ||
+                !networkWorks && front.playbackState == Player.STATE_BUFFERING
+            else -> false
+        }
+        val heard = when (front) {
+            is SoloistPlayer -> soloistLink.soloist.audioBridge.quietMs < SoloistSilence.DRY_MS
+            else -> front.isPlaying
+        }
+        // A call or an alarm holds the music, and not its hour (A2-11).
+        val interrupted = when (front) {
+            is SoloistPlayer -> front.awaitingFocusResume
+            is LibrespotPlayer -> front.awaitingFocusResume
+            else -> false
+        }
+        if (heard || !wanted && !interrupted) endWait() else if (waits && waitingSince == 0L) beginWait()
+        val missing = if (waits) missingNow() else null
+        gaveUp = gaveUp?.takeIf { !wanted && it.song == front.currentMediaItem?.mediaId }
+        val line = waitWords(missing)
+        parkedSpotify?.statusLine = null
+        when (front) {
+            is SoloistPlayer -> front.statusLine = line
+            is LibrespotPlayer -> front.statusLine = line
+        }
+        NetworkWait.set(missing)
+    }
+
+    private fun missingNow() =
+        if (if (player is SoloistPlayer) soloistLink.networkPresent else networkWorks) NetworkWait.Missing.SONG
+        else NetworkWait.Missing.NETWORK
+
+    /** The wait that ended by its limit, and the song it left there with Play to press: why, in the place of the
+     * wait's own words, until that Play or another song. */
+    private class GaveUp(val song: String?, val missing: NetworkWait.Missing)
+    private var gaveUp: GaveUp? = null
+
+    /** Since when the music wanted has not come, on the clock that goes on while the phone sleeps; 0 when it has. */
+    private var waitingSince = 0L
+    private var waitEnd: Job? = null
+
+    private fun beginWait() {
+        waitingSince = android.os.SystemClock.elapsedRealtime()
+        stayAwake(WAIT_AWAKE_MS)
+        waitEnd = scope.launch {
+            delay(NetworkWait.LIMIT_MS)
+            endOverdueWait()
+        }
+    }
+
+    private fun endWait() {
+        if (waitingSince == 0L) return
+        waitingSince = 0L
+        waitEnd?.cancel()
+        stayAwake(0)
+    }
+
+    private fun waitIsOver() = waitingSince != 0L &&
+        android.os.SystemClock.elapsedRealtime() - waitingSince >= NetworkWait.LIMIT_MS
+
+    /** True when the wait had gone on for too long, and has ended here: nothing is to start by itself any more. */
+    private fun endOverdueWait(): Boolean {
+        if (!waitIsOver()) return false
+        android.util.Log.i(TAG, "no music for ${NetworkWait.LIMIT_MS / 60_000} minutes: it is not waited for any longer")
+        val missing = NetworkWait.missing.value ?: missingNow()
+        pauseApplicationPlayer()
+        gaveUp = GaveUp(player.currentMediaItem?.mediaId, missing)
+        noteWaiting()
+        return true
+    }
+
+    /** The one line about the wait, for the notification and the locked screen: the wait's, or how it ended. */
+    private fun waitWords(missing: NetworkWait.Missing?): String? {
+        val ended = gaveUp?.missing
+        val words = when (ended ?: missing) {
+            null -> return null
+            NetworkWait.Missing.NETWORK ->
+                if (ended != null) dev.lelonio.square.R.string.rete_non_tornata else dev.lelonio.square.R.string.rete_in_attesa
+            NetworkWait.Missing.SONG ->
+                if (ended != null) dev.lelonio.square.R.string.rete_brano_non_caricato else dev.lelonio.square.R.string.rete_brano_riprovo
+        }
+        return container.language.wrap(this).getString(words)
+    }
+
+    /**
+     * What the notification says changes with nothing changing in the player: a
+     * setting of the watch, the wait for the network. Media3 draws it again for
+     * its own reasons only; `onUpdateNotification`, called from here, was a
+     * mark and no more (A-4, 22/12).
+     */
+    private fun redrawNotificationWhenItsWordsChange() {
+        scope.launch { container.wearBridge.notificationRefresh.collect { triggerNotificationUpdate() } }
+        scope.launch { NetworkWait.missing.drop(1).collect { triggerNotificationUpdate() } }
+    }
+
+    private fun stayAwake(ms: Long) {
+        runCatching {
+            val lock = waitingLock ?: getSystemService(android.os.PowerManager::class.java)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "fluidify:rete")
+                .also { it.setReferenceCounted(false); waitingLock = it }
+            if (ms > 0) lock.acquire(ms) else if (lock.isHeld) lock.release()
+        }.onFailure { android.util.Log.w(TAG, "wake lock: ${it.javaClass.simpleName}") }
     }
 
     private fun abortSoloistTrial() {
@@ -1417,55 +1809,86 @@ class PlaybackService : MediaLibraryService() {
                         // that swap branch does not suspend or tear down the native engine.
                         lease.requireCurrent()
                         videoPermit.check()
-                        videoNetworkPermit = videoPermit
-                        videoOwnerAlive.set(false)
-                        videoOwnerAlive = java.util.concurrent.atomic.AtomicBoolean(true)
-                        val owner = videoOwnerAlive
-                        videoNetworkOwner = { owner.get() && accountLifecycle.current(ticket) }
-                        swapPlayerOwned(PlayerKind.VIDEO, restore = false)
-                        if (!currentCommand()) throw CancellationException("Video command changed")
-                        videoPermit.admit {
-                            player.setMediaItem(item)
-                            player.prepare()
-                            player.seekTo(request.positionMs)
-                            // Switching the picture does not turn a paused selection into PLAY.
-                            player.playWhenReady = selection.playWhenReady
-                            SpotifyVideoMode.setManifest(manifest)
-                            SpotifyVideoMode.setEnabled(true)
-                            installed = true
+                        showVideoOwned(item, manifest, request.positionMs, selection.playWhenReady, videoPermit, ticket) {
+                            if (!currentCommand()) throw CancellationException("Video command changed")
                         }
-                        parkedSpotify?.let { spotify ->
-                            VideoPlaybackQueue.show(VideoQueueOwner(spotify, ticket,
-                                handOver = ::handOverVideoQueue, changed = ::savePlayback))
-                        }
+                        installed = true
                     }
                 } finally {
                     if (!installed) file?.delete()
                 }
             }
-            is SpotifyVideoMode.Request.Skip, is SpotifyVideoMode.Request.Listen -> {
+            is SpotifyVideoMode.Request.Skip, is SpotifyVideoMode.Request.Listen, is SpotifyVideoMode.Request.Ended -> {
                 if (playerKind != PlayerKind.VIDEO) return
-                val wantedPlay = player.playWhenReady
                 accountLifecycle.exclusive {
                     if (!currentCommand() || playerKind != PlayerKind.VIDEO) return@exclusive
-                    SpotifyVideoMode.setEnabled(false)
-                    SpotifyVideoMode.setManifest(null)
-                    swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
-                    if (!currentCommand()) return@exclusive
-                    when (request) {
-                        is SpotifyVideoMode.Request.Skip -> {
-                            if (request.forward) player.seekToNext() else player.seekToPrevious()
-                            player.playWhenReady = wantedPlay
-                        }
-                        is SpotifyVideoMode.Request.Listen -> {
-                            player.seekTo(request.positionMs)
-                            player.playWhenReady = wantedPlay
-                        }
-                        else -> Unit
-                    }
+                    leaveVideoOwned(request, ::currentCommand)
                 }
             }
         }
+    }
+
+    /**
+     * Puts [item], a song's video, in the place of the song, with the account's
+     * lock. The song's player is parked behind it with its queue. [admitted] is
+     * asked last, and throws if somebody has chosen otherwise meanwhile.
+     */
+    private suspend fun showVideoOwned(item: androidx.media3.common.MediaItem, manifest: VideoManifest?, at: Long, play: Boolean,
+        permit: SpotifyNetworkPolicy.Permit, ticket: Long, admitted: () -> Unit) {
+        videoNetworkPermit = permit
+        videoOwnerAlive.set(false)
+        videoOwnerAlive = java.util.concurrent.atomic.AtomicBoolean(true)
+        val owner = videoOwnerAlive
+        videoNetworkOwner = { owner.get() && accountLifecycle.current(ticket) }
+        (player as? SoloistPlayer)?.let { soloist ->
+            // Silent, and then parked with the queue Soloist was playing: the video shows
+            // that queue, and gives it back ([leaveVideoOwned]).
+            soloist.pause()
+            swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+        }
+        swapPlayerOwned(PlayerKind.VIDEO, restore = false)
+        permit.admit {
+            admitted()
+            player.setMediaItem(item)
+            player.prepare()
+            player.seekTo(at)
+            // Switching the picture does not turn a paused selection into PLAY.
+            player.playWhenReady = play
+            SpotifyVideoMode.setManifest(manifest)
+            SpotifyVideoMode.setEnabled(true)
+        }
+        parkedSpotify?.let { spotify ->
+            VideoPlaybackQueue.show(VideoQueueOwner(spotify, ticket,
+                handOver = ::handOverVideoQueue, changed = ::savePlayback))
+        }
+    }
+
+    /**
+     * From the video back to the song: the same one at the same place, or the
+     * one the skip or the end of the video leads to, on the player that would
+     * play it now. Soloist takes its queue back directly (R-10), without a few
+     * seconds of librespot in between.
+     */
+    private suspend fun leaveVideoOwned(request: SpotifyVideoMode.Request, current: () -> Boolean) {
+        val parked = parkedSpotify ?: return
+        val to = afterVideo(request, parked, player.currentPosition.coerceAtLeast(0), player.playWhenReady)
+        val uri = if (to.index in 0 until parked.mediaItemCount) parked.getMediaItemAt(to.index).mediaId else null
+        if (uri != null && soloistLink.wantsSoloist(uri)) {
+            val items = (0 until parked.mediaItemCount).map(parked::getMediaItemAt)
+            val candidate = soloistLink.newPlayer(mainLooper)
+            try {
+                candidate.stageHandover(items, to.index, to.positionMs,
+                    SoloistPlayer.contextOf(items).takeUnless { parked.shuffleModeEnabled },
+                    parked.shuffleModeEnabled, parked.repeatMode, queue?.shuffleOrder)
+                swapPlayerOwned(PlayerKind.SOLOIST, restore = false, preparedSoloist = candidate)
+            } finally { if (player !== candidate) candidate.release() }
+            if (current() && to.play) player.play()
+            return
+        }
+        swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+        if (!current()) return
+        player.seekTo(to.index, to.positionMs)
+        player.playWhenReady = to.play
     }
 
     private fun handOverVideoQueue(snapshot: DisplayedPlaybackQueue, selected: (androidx.media3.common.Player) -> Unit) {
@@ -1473,8 +1896,6 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             accountLifecycle.runCurrent(ticket) {
                 if (!snapshot.isCurrent() || playerKind != PlayerKind.VIDEO) return@runCurrent
-                dev.lelonio.square.backend.spotify.SpotifyVideoMode.setEnabled(false)
-                dev.lelonio.square.backend.spotify.SpotifyVideoMode.setManifest(null)
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = false)
                 selected(player)
             }
@@ -1512,19 +1933,15 @@ class PlaybackService : MediaLibraryService() {
         } else {
             PlayerKind.SPOTIFY
         }
+        // A song chosen anew owes nothing to the one the network had moved. Chosen while Soloist
+        // waits to start again for this network, it is librespot's to its end.
+        songOnLibrespot = null
+        awaySinceNetwork = false
+        if (wanted == PlayerKind.SPOTIFY && firstUri != null && soloistLink.playsNow.value &&
+            (soloistLink.qualityWaits || !soloistLink.networkPresent)
+        ) endsOnLibrespot(firstUri)
         if (wanted == playerKind) return
 
-        // Leaving the video behind, if that is what was in front.
-        //
-        // Choosing a song somewhere else while a video plays is a choice to
-        // listen to that song: the player swapped underneath, but the screen was
-        // never told the video had ended, so it went on drawing the video's slot
-        // — a black rectangle over a song that was playing perfectly well, with
-        // the switch back to audio pointing at a video that no longer existed.
-        if (playerKind == PlayerKind.VIDEO) {
-            dev.lelonio.square.backend.spotify.SpotifyVideoMode.setEnabled(false)
-            dev.lelonio.square.backend.spotify.SpotifyVideoMode.setManifest(null)
-        }
         // Nothing to put back: the queue that caused this swap is about to be
         // set on the new player by the session itself.
         swapPlayer(wanted, restore = false)
@@ -1541,6 +1958,10 @@ class PlaybackService : MediaLibraryService() {
                     AudioEffects.speed.value,
                     AudioEffects.pitch.value,
                 )
+                built.addListener(SkipBrokenFiles(built) {
+                    android.widget.Toast.makeText(this, container.language.wrap(this)
+                        .getString(dev.lelonio.square.R.string.rete_file_non_leggibile), android.widget.Toast.LENGTH_SHORT).show()
+                })
             }
         }
 
@@ -1588,15 +2009,23 @@ class PlaybackService : MediaLibraryService() {
                     // player, on to the next track.
                     built.addListener(object : androidx.media3.common.Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
-                            if (state != androidx.media3.common.Player.STATE_ENDED) return
+                            if (state == androidx.media3.common.Player.STATE_ENDED) leave { SpotifyVideoMode.Request.Ended() }
+                        }
+
+                        // A video that cannot go on, most often for want of a network: the song
+                        // from the same place, which knows how to wait for one, or has a copy
+                        // (A-15). The player of the video only stopped, and nothing came after.
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            android.util.Log.w(TAG, "the video cannot go on: ${error.errorCodeName}")
+                            leave { SpotifyVideoMode.Request.Listen(built.currentPosition.coerceAtLeast(0)) }
+                        }
+
+                        private fun leave(request: () -> SpotifyVideoMode.Request) {
                             if (playerKind != PlayerKind.VIDEO || player !== built) return
                             scope.launch {
                                 if (player !== built || playerKind != PlayerKind.VIDEO) return@launch
                                 runCatching {
-                                    playVideoRequest(
-                                        dev.lelonio.square.backend.spotify.SpotifyVideoMode
-                                            .Request.Skip(forward = true),
-                                    )
+                                    playVideoRequest(request())
                                 }.onFailure {
                                     android.util.Log.w(TAG, "after the video: $it")
                                 }
@@ -1644,10 +2073,9 @@ class PlaybackService : MediaLibraryService() {
         NativeBridge.setAudioOutput(audioOutput)
 
         // Reverb is not part of the Player interface, so it arrives here
-        // rather than through the media session.
-        scope.launch {
-            AudioEffects.reverb.collect(audioOutput::setReverbAmount)
-        }
+        // rather than through the media session. What it becomes later is
+        // followed once for all, in onCreate (R-26).
+        audioOutput.setReverbAmount(AudioEffects.reverb.value)
         playerKind = PlayerKind.SPOTIFY
         return built
     }
@@ -1656,12 +2084,49 @@ class PlaybackService : MediaLibraryService() {
         engine.onUnknownTrack = { uri -> scope.launch {
             accountLifecycle.runCurrent(ticket) { adoptPlayingTrack(uri) }
         } }
+        // Parked behind a file or a video, it may still be started from a PC (R-1).
+        engine.onEnginePlaying = { uri ->
+            phoneVolume.onPlaying()
+            // A song that starts over changes nothing Media3 tells of, and may be Soloist's to play.
+            if (engine === librespot) soloistChanges.trySend(Unit)
+            if (engine === parkedSpotify && playerKind != PlayerKind.SOLOIST) scope.launch {
+                yield() // the event that says so is still being applied
+                // Or it is the last word of the song paused a moment ago to make room for the file.
+                val since = android.os.SystemClock.elapsedRealtime() - parkedAt
+                if (since < PARKED_ECHO_MS) delay(PARKED_ECHO_MS - since)
+                accountLifecycle.runCurrent(ticket) { bringEngineForward(engine, uri) }
+            }
+        }
+        engine.onWaitingForSong = ::noteWaiting
+        engine.waitIsOver = ::waitIsOver
+        engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
             scope.launch { accountLifecycle.runCurrent(ticket) {
                 if (SpotifyNetworkPolicy.isCurrent(revision)) onSessionOutcome(outcome)
             } }
         }
+    }
+
+    /** The volume another device sees and moves, while librespot plays here (R-11). */
+    private val phoneVolume by lazy { ConnectPhoneVolume(this, scope) }
+
+    /** When the engine was last parked behind a file or a video, paused. */
+    private var parkedAt = 0L
+
+    /**
+     * The engine plays although a file or a video is in front: somebody chose a
+     * song on this phone from another device (R-1). One thing plays, and it is
+     * what was chosen last: the engine comes to the front, the file stops, and
+     * the notification and the headset command what is heard.
+     */
+    private suspend fun bringEngineForward(engine: LibrespotPlayer, uri: String) {
+        if (engine !== parkedSpotify || !engine.isLocalPlaybackRequested ||
+            playerKind != PlayerKind.LOCAL && playerKind != PlayerKind.VIDEO
+        ) return
+        android.util.Log.i(TAG, "the engine was started from another device: it comes to the front")
+        swapPlayerOwned(PlayerKind.SPOTIFY, restore = false)
+        if (queue?.items.orEmpty().none { it.uri == uri }) adoptPlayingTrack(uri)
     }
 
     /** The service owns this even while bound and while Spotify is parked. */
@@ -1675,6 +2140,8 @@ class PlaybackService : MediaLibraryService() {
         soloistLink.retiredPlays.clear()
         reclaimSoloistSelection = null
         pendingSoloistTransfer = false
+        songOnSoloist = null
+        songOnLibrespot = null
         closeNativePolicyBinding()
         engineUp = false
         sleepJob?.cancel()
@@ -1682,6 +2149,7 @@ class PlaybackService : MediaLibraryService() {
         val spotify = librespot ?: parkedSpotify
         spotify?.onSession = null
         spotify?.onUnknownTrack = null
+        spotify?.onEnginePlaying = null
         pauseApplicationPlayer()
         spotify?.recordAirPodsApplicationCommand()
         spotify?.pause()
@@ -1728,6 +2196,7 @@ class PlaybackService : MediaLibraryService() {
         closeNativePolicyBinding()
         stale.onSession = null
         stale.onUnknownTrack = null
+        stale.onEnginePlaying = null
         engineUp = false
         container.downloadQueue.stopAndJoin()
         container.wearBridge.files.stopAndJoin()
@@ -1765,6 +2234,14 @@ class PlaybackService : MediaLibraryService() {
         }
         if (kind != PlayerKind.VIDEO) videoOwnerAlive.set(false)
         if (kind != PlayerKind.VIDEO) VideoPlaybackQueue.clear()
+        if (kind != PlayerKind.VIDEO && playerKind == PlayerKind.VIDEO) {
+            // The screens are told here, whoever takes the video's place (A-5): a song chosen
+            // elsewhere in the app, one sent from a PC, this phone picked in the list of devices.
+            // Told by each of them, one was forgotten: the video's slot stayed there, a black
+            // rectangle over a song that was playing perfectly well, with buttons that did nothing.
+            SpotifyVideoMode.setEnabled(false)
+            SpotifyVideoMode.setManifest(null)
+        }
         detachAirPodsPlayer()
         // Only a player with something in it has anything to save, and saving
         // an empty one does not write nothing: it clears the store. At startup
@@ -1802,7 +2279,10 @@ class PlaybackService : MediaLibraryService() {
         if (parking) {
             // Going to Soloist, librespot's song goes on until Soloist is heard,
             // then fades out (SoloistLink.onSoloistFront): no silence between.
-            if (kind != PlayerKind.SOLOIST) runCatching { player.playWhenReady = false }
+            if (kind != PlayerKind.SOLOIST) {
+                runCatching { player.playWhenReady = false }
+                parkedAt = android.os.SystemClock.elapsedRealtime()
+            }
             parkedSpotify = librespot
             librespot = null
             playerKind = kind
@@ -1816,22 +2296,7 @@ class PlaybackService : MediaLibraryService() {
             if (restore) restoreTimeline()
             followReverb()
             observeForSaving()
-            if (kind == PlayerKind.SOLOIST) {
-                val parked = checkNotNull(parkedSpotify)
-                if (preparedSoloist == null && !parked.isMirroring) {
-                    (player as SoloistPlayer).inheritManualQueue(parked)
-                }
-                // Trial audio is already confirmed. For a fresh selection or external
-                // transfer, only a successful write can authorize fading the old audio.
-                soloistLink.onSoloistFront(
-                    parked = parked,
-                    audible = preparedSoloist != null && preparedSoloist.playWhenReady,
-                    current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
-                    fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
-                    onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
-                    front = player as SoloistPlayer,
-                )
-            }
+            if (kind == PlayerKind.SOLOIST) onSoloistInFront(checkNotNull(parkedSpotify), preparedSoloist)
             return
         }
 
@@ -1844,13 +2309,15 @@ class PlaybackService : MediaLibraryService() {
                 player.clearMediaItems()
             }
             runCatching { player.release() }
-            player = buildPlayer(kind)
+            playerKind = kind
+            player = preparedSoloist ?: buildPlayer(kind)
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
             if (restore) restoreTimeline()
             followReverb()
             observeForSaving()
-            if (kind == PlayerKind.SOLOIST) soloistLink.onSoloistFront()
+            // From a file as from librespot (R-13): the songs queued by hand, and the way back if nothing is heard.
+            if (kind == PlayerKind.SOLOIST) onSoloistInFront(parkedEngine, preparedSoloist)
             return
         }
 
@@ -1923,6 +2390,23 @@ class PlaybackService : MediaLibraryService() {
             if (restore) restoreTimeline()
             observeForSaving()
         }
+    }
+
+    /** Soloist is the session's player, over [parked]: what goes with it whoever was in front before. */
+    private fun onSoloistInFront(parked: LibrespotPlayer, preparedSoloist: SoloistPlayer?) {
+        val front = player as SoloistPlayer
+        if (preparedSoloist == null && !parked.isMirroring) front.inheritManualQueue(parked)
+        // Trial audio is already confirmed. For a fresh selection or external
+        // transfer, only a successful write can authorize fading the old audio.
+        soloistLink.onSoloistFront(
+            parked = parked,
+            audible = preparedSoloist != null && preparedSoloist.playWhenReady,
+            current = { playerKind == PlayerKind.SOLOIST && parkedSpotify === parked },
+            fadeOutParked = { action -> audioOutput.fadeOutThen(SoloistLink.FADE_MS, action) },
+            onTimeout = { expected -> returnFromFailedPlay(expected, "no sound after taking over") },
+            front = front,
+        )
+        watchSoloist(front)
     }
 
     /**
@@ -2127,8 +2611,10 @@ class PlaybackService : MediaLibraryService() {
         val contextUri = here?.optString("contextUri").orEmpty()
         val source = dev.lelonio.square.data.playableContext(contextUri)
 
+        // A song that did not load, and is being asked for again: whatever came of it before (C-6).
+        val awaited = engine.awaitedOutside == uri
         val key = "$contextUri|$uri"
-        if (adoptedContext == key) return
+        if (adoptedContext == key && !awaited) return
         adoptedContext = key
 
         // The context first, because it is the whole list in its own order: a
@@ -2159,6 +2645,10 @@ class PlaybackService : MediaLibraryService() {
                     .onFailure { android.util.Log.w(TAG, "cannot read the engine's queue: $it") }
                     .getOrDefault(emptyList())
             }
+            // The engine may have lost its queue with the session. The song is still the one that is awaited.
+            if (awaited && tracks.none { it.uri == uri }) tracks = withContext(Dispatchers.IO) {
+                runCatching { dev.lelonio.square.data.Catalog.tracks(listOf(uri)) }.getOrDefault(emptyList())
+            }
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the engine itself")
         } else {
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the context")
@@ -2169,7 +2659,7 @@ class PlaybackService : MediaLibraryService() {
         // Resolving a long context takes seconds, and in those seconds the
         // listener can have moved on: an answer about a track that is no longer
         // playing would put the screen somewhere the engine has already left.
-        if (engineUri() != uri) {
+        if (if (awaited) engine.awaitedOutside != uri else engineUri() != uri) {
             android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
             return
         }
@@ -2210,7 +2700,9 @@ class PlaybackService : MediaLibraryService() {
      * the queue back afterwards, since the new Connect device has never seen it.
      */
     private fun reconfigureEngine(reason: String) {
-        if (librespot == null || !engineStarted) return
+        // Behind Soloist, a file or a video as well: the engine is up, and plays the next song it is
+        // given with what it was last told (R-8).
+        if (!engineStarted) return
         android.util.Log.i(TAG, "quality: $reason changed, telling the player")
 
         val ticket = accountLifecycle.generation
@@ -2398,6 +2890,17 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** The next command asks for the engine again; see [engineDidNotStart]. */
+    private var engineFailed = false
+
+    /** Without an engine a Play would load for ever: said, and the button back to play (R-23). Rare. */
+    private fun engineDidNotStart(engine: LibrespotPlayer) {
+        engineFailed = true
+        if (!engine.giveUpWaitingForEngine()) return
+        android.widget.Toast.makeText(this, container.language.wrap(this)
+            .getString(dev.lelonio.square.R.string.rete_motore_non_parte), android.widget.Toast.LENGTH_LONG).show()
+    }
+
     private suspend fun connectEngineOwned(restoreQueue: Boolean, ticket: Long) {
         if (!container.spotifySignedIn) return
         val engine = librespot ?: return
@@ -2449,12 +2952,15 @@ class PlaybackService : MediaLibraryService() {
                         }
                     }
                 }
-                if (restoreQueue) restoreQueue()
+                // Without a queue to put back there may still be one chosen before the engine was up (B-9).
+                if (restoreQueue) restoreQueue() else engine.handOverToEngine()
                 observeForSaving()
                 watchConnection()
+                phoneVolume.engineIsUp()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 android.util.Log.e(TAG, "local engine initialization failed", error)
+                engineDidNotStart(engine)
                 return
             }
         }
@@ -2498,6 +3004,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun watchForNetwork() {
         val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        // Read once: Android tells of a network that comes or goes, not of one that was never there (A-13).
+        networkWorks = manager.activeNetwork?.let(manager::getNetworkCapabilities)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        noteWaiting()
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(
                 network: android.net.Network,
@@ -2510,8 +3020,10 @@ class PlaybackService : MediaLibraryService() {
                         android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED,
                     )
                 ) {
+                    onNetworkWorks(false)
                     return
                 }
+                onNetworkWorks(true)
                 if (runCatching { NativeBridge.isConnected }.getOrDefault(false)) return
                 // Not before the engine exists. This fires once as soon as it
                 // is registered, which on a cold start is while the native side
@@ -2532,9 +3044,22 @@ class PlaybackService : MediaLibraryService() {
                     }
                 } }
             }
+
+            override fun onLost(network: android.net.Network) = onNetworkWorks(false)
         }
         runCatching { manager.registerDefaultNetworkCallback(callback) }
             .onSuccess { networkCallback = callback }
+    }
+
+    /** From the network's own thread. A song that could not load is asked for again as soon as one works (R-3). */
+    private fun onNetworkWorks(works: Boolean) {
+        if (networkWorks == works) return
+        networkWorks = works
+        scope.launch {
+            if (works && !endOverdueWait() && NetworkWait.missing.value != null) stayAwake(BACK_AWAKE_MS)
+            if (works) librespot?.retryFailedLoad()
+            noteWaiting()
+        }
     }
 
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
@@ -2671,10 +3196,15 @@ class PlaybackService : MediaLibraryService() {
         saveJob = scope.launch {
             while (true) {
                 delay(SAVE_INTERVAL_MS)
-                if (player.isPlaying) savePlayback()
+                // The list is as the last change left it, and may be thousands of songs long: only
+                // the place has moved (R-25).
+                if (player.isPlaying && !showsAnotherDevice) playbackStore.savePlace(player.currentPosition.coerceAtLeast(0))
             }
         }
     }
+
+    /** The song and the place on screen are a PC's: they are not those of the queue of this phone (B-15). */
+    private val showsAnotherDevice: Boolean get() = (player as? LibrespotPlayer)?.isMirroring == true
 
     /**
      * Snapshots the queue.
@@ -2684,6 +3214,7 @@ class PlaybackService : MediaLibraryService() {
      * the timeline exposes just the current sequence.
      */
     private fun savePlayback() {
+        if (showsAnotherDevice) return
         // Local files own the active timeline even with Spotify parked behind it.
         // Their original timeline and effective shuffle permutation are saved together.
         val queue = queue ?: return saveTimeline()
@@ -2698,7 +3229,7 @@ class PlaybackService : MediaLibraryService() {
                 tracks = queue.originalTracks.map(::toCatalogTrack),
                 manualIndices = if (librespot?.keepsManualQueue == true)
                     queue.originalTracks.indices.filter { queue.originalTracks[it].queued }.toSet() else emptySet(),
-                shuffleOrder = queue.shuffleOrder,
+                shuffleOrder = queue.shuffleOrder?.toList(),
                 index = queue.currentIndex,
                 positionMs = player.currentPosition.coerceAtLeast(0),
                 repeatMode = (librespot ?: parkedSpotify)?.repeatMode ?: player.repeatMode,
@@ -2728,13 +3259,15 @@ class PlaybackService : MediaLibraryService() {
                 artists = creditedArtists(metadata.extras),
                 durationMs = metadata.durationMs ?: 0L,
                 artworkUrl = metadata.artworkUri?.toString(),
-            )
+            ).withRecordOf(metadata)
         }
         val extras = handover.items.getOrNull(handover.index)?.mediaMetadata?.extras
         playbackStore.save(
             SavedPlayback(
                 tracks = tracks,
-                shuffleOrder = null,
+                // Shuffled it was, and shuffled it stays, in the order heard (R-19). The list's own
+                // order is Soloist's to know.
+                shuffleOrder = if (player.shuffleModeEnabled) tracks.indices.toList() else null,
                 index = handover.index,
                 manualIndices = handover.items.indices.filter {
                     handover.items[it].mediaMetadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_PLAY_NEXT) == true
@@ -2790,7 +3323,7 @@ class PlaybackService : MediaLibraryService() {
                 artists = creditedArtists(metadata.extras),
                 durationMs = metadata.durationMs ?: 0L,
                 artworkUrl = metadata.artworkUri?.toString(),
-            )
+            ).withRecordOf(metadata)
         }
         val shuffleOrder = original?.second ?: if (player.shuffleModeEnabled) i05TimelineOrder(player) else null
         val anchorInTimeline = (0 until count).firstOrNull { index ->
@@ -2853,6 +3386,7 @@ class PlaybackService : MediaLibraryService() {
                         androidx.media3.common.MediaMetadata.Builder()
                             .setTitle(track.name)
                             .setArtist(track.artist)
+                            .setAlbumTitle(track.album.ifEmpty { null })
                             .setDurationMs(track.durationMs.takeIf { it > 0 })
                             .setArtworkUri(track.artworkUrl?.let(android.net.Uri::parse))
                             .setExtras(
@@ -2862,6 +3396,8 @@ class PlaybackService : MediaLibraryService() {
                                     track.artistUri?.let {
                                         putString(dev.lelonio.square.ui.EXTRA_ARTIST_URI, it)
                                     }
+                                    track.albumUri?.let { putString(dev.lelonio.square.ui.EXTRA_ALBUM_URI, it) }
+                                    if (track.explicit) putBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT, true)
                                     val credited = track.artists.filter { it.uri != null }
                                     if (credited.isNotEmpty()) {
                                         putStringArrayList(
@@ -2912,8 +3448,17 @@ class PlaybackService : MediaLibraryService() {
         artist = track.artist,
         artistUri = track.artistUri,
         artists = track.artists,
+        albumUri = track.albumUri,
+        explicit = track.explicit,
         durationMs = track.durationMs,
         artworkUrl = track.artworkUri?.toString(),
+    )
+
+    /** The record and the rating, as they came with the song (R-22): lost here, the player asked the network for them. */
+    private fun CatalogTrack.withRecordOf(metadata: androidx.media3.common.MediaMetadata) = copy(
+        album = metadata.albumTitle?.toString().orEmpty(),
+        albumUri = metadata.extras?.getString(dev.lelonio.square.ui.EXTRA_ALBUM_URI),
+        explicit = metadata.extras?.getBoolean(dev.lelonio.square.ui.EXTRA_EXPLICIT) == true,
     )
 
     private fun toQueueTrack(track: CatalogTrack) = PlayQueue.Track(
@@ -2922,6 +3467,8 @@ class PlaybackService : MediaLibraryService() {
         artist = track.artist,
         artistUri = track.artistUri,
         artists = track.artists,
+        albumUri = track.albumUri,
+        explicit = track.explicit,
         durationMs = track.durationMs,
         artworkUri = track.artworkUrl?.let(android.net.Uri::parse),
     )
@@ -2943,7 +3490,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Saved first: this is the last chance to record where the track was,
         // and stopping is what makes the position worth having.
-        runCatching { savePlayback() }
+        runCatching { savePlayback(); playbackStore.sync() }
         // Swiping the app away stops it. The service used to survive a swipe
         // while something was playing, on the grounds that killing audio
         // mid-track is rude, but a player that goes on after its app has been
@@ -2986,6 +3533,10 @@ class PlaybackService : MediaLibraryService() {
         VideoPlaybackQueue.clear()
         detachAirPodsPlayer()
         stopObservingForSaving()
+        endWait()
+        NetworkWait.set(null)
+        stayAwake(0)
+        phoneVolume.close()
         listeningRecorder?.close()
         container.wearBridge.detach()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
@@ -3006,6 +3557,7 @@ class PlaybackService : MediaLibraryService() {
         val dyingPlayer = player
         session = null
         if (!accountLifecycle.blocked) runCatching { savePlayback() }
+        runCatching { playbackStore.sync() }
         scope.cancel()
         ownershipScope.launch {
             try {
@@ -3038,6 +3590,29 @@ class PlaybackService : MediaLibraryService() {
 
         /** How long the account must say "elsewhere" before Soloist's player gives way (S5). */
         private const val SOLOIST_ELSEWHERE_MS = 1_500L
+
+        /** How often Soloist's silence is looked for: with no network or the copy due, and otherwise. */
+        private const val SOLOIST_WATCH_MS = 250L
+        private const val SOLOIST_WATCH_IDLE_MS = 1_000L
+
+        /** After the account has not said who has the music, how long before it is asked again. */
+        private const val ACCOUNT_AGAIN_MS = 1_000L
+
+        /** An account that answers this soon is there, and a stop of Soloist's is somebody's. */
+        private const val SOMEBODYS_STOP_MS = 2_000L
+
+        /** A song back within this of its start, from further on, has started over. */
+        private const val SONG_AGAIN_MS = 3_000L
+
+        /** Past this a song has begun: moved to Soloist now, it would change quality halfway. */
+        private const val SONG_BEGUN_MS = 10_000L
+
+        /** The engine parked behind a file may still say, for this long, that its song plays. */
+        private const val PARKED_ECHO_MS = 1_500L
+
+        /** How long the phone stays awake waiting for a network, and once there is one again. */
+        private const val WAIT_AWAKE_MS = 10 * 60_000L
+        private const val BACK_AWAKE_MS = 60_000L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null
@@ -3092,6 +3667,9 @@ class PlaybackService : MediaLibraryService() {
         /** How close a song has to have been for a change of track to be its end. */
         private const val END_NEAR_MS = 2_500L
 
+        /** And in a Mix playlist, when nobody asked for the change. */
+        private const val MIX_NEAR_MS = 30_000L
+
         /** One step of a fade through the engine's volume. */
         private const val ENGINE_FADE_STEP_MS = 50L
 
@@ -3138,6 +3716,43 @@ class PlaybackService : MediaLibraryService() {
                 Intent(context, PlaybackService::class.java).setAction(ACTION_CONNECT)
                     .putExtra(EXTRA_NETWORK_REVISION, revision),
             )
+        }
+    }
+}
+
+/** Where the music goes on once the video is left. */
+internal data class AfterVideo(val index: Int, val positionMs: Long, val play: Boolean)
+
+/**
+ * [queue] is the player parked behind the video, with the list the listener is
+ * in. A video that ends is a song that ended (R-9): on «repeat one» it starts
+ * over, and after the last song of the list nothing plays. It used to go to the
+ * next one in the first case, and back to the middle of the same in the second.
+ */
+internal fun afterVideo(request: SpotifyVideoMode.Request, queue: Player, videoMs: Long, playing: Boolean): AfterVideo {
+    val here = queue.currentMediaItemIndex
+    val unset = androidx.media3.common.C.INDEX_UNSET
+    // Next and previous are about the list, whatever «repeat one» says of the song.
+    fun beside(forward: Boolean): Int {
+        val mode = if (queue.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else queue.repeatMode
+        val timeline = queue.currentTimeline
+        if (here !in 0 until timeline.windowCount) return unset
+        return if (forward) timeline.getNextWindowIndex(here, mode, queue.shuffleModeEnabled)
+            else timeline.getPreviousWindowIndex(here, mode, queue.shuffleModeEnabled)
+    }
+    return when (request) {
+        is SpotifyVideoMode.Request.Skip -> {
+            val to = beside(request.forward)
+            when {
+                to != unset -> AfterVideo(to, 0L, playing)
+                request.forward -> AfterVideo(here, videoMs, playing)
+                else -> AfterVideo(here, 0L, playing)
+            }
+        }
+        is SpotifyVideoMode.Request.Listen -> AfterVideo(here, request.positionMs.coerceAtLeast(0), playing)
+        else -> {
+            val to = if (queue.repeatMode == Player.REPEAT_MODE_ONE) here else beside(forward = true)
+            if (to != unset) AfterVideo(to, 0L, playing) else AfterVideo(here, 0L, play = false)
         }
     }
 }

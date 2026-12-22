@@ -17,6 +17,7 @@ import dev.lelonio.square.playback.PlayQueue
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.protocol.AckErrors
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,6 +54,9 @@ class LocalQueueTest {
     private class ServicePlayer(context: Context, private val memory: WatchQueueMemory) {
         val queue = PlayQueue()
         val loads = mutableListOf<List<String>>()
+
+        /** The engine starts some time after the service, and until then it takes nothing. */
+        private var up = false
         lateinit var player: LibrespotPlayer
         private var gone = false
 
@@ -60,6 +64,7 @@ class LocalQueueTest {
             player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
                 onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
                 loadQueueCommand = { uris, index, play, position, _, _, _ ->
+                    check(up) { "engine not started" }
                     loads += uris
                     player.onEvent(if (play) "playing" else "paused", uris[index], position.toLong())
                 },
@@ -83,8 +88,14 @@ class LocalQueueTest {
         /** The engine says the song a skip chose is the one it plays. */
         fun engineMoved() = player.onEvent("playing", current(), 0)
 
+        /** It began to load the song on screen, and nothing has come of it. */
+        fun engineLoads() = player.onEvent("loading", current(), 0)
+
         /** The engine is up, some time after the service. */
-        fun engineCame() = player.handOverToEngine()
+        fun engineCame() {
+            up = true
+            player.handOverToEngine()
+        }
 
         fun destroy() {
             if (gone) return
@@ -102,6 +113,9 @@ class LocalQueueTest {
     private var engineUp = true
     private val list = ('a'..'l').map { it.toString() }
     private val asked = mutableListOf<String>()
+
+    /** How long Spotify takes to answer. */
+    private var reading = CompletableDeferred(Unit)
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
     private val local = LocalControls(context, scope, ArtStore(context),
@@ -115,6 +129,7 @@ class LocalQueueTest {
         engineConnected = { engineUp },
         catalogue = { uris ->
             asked += uris
+            reading.await()
             check(engineUp) { "no session" }
             uris.map { track(it.substringAfterLast(':')) }
         },
@@ -151,7 +166,9 @@ class LocalQueueTest {
 
     private fun playTheList(at: String) {
         local.playContext("spotify:playlist:p", "spotify:track:$at", label = "Lista")
-        settle { players.isNotEmpty() && player.queue.items.isNotEmpty() && player.playing }
+        settle { players.isNotEmpty() && player.queue.items.isNotEmpty() }
+        player.engineCame()
+        settle { player.playing }
     }
 
     /** Two minutes of pause: the watch lets its player go. */
@@ -255,6 +272,38 @@ class LocalQueueTest {
         assertEquals(playing, player.now)
     }
 
+    /** A song queued by hand belongs to the queue it was put in, a rest in between or not. */
+    @Test fun aSongAddedBeforeARestDoesNotFollowIntoTheNextList() {
+        playTheList(at = "a")
+        assertTrue(add("spotify:track:x"))
+        rest()
+        playAgain()
+        // Still next here, and one more goes after it.
+        assertTrue(add("spotify:track:y"))
+        assertEquals(listOf("a", "x", "y") + list.drop(1), player.names())
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { player.now == "c" }
+        assertEquals(list, player.names())
+    }
+
+    /** Woken with no network and never played: the song that did not load keeps its place through the next rest. */
+    @Test fun aSongThatNeverLoadedKeepsItsPlaceThroughASecondRest() {
+        playTheList(at = "a")
+        local.seekTo(62_000)
+        settle { player.position in 62_000L..63_000L }
+        rest()
+        local.setShuffle(true)
+        settle { players.size == 2 && player.shuffle }
+        player.engineLoads()
+        settle()
+        main.idleFor(Duration.ofMinutes(3))
+        settle { !local.isConnected }
+        sessions.last().release(); player.destroy()
+        playAgain()
+        assertEquals("a", player.now)
+        assertEquals(63_000.0, player.position.toDouble(), 1_000.0)
+    }
+
     /** Two rests in a row, the second without a Play in between. */
     @Test fun aShuffledQueueSurvivesASecondRest() {
         playTheList(at = "a")
@@ -304,6 +353,21 @@ class LocalQueueTest {
         assertEquals(1, player.loads.size)
     }
 
+    /** A list kept on the watch reaches the player before there is an engine: refused then, it goes over later. */
+    @Test fun aListPickedBeforeTheEngineIsUpPlaysWhenItComes() {
+        playTheList(at = "b")
+        rest()
+        local.playContext("spotify:playlist:p", "spotify:track:d", label = "Lista")
+        settle { players.size == 2 && player.queue.items.isNotEmpty() }
+        settle()
+        assertTrue(player.loads.isEmpty())
+        assertFalse(player.playing)
+        player.engineCame()
+        settle { player.playing }
+        assertEquals("d", player.now)
+        assertEquals(1, player.loads.size)
+    }
+
     @Test fun addingToARestedPlayerWakesItAndKeepsItsPlace() {
         playTheList(at = "b")
         rest()
@@ -333,6 +397,63 @@ class LocalQueueTest {
         // And what it was woken for is not lost with it.
         playAgain()
         assertEquals(listOf("a", "kept") + list.drop(1), player.names())
+    }
+
+    /** Asked for with the two minutes nearly over, and answered after them: it still plays. */
+    @Test fun aListAskedForJustBeforeTheRestIsNotDropped() {
+        // The watch as the output, with nothing playing: an empty queue, which has nothing to come back to.
+        local.connect()
+        settle { players.size == 1 }
+        player.engineCame()
+        main.idleFor(Duration.ofSeconds(110))
+        reading = CompletableDeferred()
+        local.playContext("spotify:track:x")
+        settle { asked.isNotEmpty() }
+        main.idleFor(Duration.ofSeconds(30))
+        assertTrue("let go in the middle of a request", local.isConnected)
+        reading.complete(Unit)
+        settle { player.playing }
+        assertEquals(listOf("x"), player.names())
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test fun aSongAskedForJustBeforeTheRestIsNotDropped() {
+        playTheList(at = "a")
+        local.setPlaying(false)
+        settle { !player.playing }
+        main.idleFor(Duration.ofSeconds(110))
+        reading = CompletableDeferred()
+        val answer = scope.async { local.addToQueue("spotify:track:x") }
+        settle { asked.isNotEmpty() }
+        main.idleFor(Duration.ofSeconds(30))
+        assertTrue(local.isConnected)
+        reading.complete(Unit)
+        settle { answer.isCompleted }
+        assertTrue(answer.getCompleted())
+        assertEquals(listOf("a", "x") + list.drop(1), player.names())
+        assertTrue(errors.isEmpty())
+    }
+
+    /** Play on a song that never comes: waited for a while, then the watch rests, and the song is there to play. */
+    @Test fun aSongThatNeverComesIsNotWaitedForAllNight() {
+        playTheList(at = "b")
+        rest()
+        local.setPlaying(true)
+        settle { players.size == 2 }
+        // No engine, or no network: nothing is ever heard.
+        main.idleFor(Duration.ofMinutes(8))
+        settle()
+        assertTrue("given up too soon", local.isConnected)
+        main.idleFor(Duration.ofMinutes(5))
+        settle()
+        assertFalse("still waiting", local.isConnected)
+        val shown = local.nowPlaying.value.snapshot!!
+        assertEquals("spotify:track:b", shown.track?.uri)
+        assertFalse("the button says it plays", shown.playWhenReady)
+        assertEquals(list.size, local.queue().total)
+        sessions.last().release(); player.destroy()
+        playAgain()
+        assertEquals("b", player.now)
     }
 
     @Test fun wokenOnlyForTheShuffleItGoesBackToSleep() {
