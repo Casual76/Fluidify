@@ -832,6 +832,21 @@ class AutomationContinuitySafetyTest {
             assertEquals("external=$external viaEars=$viaEars", listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
         }
     }
+    /** C-5: the end was lost and they pressed Play. One bud out and in again must still resume. */
+    @Test fun playByHandAfterALostEndLetsTheEarsResumeAgain() {
+        for (external in listOf(false, true)) for (overridden in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationPause = true))
+            r.core.ear(EarState.BOTH); r.core.conversation(true); r.queue.drain()
+            r.env.main = r.env.main.copy(playback = Playback.PLAYING, observedPauseEffect = null,
+                transportRevision = r.env.main.transportRevision + if (overridden) 1 else 0,
+                commandRevision = if (overridden) 1 else 0)
+            r.env.facts = r.env.facts.copy(exactPairStreaming = true)
+            r.observe(); r.observe()
+            r.core.ear(EarState.LEFT); r.queue.drain(); r.core.ear(EarState.BOTH); r.queue.drain()
+            assertEquals("external=$external overridden=$overridden",
+                listOf(MediaAction.PAUSE, MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+        }
+    }
     /** B-7: whatever paused it, a pause is ours for an hour. */
     @Test fun aPauseIsOursForAnHourAtMost() {
         for (external in listOf(false, true)) for (conversation in listOf(false, true)) for (late in listOf(false, true)) {

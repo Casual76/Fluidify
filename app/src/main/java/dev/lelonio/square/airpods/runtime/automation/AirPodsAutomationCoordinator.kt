@@ -253,7 +253,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             reasons.remove(PauseReason.OTHER_DEVICE)
         if (snapshot.transportOverride) {
             abandonTransportEffects()
-            if (snapshot.playback == Playback.PLAYING && !loaded) reasons.remove(PauseReason.EAR)
+            if (snapshot.playback == Playback.PLAYING && !loaded) playedAgain()
         } else if (snapshot.playback == Playback.UNKNOWN) {
             // UNKNOWN can be our bounded dispatched PLAY or loading after an explicit manual
             // transport override. The latter retains volume only, never pause/resume authority.
@@ -278,7 +278,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             }
             if (snapshot.playback == Playback.PLAYING && ownedPause != null) {
                 ownedPause = null
-                if (!loaded) reasons.remove(PauseReason.EAR)
+                if (!loaded) playedAgain()
             }
             // The first PLAYING closes the transitional window. It is not a receipt and
             // grants nothing; interventions are the adapter's transportOverride.
@@ -349,6 +349,10 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
                 ?.let(::acquire)
         }
     }
+
+    /** Music that goes on in spite of a pause has been asked for: none of its reasons holds any more,
+     * and one left behind (a conversation whose end was lost) would hold back the next resume. */
+    private fun playedAgain() { reasons.remove(PauseReason.EAR); reasons.remove(PauseReason.CONVERSATION) }
 
     private fun ours(s: MediaSnapshot) = s.target != null && s.evidence == MediaEvidence.LOCAL_CORROBORATED
 
