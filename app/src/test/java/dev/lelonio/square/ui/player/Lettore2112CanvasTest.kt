@@ -174,7 +174,7 @@ class Lettore2112CanvasTest {
         assertTrue("a jump: $levels", levels.zipWithNext().all { (one, next) -> abs(next - one) <= 0.10f })
     }
 
-    /** FY-67, the wire: a white clip is measured, and the discs on it are dark enough for a white glyph. */
+    /** FY-67: a white glyph is read on the discs over a white clip. The new glass sees to it by itself. */
     @Test fun aWhiteClipMakesTheGlassOnItDenser() {
         compose.mainClock.autoAdvance = false
         clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()), false)
@@ -199,7 +199,7 @@ class Lettore2112CanvasTest {
 
     private fun resting(track: Color) = Oklch.contrast(DarkInk.copy(alpha = 0.86f).compositeOver(track), track)
 
-    /** A-9: and the other two tabs are read over a white clip. */
+    /** A-9: and the other two tabs are read over it. This is the wire: it falls if nobody measures the clip. */
     @Test fun theTabsAreReadOverAWhiteClip() {
         compose.mainClock.autoAdvance = false
         clip = CanvasClip(file("canvas-bianco", InventedCovers.all.getValue("bianca").invoke()), false)
