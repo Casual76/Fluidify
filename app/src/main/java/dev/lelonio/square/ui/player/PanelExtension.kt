@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import dev.lelonio.square.R
@@ -41,6 +39,8 @@ import dev.lelonio.square.data.Lyrics
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import kotlin.math.abs
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * The words and the queue, opened out beside the now-playing panel.
@@ -100,21 +100,24 @@ internal fun PanelExtension(
     // stage's state alive, but retire all its focus and accessibility targets once it is hidden.
     val wordsPresent by remember { derivedStateOf { share > 0.001f } }
 
-    // And home again by itself, once nobody is asking anything of it.
+    // And home again when the song changes, and only then (G2-46).
     //
     // The queue takes the column on the way down and has to give it back on the
     // way up, and "the way up" cannot only mean scrolling to the top: a list
-    // left halfway is a panel that has quietly lost its words. So the top is
-    // where it goes when it is put down -- which is the same gesture as putting
-    // it down, and needs no control.
+    // left halfway is a panel that has quietly lost its words. It used to go
+    // home after eight seconds without a finger, which is also how long it takes
+    // to read a screenful of titles, and how TalkBack reads all of them: the
+    // list left from under the eyes and from under the voice. A new song is the
+    // moment the list changes anyway, and the one when its top is the news.
     //
-    // Not while a row is in somebody's hand, which is the one case where the
-    // list moving on its own would be the list fighting the finger: a drag does
-    // not scroll, so [LazyListState.isScrollInProgress] cannot see it, and the
-    // list says so itself.
-    LaunchedEffect(away, reordering, queueState.isScrollInProgress) {
-        if (!away || reordering || queueState.isScrollInProgress) return@LaunchedEffect
-        delay(QueueIdleReturnMs)
+    // Not while a row is in somebody's hand, or the list is still moving under
+    // one: it waits for the hand to let go.
+    val playingNow = queue.firstOrNull { it.isCurrent }?.uri
+    val home = remember { arrayOf(playingNow) }
+    LaunchedEffect(playingNow) {
+        if (playingNow == home[0]) return@LaunchedEffect
+        home[0] = playingNow
+        snapshotFlow { reordering || queueState.isScrollInProgress }.first { busy -> !busy }
         queueState.animateScrollToItem(0)
     }
 
@@ -146,6 +149,8 @@ internal fun PanelExtension(
                 onMove = onMoveQueueItem,
                 listState = queueState,
                 onReorderingChange = { reordering = it },
+                playing = isPlaying,
+                inset = ExtensionInset,
             )
         },
     )
@@ -219,6 +224,7 @@ internal fun PanelExtensionStill(
     positionMs: State<Long>,
     queue: List<QueueEntry>,
 ) {
+    val takesEdits = dev.lelonio.square.playback.queueTakesEdits()
     ExtensionColumn {
         LyricsStill(
             lyrics = lyrics,
@@ -239,7 +245,11 @@ internal fun PanelExtensionStill(
                 EmptyPanel(stringResource(R.string.queue_empty))
             }
             queue.take(StillQueueRows).forEach { entry ->
-                QueueRow(entry = entry, modifier = Modifier.fillMaxWidth())
+                QueueRow(
+                    entry = entry,
+                    takesEdits = takesEdits,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = ExtensionInset, vertical = 2.dp),
+                )
             }
         }
     }
@@ -334,14 +344,8 @@ private const val WordsFadeOut = 0.4f
 /** Slack before a scrolled list counts as one somebody is reading. */
 private val QueueNudge = 8.dp
 
-/**
- * How long the queue is left alone before it goes home and folds back.
- *
- * Long enough to read what is coming without the list moving under the eyes,
- * short enough that a panel left open comes back to itself rather than staying
- * where the last flick left it.
- */
-private const val QueueIdleReturnMs = 8000L
+/** Between the pane's edge and the rows; their covers then stand under the heading. */
+private val ExtensionInset = 10.dp
 
 /** The air above the words: the button at the panel's corner stands in it. */
 private val ExtensionTop = 56.dp

@@ -72,6 +72,10 @@ import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.SelfPaintedPage
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
+import com.adamglin.phosphoricons.regular.Devices
+import dev.lelonio.square.ui.theme.PictureTone
+import dev.lelonio.square.ui.theme.rememberArtworkTone
+import dev.lelonio.square.ui.theme.LocalPictureBehind
 
 /**
  * What is playing, kept on screen beside the page.
@@ -131,6 +135,8 @@ fun NowPlayingPanel(
      * back at the other end is the one thing the morph is there to avoid.
      */
     lyrics: dev.lelonio.square.data.Lyrics? = null,
+    /** The words of this song are on their way: the place of the last one's is kept for them. */
+    lyricsLoading: Boolean = false,
     /**
      * False from the first pixel of the journey.
      *
@@ -198,7 +204,7 @@ fun NowPlayingPanel(
     // Held at zero until there is a picture, then faded up. Between prepare()
     // and the first decoded frame a TextureView is empty, and the cover has to
     // stand there until it is not.
-    val clipAlpha by animateFloatAsState(
+    val clipAlpha = animateFloatAsState(
         targetValue = if (canvasReady) 1f else 0f,
         animationSpec = FluidMotion.crossFade(420),
         label = "panel-clip",
@@ -268,6 +274,9 @@ fun NowPlayingPanel(
     // `canvasVisible`, and turned at the same moment: when there is a picture,
     // not when one is expected.
     val onPicture = clip != null && canvasReady
+    // And how bright it is, for the glass standing on it; see PlayerScreen.
+    var clipTone by remember(clip?.url) { mutableStateOf<PictureTone?>(null) }
+    val stillTone by rememberArtworkTone(clip?.takeIf { !it.isVideo }?.url)
 
     // The side is the column's, not the panel's.
     //
@@ -277,8 +286,11 @@ fun NowPlayingPanel(
     // own glass, over the page, and are read on the page's side like every
     // other pane over it. So each column slot is wrapped on its own, and the
     // extension and the button at the corner are left on the app's side.
+    // The clip as the glass there finds it, under the shade that is already on it: measured bare, a clip that was
+    // light at the foot and well darkened by then got a heavy film on top (A-16).
     val side: @Composable (@Composable () -> Unit) -> Unit = { content ->
-        PanelSide(onPicture, content)
+        PanelSide(onPicture, (if (clip?.isVideo == true) clipTone else stillTone)
+            ?.under(Color.Black.copy(alpha = PanelShadeAtTheName)), content)
     }
 
     PanelGlass(page = page, controls = controlGlass, inert = backdrop == null) {
@@ -333,7 +345,8 @@ fun NowPlayingPanel(
                 },
                 picture = {
                     if (picture.value > 0.001f || clip != null) {
-                        side {
+                        // On nobody's side: a picture has no words and no glass of its own. And under the side it was
+                        // put together again from nothing as the side turned, which is the moment the clip goes.
                         PanelPicture(
                             state = state,
                             clip = clip,
@@ -342,6 +355,7 @@ fun NowPlayingPanel(
                             scrim = pictureShare,
                             stage = stage,
                             onFirstFrame = { canvasReady = true },
+                            onTone = { clipTone = it },
                             onAspectRatio = {
                                 clipRatio = it
                                 reportRatio.value(it)
@@ -352,7 +366,6 @@ fun NowPlayingPanel(
                                 canvasReady = true
                             },
                         )
-                        }
                     }
                 },
                 header = {
@@ -367,6 +380,10 @@ fun NowPlayingPanel(
                             // in the column, and none once it has gone out to
                             // the extension's corner; see PanelFrame.
                             .startInset {
+                                // Only for a button that is there: a window too narrow for the
+                                // extension has none, and the words stood forty-eight points
+                                // to the right of everything under them (G2-36).
+                                if (!geo.value.hasWide) return@startInset 0f
                                 val ext = geo.value.extPx(reach.value)
                                 (headerRoomPx - ext).coerceAtLeast(0f) * reach01()
                             }
@@ -380,13 +397,26 @@ fun NowPlayingPanel(
                             .padding(start = PanelGutter, end = PanelGutter, top = HeaderTop, bottom = HeaderBottom),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Elsewhere is said as the pill says it: the devices' glyph and the
+                        // cover's colour (G2-23). In grey and alone, the name of a speaker read
+                        // like the name of a playlist.
+                        val wait = waitWords()
+                        if (playingOn != null) {
+                            Icon(
+                                PhosphorIcons.Regular.Devices,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 6.dp).size(16.dp),
+                            )
+                        }
                         Text(
-                            text = playingOn ?: stringResource(R.string.now_playing),
+                            text = playingOn ?: wait ?: stringResource(R.string.now_playing),
                             style = MaterialTheme.typography.labelLarge,
-                            color = InkDim,
+                            color = if (playingOn != null) MaterialTheme.colorScheme.primary else InkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f)
+                                .then(if (interactive && playingOn == null && wait != null) Modifier.saidByItself() else Modifier),
                         )
                         Icon(
                             PhosphorIcons.Regular.CaretUp,
@@ -489,6 +519,7 @@ fun NowPlayingPanel(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .foldHeight { 1f - ext01() },
+                                    loading = lyricsLoading,
                                 )
                                 Text(
                                     text = state.title,
@@ -498,14 +529,24 @@ fun NowPlayingPanel(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Text(
-                                    text = state.artist,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = InkDim,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                                )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (state.explicit) {
+                                        dev.lelonio.square.ui.components.ExplicitMark(
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            color = InkDim,
+                                        )
+                                    }
+                                    Text(
+                                        text = state.artist,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = InkDim,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
 
@@ -518,7 +559,7 @@ fun NowPlayingPanel(
                             positionMs = positionMs,
                             durationMs = state.durationMs,
                             onSeek = onSeek,
-                            accentColor = MaterialTheme.colorScheme.primary,
+                            accentColor = dev.lelonio.square.ui.theme.accentShape,
                             trackColor = Ink.copy(alpha = 0.18f),
                             amount = reach01,
                             interactive = interactive && tall,
@@ -534,17 +575,23 @@ fun NowPlayingPanel(
                         // at the player's, as the panel grows. Same discs of
                         // engine glass, one row, measured at whatever size the
                         // number says; see Controls.
-                        Controls(
-                            state = state,
-                            onTogglePlay = onTogglePlay,
-                            onNext = onNext,
-                            onPrevious = onPrevious,
-                            onToggleShuffle = onToggleShuffle,
-                            onCycleRepeat = onCycleRepeat,
-                            amount = reach01,
-                            isInteractive = interactive,
-                            togglesEnabled = tall,
-                        )
+                        // Lower down, where the shade is three times what it is at the name.
+                        CompositionLocalProvider(
+                            LocalPictureBehind provides LocalPictureBehind.current?.under(Color.Black.copy(
+                                alpha = 1f - (1f - PanelShadeAtTheDiscs) / (1f - PanelShadeAtTheName))),
+                        ) {
+                            Controls(
+                                state = state,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext,
+                                onPrevious = onPrevious,
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat,
+                                amount = reach01,
+                                isInteractive = interactive,
+                                togglesEnabled = tall,
+                            )
+                        }
                     }
                     }
                 },
@@ -568,11 +615,12 @@ fun NowPlayingPanel(
 private fun PanelPicture(
     state: PlaybackState,
     clip: CanvasClip?,
-    clipAlpha: Float,
+    clipAlpha: State<Float>,
     amount: State<Float>,
     scrim: () -> Float,
     stage: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
     onFirstFrame: () -> Unit,
+    onTone: (PictureTone) -> Unit,
     onAspectRatio: (Float) -> Unit,
     onStillReady: (Float) -> Unit,
 ) {
@@ -593,35 +641,48 @@ private fun PanelPicture(
             corner = 0.dp,
         )
 
-        when {
-            clip == null -> Unit
-
-            clip.isVideo -> CanvasSurface(
-                url = clip.url,
-                isPlaying = state.isPlaying,
-                onFirstFrame = onFirstFrame,
-                onAspectRatio = onAspectRatio,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = clipAlpha },
-            )
-
-            // A handful of canvases are stills rather than clips. They shape the
-            // pane the same way, from their own figure rather than a decoder's.
-            else -> AsyncImage(
-                model = clip.url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onSuccess = { success ->
-                    val drawable = success.result.drawable
-                    val width = drawable.intrinsicWidth
-                    val height = drawable.intrinsicHeight
-                    onStillReady(if (width > 0 && height > 0) width.toFloat() / height else 1f)
+        // It goes as it does in the player, and does not turn into the cover from one frame to the next (N-11): from
+        // where it had got to, and with nothing more to say about the song that follows it.
+        val reached = remember { floatArrayOf(1f) }
+        PictureCrossfade(
+            targetState = clip,
+            animationSpec = FluidMotion.crossFade(CLIP_LEAVE_MS),
+            label = "panel-canvas",
+            modifier = Modifier
+                .fillMaxSize()
+                .fadedInTheDrawing {
+                    if (clip != null) reached[0] = clipAlpha.value
+                    reached[0]
                 },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = clipAlpha },
-            )
+        ) { shown ->
+            val current = shown?.url == clip?.url
+            when {
+                shown == null -> Unit
+
+                shown.isVideo -> CanvasSurface(
+                    url = shown.url,
+                    isPlaying = state.isPlaying,
+                    onFirstFrame = { if (current) onFirstFrame() },
+                    onAspectRatio = { if (current) onAspectRatio(it) },
+                    onTone = { if (current) onTone(it) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // A handful of canvases are stills rather than clips. They shape the
+                // pane the same way, from their own figure rather than a decoder's.
+                else -> AsyncImage(
+                    model = shown.url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { success ->
+                        val drawable = success.result.drawable
+                        val width = drawable.intrinsicWidth
+                        val height = drawable.intrinsicHeight
+                        if (current) onStillReady(if (width > 0 && height > 0) width.toFloat() / height else 1f)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         // Deliberately light, and only where the letters are. Clips are graded
@@ -636,8 +697,8 @@ private fun PanelPicture(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.30f),
                         0.22f to Color.Transparent,
-                        0.52f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.64f),
+                        PanelShadeFrom to Color.Transparent,
+                        1f to Color.Black.copy(alpha = PanelShadeAtTheFoot),
                     ),
                 ),
         )
@@ -945,12 +1006,12 @@ private fun PanelGlass(
  * third of an alpha that is right on a bar and invisible on a video.
  */
 @Composable
-private fun PanelSide(onPicture: Boolean, content: @Composable () -> Unit) {
+private fun PanelSide(onPicture: Boolean, tone: PictureTone?, content: @Composable () -> Unit) {
     if (!onPicture) {
         content()
         return
     }
-    SelfPaintedPage(ground = CanvasGround, content = content)
+    SelfPaintedPage(ground = CanvasGround, picture = tone, content = content)
 }
 
 /**
@@ -981,6 +1042,14 @@ val NowPlayingPanelWidth = 340.dp
 
 /** Below this the panel does not fit beside a page worth reading. See [NowPlayingPanel]. */
 val NowPlayingPanelMinWindow = 900.dp
+
+/** The shade at the foot of the clip: from where, and how dark it gets. */
+private const val PanelShadeFrom = 0.52f
+private const val PanelShadeAtTheFoot = 0.64f
+
+/** What there is of it where the song's name stands, and where the discs do: 0.64 and 0.82 of the way down. */
+private const val PanelShadeAtTheName = PanelShadeAtTheFoot * (0.64f - PanelShadeFrom) / (1f - PanelShadeFrom)
+private const val PanelShadeAtTheDiscs = PanelShadeAtTheFoot * (0.82f - PanelShadeFrom) / (1f - PanelShadeFrom)
 
 /** Nine by sixteen: what a Canvas is, until a decoder says otherwise. */
 private const val CanvasPortrait = 9f / 16f

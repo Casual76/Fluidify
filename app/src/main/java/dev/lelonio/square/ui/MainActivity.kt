@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
         dev.lelonio.square.playback.ACTION_OPEN_PLAYER,
         ACTION_SHORTCUT_SEARCH, ACTION_SHORTCUT_LIBRARY, ACTION_SHORTCUT_RESUME,
         dev.lelonio.square.ui.settings.WatchPageRequest.ACTION,
+        dev.lelonio.square.ui.downloads.DownloadsPageRequest.ACTION,
         dev.lelonio.square.airpods.runtime.android.AirPodsControlService.ACTION_OPEN_PAGE,
         dev.lelonio.square.playback.soloist.NotificationAsker.ACTION_OPEN_PAGE -> true
         else -> false
@@ -215,6 +216,11 @@ class MainActivity : ComponentActivity() {
                 // The Soloist renewal notification (S6): the settings, on the Soloist page.
                 dev.lelonio.square.ui.soloist.SoloistSetup.requestPage()
                 Routes.SETTINGS
+            }
+            dev.lelonio.square.ui.downloads.DownloadsPageRequest.ACTION -> {
+                // The downloads' notification: the library, on what is on the phone.
+                dev.lelonio.square.ui.downloads.DownloadsPageRequest.request()
+                Routes.LIBRARY
             }
             in PlainPages -> PlainPages.getValue(intent.action.orEmpty())
             ACTION_SHORTCUT_RESUME -> {

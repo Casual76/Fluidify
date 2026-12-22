@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import dev.antigravity.fluidengine.ui.fluid.FluidScrubber
 import dev.antigravity.fluidengine.ui.fluid.FluidScrubbing
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.theme.AccentShapes
 
 /**
  * The playback position in full: the engine's scrubber, with the time under it.
@@ -57,29 +58,34 @@ internal fun PlaybackScrubber(
                 focusRequester.requestFocus()
             }
         }
-        FluidScrubber(
-            position = { positionMs.value.toFloat() },
-            onSeek = {
-                // Cancelling an old pointer node can arrive as an Up. Its callback cannot act on
-                // the replacement source, even if both songs happen to have the same duration.
-                if (currentEnabled && duration > 0L && currentDuration == duration && currentIdentity == resetKey) {
-                    currentOnSeek(it.toLong().coerceIn(0L, duration))
-                }
-            },
-            modifier = modifier.fillMaxWidth().focusRequester(focusRequester)
-                .onFocusChanged { focused = it.isFocused },
-            valueRange = 0f..duration.toFloat(),
-            enabled = enabled && duration > 0L,
-            startLabel = FluidScrubbing.Elapsed,
-            endLabel = FluidScrubbing.Total,
-            keyStep = KEY_STEP_MS,
-            contentDescription = stringResource(R.string.player_seek_position),
-            stepBackLabel = stringResource(R.string.player_seek_back),
-            stepForwardLabel = stringResource(R.string.player_seek_forward),
-            valueDescription = { value, range ->
-                valuePattern.format(FluidScrubbing.Elapsed(value, range), FluidScrubbing.Total(value, range))
-            },
-        )
+        // The played part is always of the cover's colour, **by Alessio's choice (22/12)**: also over a sleeve all of one
+        // light colour, a lavender one, where the page is of that colour too and it is hard to tell from it (1.2 to 1).
+        // The knob is white and always seen. Not to be put right with the ink.
+        AccentShapes { BareInk { WithWaitWords(FluidScrubbing.Total(0f, 0f..duration.toFloat())) {
+            FluidScrubber(
+                position = { positionMs.value.toFloat() },
+                onSeek = {
+                    // Cancelling an old pointer node can arrive as an Up. Its callback cannot act on
+                    // the replacement source, even if both songs happen to have the same duration.
+                    if (currentEnabled && duration > 0L && currentDuration == duration && currentIdentity == resetKey) {
+                        currentOnSeek(it.toLong().coerceIn(0L, duration))
+                    }
+                },
+                modifier = modifier.fillMaxWidth().focusRequester(focusRequester)
+                    .onFocusChanged { focused = it.isFocused },
+                valueRange = 0f..duration.toFloat(),
+                enabled = enabled && duration > 0L,
+                startLabel = FluidScrubbing.Elapsed,
+                endLabel = FluidScrubbing.Total,
+                keyStep = KEY_STEP_MS,
+                contentDescription = stringResource(R.string.player_seek_position),
+                stepBackLabel = stringResource(R.string.player_seek_back),
+                stepForwardLabel = stringResource(R.string.player_seek_forward),
+                valueDescription = { value, range ->
+                    valuePattern.format(FluidScrubbing.Elapsed(value, range), FluidScrubbing.Total(value, range))
+                },
+            )
+        } } }
     }
 }
 

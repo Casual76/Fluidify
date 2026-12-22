@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,6 +30,9 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.fluid.glassControlSurface
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * A button cut from the same glass as the bar.
@@ -112,7 +114,7 @@ fun GlassButton(
             .glassControlSurface(
                 // Denser on a cover than on a page. See LocalOnPicture: a control's own film is
                 // almost nothing by design, which is right on a bar and not enough on a picture.
-                tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
+                tint = controlTintHere(),
                 // The ambient canvas first, and it is not a preference. This
                 // button lives *in* the page, and `LocalGlassBackdrop` is the
                 // record of that page: a pane drawn inside the layer it samples
@@ -171,6 +173,79 @@ fun GlassButton(
  */
 @Composable
 internal fun controlTintOnPhoto(): GlassTint =
+    lightControlTintOnPhoto().denserOverPhoto(GlassDefaults.controlTintOnPhoto(), IconContrast, dim = false)
+
+/** The film of a control wherever it stands: on a picture, on one that fights it, or on neither. */
+@Composable
+internal fun controlTintHere(): GlassTint =
+    if (dev.lelonio.square.ui.theme.LocalOnPicture.current) controlTintOnPhoto()
+    else GlassDefaults.controlTint().denserOverPhoto(GlassDefaults.controlTintOnPhoto(), IconContrast, dim = false)
+
+/**
+ * This film, or as much of the engine's [dense] one as the picture behind it asks for (FY-67).
+ *
+ * Alessio's choice of 21/12: the glass over a picture stays as light as it is, and the engine's films for
+ * photographs, which are nearly twice as heavy, are for the pictures that need them. A white Canvas behind
+ * white letters is the case: the title of the player was read at 2.5:1 on it. Which picture it is, and not
+ * which theme: a dark one or a middling one changes nothing, on either side.
+ *
+ * By steps too small to see and on a fade, so that a song with a light picture after one with a dark one
+ * settles into its glass instead of switching it.
+ */
+@Composable
+private fun GlassTint.denserOverPhoto(dense: GlassTint, contrast: Float, dim: Boolean): GlassTint {
+    val behind = dev.lelonio.square.ui.theme.LocalPictureBehind.current
+    val dark = dev.lelonio.square.ui.theme.onDarkPage
+    val ink = dev.lelonio.square.ui.theme.Ink
+    val wanted = remember(behind, overlay, dense.overlay, dark, ink) {
+        if (behind == null) 0f else photoTintShare(behind.worst(dark), overlay, dense.overlay, ink, contrast, dim)
+    }
+    val share by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = wanted,
+        animationSpec = dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420),
+        label = "photo-tint",
+    )
+    return if (share <= 0.001f) this else towards(dense, share)
+}
+
+/** This film, [share] of the way to [other]. */
+internal fun GlassTint.towards(other: GlassTint, share: Float): GlassTint = if (share >= 1f) other else GlassTint(
+    overlay = lerp(overlay, other.overlay, share),
+    fallback = other.fallback,
+    hairline = lerp(hairline, other.hairline, share),
+)
+
+/**
+ * How far from [light] to [dense] the film has to go for [ink] to be read over [ground], 0 to 1. The end of
+ * the road when nothing on it is enough: there is no film beyond the engine's.
+ */
+internal fun photoTintShare(
+    ground: Color,
+    light: Color,
+    dense: Color,
+    ink: Color,
+    contrast: Float,
+    /** For the quiet words under a title, which are the first to go. */
+    dim: Boolean,
+): Float {
+    fun reads(share: Float): Boolean {
+        val under = lerp(light, dense, share).compositeOver(ground.copy(alpha = 1f))
+        val drawn = (if (dim) ink.copy(alpha = dev.lelonio.square.ui.theme.QuietInk) else ink).compositeOver(under)
+        return dev.lelonio.square.ui.Oklch.contrast(drawn, under) >= contrast
+    }
+    if (reads(0f)) return 0f
+    return (1..PhotoTintSteps).firstOrNull { reads(it / PhotoTintSteps.toFloat()) }
+        ?.let { it / PhotoTintSteps.toFloat() } ?: 1f
+}
+
+private const val PhotoTintSteps = 20
+
+/** WCAG: a glyph, and the quiet line under a title. */
+private const val IconContrast = 3f
+private const val WordContrast = 4.5f
+
+@Composable
+private fun lightControlTintOnPhoto(): GlassTint =
     if (dev.lelonio.square.ui.theme.onDarkPage) {
         GlassTint(
             overlay = Color.Black.copy(alpha = 0.30f),
@@ -205,6 +280,10 @@ internal fun controlTintOnPhoto(): GlassTint =
  */
 @Composable
 internal fun paneTintOnPhoto(): GlassTint =
+    lightPaneTintOnPhoto().denserOverPhoto(GlassDefaults.paneTintOnPhoto(), WordContrast, dim = true)
+
+@Composable
+private fun lightPaneTintOnPhoto(): GlassTint =
     if (dev.lelonio.square.ui.theme.onDarkPage) {
         GlassTint(
             overlay = Color.Black.copy(alpha = 0.38f),
@@ -247,7 +326,7 @@ internal fun InertGlassDisc(
             .glassControlSurface(
                 backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
                 shape = CircleShape,
-                tint = if (onPicture) controlTintOnPhoto() else GlassDefaults.controlTint(),
+                tint = controlTintHere(),
                 optics = optics,
                 interactive = false,
             ),
@@ -299,10 +378,25 @@ internal fun RoundGlassButton(
         }
         return
     }
+    // The engine's own film, unless there is a picture behind the glyph would be lost on: see [denserOverPhoto].
+    // Until that film has faded away, and not until the picture is gone, which is one frame for half a second
+    // of clip (A-4).
+    //
+    // Said to be the material's own ([GlassTintMode.Neutral]), and that is the engine's way of asking for another
+    // film where the film is painted and for nothing at all where it is not (A-8). The new glass has no film: it
+    // measures what is behind it and turns, letters and all. Handed a fixed one it stopped measuring, and the
+    // button changed material from one frame to the next as the first twentieth of the film came up.
+    val here = controlTintHere()
+    val own = GlassDefaults.controlTint()
+    val resting = if (dev.lelonio.square.ui.theme.LocalOnPicture.current) lightControlTintOnPhoto() else own
+    val behind = dev.lelonio.square.ui.theme.LocalPictureBehind.current != null
+    val denser = if (here.overlay == own.overlay || (!behind && here.overlay == resting.overlay)) null
+        else GlassTint(here.overlay, here.fallback, here.hairline, dev.antigravity.fluidengine.ui.fluid.GlassTintMode.Neutral)
     dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton(
         onClick = onClick,
         size = size,
         modifier = modifier,
+        tint = denser,
         // The page's ground first, for the reason GlassButton gives: this lives
         // inside the page that LocalGlassBackdrop records.
         backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),

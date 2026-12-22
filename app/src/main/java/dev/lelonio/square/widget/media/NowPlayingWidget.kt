@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 
 /**
  * What is playing, on the home screen.
@@ -125,6 +126,14 @@ object NowPlayingWidgetBridge {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /**
+     * Where the cards are drawn: one at a time and in the order they were told, so that none has to be drawn under
+     * [renderLock]. The app's own thread takes that lock at every piece of news, and waited there for the drawing of
+     * the one before (L-5).
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val drawing = Dispatchers.Default.limitedParallelism(1)
+
     /** The last thing drawn, so a redraw with no new information does not have to ask the player. */
     @Volatile
     private var last: MediaPlaybackSnapshot? = null
@@ -132,6 +141,7 @@ object NowPlayingWidgetBridge {
     private val renderLock = Any()
     private val artworkEpoch = WidgetArtworkEpoch()
     private var artworkJob: Job? = null
+    private var clockJob: Job? = null
     private val coverLock = Mutex()
     @Volatile
     private var cachedCover: Pair<String, Bitmap?>? = null
@@ -142,16 +152,49 @@ object NowPlayingWidgetBridge {
             artworkEpoch.next()
             artworkJob?.cancel()
             artworkJob = null
+            clockJob?.cancel()
+            clockJob = null
             cachedCover = null
         }
     }
 
     /** Called from the service's own player listener. */
-    fun push(context: Context, player: Player) {
+    fun push(context: Context, player: Player) = render(context, read(context, player))
+
+    /**
+     * The same song where it is, not playing any more: for a player on its way out, which nobody listens to (B-5).
+     * With nothing in it any more, the card stays on what it was told last, as far on as it has counted.
+     */
+    internal fun still(context: Context, player: Player) {
+        val told = last ?: return
+        if (told.availability != MediaPlaybackAvailability.Active) return
+        val now = if (player.mediaItemCount > 0) read(context, player) else told.at(android.os.SystemClock.elapsedRealtime())
+        render(context, now.copy(isPlaying = false, isBuffering = false, playbackSpeed = 0f, waitingFor = null,
+            artwork = told.artwork.takeIf { told.artworkUri == now.artworkUri }))
+    }
+
+    /**
+     * Puts the card right when it is counting from a place where the song is not any more.
+     *
+     * And when it is the song that stands still, with the player saying that it plays, the clock stands with it until it
+     * moves: told the same place again and again, the card was drawn every two seconds, with the screen off as well.
+     */
+    internal fun keepPlace(context: Context, player: Player) {
+        val told = last ?: return
+        if (told.availability != MediaPlaybackAvailability.Active || told.mediaId != player.currentMediaItem?.mediaId ||
+            player.playbackState == Player.STATE_BUFFERING) return
+        val here = player.currentPosition.coerceAtLeast(0L)
+        if (kotlin.math.abs(told.at(android.os.SystemClock.elapsedRealtime()).positionMs - here) <= ASTRAY_MS) return
+        val now = read(context, player)
+        val stands = told.clockRuns && kotlin.math.abs(here - told.positionMs) < STANDS_MS
+        render(context, if (stands) now.copy(playbackSpeed = 0f) else now)
+    }
+
+    private fun read(context: Context, player: Player): MediaPlaybackSnapshot {
         val metadata = player.mediaMetadata
         val hasItem = player.currentMediaItem != null
         val artworkUri = if (hasItem) metadata.artworkUri?.toString().orEmpty() else ""
-        val snapshot = MediaPlaybackSnapshot(
+        return MediaPlaybackSnapshot(
             availability = if (hasItem) {
                 MediaPlaybackAvailability.Active
             } else {
@@ -166,7 +209,8 @@ object NowPlayingWidgetBridge {
             isPlaying = player.playWhenReady,
             canPlayPause = hasItem && player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
             canSkipNext = hasItem && player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) && player.hasNextMediaItem(),
-            canSkipPrevious = hasItem && player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) && player.hasPreviousMediaItem(),
+            // On the first song as well, where it starts the song over, as in the app (G2-31).
+            canSkipPrevious = hasItem && dev.lelonio.square.playback.PreviousSong.available(player),
             artworkUri = artworkUri,
             artworkKey = artworkUri,
             isBuffering = hasItem && player.playbackState == Player.STATE_BUFFERING,
@@ -174,9 +218,12 @@ object NowPlayingWidgetBridge {
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.takeIf { it > 0L } ?: 0L,
             lastPositionUpdateTimeMs = android.os.SystemClock.elapsedRealtime(),
-            playbackSpeed = if (player.playWhenReady) player.playbackParameters.speed else 0f,
+            // What the clock on the card runs at: nothing while the song is being fetched.
+            playbackSpeed = if (player.isPlaying) player.playbackParameters.speed else 0f,
+            waitingFor = if (hasItem && player.playWhenReady && !player.isPlaying) {
+                dev.lelonio.square.playback.NetworkWait.missing.value
+            } else null,
         )
-        render(context, snapshot)
     }
 
     /**
@@ -217,33 +264,103 @@ object NowPlayingWidgetBridge {
     /** Redraws from what was last pushed. For a resize, a restore, or a change of theme. */
     fun redraw(context: Context) {
         if (cachedCover?.second == null) cachedCover = null // explicit refresh retries an artwork failure
-        render(context, last ?: MediaPlaybackSnapshot(MediaPlaybackAvailability.NoSession))
+        // Where the song is by now, and not where it was when somebody last spoke of it.
+        render(context, last?.at(android.os.SystemClock.elapsedRealtime())
+            ?: MediaPlaybackSnapshot(MediaPlaybackAvailability.NoSession))
     }
 
-    private fun render(context: Context, snapshot: MediaPlaybackSnapshot) {
+    private fun render(context: Context, pushed: MediaPlaybackSnapshot) {
         val app = context.applicationContext
         synchronized(renderLock) {
             val token = artworkEpoch.next()
             artworkJob?.cancel()
-            last = snapshot
-            artworkJob = scope.launch {
+            clockJob?.cancel()
+            last = pushed
+            artworkJob = scope.launch(drawing) {
                 val ids = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
                 if (ids.isEmpty()) return@launch
+                val snapshot = if (pushed.availability == MediaPlaybackAvailability.Active) pushed
+                    else lastSong(app) ?: pushed
                 // Publish new metadata immediately; never leave the previous cover under a new track.
+                if (!artworkEpoch.isCurrent(token)) return@launch
+                MediaWidgetUpdater.update(app, ids, snapshot.copy(artwork = snapshot.artwork ?: cachedCover?.takeIf { it.first == snapshot.artworkUri }?.second), widgetSettings(app))
+                val withCover = snapshot.copy(artwork = snapshot.artwork ?: cover(app, snapshot.artworkUri))
                 synchronized(renderLock) {
                     if (!artworkEpoch.isCurrent(token)) return@launch
-                    MediaWidgetUpdater.update(app, ids, snapshot.copy(artwork = snapshot.artwork ?: cachedCover?.takeIf { it.first == snapshot.artworkUri }?.second), widgetSettings(app))
+                    // An empty session stays an empty session: what is shown in its place is asked
+                    // again at every redraw, and is gone with the account it belongs to.
+                    if (pushed.availability == MediaPlaybackAvailability.Active) last = withCover
+                    if (withCover.clockRuns) clockJob = scope.launch(drawing) { followSong(app, withCover, token) }
                 }
-                val bitmap = snapshot.artwork ?: cover(app, snapshot.artworkUri)
-                synchronized(renderLock) {
-                    if (!artworkEpoch.isCurrent(token)) return@launch
-                    val withCover = snapshot.copy(artwork = bitmap)
-                    last = withCover
-                    MediaWidgetUpdater.update(app, ids, withCover, widgetSettings(app))
-                }
+                MediaWidgetUpdater.update(app, ids, withCover, widgetSettings(app))
             }
         }
     }
+
+    /**
+     * Moves the bar along while the song goes (G2-6).
+     *
+     * The time next to it needs nobody: it is the system's own clock, and counts in the launcher. A bar has no
+     * such thing, so it is written again every [BAR_STEP_MS], from the position last heard and the time gone
+     * by, without asking the player. Only with the screen on, and only for as long as the card shows this song.
+     *
+     * The last step is as long as what is left, and stops the clock with the bar, screen on or off: left to itself it
+     * counted past the end of the song whenever nobody said that it was over (B-5).
+     */
+    private suspend fun followSong(app: Context, from: MediaPlaybackSnapshot, token: Long) {
+        val power = app.getSystemService(android.os.PowerManager::class.java)
+        while (true) {
+            delay(minOf(BAR_STEP_MS, from.leftAt(android.os.SystemClock.elapsedRealtime())))
+            val over = from.leftAt(android.os.SystemClock.elapsedRealtime()) == 0L
+            if (!over && power?.isInteractive == false) continue
+            val ids = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
+            if (ids.isEmpty()) return
+            val now = from.at(android.os.SystemClock.elapsedRealtime()).let { if (over) it.copy(playbackSpeed = 0f) else it }
+            synchronized(renderLock) {
+                if (!artworkEpoch.isCurrent(token)) return
+                last = now
+            }
+            MediaWidgetUpdater.update(app, ids, now, widgetSettings(app))
+            if (over) return
+        }
+    }
+
+    /**
+     * The song the player would go back to, paused where it was left (G2-11).
+     *
+     * After a restart of the phone or an update of the app nobody has pushed anything, and the card said
+     * «nothing playing» over a Play that was out, while the queue was on disk and Play knew how to resume it
+     * (see `MediaBrowseTree.widgetTransport`). Read from that same queue, and only while it is this
+     * account's: signing out clears it, and the card with it.
+     */
+    internal fun lastSong(context: Context): MediaPlaybackSnapshot? {
+        if (!widgetSettings(context).mediaWidgetKeepLastSong || !canResume(context)) return null
+        val saved = runCatching { dev.lelonio.square.data.PlaybackStore(context).load() }.getOrNull() ?: return null
+        val row = saved.shuffleOrder?.getOrNull(saved.index) ?: saved.index
+        val track = saved.tracks.getOrNull(row) ?: return null
+        val artwork = track.artworkUrl.orEmpty()
+        return MediaPlaybackSnapshot(
+            availability = MediaPlaybackAvailability.Active,
+            title = track.name,
+            artist = track.artist,
+            mediaId = track.uri,
+            packageName = context.packageName,
+            isPlaying = false,
+            canPlayPause = true,
+            // There is a song to go back to and no player yet to skip in.
+            canSkipNext = false,
+            canSkipPrevious = false,
+            artworkUri = artwork,
+            artworkKey = artwork,
+            positionMs = saved.positionMs.coerceAtLeast(0L),
+            durationMs = track.durationMs,
+            lastPositionUpdateTimeMs = android.os.SystemClock.elapsedRealtime(),
+            isFromCache = true,
+        )
+    }
+
+    /** Whether Play has an account to resume for. Replaced by the tests, which have none. */
+    internal var canResume: (Context) -> Boolean = dev.lelonio.square.playback.ColdMediaButtonReceiver::hasAccountAccess
 
     /**
      * The sleeve, decoded once however many cards are asking.
@@ -332,6 +449,12 @@ object NowPlayingWidgetBridge {
         }
     }
 
+    /** How often the bar is written again while a song goes. */
+    private const val BAR_STEP_MS = 20_000L
+    /** How far from the song the card may count: more than the player's own corrections, less than anybody sees. */
+    private const val ASTRAY_MS = 1_500L
+    /** And how little a song has moved meanwhile that is not moving. */
+    private const val STANDS_MS = 300L
     private const val COVER_PX = 512
     private const val COVER_TIMEOUT_MS = 5_000L
     private const val CONNECT_TIMEOUT_MS = 4_000L

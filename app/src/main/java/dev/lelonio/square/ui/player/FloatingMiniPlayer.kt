@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidProgressBar
-import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidIconSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,11 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.Broadcast
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.fill.SkipForward
@@ -75,6 +72,9 @@ import dev.lelonio.square.ui.components.Artwork
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.adamglin.phosphoricons.regular.Devices
+import dev.lelonio.square.ui.components.BufferingRing
+import dev.lelonio.square.ui.theme.AccentShapes
 
 /** Keep the 56 dp band. The tap target extends almost to its rim. */
 private val ArtSize = 40.dp
@@ -289,11 +289,10 @@ fun FloatingMiniPlayer(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val secondLine = if (inline) {
-                    MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp)
-                } else {
-                    MaterialTheme.typography.bodySmall
-                }
+                // One size in both shapes: folded, the name of the artist was set at ten
+                // points, which is a size for a stamp (G2-52).
+                val secondLine = MaterialTheme.typography.bodySmall
+                val wait = waitWords()
                 if (playingOn != null) {
                     // The device instead of the artist, in the accent, which is
                     // the shape every client uses for this and the reason it is
@@ -301,7 +300,9 @@ fun FloatingMiniPlayer(
                     // it is a line up in the player, which is one tap away.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            PhosphorIcons.Regular.Broadcast,
+                            // The devices, as on the button that lists them: the aerial is
+                            // the radio's, in the player this one opens (G2-23).
+                            PhosphorIcons.Regular.Devices,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(if (inline) 11.dp else 13.dp),
@@ -315,14 +316,32 @@ fun FloatingMiniPlayer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else {
+                } else if (wait != null) {
+                    // In the artist's place, for as long as there is no music of theirs to hear (B-20).
                     Text(
-                        text = state.artist,
+                        text = wait,
                         style = secondLine,
                         color = contentColor.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = if (interactive) Modifier.saidByItself() else Modifier,
                     )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.explicit) {
+                            dev.lelonio.square.ui.components.ExplicitMark(
+                                modifier = Modifier.padding(end = 5.dp),
+                                color = contentColor.copy(alpha = 0.7f),
+                            )
+                        }
+                        Text(
+                            text = state.artist,
+                            style = secondLine,
+                            color = contentColor.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -350,7 +369,7 @@ fun FloatingMiniPlayer(
             // its place, so the button stays where it is and stays pressable.
             Box(contentAlignment = Alignment.Center) {
                 if (state.waitingForPlay) {
-                    FluidSpinner(size = if (inline) 30.dp else 34.dp, color = contentColor.copy(alpha = 0.5f))
+                    BufferingRing(Modifier.size(if (inline) 36.dp else 40.dp), contentColor)
                 }
                 CompositionLocalProvider(LocalFluidIconSize provides if (inline) 20.dp else 24.dp) {
                     FluidCapsuleAction(
@@ -371,13 +390,17 @@ fun FloatingMiniPlayer(
         // The old bar's own hairline, back where the wave was: a coloured line
         // along the bottom of the pill. It says where the track is without
         // asking to be read, which on a strip this size is the whole job.
-        FluidProgressBar(
-            progress = { progressOf(positionMs.value, state.durationMs) },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 14.dp),
-            height = 2.dp,
-        )
+        AccentShapes {
+            FluidProgressBar(
+                progress = { progressOf(positionMs.value, state.durationMs) },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    // Where the bottom edge is straight: a capsule's ends are half its
+                    // height, and at fourteen the line came out of the curve (G2-35).
+                    .padding(horizontal = MiniPlayerHeight / 2),
+                height = 2.dp,
+            )
+        }
     }
 }
 

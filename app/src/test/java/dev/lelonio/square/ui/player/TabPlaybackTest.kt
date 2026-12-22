@@ -136,7 +136,7 @@ class TabPlaybackTest {
         val playing = mutableStateOf(true)
         val hidden = mutableStateOf(false)
         var changes = 0
-        show { CoverAura(listOf(androidx.compose.ui.graphics.Color.Red), playing.value, suppress = { hidden.value }) }
+        show { CoverAura(listOf(androidx.compose.ui.graphics.Color.Red), tone = null, playing = playing.value, suppress = { hidden.value }) }
         fun frames(count: Int) = repeat(count) {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()

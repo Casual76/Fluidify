@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">Gefällt mir</string>
+    <string name="lettore_choose_playlists">Playlists auswählen</string>
+    <string name="lettore_like_failed">%1$s: «Gefällt mir» nicht gespeichert. Versuch es noch einmal.</string>
+    <string name="lettore_like_unconfirmed">%1$s: «Gefällt mir» nicht bestätigt. Wird geprüft, sobald du wieder online bist.</string>
+    <string name="lettore_video">Video</string>
+    <string name="lettore_video_controls">Steuerung ein- oder ausblenden</string>
+    <string name="lettore_video_close">Vollbild beenden</string>
+    <string name="lettore_jam_end_message">Sie endet für alle, die mithören.</string>
+    <string name="lettore_not_offline">offline nicht verfügbar</string>
+</resources>

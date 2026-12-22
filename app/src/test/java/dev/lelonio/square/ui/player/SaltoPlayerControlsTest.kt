@@ -123,10 +123,16 @@ class SaltoPlayerControlsTest {
         info.assertIsNotSelected()
     }
 
-    @Test fun `the tabs keep their words at twice the text size`() {
+    /** Where the words do not fit the glyphs stay alone (G2-42), and the words stay their names. */
+    @Test fun `the tabs keep their names at twice the text size`() {
         mountPanel(PlayerPanel.LYRICS, fontScale = 2f)
-        tab(context.getString(R.string.lyrics)).assertIsSelected()
-        tab(context.getString(R.string.cover)).assertIsNotSelected()
+        fun named(label: Int) = compose.onNode(
+            (androidx.compose.ui.test.hasContentDescription(context.getString(label)) or hasText(context.getString(label))) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
+        )
+        named(R.string.lyrics).assertIsSelected()
+        named(R.string.cover).assertIsNotSelected()
+        named(R.string.info_panel).assertIsNotSelected()
     }
 
     @Test fun `the track's commands are one group, and the two that open a panel are switches`() {

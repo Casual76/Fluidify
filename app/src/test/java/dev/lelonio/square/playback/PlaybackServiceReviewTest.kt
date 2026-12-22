@@ -3451,6 +3451,187 @@ class PlaybackServiceReviewTest {
         assertFalse(ReflectionHelpers.getField<Boolean>(paused, "isPlaying"))
     }
 
+    /** What the card on the home screen was told last, by the service itself. */
+    private val card: Any get() = ReflectionHelpers.getField(dev.lelonio.square.widget.media.NowPlayingWidgetBridge, "last")
+    private fun <T> told(name: String): T = ReflectionHelpers.getField(card, name)
+    private fun assertCardAt(what: String, wanted: Long, near: Long = 600) {
+        val at = told<Long>("positionMs")
+        assertTrue("$what: the card counts from $at, the song is at $wanted", kotlin.math.abs(at - wanted) <= near)
+    }
+
+    /** B-4, B-10: a place nobody asked this phone for is news for the card, which counts by itself from the last it was told. */
+    @Test fun aPlaceChosenElsewhereReachesTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 12_345L)
+        main.idle()
+        assertCardAt("as it starts", 12_345)
+        local.onEvent("playing", tracks[1].uri, 90_000L)
+        main.idle()
+        assertEquals("the player is there", 90_000L, front.currentPosition)
+        assertCardAt("moved from a PC", 90_000)
+        // «Repeat this song»: it starts over, and nothing else about it changes.
+        repeat(2) { round ->
+            local.onEvent("playing", tracks[1].uri, 178_000L)
+            main.idle()
+            assertCardAt("round $round, near its end", 178_000)
+            local.onEvent("playing", tracks[1].uri, 200L)
+            main.idle()
+            assertCardAt("round $round, started over", 200)
+        }
+        local.onEvent("paused", tracks[1].uri, 12_000L)
+        main.idle()
+        sessionPlayer.pause()
+        main.idle()
+        sessionPlayer.seekTo(90_000L)
+        main.idle()
+        assertFalse(told("isPlaying"))
+        assertCardAt("moved while paused", 90_000)
+    }
+
+    /** B-4 with Soloist, which says nothing of a new place: Media3 asks where the song is, and was, in one breath. */
+    @Test fun aPlaceChosenElsewhereReachesTheCardFromSoloistToo() = leavingHome {
+        fun assertCardFollows(what: String, song: LongRange) {
+            pass(2, sounding = true)
+            val here = front.currentPosition
+            val shown = (card as dev.lelonio.square.widget.media.MediaPlaybackSnapshot).at(android.os.SystemClock.elapsedRealtime()).positionMs
+            assertTrue("$what: the song is at $here", here in song)
+            assertTrue("$what: the card is at $shown, the song at $here", kotlin.math.abs(shown - here) <= 1_500)
+        }
+        assertCardFollows("as it starts", 60_000L..64_000L)
+        saysPlaying(1, 150_000)
+        assertCardFollows("moved from a PC", 150_000L..154_000L)
+        saysPlaying(1, 190_000)
+        assertCardFollows("near its end", 190_000L..194_000L)
+        // Past its end and still going: on repeat that is where it has started over, and nobody says so.
+        ReflectionHelpers.setField(front, "repeat", "track")
+        saysPlaying(1, 200_400)
+        assertCardFollows("on repeat, started over", 0L..4_000L)
+        sessionPlayer.pause()
+        main.idle()
+        saysPlaying(1, 30_000, "paused")
+        assertCardFollows("paused, and moved from a PC", 30_000L..30_000L)
+        assertFalse(told("isPlaying"))
+    }
+
+    /** B-4: whoever comes to the front, the card starts from his place, and not from where the last one left it. */
+    @Test fun aNewPlayerTellsTheCardItsOwnPlace() {
+        choose()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "attachAirPodsPlayer")
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "detachAirPodsPlayer")
+        local.seekTo(45_000L)
+        main.idle()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "attachAirPodsPlayer")
+        main.idle()
+        assertCardAt("the same song, further on", 45_000)
+    }
+
+    /** B-5: the app is swiped away with the music on, and the music stops: so does the clock on the card. */
+    @Test fun closingTheAppStopsTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        assertTrue(told("isPlaying"))
+        service.onTaskRemoved(null)
+        main.idle()
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertFalse("a card that says it plays, with the app gone", told("isPlaying"))
+        assertEquals(0f, told<Float>("playbackSpeed"), 0f)
+        assertEquals(tracks[1].uri, told("mediaId"))
+        assertCardAt("still, where it was left", 30_000)
+    }
+
+    /** L-3: a watch or a car holds the service up after the app has gone, and what is played from there is on the card. */
+    @Test fun whatAWatchPlaysWithTheAppClosedIsOnTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        service.onTaskRemoved(null)
+        main.idle()
+        assertFalse(told("isPlaying"))
+        sessionPlayer.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 31_000L)
+        main.idle()
+        assertTrue("the music goes and the card does not", told("isPlaying"))
+        assertCardAt("from where it had been left", 31_000)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("the next song", tracks[2].uri, told("mediaId"))
+    }
+
+    /** B-5, the other way out: nobody closed the app, and the service comes to its end by itself. */
+    @Test fun aServiceThatEndsByItselfStopsTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        assertTrue(told("isPlaying"))
+        val session = ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session")
+        // What it leaves to do is to shut down an engine, and there is none in a test: it waits for the account's lock,
+        // and is called off there. Left to run it fell in the first test that looked, in another class.
+        assertTrue(accountMutex.tryLock())
+        try {
+            service.onDestroy()
+            assertFalse("a card that says it plays, with nobody playing", told("isPlaying"))
+            assertEquals(0f, told<Float>("playbackSpeed"), 0f)
+            assertCardAt("still, where it was", 30_000)
+        } finally {
+            ReflectionHelpers.getStaticField<kotlinx.coroutines.Job?>(PlaybackService::class.java, "nativeTeardownWork")?.cancel()
+            main.idle()
+            accountMutex.unlock()
+            session.release()
+        }
+    }
+
+    /** Soloist says it plays and the song stands where it was: the card stands with it, and is not drawn over and over. */
+    @Test fun aSongThatDoesNotMoveIsNotDrawnAgainAndAgain() = leavingHome {
+        pass(3, sounding = true)
+        val drawn = mutableListOf(card)
+        repeat(30) { pass(1, sounding = true); if (card !== drawn.last()) drawn += card }
+        assertTrue("drawn ${drawn.size} times in half a minute", drawn.size <= 3)
+        assertCardAt("where the song stands", front.currentPosition)
+        saysPlaying(1, 90_000)
+        pass(2, sounding = true)
+        assertCardAt("and off again with it", 90_000, near = 1_500)
+    }
+
+    /** B-20: nothing in the player changes when a wait begins, turns into another and ends; the card changes all the same. */
+    @Test fun theCardHearsOfTheWaitAsItBeginsAndAsItEnds() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        val before = card
+        try {
+            NetworkWait.set(NetworkWait.Missing.NETWORK)
+            main.idle()
+            val waiting = card
+            assertTrue("the wait began and nobody drew the card again", waiting !== before)
+            assertTrue("$waiting", "NETWORK" in waiting.toString())
+            NetworkWait.set(NetworkWait.Missing.SONG)
+            main.idle()
+            assertTrue("$card", "SONG" in card.toString())
+        } finally {
+            NetworkWait.set(null)
+        }
+        main.idle()
+        assertFalse("$card", "SONG" in card.toString())
+    }
+
     private fun videoInFront(playing: Boolean = true): androidx.media3.exoplayer.ExoPlayer {
         val kind = PlaybackService::class.java.declaredClasses.first { it.simpleName == "PlayerKind" }
             .enumConstants!!.first { it.toString() == "VIDEO" }

@@ -120,6 +120,23 @@ class ContextCacheStore(context: Context) {
         }
     }
 
+    /**
+     * Changes the songs of a list already here, and nothing else about it: it stays a copy of the same version, as
+     * old as it was, so whatever decides when to read the list again decides as it would have.
+     */
+    internal suspend fun edit(uri: String, accounts: AccountLocalDataCoordinator,
+        access: AccountLocalDataCoordinator.Access, change: (List<CatalogTrack>) -> List<CatalogTrack>) =
+        withContext(Dispatchers.IO) {
+            val file = fileFor(uri)
+            val entry = runCatching { json.decodeFromString(Entry.serializer(), file.readText()) }.getOrNull()
+                ?.takeIf { it.uri == uri } ?: return@withContext
+            val tracks = change(entry.tracks)
+            if (tracks == entry.tracks) return@withContext
+            val text = json.encodeToString(Entry.serializer(), entry.copy(tracks = tracks))
+            accounts.use(access) { runCatching { if (tracks.isEmpty()) file.delete() else file.writeText(text) } }
+            Unit
+        }
+
     suspend fun clear() = withContext(Dispatchers.IO) {
         dir.deleteRecursively()
         Unit

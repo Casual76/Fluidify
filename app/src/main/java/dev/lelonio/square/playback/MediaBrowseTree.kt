@@ -72,7 +72,8 @@ class MediaBrowseTree private constructor(
      * player than either streaming service. See PlaybackService.ensurePlayerFor.
      */
     private val ensurePlayerFor: suspend (String?) -> Unit,
-    private val strings: Context,
+    /** Asked for every time: the language changes while the service goes on (N-7). */
+    private val words: () -> Context,
     private val likes: () -> SessionLikedTracks?,
     private val localAccounts: dev.lelonio.square.data.AccountLocalDataCoordinator? = null,
     private val ingressTracks: (suspend (Access, String) -> List<CatalogTrack>)? = null,
@@ -83,7 +84,7 @@ class MediaBrowseTree private constructor(
         scope: CoroutineScope,
         ensurePlayerFor: suspend (String?) -> Unit = {},
     ) : this(context, scope, ensurePlayerFor,
-        (context.applicationContext as SquareApplication).let { it.language.wrap(it) },
+        { (context.applicationContext as SquareApplication).let { it.language.wrap(it) } },
         {
             val application = context.applicationContext as SquareApplication
             val access = application.accountLocalData.captureOnline()
@@ -105,14 +106,15 @@ class MediaBrowseTree private constructor(
 
     /** Same callbacks and dispatch, with a recording account-library sink for host tests. */
     internal constructor(context: Context, scope: CoroutineScope, likes: SessionLikedTracks) :
-        this(context, scope, {}, context, { likes })
+        this(context, scope, {}, { context }, { likes })
 
     internal constructor(context: Context, scope: CoroutineScope, likes: SessionLikedTracks,
         accounts: dev.lelonio.square.data.AccountLocalDataCoordinator,
         ensurePlayerFor: suspend (String?) -> Unit = {},
         tracksForNode: (suspend (Access, String) -> List<CatalogTrack>)? = null) :
-        this(context, scope, ensurePlayerFor, context, { likes }, accounts, tracksForNode)
+        this(context, scope, ensurePlayerFor, { context }, { likes }, accounts, tracksForNode)
 
+    private val strings get() = words()
     private val app by lazy { context.applicationContext as SquareApplication }
     private val accounts get() = localAccounts ?: app.accountLocalData
     private fun <T> accountFuture(
@@ -160,29 +162,18 @@ class MediaBrowseTree private constructor(
     private val playbackStore = dev.lelonio.square.data.PlaybackStore(context)
 
     /**
-     * The buttons the car draws beside play and skip.
+     * The buttons the car and the shade draw beside play and skip.
      *
      * Android Auto shows the transport it knows about and nothing else: shuffle
      * and repeat are the player's own modes, and a session that does not offer
-     * them as commands simply has no way to say so. They are declared per
-     * controller rather than for everyone, so the phone's notification keeps
-     * its own two buttons instead of growing four.
+     * them as commands simply has no way to say so. The phone's notification has
+     * room for two as well, and has the same two.
      *
      * The icons say what pressing will show, not what pressing does: this is
      * how every other player behaves, and the alternative is a control whose
      * picture disagrees with the thing it is describing.
      */
-    @JvmOverloads
-    fun layoutFor(
-        player: androidx.media3.common.Player,
-        /**
-         * The shade has room for two buttons beside the transport and is looked
-         * at rather than operated: repeat is a setting people change once,
-         * while radio is a thing to do with the song on screen. The car keeps
-         * repeat, because there it is the mode a driver actually reaches for.
-         */
-        radioInsteadOfRepeat: Boolean = false,
-    ): ImmutableList<CommandButton> =
+    fun layoutFor(player: androidx.media3.common.Player): ImmutableList<CommandButton> =
         ImmutableList.of(
             CommandButton.Builder(
                 if (player.shuffleModeEnabled) {
@@ -194,25 +185,29 @@ class MediaBrowseTree private constructor(
                 .setSessionCommand(SessionCommand(CMD_SHUFFLE, Bundle.EMPTY))
                 .setDisplayName(strings.getString(R.string.shuffle))
                 .build(),
-            if (radioInsteadOfRepeat) {
-                CommandButton.Builder(CommandButton.ICON_RADIO)
-                    .setSessionCommand(SessionCommand(CMD_RADIO, Bundle.EMPTY))
-                    .setDisplayName(strings.getString(R.string.radio))
-                    .build()
-            } else {
-                CommandButton.Builder(
+            // Repeat, for the shade as for the car: the player's own pair, as Alessio chose on 21/12. It
+            // used to be Radio in the shade, which answered nothing with a file of the phone or without a
+            // network (G2-26), and which the first press of Shuffle turned into Repeat anyway (G2-25).
+            // CMD_RADIO is still a command of the session; it is only no longer a button here.
+            CommandButton.Builder(
+                when (player.repeatMode) {
+                    androidx.media3.common.Player.REPEAT_MODE_ONE ->
+                        CommandButton.ICON_REPEAT_ONE
+                    androidx.media3.common.Player.REPEAT_MODE_ALL ->
+                        CommandButton.ICON_REPEAT_ALL
+                    else -> CommandButton.ICON_REPEAT_OFF
+                },
+            )
+                .setSessionCommand(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
+                // With what it is set to: three states, and the name is all TalkBack has of the icon.
+                .setDisplayName(strings.getString(R.string.repeat) + ": " + strings.getString(
                     when (player.repeatMode) {
-                        androidx.media3.common.Player.REPEAT_MODE_ONE ->
-                            CommandButton.ICON_REPEAT_ONE
-                        androidx.media3.common.Player.REPEAT_MODE_ALL ->
-                            CommandButton.ICON_REPEAT_ALL
-                        else -> CommandButton.ICON_REPEAT_OFF
+                        androidx.media3.common.Player.REPEAT_MODE_ONE -> R.string.repeat_state_one
+                        androidx.media3.common.Player.REPEAT_MODE_ALL -> R.string.repeat_state_all
+                        else -> R.string.repeat_state_off
                     },
-                )
-                    .setSessionCommand(SessionCommand(CMD_REPEAT, Bundle.EMPTY))
-                    .setDisplayName(strings.getString(R.string.repeat))
-                    .build()
-            },
+                ))
+                .build(),
         )
 
     override fun onConnect(
@@ -244,12 +239,7 @@ class MediaBrowseTree private constructor(
         return connection
             .setAvailableSessionCommands(commands)
             .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
-            .setMediaButtonPreferences(
-                layoutFor(
-                    session.player,
-                    radioInsteadOfRepeat = session.isMediaNotificationController(controller),
-                ),
-            )
+            .setMediaButtonPreferences(layoutFor(session.player))
             .build()
     }
 
@@ -361,10 +351,9 @@ class MediaBrowseTree private constructor(
                 session.player.seekToNextMediaItem()
             }
             "previous" -> {
-                if (!session.player.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) ||
-                    !session.player.hasPreviousMediaItem())
+                // With nothing before it, the song starts over, as the app's own button does (G2-31).
+                if (!PreviousSong.go(session.player))
                     return@future SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
-                session.player.seekToPreviousMediaItem()
             }
             else -> return@future SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE)
         }

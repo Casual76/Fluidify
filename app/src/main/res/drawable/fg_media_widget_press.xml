@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the card says to a finger: nothing at rest, a press in its own shape. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="@color/widget_press">
+  <item android:id="@android:id/mask">
+    <shape>
+      <corners android:radius="@dimen/widget_corner" />
+      <solid android:color="#FFFFFFFF" />
+    </shape>
+  </item>
+</ripple>

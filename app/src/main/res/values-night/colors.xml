@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- See values/colors.xml: the widget before the renderer has drawn it, by night. -->
+    <color name="widget_card">#FF1C1A21</color>
+    <color name="widget_card_rim">#33FFFFFF</color>
+    <color name="widget_control">#FF35323E</color>
+    <color name="widget_on_surface">#FFF7F8FA</color>
+    <color name="widget_on_surface_variant">#FFC4C1CD</color>
+    <color name="widget_primary">#FF8A89E2</color>
+    <color name="widget_on_primary">#FF14131C</color>
+</resources>

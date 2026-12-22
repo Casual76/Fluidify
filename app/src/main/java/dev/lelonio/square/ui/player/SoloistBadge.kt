@@ -90,7 +90,8 @@ internal fun SoloistPlayerBadge() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(PhosphorIcons.Fill.Waveform, contentDescription = null, tint = GlassInk, modifier = Modifier.size(13.dp))
-        Text(shown, style = MaterialTheme.typography.labelMedium, color = GlassInk, modifier = Modifier.padding(start = 6.dp))
+        Text(shown, style = MaterialTheme.typography.labelMedium, color = GlassInk, modifier = Modifier.padding(start = 6.dp),
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
     val alertTitle = stringResource(R.string.soloist_badge_title)
     val alertMessage = stringResource(R.string.soloist_effects_off)

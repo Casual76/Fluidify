@@ -45,6 +45,7 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.PlaylistCover
 import dev.lelonio.square.ui.library.I09CollectionSearch
 import dev.lelonio.square.ui.library.i09FilterCollectionsByName
+import dev.lelonio.square.ui.theme.AccentShapes
 
 /**
  * Which playlist the playing track should go into.
@@ -106,6 +107,8 @@ fun PlaylistPicker(
      * keeps in the player's panel, where the panel itself scrolls and has no height to give.
      */
     fillHeight: Boolean = false,
+    /** False in the player, whose own bar has this name over the panel already (G2-39). */
+    titled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     // L5: only the sheet for a whole album or playlist shows the batch.
@@ -114,7 +117,7 @@ fun PlaylistPicker(
     var query by remember(state.open, state.trackUri) { mutableStateOf("") }
     val shown = remember(state.playlists, query) { i09FilterCollectionsByName(state.playlists, query) }
     Column(modifier.padding(vertical = 18.dp)) {
-        Text(
+        if (titled) Text(
             stringResource(R.string.add_to_playlist),
             style = MaterialTheme.typography.titleLarge,
             color = GlassInk,
@@ -239,10 +242,12 @@ private fun BatchProgress(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         if (batch.running || batch.resumable) {
-            FluidProgressBar(
-                progress = { if (batch.total == 0) 0f else batch.added.toFloat() / batch.total },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            )
+            AccentShapes {
+                FluidProgressBar(
+                    progress = { if (batch.total == 0) 0f else batch.added.toFloat() / batch.total },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
+            }
         }
         if (batch.running) {
             FluidButton(
@@ -290,7 +295,7 @@ private fun PlaylistRow(
                 Icon(
                     PhosphorIcons.Fill.Heart,
                     contentDescription = stringResource(R.string.remove_from_liked),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = dev.lelonio.square.ui.theme.accentShape,
                     modifier = Modifier.size(20.dp),
                 )
             })
@@ -298,7 +303,7 @@ private fun PlaylistRow(
                 Icon(
                     PhosphorIcons.Regular.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = dev.lelonio.square.ui.theme.accentShape,
                     modifier = Modifier.size(20.dp),
                 )
             })

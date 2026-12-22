@@ -18,6 +18,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.theme.PictureTone
+import dev.lelonio.square.ui.theme.pictureToneOf
 
 /**
  * The track's Canvas: a few seconds of video, looping behind the player.
@@ -67,8 +69,16 @@ fun CanvasSurface(
      * for a tall one is a cropped picture with two empty bands.
      */
     onAspectRatio: (Float) -> Unit = {},
+    /**
+     * How bright and how dark the clip gets, as far as it has been seen; see [PictureTone].
+     *
+     * For the glass standing on it. Looked at three times and then never again, see [ClipLooks]: what is told
+     * only ever widens, so the glass over a flickering clip does not flicker with it.
+     */
+    onTone: (PictureTone) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val surface = remember(url) { arrayOfNulls<PlayerView>(1) }
 
     // Whether this clip has ever put a picture on screen. Until it has, the
     // player is allowed to run whatever the music is doing: a decoder asked to
@@ -143,6 +153,23 @@ fun CanvasSurface(
         onDispose { sourceOwner.set(false); exoPlayer.release() }
     }
 
+    val tone = rememberUpdatedState(onTone)
+    val looks = remember(exoPlayer) {
+        ClipLooks(
+            look = {
+                // Sixteen dots a side are enough for a patch, and small for the wait there is in this: the frame
+                // is read back from the graphics chip, on this thread, which is why there are three and no more.
+                val texture = surface[0]?.videoSurfaceView as? android.view.TextureView
+                val frame = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(16, 16) }.getOrNull()
+                // Nothing at all in it, not even black: the first frame is on its way there still.
+                val there = frame != null && (0 until 16).any { frame.getPixel(it, it) != 0 }
+                (if (there) frame?.let(::pictureToneOf) else null).also { frame?.recycle() }
+            },
+            tell = { tone.value(it) },
+        )
+    }
+    LaunchedEffect(looks, shown, isPlaying) { if (shown) looks.go(isPlaying) }
+
     AndroidView(
         factory = { ctx ->
             // Cropping to fill and the transparent shutter come from the layout;
@@ -151,6 +178,7 @@ fun CanvasSurface(
             val view = android.view.LayoutInflater.from(ctx)
                 .inflate(R.layout.canvas_surface, null) as PlayerView
             view.player = exoPlayer
+            surface[0] = view
             view
         },
         // Nothing here changes with recomposition; the player is swapped by
@@ -158,4 +186,60 @@ fun CanvasSurface(
         update = {},
         modifier = modifier,
     )
+}
+
+/**
+ * How bright a clip gets, in three looks at it.
+ *
+ * Each of them holds the thread the app draws on until the graphics chip has answered (A-15), so there are few and
+ * none in the middle of the clip's coming up, where a lost frame would be seen. The first is as it begins to, with
+ * nothing of it on the screen yet: later, a white clip came up light and was made darker a second time (review of
+ * 22/12). It is taken of whatever is there, for a player opened on a paused song. The others are taken of a clip that moves:
+ * nine looks at the same still frame were all there were for a song started a moment later, and a clip that went
+ * from dark to white kept the glass of the dark one to its end (A-7).
+ */
+internal class ClipLooks(
+    private val look: () -> PictureTone?,
+    /** Told each time it turns out wider than it was. */
+    private val tell: (PictureTone) -> Unit,
+) {
+    private var taken = 0
+    private var tries = 0
+    private var seen: PictureTone? = null
+
+    /** From here on the clip is [playing], or is not. Cancelled and asked again when that changes. */
+    suspend fun go(playing: Boolean) {
+        // Said to be there a moment before it can be read back: asked again, for a moment.
+        while (taken == 0) {
+            kotlinx.coroutines.delay(FIRST_LOOK_MS)
+            tries++
+            if (take() || tries == FIRST_TRIES) taken = 1
+        }
+        while (playing && taken < LOOKS) {
+            kotlinx.coroutines.delay(if (taken < LOOKS - 1) SECOND_LOOK_MS else LAST_LOOK_MS)
+            taken++
+            take()
+        }
+    }
+
+    /** False when there was nothing to see. */
+    private fun take(): Boolean {
+        val now = look() ?: return false
+        val whole = seen?.and(now) ?: now
+        if (whole != seen) tell(whole)
+        seen = whole
+        return true
+    }
+
+    companion object {
+        const val LOOKS = 3
+        const val FIRST_LOOK_MS = 50L
+        const val FIRST_TRIES = 4
+
+        /** A Canvas is three to eight seconds: the second look is in the middle of the short ones… */
+        const val SECOND_LOOK_MS = 1_700L
+
+        /** …and the third near the end of the long ones, which can be white there and nowhere else (N-13). */
+        const val LAST_LOOK_MS = 4_800L
+    }
 }

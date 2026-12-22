@@ -85,6 +85,20 @@ class LikedTracks(
         }
     }
 
+    /**
+     * Asks the account again, whatever it had answered before: for a write nobody has said the end of. Null when
+     * there is no answer to be had now.
+     */
+    internal suspend fun reread(uri: String): Boolean? {
+        val owner = accounts?.capture()
+        if (accounts != null && owner == null) return null
+        use(owner) {
+            notSaved -= uri
+            asked -= uri
+        }
+        return isLiked(uri)
+    }
+
     suspend fun set(uri: String, liked: Boolean) {
         val owner = accounts?.captureOnline()
         if (accounts != null && owner == null) throw CancellationException("Liked account unavailable")
@@ -106,6 +120,9 @@ class LikedTracks(
     }
 
     private fun confirmLocked(uri: String, liked: Boolean) {
+        // Whoever was asking meanwhile, the watch or the car, was asking about before (B-15): that answer, coming
+        // after this one, emptied a heart the account had just taken.
+        asked -= uri
         if (liked) notSaved -= uri else notSaved += uri
         known.update { if (liked) it + uri else it - uri }
     }

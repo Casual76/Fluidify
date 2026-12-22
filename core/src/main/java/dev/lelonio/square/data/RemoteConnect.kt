@@ -330,6 +330,8 @@ object RemoteConnect {
             artist = artist.ifEmpty { earlier.artist },
             album = album.ifEmpty { earlier.album },
             coverUri = coverUri.ifEmpty { earlier.coverUri },
+            durationMs = if (durationMs > 0L) durationMs else earlier.durationMs,
+            explicit = explicit || earlier.explicit,
         )
     }
 
@@ -737,6 +739,10 @@ data class RemoteQueueItem(
     val album: String,
     /** As the cluster carries it: a plain URL, or a `spotify:image:` uri. */
     val coverUri: String,
+    /** Zero until it is looked up: the cluster never says it. */
+    val durationMs: Long = 0L,
+    /** Rated explicit, as far as it has been looked up. */
+    val explicit: Boolean = false,
 ) {
     val coverUrl: String
         get() = when {
