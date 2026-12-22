@@ -1523,6 +1523,37 @@ class SoloistLostListPlayerTest {
         }
     }
 
+    /** A2-9: a playlist shuffled on a PC, and a song that ends in the gap: the same songs follow, in the same order. */
+    @Test fun aShuffledListFromAPcKeepsItsOrderAcrossTheGap() = afterTheGap("shuffle") { plays, player ->
+        assertNull("asked for the playlist, Soloist would start it in its own order", plays.contextUri)
+        assertTrue("the shuffle went off", player.shuffleModeEnabled)
+    }
+
+    /** And one in its own order goes on as that playlist. */
+    @Test fun aListFromAPcGoesOnAsItsPlaylistAcrossTheGap() = afterTheGap("repeat_track") { plays, _ ->
+        assertEquals("spotify:playlist:pc", plays.contextUri)
+    }
+
+    private fun afterTheGap(option: String, then: (SoloistPlayRequest, SoloistPlayer) -> Unit) = Rig(true).use { r ->
+        val options = """{"shuffle":${option == "shuffle"},"repeat":"off"}"""
+        r.says("""{"type":"playback_state","status":"playing","item":{"uri":"${track(3)}","decorations":{"playback":{"duration_ms":200000}}},""" +
+            """"context":{"uri":"spotify:playlist:pc"},"options":$options,""" +
+            """"position":{"position_ms":199500,"timestamp_ms":${System.currentTimeMillis()},"speed":0}}""")
+        r.says("""{"type":"queue_changed","upcoming":[{"source":"context","item":{"uri":"${track(1)}"}},""" +
+            """{"source":"context","item":{"uri":"${track(2)}"}}]}""")
+        assertTrue(r.player.goToAwaitedSong())
+        r.settle()
+        assertEquals(track(1), r.player.currentMediaItem?.mediaId)
+        assertTrue(r.player.resumeStarved())
+        r.settle()
+        val play = r.plays.last()
+        assertEquals(listOf(track(3), track(1), track(2)), play.uris)
+        assertEquals(1, play.index)
+        assertEquals(0L, play.positionMs)
+        assertFalse(play.shuffleContext)
+        then(play, r.player)
+    }
+
     @Test fun aQueueEditKeepsTheOriginalPlayDeadline() {
         Rig(withFocus = false).use { r ->
             r.player.setMediaItems(items(1, 2, 3))

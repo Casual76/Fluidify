@@ -1473,11 +1473,13 @@ class SoloistPlayer(
             if (queue.shownInApp) {
                 if (!queue.stage(step?.row ?: queue.nextIndex)) return false
             } else {
-                // Somebody else's list: from here on the rows Soloist told are the list.
+                // Somebody else's list: from here on the rows Soloist told are the list, in the order they were in. The
+                // context goes with them only when that order is its own (A2-9).
                 val items = windowItems()
                 val next = step?.row ?: (queue.shown().index + 1)
                 if (next !in items.indices) return false
-                queue.stageHandover(items, next, 0L, contextOf(items), requestedRepeat)
+                queue.stageHandover(items, next, 0L, contextOf(items).takeUnless { shuffle || smart }, requestedRepeat)
+                handoverOrder = shuffle || smart
             }
             clearSelection()
         }
