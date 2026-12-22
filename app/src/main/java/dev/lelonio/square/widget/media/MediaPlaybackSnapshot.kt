@@ -47,6 +47,17 @@ data class MediaPlaybackSnapshot(
   val isBuffering: Boolean = false,
   val positionKnown: Boolean = true,
 ) {
+  /** The song is going, and with it whatever counts its seconds. Not while it is being fetched. */
+  val clockRuns: Boolean get() = isPlaying && !isBuffering && playbackSpeed > 0f
+
+  /** The same song further on, at [nowMs] on the system's clock. */
+  fun at(nowMs: Long): MediaPlaybackSnapshot {
+    if (!clockRuns) return this
+    val gone = ((nowMs - lastPositionUpdateTimeMs).coerceAtLeast(0L) * playbackSpeed).toLong()
+    val end = durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+    return copy(positionMs = (positionMs + gone).coerceAtMost(end), lastPositionUpdateTimeMs = nowMs)
+  }
+
   /** Stable identity used to reject late artwork and cache entries from another track. */
   val trackKey: String
     get() {

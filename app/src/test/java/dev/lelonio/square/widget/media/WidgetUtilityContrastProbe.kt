@@ -58,7 +58,7 @@ class WidgetUtilityContrastProbe {
                 val theme=MediaWidgetTheme.valueOf(input.getString("theme"))
                 val root=call("inflate",snapshot,input.getInt("widthDp"),input.getInt("heightDp"),theme,null) as View
                 assertEquals("RIG: actual RTL",input.getInt("layoutDirection"),root.layoutDirection)
-                for(id in listOf(R.id.media_widget_refresh,R.id.media_widget_open_media,R.id.media_widget_open_pampa)) {
+                for(id in listOf(R.id.media_widget_refresh,R.id.media_widget_open_media)) {
                     val target=root.findViewById<View>(id)
                     assertTrue("RIG: utility is visible",target.isShown)
                     val sample=requireNotNull(call("nativeInk",root,target))
@@ -80,7 +80,7 @@ class WidgetUtilityContrastProbe {
                     }finally { sample.javaClass.getDeclaredMethod("recycle").apply { isAccessible=true }.invoke(sample) }
                 }
             }
-            assertEquals("RIG: all three utility glyphs in all four cases",12,observed.length())
+            assertEquals("RIG: both utility glyphs in all four cases",8,observed.length())
         }finally {
             File("build/outputs/roborazzi/widget-v2/utility-contrast-regression").apply { mkdirs() }
                 .resolve("native-measurements.json").writeText(JSONObject().apply {

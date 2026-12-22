@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor «skip-forward, fill», the family every icon of the app is from. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
   android:width="24dp"
   android:height="24dp"
-  android:viewportWidth="24"
-  android:viewportHeight="24">
+  android:viewportWidth="256"
+  android:viewportHeight="256">
   <path
     android:fillColor="@color/widget_on_surface"
-    android:pathData="M6,6.4v11.2c0,0.72 0.82,1.15 1.42,0.73L15,13.18v4.52c0,0.55 0.45,1 1,1h1c0.55,0 1,-0.45 1,-1V6.3c0,-0.55 -0.45,-1 -1,-1h-1c-0.55,0 -1,0.45 -1,1v4.52L7.42,5.67C6.82,5.25 6,5.68 6,6.4z" />
+    android:pathData="M208,40V216a8,8,0,0,1-16,0V146.77L72.43,221.55A15.95,15.95,0,0,1,48,208.12V47.88A15.95,15.95,0,0,1,72.43,34.45L192,109.23V40a8,8,0,0,1,16,0Z" />
 </vector>

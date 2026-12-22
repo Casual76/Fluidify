@@ -361,10 +361,14 @@ class MediaBrowseTree private constructor(
                 session.player.seekToNextMediaItem()
             }
             "previous" -> {
-                if (!session.player.isCommandAvailable(androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) ||
-                    !session.player.hasPreviousMediaItem())
+                // With nothing before it, the song starts over, as the app's own button does (G2-31).
+                // The start is always there to go to, in a song that cannot be wound as well.
+                val back = session.player.hasPreviousMediaItem()
+                if (session.player.mediaItemCount == 0 || !session.player.isCommandAvailable(
+                        if (back) androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+                        else androidx.media3.common.Player.COMMAND_SEEK_TO_DEFAULT_POSITION))
                     return@future SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
-                session.player.seekToPreviousMediaItem()
+                if (back) session.player.seekToPreviousMediaItem() else session.player.seekToDefaultPosition()
             }
             else -> return@future SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE)
         }

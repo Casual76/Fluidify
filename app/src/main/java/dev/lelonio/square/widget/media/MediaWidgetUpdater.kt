@@ -60,6 +60,22 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+/** The platform's own weight for something that is there and cannot be used: 38%. */
+private const val DisabledIconAlpha = 97
+
+/** The part of the bar still to be played, in the ink of the part that has been: about a third. */
+private const val ProgressTrackAlpha = 82
+
+/**
+ * The corner every widget of this launcher has (G2-48).
+ *
+ * It was a share of the card's own size, from fifteen points to fifty-six: beside another widget one of the
+ * two always looked wrong. From Android 12 the system says it; before, nobody rounds widgets and the value
+ * is the one in the resources.
+ */
+private fun widgetCornerDp(context: Context): Float =
+  context.resources.getDimension(R.dimen.widget_corner) / context.resources.displayMetrics.density
+
 /** Background render bounds used for launcher-size-specific bitmaps. */
 private const val BackgroundMinSidePx = 220
 private const val BackgroundMaxSidePx = 384
@@ -168,7 +184,11 @@ object MediaWidgetUpdater {
     settings: AppSettings,
   ) {
     if (appWidgetIds.isNotEmpty()) observePhotoContrast(context)
-    updateWithSnapshot(context, AppWidgetManager.getInstance(context), appWidgetIds, snapshot, settings)
+    // In the language chosen in the app: below Android 13 that choice is the app's alone, and a card drawn
+    // from the plain application context spoke the phone's (G2-50).
+    val app = context.applicationContext as? dev.lelonio.square.SquareApplication
+    val words = app?.language?.wrap(context) ?: context
+    updateWithSnapshot(words, AppWidgetManager.getInstance(context), appWidgetIds, snapshot, settings)
   }
 
   fun onDeleted(appWidgetIds: IntArray) {
@@ -412,9 +432,8 @@ object MediaWidgetUpdater {
     val openMediaIntent = openMediaAppPendingIntent(context, snapshot, widgetId)
     views.setOnClickPendingIntent(R.id.media_widget_background, openMediaIntent)
     views.setContentDescription(R.id.media_widget_background, context.getString(R.string.widget_v2_open))
-    // Text stack and artwork background open the existing player destination.
+    // The words let the press through to the card under them, which answers it as one piece.
     views.setOnClickPendingIntent(R.id.media_widget_artwork_frame, openMediaIntent)
-    views.setOnClickPendingIntent(R.id.media_widget_text_stack, openMediaIntent)
     views.setOnClickPendingIntent(
       R.id.media_widget_previous,
       broadcastPendingIntent(context, NowPlayingWidget.ActionPrevious, 2, widgetId),
@@ -428,7 +447,6 @@ object MediaWidgetUpdater {
       broadcastPendingIntent(context, NowPlayingWidget.ActionRefresh, 4, widgetId),
     )
     views.setOnClickPendingIntent(R.id.media_widget_open_media, openMediaIntent)
-    views.setOnClickPendingIntent(R.id.media_widget_open_pampa, configurationPendingIntent(context, widgetId))
     applyAnimatedTransitions(views, visualPlan)
     return views
   }
@@ -512,12 +530,12 @@ object MediaWidgetUpdater {
     )
     if (style.glassControls) {
       listOf(R.id.media_widget_previous, R.id.media_widget_play_pause, R.id.media_widget_next,
-        R.id.media_widget_refresh, R.id.media_widget_open_media, R.id.media_widget_open_pampa).forEach {
+        R.id.media_widget_refresh, R.id.media_widget_open_media).forEach {
         views.setInt(it, "setBackgroundResource", R.drawable.bg_media_control_scene_glass)
         if (android.os.Build.VERSION.SDK_INT >= 31) views.setColorStateList(it, "setBackgroundTintList", null)
       }
     } else {
-      listOf(R.id.media_widget_refresh, R.id.media_widget_open_media, R.id.media_widget_open_pampa).forEach {
+      listOf(R.id.media_widget_refresh, R.id.media_widget_open_media).forEach {
         views.setColorStateListCompat(it, "setBackgroundTintList", ColorStateList.valueOf(style.controlSurfaceColor))
       }
     }
@@ -535,7 +553,11 @@ object MediaWidgetUpdater {
   ) {
     val playEnabled = snapshot.availability == MediaPlaybackAvailability.Active && snapshot.canPlayPause
     views.setContentDescription(R.id.media_widget_play_pause, context.getString(if (snapshot.isPlaying) R.string.widget_v2_pause else R.string.widget_v2_play))
-    views.setContentDescription(R.id.media_widget_open_pampa, context.getString(R.string.widget_v2_open))
+    // Said here and not only in the layout: the launcher inflates that one in its own language.
+    views.setContentDescription(R.id.media_widget_previous, context.getString(R.string.previous))
+    views.setContentDescription(R.id.media_widget_next, context.getString(R.string.next))
+    views.setContentDescription(R.id.media_widget_refresh, context.getString(R.string.refresh))
+    views.setContentDescription(R.id.media_widget_open_media, context.getString(R.string.widget_open_app))
     val commandAction = interaction?.action
     val showFeedback = interaction?.showFeedback == true
     val controlsLocked = interaction != null
@@ -548,7 +570,6 @@ object MediaWidgetUpdater {
     views.setViewPadding(R.id.media_widget_next, sidePadding, sidePadding, sidePadding, sidePadding)
     views.setViewPadding(R.id.media_widget_refresh, extraPadding, extraPadding, extraPadding, extraPadding)
     views.setViewPadding(R.id.media_widget_open_media, extraPadding, extraPadding, extraPadding, extraPadding)
-    views.setViewPadding(R.id.media_widget_open_pampa, extraPadding, extraPadding, extraPadding, extraPadding)
     views.setViewPadding(R.id.media_widget_play_glyph, playPadding, playPadding, playPadding, playPadding)
     views.setViewPadding(R.id.media_widget_pause_glyph, playPadding, playPadding, playPadding, playPadding)
 
@@ -560,7 +581,6 @@ object MediaWidgetUpdater {
     views.setSquareDp(R.id.media_widget_command_pending, minOf(30, layout.playIconDp + 6))
     views.setSquareDp(R.id.media_widget_refresh, layout.extraButtonDp)
     views.setSquareDp(R.id.media_widget_open_media, layout.extraButtonDp)
-    views.setSquareDp(R.id.media_widget_open_pampa, layout.extraButtonDp)
     views.setViewVisibility(R.id.media_widget_previous, if (layout.showSideControls) View.VISIBLE else View.GONE)
     views.setViewVisibility(R.id.media_widget_next, if (layout.showSideControls) View.VISIBLE else View.GONE)
 
@@ -589,7 +609,6 @@ object MediaWidgetUpdater {
     views.setImageViewResource(R.id.media_widget_next, R.drawable.ic_widget_next)
     views.setImageViewResource(R.id.media_widget_refresh, R.drawable.ic_widget_refresh)
     views.setImageViewResource(R.id.media_widget_open_media, R.drawable.ic_widget_open_app)
-    views.setImageViewResource(R.id.media_widget_open_pampa, R.drawable.ic_widget_settings)
     val currentGlyph = if (snapshot.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
     if (visualPlan.animatePlayback) {
       val previousGlyph = if (visualPlan.previousIsPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
@@ -618,7 +637,14 @@ object MediaWidgetUpdater {
         ColorStateList.valueOf(if (playEnabled) style.playIconColor else style.disabledControlIconColor),
       )
     }
-    listOf(R.id.media_widget_refresh, R.id.media_widget_open_media, R.id.media_widget_open_pampa).forEach { iconId ->
+    // Out, and seen to be out (G2-31). On a cover the ink of a button that does nothing was the ink of the
+    // ones that do, because the contrast is worked out for one ink: the same one, at the platform's 38%.
+    views.setInt(R.id.media_widget_previous, "setImageAlpha", if (snapshot.canSkipPrevious) 255 else DisabledIconAlpha)
+    views.setInt(R.id.media_widget_next, "setImageAlpha", if (snapshot.canSkipNext) 255 else DisabledIconAlpha)
+    listOf(R.id.media_widget_play_glyph, R.id.media_widget_pause_glyph).forEach { glyphId ->
+      views.setInt(glyphId, "setImageAlpha", if (playEnabled) 255 else DisabledIconAlpha)
+    }
+    listOf(R.id.media_widget_refresh, R.id.media_widget_open_media).forEach { iconId ->
       views.setColorStateListCompat(iconId, "setImageTintList", ColorStateList.valueOf(style.controlIconColor))
     }
     views.setColorStateListCompat(
@@ -683,8 +709,16 @@ object MediaWidgetUpdater {
   ) {
     val showTime = layout.showMeta && snapshot.durationMs > 0L && snapshot.positionKnown && snapshot.availability == MediaPlaybackAvailability.Active
     views.setViewVisibility(R.id.media_widget_time, if (showTime) View.VISIBLE else View.GONE)
-    if (showTime) views.setTextViewText(R.id.media_widget_time,
-      "${snapshot.positionMs.coerceIn(0L, snapshot.durationMs).clockLabel()} / ${snapshot.durationMs.clockLabel()}")
+    if (!showTime) return
+    // The system's own clock (G2-6): it counts in the launcher, a second at a time, with nobody writing to
+    // the widget. A position written down once was true for one second out of the whole song.
+    val total = " / ${snapshot.durationMs.clockLabel()}"
+    val base = snapshot.lastPositionUpdateTimeMs - snapshot.positionMs
+    views.setChronometer(R.id.media_widget_time, base, "%s$total", snapshot.clockRuns)
+    // Stopped, it would be redrawn from its base whenever the launcher starts again, as if the song had gone
+    // on: what a stopped clock says is written down.
+    if (!snapshot.clockRuns) views.setTextViewText(R.id.media_widget_time,
+      snapshot.positionMs.coerceIn(0L, snapshot.durationMs).clockLabel() + total)
   }
 
   internal fun buildRemoteViewsSequenceForTest(
@@ -747,13 +781,6 @@ object MediaWidgetUpdater {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
   }
-
-  /**
-   * In the app this came from, this opened a screen for choosing which player to watch. Here the
-   * player is the app, so there is nothing to choose and the button is the app's front door.
-   */
-  private fun configurationPendingIntent(context: Context, widgetId: Int): PendingIntent =
-    settingsPendingIntent(context, widgetId)
 
   private fun openMediaAppPendingIntent(context: Context, snapshot: MediaPlaybackSnapshot, widgetId: Int): PendingIntent {
     if (widgetId <= 0) {
@@ -1253,6 +1280,7 @@ private data class MediaWidgetStyle(
         textMetrics = textMetrics,
         artwork = artwork,
         layout = layout,
+        cornerDp = widgetCornerDp(context),
       )
       return MediaWidgetStyle(
         glassControls = glassControls,
@@ -1271,8 +1299,10 @@ private data class MediaWidgetStyle(
         playSurfaceColor = tokens.playSurfaceColor,
         sourcePillColor = tokens.sourcePillColor,
         artworkFrameColor = tokens.artworkFrameColor,
-        progressColor = tokens.progressColor,
-        progressTrackColor = tokens.progressTrackColor,
+        // The title's ink and a third of it (G2-5). The played part had the cover's colour and lay on the
+        // cover itself: white on white, black on black, and a bar that seemed to begin halfway.
+        progressColor = composed?.ink ?: tokens.primaryTextColor,
+        progressTrackColor = ColorUtils.setAlphaComponent(composed?.ink ?: tokens.primaryTextColor, ProgressTrackAlpha),
       ).also { synchronized(cache) { cache.put(key, it) } }
     }
 
@@ -1412,7 +1442,7 @@ private data class MediaWidgetStyle(
         val output=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val out=Canvas(output)
         val bounds=RectF(0f,0f,w.toFloat(),h.toFloat())
-        out.drawPath(continuousWidgetPath(bounds,(min(w,h)*0.14f).coerceIn(44f,84f)),Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE})
+        out.drawPath(continuousWidgetPath(bounds,widgetCornerDp(context)*scale),Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.WHITE})
         out.drawBitmap(scene,0f,0f,Paint(Paint.ANTI_ALIAS_FLAG).apply{xfermode=PorterDuffXfermode(PorterDuff.Mode.SRC_IN)})
         return PhotoScene(output,ink)
       } finally { scene.recycle() }
@@ -1452,6 +1482,12 @@ private data class MediaWidgetStyle(
         }
         val colors=IntArray(w*h); mask.getPixels(colors,0,w,0,0,w,h)
         for(i in colors.indices) body[i]=Color.alpha(colors[i])>0
+        // The bar is written in the same ink, so the ground under it is held to the same contrast.
+        if(layout.showProgress) {
+          val under=layout.heightDp-layout.contentPaddingVerticalDp-layout.controlsRowHeightDp-(if(layout.showMeta) metaH+8f else 0f)-9f
+          canvas.drawRect(layout.contentPaddingHorizontalDp*sx,(under-layout.progressHeightDp)*sy,
+            (layout.widthDp-layout.contentPaddingHorizontalDp)*sx,under*sy,Paint().apply{color=Color.WHITE})
+        }
         if(layout.showMeta) {
           val top=layout.heightDp-layout.contentPaddingVerticalDp-layout.controlsRowHeightDp-8f-metaH
           metrics.status?.let{draw(it,top+(metaH-it.heightDp)/2f)}
@@ -1486,10 +1522,10 @@ private data class MediaWidgetStyle(
         add(layout.widthDp/2f-offset,cy,layout.sideButtonDp,layout.sideIconDp,listOf(R.drawable.ic_widget_previous),enabled=snapshot.canSkipPrevious)
         add(layout.widthDp/2f+offset,cy,layout.sideButtonDp,layout.sideIconDp,listOf(R.drawable.ic_widget_next),enabled=snapshot.canSkipNext)
       }
-      // XML order with gravity=end: refresh, open, settings. The LAST child sits on the end
+      // XML order with gravity=end: refresh, open. The LAST child sits on the end
       // edge, so each glyph silhouette must be solved under the key that really draws it.
-      if(layout.showExtraActions) for((index,id) in listOf(R.drawable.ic_widget_refresh,R.drawable.ic_widget_open_app,R.drawable.ic_widget_settings).withIndex())
-        add(layout.widthDp-layout.contentPaddingHorizontalDp-layout.extraButtonDp/2f-(2-index)*(layout.extraButtonDp+14f),
+      if(layout.showExtraActions) for((index,id) in listOf(R.drawable.ic_widget_refresh,R.drawable.ic_widget_open_app).withIndex())
+        add(layout.widthDp-layout.contentPaddingHorizontalDp-layout.extraButtonDp/2f-(1-index)*(layout.extraButtonDp+14f),
           layout.contentPaddingVerticalDp+layout.extraButtonDp/2f,layout.extraButtonDp,layout.extraIconDp,listOf(id),utility=true)
       return lenses.map { lens ->
         val left=kotlin.math.floor(lens.rect.left).toInt(); val top=kotlin.math.floor(lens.rect.top).toInt()
@@ -1657,9 +1693,10 @@ private data class MediaWidgetStyle(
       textMetrics: SceneTextMetrics,
       artwork: Bitmap?,
       layout: MediaWidgetLayoutSpec,
+      cornerDp: Float,
     ): Bitmap {
-      val radius = (min(width, height) * 0.14f).coerceIn(44f, 84f)
       val bounds = RectF(0f, 0f, width.toFloat(), height.toFloat())
+      val radius = cornerDp * min(width.toFloat() / layout.widthDp, height.toFloat() / layout.heightDp)
 
       val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
       val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -1951,7 +1988,7 @@ private data class MediaWidgetStyle(
         if (layout.showExtraActions) {
           val y = layout.contentPaddingVerticalDp + layout.extraButtonDp / 2f
           val end = layout.widthDp - layout.contentPaddingHorizontalDp - layout.extraButtonDp / 2f
-          for (index in 0..2) control(end - index * (layout.extraButtonDp + 14f), y,
+          for (index in 0..1) control(end - index * (layout.extraButtonDp + 14f), y,
             layout.extraButtonDp, film, tokens.controlIconColor, utility = true)
         }
       } finally {
@@ -2167,16 +2204,8 @@ private fun MediaPlaybackSnapshot.artworkSignature(): String =
   "$trackKey|${artworkKey.ifBlank { artwork?.widgetContentSignature().orEmpty() }}|${artwork != null}"
 
 private fun Long.clockLabel(): String {
-  val totalSeconds = (this / 1000L).coerceAtLeast(0L)
-  val seconds = (totalSeconds % 60).toInt()
-  val minutes = ((totalSeconds / 60) % 60).toInt()
-  val hours = (totalSeconds / 3600).toInt()
-  fun two(value: Int) = if (value < 10) "0$value" else value.toString()
-  return if (hours > 0) {
-    "$hours:${two(minutes)}:${two(seconds)}"
-  } else {
-    "$minutes:${two(seconds)}"
-  }
+  // As the system's clock writes it, which is the one that counts on the card: «01:01».
+  return android.text.format.DateUtils.formatElapsedTime((this / 1000L).coerceAtLeast(0L))
 }
 
 private fun RemoteViews.setSquareDp(viewId: Int, sizeDp: Int) {
