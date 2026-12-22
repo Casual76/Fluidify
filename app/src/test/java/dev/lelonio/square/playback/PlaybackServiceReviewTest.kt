@@ -1570,6 +1570,69 @@ class PlaybackServiceReviewTest {
         assertFalse(NetworkWait.waiting.value)
     }
 
+    /** Song 1 plays to its end by itself. */
+    private fun firstSongEnds() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+    }
+
+    /** B-1: the song that comes by itself does not load, and is asked for again like one chosen by hand. */
+    @Test fun theNextSongThatDoesNotLoadIsAskedForAgainToo() {
+        firstSongEnds()
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("the screen shows the song that is awaited", 2, local.currentMediaItemIndex)
+        assertEquals(0L, local.currentPosition)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 2 true 0"), handback)
+    }
+
+    /** B-1: and so is one another device skipped to, which ends no song. */
+    @Test fun aSongSkippedToFromAPcThatDoesNotLoadIsAskedForAgainToo() {
+        firstSongEnds()
+        local.onEvent("loading", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("a load alone is not a change of song", 1, local.currentMediaItemIndex)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(2, local.currentMediaItemIndex)
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 2 true 0"), handback)
+    }
+
+    /** The other half of B-1: a song that could only not be fetched ahead of its turn changes nothing. */
+    @Test fun aSongFetchedAheadThatDoesNotLoadLeavesTheOnePlaying() {
+        firstSongEnds()
+        local.onEvent("position", tracks[1].uri, 30_000L)
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(1, local.currentMediaItemIndex)
+        assertTrue(local.isPlaying)
+        assertEquals(30_000L, local.currentPosition)
+        assertFalse(local.waitingForSong)
+        handback.clear()
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        // Its turn comes, and it loads: nothing is held against it.
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(2, local.currentMediaItemIndex)
+        assertTrue(local.isPlaying)
+    }
+
     /** With no word from the session, it is asked for again after half a minute, then ever less often. */
     @Test fun aSongThatCouldNotLoadIsAskedForAgainNowAndThen() {
         networkHere = false

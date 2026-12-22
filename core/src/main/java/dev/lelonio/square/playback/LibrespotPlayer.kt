@@ -1347,6 +1347,14 @@ class LibrespotPlayer(
     private var engineIndex = -1
 
     /**
+     * The song the engine says it is loading, while nothing has been heard of
+     * any other since. What it then says did not load is the music itself, on
+     * whatever row the screen is, and not a song it was fetching ahead of time
+     * under the one that sounds (B-1).
+     */
+    private var engineLoads: String? = null
+
+    /**
      * Whether the track the queue is on has actually started.
      *
      * A load is not a change of track. The engine fetches what is coming while
@@ -2872,6 +2880,16 @@ class LibrespotPlayer(
             )
         }
 
+        // A song fetched ahead of its turn that could not be had: the one that
+        // sounds goes on, and that one is loaded when its turn comes. Taken for
+        // the song on screen, it skipped the song the listener was in the middle of.
+        val onScreen = queue.items.getOrNull(queue.currentIndex)?.uri
+        if (type == "unavailable" && uri.isNotEmpty() && uri != engineLoads && (sounding || uri != onScreen)) return
+        when (type) {
+            "loading" -> engineLoads = uri
+            "playing", "paused", "stopped", "position" -> engineLoads = null
+        }
+
         // Nothing is coming out of the speaker any more, so the next load is a
         // real move rather than a head start on what is coming.
         if (type == "stopped" || type == "end_of_track" || type == "unavailable") {
@@ -2952,6 +2970,15 @@ class LibrespotPlayer(
                     queue.currentIndex = index
                     skipInFlight = false
                     sounding = type == "playing"
+                    positionMs = 0
+                } else if (!skipPending && (type == "loading" && hadEnded || type == "unavailable")) {
+                    // Two loads that are a track change: the one after the end
+                    // of a song, and the one that has just failed ([engineLoads]).
+                    // Left on the song before, the screen went round for ever: the
+                    // failure was not its own, and nobody asked for the next one
+                    // again (B-1).
+                    queue.currentIndex = index
+                    skipInFlight = false
                     positionMs = 0
                 }
             }
@@ -3117,12 +3144,11 @@ class LibrespotPlayer(
             }
 
             // A track the engine could not load, after it has already tried
-            // again a few times. Only ever acted on for the track that is
-            // actually playing: the same event is sent when the *next* track
-            // fails to preload, and taking that as "move on" skipped the song
-            // the listener was in the middle of because a later one was slow to
-            // arrive.
+            // again a few times. The row is on it by now, unless a skip is on
+            // its way elsewhere; one fetched ahead of its turn has been left
+            // above.
             "unavailable" -> {
+                engineLoads = null
                 val current = queue.items.getOrNull(queue.currentIndex)?.uri
                 if (uri.isEmpty() || uri == current) {
                     loadInFlight = false
@@ -3130,6 +3156,7 @@ class LibrespotPlayer(
                     // With a Connect device on this queue the device goes past it.
                     else if (!takeOverForQueued() && offline && wantPlay) passUnplayable()
                 }
+                invalidateState()
                 return
             }
             else -> return
