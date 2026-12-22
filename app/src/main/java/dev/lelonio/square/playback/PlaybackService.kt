@@ -526,9 +526,7 @@ class PlaybackService : MediaLibraryService() {
         // The watch remote follows whichever player is current; see PhoneWearBridge.
         container.wearBridge.browseTree = browseTree
         container.wearBridge.attach(session?.player ?: player)
-        // A watch setting that changes how the notification is built, applied now.
-        scope.launch { container.wearBridge.notificationRefresh.collect { session?.let { onUpdateNotification(it, false) } } }
-        scope.launch { NetworkWait.missing.drop(1).collect { session?.let { onUpdateNotification(it, false) } } }
+        redrawNotificationWhenItsWordsChange()
 
         // The app's own mark in the shade, instead of Media3's generic note.
         // The provider is built rather than subclassed: the small icon is the
@@ -539,13 +537,7 @@ class PlaybackService : MediaLibraryService() {
                     .build()
                     .apply { setSmallIcon(dev.lelonio.square.R.drawable.ic_notification) },
                 localOnly = { container.wearBridge.phoneMediaLocalOnly },
-                status = {
-                    when (NetworkWait.missing.value) {
-                        null -> null
-                        NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_in_attesa
-                        NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_riprovo
-                    }?.let(container.language.wrap(this)::getString)
-                },
+                status = { waitingLine(NetworkWait.missing.value) },
             ),
         )
 
@@ -1570,10 +1562,33 @@ class PlaybackService : MediaLibraryService() {
         }
         val works = if (front is SoloistPlayer) soloistLink.networkPresent else networkWorks
         val missing = if (!waits) null else if (works) NetworkWait.Missing.SONG else NetworkWait.Missing.NETWORK
+        val line = waitingLine(missing)
+        parkedSpotify?.statusLine = null
+        when (front) {
+            is SoloistPlayer -> front.statusLine = line
+            is LibrespotPlayer -> front.statusLine = line
+        }
         if (missing == NetworkWait.missing.value) return
         val began = NetworkWait.missing.value == null
         NetworkWait.set(missing)
         if (missing == null) stayAwake(0) else if (began) stayAwake(WAIT_AWAKE_MS)
+    }
+
+    private fun waitingLine(missing: NetworkWait.Missing?): String? = when (missing) {
+        null -> null
+        NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_in_attesa
+        NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_riprovo
+    }?.let(container.language.wrap(this)::getString)
+
+    /**
+     * What the notification says changes with nothing changing in the player: a
+     * setting of the watch, the wait for the network. Media3 draws it again for
+     * its own reasons only; `onUpdateNotification`, called from here, was a
+     * mark and no more (A-4, 22/12).
+     */
+    private fun redrawNotificationWhenItsWordsChange() {
+        scope.launch { container.wearBridge.notificationRefresh.collect { triggerNotificationUpdate() } }
+        scope.launch { NetworkWait.missing.drop(1).collect { triggerNotificationUpdate() } }
     }
 
     private fun stayAwake(ms: Long) {

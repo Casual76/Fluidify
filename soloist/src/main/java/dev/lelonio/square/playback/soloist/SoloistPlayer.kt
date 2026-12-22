@@ -1710,12 +1710,30 @@ class SoloistPlayer(
                     else -> Player.REPEAT_MODE_OFF
                 },
             )
-            .setPlaylist(playlist)
+            .setPlaylist(withStatus(playlist, shown.index))
         if (shown.index >= 0 && playlist.isNotEmpty()) {
             builder.setCurrentMediaItemIndex(shown.index.coerceAtMost(playlist.lastIndex))
                 .setContentPositionMs(::heardAt)
         }
         return builder.build()
+    }
+
+    /** What the locked phone says while no music comes, before the title: as LibrespotPlayer.statusLine, which says why there. */
+    var statusLine: CharSequence? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateState()
+        }
+
+    private fun withStatus(items: List<MediaItemData>, current: Int): List<MediaItemData> {
+        val line = statusLine ?: return items
+        return items.mapIndexed { index, item ->
+            if (index != current) return@mapIndexed item
+            val song = item.mediaItem.mediaMetadata
+            item.buildUpon().setMediaMetadata(song.buildUpon()
+                .setDisplayTitle(listOfNotNull(line, song.title).joinToString(" · ")).build()).build()
+        }
     }
 
     /** The app's own item, as it asked for it: its context and artists go with it (the queue saved, the screens). */

@@ -1600,6 +1600,54 @@ class PlaybackServiceReviewTest {
         assertEquals("the network has gone as well", NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
     }
 
+    /** A-4: the card of a locked phone draws the title and the artist of the session, and nothing else of ours. */
+    @Test fun theSessionSaysWhatIsMissingAndKeepsTheTitle() {
+        failToLoad()
+        val shown = local.mediaMetadata.displayTitle.toString()
+        val line = context.getString(dev.lelonio.square.R.string.rete_brano_riprovo)
+        assertTrue(shown, shown.startsWith(line))
+        assertNull("the song in the queue is as it was", local.currentMediaItem!!.mediaMetadata.displayTitle)
+        assertEquals(local.currentMediaItem!!.mediaMetadata.title, local.mediaMetadata.title)
+        assertEquals(local.currentMediaItem!!.mediaMetadata.artist, local.mediaMetadata.artist)
+        local.pause()
+        main.idle()
+        assertNull(local.mediaMetadata.displayTitle)
+    }
+
+    /** A-4: the wait changes nothing else in the player, and the notification is drawn again all the same. */
+    @Test fun theNotificationIsDrawnAgainWhenOnlyTheWaitChanges() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        var drawn = 0
+        val media3 = androidx.media3.session.DefaultMediaNotificationProvider.Builder(context).build()
+        val counting = object : androidx.media3.session.MediaNotification.Provider by media3 {
+            override fun createNotification(
+                mediaSession: androidx.media3.session.MediaSession,
+                mediaButtonPreferences: com.google.common.collect.ImmutableList<androidx.media3.session.CommandButton>,
+                actionFactory: androidx.media3.session.MediaNotification.ActionFactory,
+                onNotificationChangedCallback: androidx.media3.session.MediaNotification.Provider.Callback,
+            ): androidx.media3.session.MediaNotification {
+                drawn++
+                return media3.createNotification(mediaSession, mediaButtonPreferences, actionFactory, onNotificationChangedCallback)
+            }
+        }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "setMediaNotificationProvider",
+            ReflectionHelpers.ClassParameter.from(androidx.media3.session.MediaNotification.Provider::class.java, counting))
+        service.addSession(ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session"))
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")
+        main.idleFor(Duration.ofSeconds(1))
+        val before = drawn
+        assertTrue("there is no notification to draw", before > 0)
+        NetworkWait.set(NetworkWait.Missing.NETWORK)
+        main.idleFor(Duration.ofSeconds(1))
+        assertTrue("$before then $drawn", drawn > before)
+        NetworkWait.set(null)
+    }
+
     /** A-13: opened with no network, the app knows it at once. Android tells of a network lost, not of one never had. */
     @Test fun anAppOpenedWithNoNetworkKnowsIt() {
         val manager = context.getSystemService(android.net.ConnectivityManager::class.java)

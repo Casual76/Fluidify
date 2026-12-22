@@ -798,10 +798,38 @@ class LibrespotPlayer(
             .setPlaybackParameters(playbackParameters)
 
         if (items.isNotEmpty()) {
-            builder.setPlaylist(playlistSnapshot())
-                .setCurrentMediaItemIndex(queue.currentIndex.coerceIn(0, items.lastIndex))
+            val current = queue.currentIndex.coerceIn(0, items.lastIndex)
+            builder.setPlaylist(withStatus(playlistSnapshot(), current)).setCurrentMediaItemIndex(current)
         }
         return builder.build()
+    }
+
+    /**
+     * What the locked phone says while no music comes, or null: put before the
+     * title in the *display* title of the song (A-4, 22/12).
+     *
+     * The media card of Android 13 and later draws no other line of ours: it
+     * takes the display title, or else the title, and the artist, all from the
+     * session (SystemUI, MediaDataManager). Title and artist stay as they are
+     * for whoever reads them (a car's radio, a scrobbler), and so does the item
+     * in the queue: only the metadata of what is playing carries it, while it is
+     * not.
+     */
+    var statusLine: CharSequence? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidateState()
+        }
+
+    private fun withStatus(items: List<MediaItemData>, current: Int): List<MediaItemData> {
+        val line = statusLine ?: return items
+        return items.mapIndexed { index, item ->
+            if (index != current) return@mapIndexed item
+            val song = item.mediaItem.mediaMetadata
+            item.buildUpon().setMediaMetadata(song.buildUpon()
+                .setDisplayTitle(listOfNotNull(line, song.title).joinToString(" · ")).build()).build()
+        }
     }
 
     /**
