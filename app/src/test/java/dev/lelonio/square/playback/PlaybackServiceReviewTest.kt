@@ -1999,6 +1999,13 @@ class PlaybackServiceReviewTest {
     private val mobile = wifi.copy(wifi = false, metered = true)
     private val nothing = DownloadNetwork()
 
+    /** As [saysPlaying], on Soloist's own channel: a resume goes by what it says there. */
+    private fun soloistSays(status: String, at: Long = 60_000, track: Int = 1) {
+        phone.says("""{"type":"playback_state","status":"$status","item":{"uri":"${tracks[track].uri}","decorations":{"playback":{"duration_ms":200000}}},""" +
+            """"position":{"position_ms":$at,"timestamp_ms":${System.currentTimeMillis()},"speed":${if (status == "playing") 1 else 0}}}""")
+        main.idle()
+    }
+
     /** 1. A short gap: whatever the network says, the music in memory goes on. */
     @Test fun leavingHomeTheMusicInMemoryGoesOn() = leavingHome {
         networkIs(nothing)
@@ -2406,6 +2413,87 @@ class PlaybackServiceReviewTest {
         local.onEvent("playing", tracks[1].uri, 0L)
         main.idle()
         assertEquals(tracks[1].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
+    /** A2-1: with no network, whatever stops the music for a moment, Soloist is asked for what it has in memory. */
+    @Test fun pauseAndPlayInTheGapTakeUpTheMusicInMemory() = takenUpFromMemory {
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        phone.sent.clear()
+        sessionPlayer.play()
+    }
+
+    @Test fun playPressedTwiceInTheGapTakesUpTheMusicInMemory() = takenUpFromMemory {
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused")
+        phone.sent.clear()
+        sessionPlayer.play()
+        main.idle()
+        sessionPlayer.play()
+    }
+
+    @Test fun aShortCallInTheGapGivesBackTheMusicInMemory() = takenUpFromMemory {
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused")
+        phone.sent.clear()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+    }
+
+    /** And when Soloist takes the loss of the network for a sign-out: it is paused, and played again, all the same. */
+    @Test fun theMusicInMemoryIsTakenUpThoughSoloistSaysItIsOut() = takenUpFromMemory {
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        phone.sent.clear()
+        sessionPlayer.pause()
+        main.idle()
+        pumpUntil { dev.lelonio.square.playback.soloist.SoloistMessages.pause() in phone.sent }
+        soloistSays("paused")
+        phone.sent.clear()
+        sessionPlayer.play()
+    }
+
+    private fun takenUpFromMemory(interrupt: () -> Unit) = leavingHome {
+        soloistSays("playing")
+        networkIs(nothing)
+        pass(5, sounding = true)
+        interrupt()
+        main.idle()
+        pumpUntil {
+            soloistSays("paused")
+            dev.lelonio.square.playback.soloist.SoloistMessages.play() in phone.sent
+        }
+        pumpUntil {
+            soloistSays("playing")
+            front.isPlaying
+        }
+        pass(10, sounding = true)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+        assertNull(NetworkWait.missing.value)
+        assertEquals(emptyList<String>(), handback)
+        assertNull("no Play goes through the account", requests.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    /** A2-1, the other half: with nothing in memory a Play is the wait, a moment later. */
+    @Test fun playInTheGapWithNothingInMemoryWaits() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(5, sounding = false)
+        sessionPlayer.pause()
+        main.idle()
+        pass(5, sounding = false)
+        repeat(2) {
+            sessionPlayer.play()
+            pass(5, sounding = false)
+            assertWaiting()
+        }
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
+    }
+
     }
 
     /** With a network there, a Soloist that goes silent for good does not take the music with it. */

@@ -1875,10 +1875,15 @@ class SoloistPlayer(
         invalidateState()
     }
 
-    /** The socket write only queues bytes. Keep the grant silent through
-     * reconnects until Soloist confirms the track, playback and seek. */
+    /**
+     * The socket write only queues bytes. Keep the grant silent through
+     * reconnects until Soloist confirms the track, playback and seek.
+     *
+     * With no network too: Soloist is on this phone, answers in a moment, and
+     * may have minutes of the song in memory (A2-1, 22/12). What it cannot take
+     * up again in [OFFLINE_RESUME_MS] is not there, and is waited for.
+     */
     private fun beginResume(uri: String, at: Long?, manual: Boolean) {
-        if (!networkPresent()) return waitInstead(at)
         val timeout = if (manual) MANUAL_RESUME_MS else RESUME_MS
         val wanted = Resume(uri, at, SystemClock.elapsedRealtime() + timeout, manual)
         writesBeforePlay = audio?.audioWriteRevision
@@ -1886,9 +1891,10 @@ class SoloistPlayer(
         awaitingPause = false
         engine.cancelPendingPause()
         if (manual) queue.setPlayWhenReady(true)
+        val since = SystemClock.elapsedRealtime()
         main.launch {
             while (resume === wanted && resumePending) {
-                if (!networkPresent()) return@launch waitInstead(at)
+                if (!networkPresent() && SystemClock.elapsedRealtime() - since >= OFFLINE_RESUME_MS) return@launch waitInstead(at)
                 tryResume()
                 delay(500)
                 if (resume === wanted && resumePending) {
@@ -1909,11 +1915,12 @@ class SoloistPlayer(
     }
 
     /**
-     * Music asked back with no network to bring it: the call or the alarm is
-     * over, or somebody pressed play in the gap (A-2, 22/12). The deadlines of
-     * a resume are of a Soloist that does not answer, and its «idle» of a song
-     * it cannot have now: neither says that nobody wants the music. It is the
-     * wait of [starved] from here on, with no deadline here, and ends as that.
+     * Music asked back with no network to bring it, and none in memory: the
+     * call or the alarm is over, or somebody pressed play in the gap (A-2,
+     * 22/12). The deadlines of a resume are of a Soloist that does not answer,
+     * and its «idle» of a song it cannot have now: neither says that nobody
+     * wants the music. It is the wait of [starved] from here on, with no
+     * deadline here, and ends as that.
      */
     private fun waitInstead(at: Long?) {
         engine.queueNote("asked to resume with no network, waiting for it")
@@ -1938,7 +1945,7 @@ class SoloistPlayer(
 
     private fun tryResume() {
         val wanted = resume ?: return
-        if (!canResumeHere() || !engine.accountConfirmed() || !resumePending) return
+        if (!canResumeHere() || !engine.mayBeHeard() || !resumePending) return
         val ticket = engine.controlTicket() ?: return
         if (wanted.channel != ticket) {
             wanted.channel = ticket
@@ -1972,6 +1979,8 @@ class SoloistPlayer(
             return
         }
         if (!same) {
+            // It has let the song go, and a Play for it has to go through the account.
+            if (!networkPresent()) return waitInstead(wanted.at)
             if (wanted.manual) {
                 // A manual Play on an idle/restarted renderer is a new Play.
                 // Do not seek on what could be a different song.
@@ -2003,7 +2012,7 @@ class SoloistPlayer(
         if (sent != null && state.status == "playing") {
             val since = wanted.offTargetSince ?: now.also { wanted.offTargetSince = it }
             if (!atTarget && now - since < SEEK_GRACE_MS) return
-            if (ticket != engine.controlTicket() || !engine.accountConfirmed()) return
+            if (ticket != engine.controlTicket() || !engine.mayBeHeard()) return
             resume = null
             blockedAt = null
             position = state.position?.let(::place)
@@ -2030,7 +2039,7 @@ class SoloistPlayer(
             var before: Long? = null
             try {
                 fun current() = resume === wanted && resumePending && canResumeHere() &&
-                    ticket == engine.controlTicket() && engine.accountConfirmed() &&
+                    ticket == engine.controlTicket() && engine.mayBeHeard() &&
                     engine.playbackOn(ticket)?.state?.item?.uri == wanted.uri &&
                     !runCatching { musicElsewhere() }.getOrDefault(true)
                 if (resume !== wanted) return@trySend
@@ -2647,6 +2656,9 @@ class SoloistPlayer(
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
+
+        /** How long Soloist has to take a song up again from its memory, with no network. */
+        private const val OFFLINE_RESUME_MS = 2_000L
 
         /** No music for this long before a stop: it is the silence that stopped it, not somebody (A-3). */
         private const val QUIET_MS = 800L

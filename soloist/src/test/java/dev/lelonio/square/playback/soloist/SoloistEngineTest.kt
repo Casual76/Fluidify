@@ -1882,6 +1882,22 @@ class SoloistEngineTest {
         } finally { s.engine.stop() }
     }
 
+    /** A2-1: whoever may be heard can be paused and played again; with the network, not before the account is confirmed. */
+    @Test fun theMusicInMemoryTakesPauseAndPlay() {
+        val s = signedOut(online = false) { false }
+        val host = s.host as Host
+        try {
+            assertTrue(s.engine.send(SoloistMessages.pause()))
+            assertTrue(s.engine.send(SoloistMessages.play()))
+            host.user = "bob"
+            assertFalse("another account's app", s.engine.send(SoloistMessages.play()))
+            host.user = "alice"
+            host.online = true
+            s.engine.checkQuality()
+            assertFalse(s.engine.send(SoloistMessages.play()))
+        } finally { s.engine.stop() }
+    }
+
     /** The same said with a network there may be a sign-out: silence at once, and a network lost later is no excuse. */
     @Test fun aSignOutWithANetworkIsSilence() {
         val s = signedOut { false }

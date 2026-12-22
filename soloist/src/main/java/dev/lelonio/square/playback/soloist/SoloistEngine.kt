@@ -1291,7 +1291,7 @@ class SoloistEngine(
         }
     }
 
-    /** Shared gate for commands, volume, Connect and Jam, and for the sound but for [mayBeHeard]. */
+    /** Shared gate for volume, Connect and Jam. The sound and the commands to this process go by [mayBeHeard]. */
     fun accountConfirmed(): Boolean = _status.value.loggedIn && sameAccountRuns()
 
     /** This run is of the app's account, and has been seen to be. */
@@ -1315,6 +1315,9 @@ class SoloistEngine(
      * loss of the network for a sign-out was silenced with minutes of music still in its memory (R-6).
      */
     fun mayBeHeard(): Boolean = (_status.value.loggedIn || signedOutOffline) && sameAccountRuns()
+
+    /** This channel is of a Soloist signed in, or of the same one that says it is not for want of a network. */
+    private fun channelIsOurs() = socketAuthenticated || signedOutOffline
 
     private fun onNetworkError() {
         // A new run would lose the music it still has in memory: it starts over with the network (see doubtSignOut).
@@ -1465,7 +1468,7 @@ class SoloistEngine(
             focusPause.compareAndSet(pause, null)
             return
         }
-        if (pause.sentOn == ticket || !socketAuthenticated || !accountConfirmed()) return
+        if (pause.sentOn == ticket || !channelIsOurs() || !mayBeHeard()) return
         val opened = channel ?: return
         pause.sentOn = ticket
         if (!opened.send(SoloistMessages.pause())) socketLost(ticket, pause.launch)
@@ -1503,10 +1506,11 @@ class SoloistEngine(
             refreshAfterReconnect()
         }
         gapWord(event)?.let(::noteGap)
-        if (!accountConfirmed()) return
+        // The music it is heard with goes on, and stops, and gives way to the next song, as at any other time.
+        if (!mayBeHeard()) return
         when (event) {
             is SoloistEvent.PlaybackState -> {
-                if (socketAuthenticated) confirmedState = Snapshot(socketGeneration.get(), ++stateRevision, event)
+                if (channelIsOurs()) confirmedState = Snapshot(socketGeneration.get(), ++stateRevision, event)
                 _status.update { it.copy(active = event.active ?: it.active, volume = event.volume ?: it.volume) }
                 remember(listOf(event.item))
                 event.status?.let(::onPlayback)
@@ -1637,7 +1641,8 @@ class SoloistEngine(
 
     @Synchronized
     internal fun send(message: String, ticket: Long): Boolean {
-        if (ticket != controlTicket() || !accountConfirmed()) return false
+        // Whoever may be heard can be paused, and played again from its memory (A2-1).
+        if (ticket != controlTicket() || !mayBeHeard()) return false
         val opened = channel ?: return false
         val launch = generation.get()
         if (opened.send(message)) return true
