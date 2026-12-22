@@ -554,12 +554,22 @@ of the session. The app asks for the same song again when it may work
 (`LibrespotPlayer.onLoadFailed`). Tested on the real Spirc in
 `native/src/device_tests.rs`.
 
+What a failure says of the song, and what the player does about it, is in
+`librespot-playback/src/load_failure.rs` (22/12): a song refused by the
+catalogue, filtered as explicit, with no length or with no copy that can be
+played is `Unplayable` and is not tried again; a key that was refused or did not
+come has had its repeats in `audio_key.rs` and is not multiplied here; the rest
+is tried four times.
+
 ### Fluidify · The last song, and the volume another device asks for (R-21 and R-11, 21/12)
 
 `PlayerEvent::EndOfTrack` says whether it is `early`, a crossfade's length
 before the end. With no track to follow, Spirc leaves an early one unanswered:
 it used to stop the player there and cut the last seconds of the last song. The
-player says it again, not early, when the track has really run out. The same
+player says it again, not early, when the track has really run out: always,
+however soon that is, since a seek into the last second brings the two within a
+moment of each other (22/12). Whoever listens tells a second end from the end of
+another track by the track and the play request, not by the time. The same
 when the track is followed by itself (repeat one, a list of one on repeat): one
 decoder cannot fade into itself, and every round lost its last seconds
 (`ConnectState::another_track_follows`, 22/12).
