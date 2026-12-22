@@ -15,7 +15,7 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Chiave personale nella guida iniziale | Il passo **resta, ma chiaramente facoltativo** |
 | «Passa al video» mentre suona Soloist | **Farlo funzionare**: si passa al video e poi si torna a Soloist |
 | Senza rete, brano non scaricato | **Aspettare e riprendere da soli** quando la rete torna, dicendo «In attesa della rete» |
-| Quanto dura l'attesa della rete | **15 minuti**, poi serve Play (scelta di Alessio del 22/12; prima era un'ora, messa dall'orchestratore) |
+| Quanto dura l'attesa della rete | **15 minuti**, poi serve Play (scelta di Alessio del 22/12; prima era un'ora, messa dall'orchestratore). Il conto riparte a ogni comando della persona (Play, Avanti, Indietro, un brano scelto): decisione dell'orchestratore |
 | Lossless uscendo dal Wi-Fi | La qualità cambia **fra due brani**, per non interrompere la musica |
 | Titoli di sezione | **Grandi in Home** (28), **una sola misura media** (17) in tutte le altre pagine |
 | Tasto «…» sulle righe dei brani | **Ovunque**. Tenere premuto continua a funzionare |
