@@ -26,6 +26,7 @@ import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.antigravity.fluidengine.wear.components.FluidWearListScope
 import dev.antigravity.fluidengine.wear.components.failedItem
 import dev.antigravity.fluidengine.wear.components.loadingItem
+import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.antigravity.fluidengine.wear.components.staleItem
 
 /**
@@ -61,23 +62,27 @@ fun <T> rememberPhoneData(
         state = state.copy(value = result.getOrNull() ?: state.value, loading = false, failed = result.isFailure)
     }
     val retry: () -> Unit = remember(key, phoneAccount) { { attempt.intValue++ } }
+    // With no account there is nobody to ask for, and nothing on its way.
+    if (phoneAccount == null) return PhoneData(value = null, loading = false, failed = false, signedOut = true)
     return state.copy(retry = retry)
 }
 
 /**
  * What the phone's answer is, as far as it is known: [value] is what there is to show (the fresh
  * copy, or the one kept on the watch), [loading] that a fetch is on its way, [failed] that the last
- * one did not come back, and [retry] asks again.
+ * one did not come back, and [retry] asks again. [signedOut]: the phone has not said who is signed
+ * in (never met, or signed out), so there is nothing to ask it.
  */
 data class PhoneData<T>(
     val value: T?,
     val loading: Boolean,
     val failed: Boolean,
     val retry: () -> Unit = {},
+    val signedOut: Boolean = false,
 )
 
 /** The words a list says about its data, read where strings can be (see [phoneDataNotices]). */
-class PhoneDataTexts(val loading: String, val failed: String, val notUpdated: String, val retry: String)
+class PhoneDataTexts(val loading: String, val failed: String, val notUpdated: String, val retry: String, val signedOut: String)
 
 @Composable
 fun rememberPhoneDataTexts(): PhoneDataTexts = PhoneDataTexts(
@@ -85,11 +90,13 @@ fun rememberPhoneDataTexts(): PhoneDataTexts = PhoneDataTexts(
     failed = stringResource(R.string.couldnt_load),
     notUpdated = stringResource(R.string.orologio_name_not_updated),
     retry = stringResource(R.string.retry),
+    signedOut = stringResource(R.string.engine_needs_phone),
 )
 
 /**
  * Says what a list built from [data] has to say about it, and gives back what there is to show:
  *
+ *  - nobody signed in: what to do about it, in place of a spinner that never ends;
  *  - nothing yet and still asking: a spinner;
  *  - nothing and the ask failed: why, and a Retry;
  *  - the copy kept on the watch, but the ask failed: a small "not updated" row over it, with Retry.
@@ -99,6 +106,7 @@ fun rememberPhoneDataTexts(): PhoneDataTexts = PhoneDataTexts(
 fun <T : Any> FluidWearListScope.phoneDataNotices(data: PhoneData<T>, texts: PhoneDataTexts): T? {
     val value = data.value
     when {
+        data.signedOut -> noticeItem(texts.signedOut)
         value == null && data.failed -> failedItem(texts.failed, texts.retry, data.retry)
         value == null -> loadingItem(texts.loading)
         data.failed -> staleItem(texts.notUpdated, texts.retry, data.retry)

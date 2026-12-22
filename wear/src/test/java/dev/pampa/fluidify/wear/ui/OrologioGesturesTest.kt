@@ -8,7 +8,11 @@ import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -16,6 +20,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.foundation.BasicSwipeToDismissBox
+import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.protocol.DeviceInfo
 import dev.pampa.fluidify.wear.protocol.DeviceKind
@@ -94,6 +99,18 @@ class OrologioGesturesTest {
         assertEquals(1, swipedAwayToTheRight(slant = .15f) {
             SectionScreen(app, LibrarySection.PLAYLISTS, "Playlist", onOpen = { _, _ -> }, onPlayTrack = {})
         })
+    }
+
+    @Test fun withNobodySignedInAPullLightsNothing() {
+        compose.setContent {
+            WatchFrame { SectionScreen(app, LibrarySection.PLAYLISTS, "Playlist", onOpen = { _, _ -> }, onPlayTrack = {}) }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText(app.getString(R.string.engine_needs_phone)).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.loading)).assertDoesNotExist()
+        compose.onRoot().performTouchInput { swipeDown(startY = height * .25f, endY = height * .9f) }
+        compose.waitForIdle()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Aggiornamento in corso")).assertDoesNotExist()
     }
 
     @Test fun aPullOnTheOutputsAsksAgain() {
