@@ -171,9 +171,7 @@ object NowPlayingWidgetBridge {
             canPlayPause = hasItem && player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
             canSkipNext = hasItem && player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) && player.hasNextMediaItem(),
             // On the first song as well, where it starts the song over, as in the app (G2-31).
-            canSkipPrevious = hasItem && player.isCommandAvailable(
-                if (player.hasPreviousMediaItem()) Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
-                else Player.COMMAND_SEEK_TO_DEFAULT_POSITION),
+            canSkipPrevious = hasItem && dev.lelonio.square.playback.PreviousSong.available(player),
             artworkUri = artworkUri,
             artworkKey = artworkUri,
             isBuffering = hasItem && player.playbackState == Player.STATE_BUFFERING,

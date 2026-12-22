@@ -325,4 +325,68 @@ class PlaybackCoherenceTest {
         assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
         assertEquals(3, p.queue.currentIndex)
     }
+
+    /**
+     * B-6: «previous» on the card, on the first song of the queue, with the player nearly everybody has. The proof
+     * there was asked an ExoPlayer, which declares a command this one does not.
+     */
+    @Test fun theCardsPreviousStartsTheFirstSongOverWithTheBuiltInPlayer() {
+        val p = producer(index = 0)
+        assertFalse(p.player.hasPreviousMediaItem())
+        assertEquals(12_345L, p.player.currentPosition)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+        val tree = MediaBrowseTree(context, scope, object : SessionLikedTracks {
+            override suspend fun isLiked(uri: String) = false
+            override suspend fun set(uri: String, liked: Boolean) = Unit
+        })
+        val session = androidx.media3.session.MediaLibraryService.MediaLibrarySession.Builder(context, p.player, tree).build()
+        try {
+            assertTrue("the button is lit", PreviousSong.available(p.player))
+            val card = androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "dev.pampa.fluidify", android.os.Process.myPid(), android.os.Process.myUid(), 1, 1, true, android.os.Bundle.EMPTY, true)
+            val answer = tree.onCustomCommand(session, card,
+                androidx.media3.session.SessionCommand(I06_WIDGET_TRANSPORT, android.os.Bundle.EMPTY),
+                android.os.Bundle().apply {
+                    putLong(I06_WIDGET_ACCOUNT_EPOCH, PlaybackService.mediaAccountEpoch)
+                    putString(I06_WIDGET_ACTION, "previous")
+                })
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(androidx.media3.session.SessionResult.RESULT_SUCCESS,
+                answer.get(3, java.util.concurrent.TimeUnit.SECONDS).resultCode)
+            assertEquals(0L, p.player.currentPosition)
+        } finally {
+            session.release()
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        }
+    }
+
+    /** B-10: a place chosen on another device is news for the card, which counts by itself from the last it was told. */
+    @Test fun aPlaceChosenElsewhereReachesTheCard() {
+        val p = producer()
+        p.player.play()
+        p.player.onEvent("playing", tracks[1].uri, 12_345)
+        shadowOf(Looper.getMainLooper()).idle()
+        val told = mutableListOf<Long>()
+        p.player.addListener(WidgetNews { told += p.player.currentPosition })
+        p.player.onEvent("playing", tracks[1].uri, 90_000)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the player is there", 90_000L, p.player.currentPosition)
+        assertTrue("and the card knows: $told", told.any { it >= 90_000L })
+    }
+
+    /** B-18: a queue on another device has the length and the rating of the songs that were looked up. */
+    @Test fun aQueueElsewhereSaysHowLongASongIsOnceItIsKnown() {
+        val p = producer()
+        p.player.showRemote(RemotePlayback("pc", "PC", "spotify:track:now", "Now", "Artist", "Album", "", "", 0, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false),
+            RemoteQueue(listOf(
+                RemoteQueueItem("spotify:track:now", "u0", "Now", "Artist", "Album", ""),
+                RemoteQueueItem("spotify:track:next", "u1", "Next", "Artist", "Album", "", durationMs = 185_000, explicit = true),
+                RemoteQueueItem("spotify:track:then", "u2", "Then", "Artist", "Album", ""),
+            )))
+        shadowOf(Looper.getMainLooper()).idle()
+        val rows = DisplayedPlaybackQueue(p.player).entries
+        assertEquals(listOf(60_000L, 185_000L, 0L), rows.map { it.durationMs })
+        assertEquals(listOf(false, true, false), rows.map { it.explicit })
+    }
 }
