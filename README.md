@@ -10,7 +10,7 @@ Fluidify plays music from Spotify Premium through a native [librespot](https://g
 - **Your Spotify library:** browse playlists, albums, artists and liked songs; search the catalogue and manage the playback queue.
 - **Playback and Connect:** play through the app, transfer playback between Spotify Connect devices, and use Android media controls, Bluetooth and Android Auto.
 - **Offline listening:** download tracks and playlists, keep liked songs offline, choose download quality and restrict downloads to Wi-Fi. Offline mode plays downloaded music without requesting Spotify.
-- **Player:** synchronized lyrics, Spotify Canvas, speed and pitch controls, reverb, presets and crossfade. Listen to local audio files on the phone too.
+- **Player:** synchronized lyrics, Spotify Canvas, karaoke and crossfade. Listen to local audio files on the phone too.
 - **Fluid interface:** glass surfaces, animated navigation and haptic feedback, with a home-screen playback widget and optional audio-reactive lighting.
 - **Wear OS:** control phone playback, browse and search the library, play independently on the watch, download playlists and albums, and use the tile and complication. See the [device QA checklist](docs/wear-qa-checklist.md).
 - **Languages:** English, Italian, Spanish, French, German, Portuguese, Turkish and Hindi.
