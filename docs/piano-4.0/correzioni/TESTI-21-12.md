@@ -17,9 +17,11 @@ da `t3/fluidify-4`, le voci sulle parole di `revisioni/APP-21-12/G3.md` (G3-02, 
   Android «Telefono».
 - G3b-21: «Forkato da» è diventato «Versione di» (`Version by`, `Version von`, `Versión de`, `Version de`,
   `इस संस्करण के निर्माता`, `Versão de`, `Bu sürümü yapan`). Sotto resta «Basato su», con Square · Lelonio.
-- Tolte 91 frasi del telefono e 10 dell'orologio.
+- Tolte 102 frasi del telefono (91 nel primo giro, 11 dopo la revisione) e 10 dell'orologio.
 - Due prove nuove: `AppStringsTest` (`:app` e `:soloist`) e `WearStringsTest`. Cadono se manca una frase in una
-  lingua, se una lingua ha una frase senza l'inglese, se i segnaposto sono diversi o se nessuno mostra una frase.
+  lingua, se una lingua ha una frase senza l'inglese, se i segnaposto sono diversi, se un plurale non ha le forme
+  «one» e «other», se c'è un `%` singolo accanto a un segnaposto, se nessuno mostra una frase o se un'eccezione
+  non esiste più o è già usata.
 - Codice toccato solo per i testi: la riga «Stato» della chiave usa `key_status`; «Ripeti» sull'orologio dice
   «Tutti i brani»; in Cerca il tasto dice «Aggiungi alla coda»; la riga e la pagina delle statistiche hanno lo stesso
   titolo; tolta la riga del periodo con l'ora di lettura; `StemStatusSummary` non scrive più niente quando non c'è un
@@ -32,7 +34,7 @@ da `t3/fluidify-4`, le voci sulle parole di `revisioni/APP-21-12/G3.md` (G3-02, 
 | frase | proposta | che cosa c'è | perché |
 |---|---|---|---|
 | `onboarding_done_2` | testi sotto la copertina, coda accanto al titolo | testi e coda «a un tocco» | sul tablet la coda non è accanto al titolo |
-| `add_failed_permission` | la chiave non può modificare le playlist | non può fare questa modifica | la stessa frase esce anche per i Brani che ti piacciono |
+| `add_failed_permission` | la chiave non può modificare le playlist | non può fare questa modifica | esce solo per i Brani che ti piacciono, che passano dalla chiave |
 | `offline_banner_slow` | uso solo i download | aggiunto come uscirne: scegli una qualità fissa | F-18; il passaggio ai soli download avviene solo con la qualità automatica |
 | `airpods_ui_gate` | uguale ad `airpods_reason_gate` | «L'audio funziona come sempre» | titolo e messaggio sarebbero stati identici |
 | `airpods_host_storage` | …configurale di nuovo | senza la seconda frase | dopo quell'errore non si può configurare di nuovo |
@@ -40,20 +42,47 @@ da `t3/fluidify-4`, le voci sulle parole di `revisioni/APP-21-12/G3.md` (G3-02, 
 | `airpods_ui_other_apps_consent` | mette in pausa anche le altre app | le automazioni valgono anche per le altre app | non è solo la pausa |
 | `listening_stats_receipts_detail` | le ultime 3 importazioni | «…di qualsiasi mese» | stanno in una pagina di un mese solo |
 | `listening_stats_receipt_partial` | importati solo alcuni ascolti | «Ascolti recenti importati» | è il caso in cui l'importazione è riuscita |
-| `playlist_edit_check_before_retry` | riapri la playlist | «Controlla prima di riprovare» | esce anche dopo creazione ed eliminazione |
+| `playlist_edit_check_before_retry` | riapri la playlist | «Guarda in Libreria prima di riprovare» | esce anche dopo creazione ed eliminazione (testo della revisione indipendente) |
 | `unpin` | Non fissare più | Togli dai fissati | correzione dell'orchestratore |
 | `soloist_lab_warning` | chiave personale | chiave Soloist | è un'altra chiave rispetto a quella di Impostazioni → Account |
 | `airpods_ui_disconnect_unworn` | Disconnetti… | Scollega… | «Collega / Scollega» ovunque |
 | `airpods_ui_saved_ready` | Attivo | Sì | stessa parola degli altri stati |
 | `airpods_ui_local_note` | Salvato su questo telefono | Salvata | si riferisce alla preferenza |
 | `salto_soloist_waiting_pc` | In attesa di Spotify | In attesa di un altro dispositivo | G3-23, chiede le stesse parole della guida |
-| `signature_mismatch` (orologio) | Reinstalla Fluidify sull'orologio dal telefono | Reinstalla Fluidify dal telefono | più corta, sull'orologio si tagliava |
+| `signature_mismatch` (orologio) | Reinstalla Fluidify sull'orologio dal telefono | Disinstalla e reinstalla Fluidify | con firme diverse Android non installa sopra (testo della revisione indipendente) |
+
+## Dopo la revisione indipendente (`REV-TESTI.md`, 22/12)
+
+Fatte le sezioni 1 (O-1…O-6, T-1…T-6 e le tre «troppo corte»), 2, 4 e 6, e le preferenze 1, 4, 5 e 7. I testi sono
+quelli del revisore.
+
+Codice toccato:
+
+- T-1: chi aggiunge un album o una playlist intera legge sempre «Non è stato possibile aggiungere a…»
+  (`batchFailureText`, con `L5BatchFailureTextTest`).
+- T-2: senza chiave l'elenco dei dispositivi non ha più l'avviso (`ConnectRefreshTest`). Dal codice non manca nessun
+  dispositivo: senza chiave l'elenco è il cluster di Connect, che il motore passa intero, senza filtri. Con la chiave
+  l'elenco Web è un ripiego per quando il cluster è vuoto, cioè quando il motore non è collegato.
+- T-4: sotto le proposte il tasto dice «Accedi con Spotify» e porta all'accesso (`I10DiscoveryAccessUiTest`).
+- T-5: tolte la frase, il ramo di `FriendsPanel` e la voce `UNSUPPORTED`.
+- Sezione 2: la pillola di Soloist usa `salto_soloist_waiting_pc`.
+- Preferenza 7: tolte le due `statusLabel()` in italiano di `MediaWidgetUpdater`.
+- Sezione 6: delle 13 eccezioni ne restano 6. Le altre sette frasi sono tolte: il banco AirPods di debug ha le sue
+  parole, e le prove che ne controllavano l'assenza cercano il testo inglese di prima.
+
+Dove ho fatto diverso dalla revisione:
+
+| frase | proposta | che cosa c'è | perché |
+|---|---|---|---|
+| `needs_your_app` | niente avviso se l'elenco non è vuoto, altrimenti il testo nuovo | avviso tolto; il testo nuovo è in `no_devices` | la riga dell'elenco vuoto esiste già, e non è un errore: niente rosso |
+| `wf_i10_artist_requirement` | testo nuovo | frase nuova `wf_i10_artist_failed` per la pagina che non si apre | la vecchia è anche l'intestazione del riquadro della chiave, dove «Riprova» sarebbe falsa |
+| `airpods_ui_stop`, `_resume`, `airpods_feature_stopped` | testi in EN, IT, FR o PT | scritti anche nelle altre lingue | per dire la stessa cosa in tutte |
+| `airpods_c3_press_once`, `_twice` (portoghese) | non segnalate | `Pressionar uma vez`, `Pressionar duas vezes` | «Premir» è del Portogallo |
+| `key_refused_account` (orologio) | «Questo account qui non funziona. Prova un altro Premium.» e sette traduzioni | la stessa cosa, con «Spotify»: «Qui Spotify rifiuta l’account. Prova un altro Premium.» | `C18WatchNoticeTest` vuole il nome di Spotify, e il francese aveva perso «Premium»; tre righe misurate con Inter 12 (hindi non misurato) |
+| `offline_banner_slow` (preferenza 4) | | cambiato solo l'italiano | la frase da scorrere meglio era quella italiana |
 
 ## Lasciato com'era
 
-- Sei frasi nominate solo da prove o dal banco AirPods di debug: `airpods_call_permission`,
-  `airpods_call_explanation`, `airpods_feature_forget_summary`, `airpods_ui_pending`, `airpods_ui_not_confirmed`,
-  `airpods_ui_apply`. Sono nella lista delle eccezioni della prova, con quelle tenute per l'altro ramo.
 - `airpods_feature_mode_off` resta «Disattivata»: è il nome della modalità.
 - I nomi di Spotify, Apple e Android (per esempio «Attiva il Bluetooth», «Create app», «Client ID»).
 - «Canale» sull'orologio, sotto il titolo «Aggiornamenti»: è la forma corta di «Canale degli aggiornamenti».
@@ -61,6 +90,10 @@ da `t3/fluidify-4`, le voci sulle parole di `revisioni/APP-21-12/G3.md` (G3-02, 
 
 ## Che cosa resta
 
+- Da fare quando gli altri rami saranno in `t3/fluidify-4` (sezione 3 della revisione): `airpods_feature_retry` è tolta
+  qui e usata dal ramo AirPods; `wf_i15_headphones` e `wf_i06_queue_source_mismatch` restano senza uso;
+  `orologio_repeat_all` doppia `repeat_all`; «Cancella» diventa «Elimina» sull'orologio; «file del telefono» diventa
+  «file del dispositivo».
 - `remove_all_downloads_confirm` dice che i Brani che ti piacciono non si scaricheranno più: è vero solo con la
   correzione F-3 del ramo `t3/fluidify-coerenza-21-12`. Vanno uniti insieme.
 - Le frasi nuove di `strings_coerenza.xml` e `strings_orologio.xml` devono esserci in tutte le otto lingue ed essere
@@ -69,6 +102,9 @@ da `t3/fluidify-4`, le voci sulle parole di `revisioni/APP-21-12/G3.md` (G3-02, 
   da nessuna parte: a chi usa l'app arriva solo `airpods_stem_need_observation`.
 - Le righe dell'orologio a una riga sola, il motivo della pausa dei download e la durata dei messaggi sono codice:
   ramo `t3/fluidify-orologio-21-12`.
+- Sull'orologio vero va letta la scritta esatta di «Pair new device» del Debug wireless: `watch_install_steps` e
+  `watch_install_address` dicono «Accoppia nuovo dispositivo» (e la stessa voce nelle altre lingue).
+- La goccia di Soloist in tedesco e francese è lunga: da guardare sul telefono, anche a testo grande.
 - Le prove sono girate senza Soloist (`-Pfluidify.soloist=true` non usato).
 - Di G3b-21 qui ci sono solo le parole: la freccia «Indietro» della guida è grafica e non è di questo ramo.
 - Niente è stato visto su un dispositivo: spazi e tagli vanno guardati sul telefono e sull'orologio. Le sei lingue
@@ -79,6 +115,18 @@ da `t3/fluidify-4`, le voci sulle parole di `revisioni/APP-21-12/G3.md` (G3-02, 
 
 VM, Java 21, lingua italiana, coda Gradle condivisa, `--max-workers=2`, senza Soloist. Submodule `engine` a `034738700`.
 
+Corse finali, dopo la revisione indipendente:
+
+| corsa | codice | esito | prove |
+|---|---|---|---|
+| `fy-te2112-app-rev` (`:app`) | `49f4113e` | superata | 3427 in 400 classi, 0 fallite, 0 saltate |
+| `fy-te2112-wear-rev2` (`:wear`) | `4c48852b` | superata | 208 in 42 classi, 0 fallite, 0 saltate |
+
+`4c48852b` cambia solo testi dell'orologio, per questo il telefono non è stato rifatto. La corsa `fy-te2112-wear-rev`
+(`49f4113e`) aveva una prova fallita, `C18WatchNoticeTest`: l'avviso dell'account non nominava più Spotify.
+
+Corse del primo giro:
+
 | corsa | codice | esito | prove |
 |---|---|---|---|
 | `fy-te2112-wear` (`:wear`) | `8d60b039` | superata | 206 in 42 classi, 0 fallite |
@@ -86,18 +134,19 @@ VM, Java 21, lingua italiana, coda Gradle condivisa, `--max-workers=2`, senza So
 | `fy-te2112-app-finale` (`:app`) | `3962002e` | superata | 3422 in 399 classi, 0 fallite, 0 saltate |
 | `fy-te2112-wear-finale` (`:wear`) | `3962002e` | superata | 206 in 42 classi, 0 fallite, 0 saltate |
 
-Le cinque fallite della prima corsa: due di `AppStringsTest` (40 frasi tolte erano rimaste in quattro file di inglese e
-italiano con il fine riga doppio), due di `SoloistSaltoEsteticoTest` e una di `FluidifyExperimentsTest` che cercavano le
-parole vecchie. Corrette in `811a836c`.
+Le cinque fallite: due di `AppStringsTest` (40 frasi tolte erano rimaste in quattro file di inglese e italiano con il
+fine riga doppio), due di `SoloistSaltoEsteticoTest` e una di `FluidifyExperimentsTest` che cercavano le parole vecchie.
+Corrette in `811a836c`.
 
 ## Frasi nuove
 
 | dove | chiave | EN | IT |
 |---|---|---|---|
 | telefono | `key_status` | Status | Stato |
+| telefono | `wf_i10_artist_failed` | Couldn’t open this artist. Try again. | Impossibile aprire questo artista. Riprova. |
 | orologio | `repeat_all` | All songs | Tutti i brani |
 
-## Prima e dopo: telefono (269)
+## Prima e dopo: telefono (281)
 
 Il segno «=» vuol dire che in quella lingua non è cambiato.
 
@@ -127,7 +176,6 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `airpods_host_absent` | The AirPods runtime has not been installed by this app. Setup is unavailable. | AirPods controls aren’t available on this device. | Il runtime AirPods non è stato installato dall’app. La configurazione non è disponibile. | I controlli delle AirPods non sono disponibili su questo dispositivo. |
 | `airpods_host_storage` | AirPods configuration could not be read. No commands are authorized. | Couldn’t read your AirPods settings. | Impossibile leggere la configurazione AirPods. Nessun comando è autorizzato. | Impossibile leggere le impostazioni delle AirPods. |
 | `airpods_host_requirements` | Requires a selected, verified pair, current permissions and the applicable product gates. | Choose your AirPods and allow the permissions first. | Richiede coppia selezionata e verificata, permessi attuali e gate di prodotto pertinenti. | Prima scegli le AirPods e concedi i permessi. |
-| `airpods_host_disconnect` | Automatic audio disconnection requires platform access unavailable to ordinary apps. Use Bluetooth settings. | = | La disconnessione audio automatica richiede accessi non disponibili alle app ordinarie. Usa le impostazioni Bluetooth. | Lo scollegamento automatico dell’audio richiede accessi non disponibili alle app ordinarie. Usa le impostazioni Bluetooth. |
 | `airpods_host_candidate` | Paired device %1$d | = | Dispositivo abbinato %1$d | Dispositivo accoppiato %1$d |
 | `airpods_host_stale` | Selection or authorization changed. Repeat the action from the current screen. | Something changed. Try again. | Selezione o autorizzazione cambiata. Ripeti l’azione dalla schermata attuale. | Qualcosa è cambiato. Riprova. |
 | `airpods_host_rejected` | The action was not accepted. Device writes require received confirmation. | That didn’t work. Try again. | Azione non accettata. Le scritture sul dispositivo richiedono conferma ricevuta. | Non riuscito. Riprova. |
@@ -147,7 +195,7 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `airpods_feature_stop` | Stop controls and automations | = | Arresta controlli e automazioni | Ferma controlli e automazioni |
 | `airpods_feature_no_candidates` | No paired AirPods found. Pair them in Android Bluetooth settings first. | = | Nessuna AirPods abbinata trovata. Abbinale prima dalle impostazioni Bluetooth Android. | Nessuna AirPods accoppiata trovata. Accoppiale prima dalle impostazioni Bluetooth di Android. |
 | `airpods_feature_connecting` | Connecting… | = | Connessione… | Collegamento… |
-| `airpods_feature_stopped` | Stopped | = | Arrestato | Fermato |
+| `airpods_feature_stopped` | Stopped | Controls stopped | Arrestato | Controlli fermi |
 | `airpods_feature_connect` | Connect | = | Connetti | Collega |
 | `airpods_feature_bluetooth_access_summary` | Allow Fluidify to connect to and control the selected paired AirPods. | = | Consenti a Fluidify di collegarsi e controllare le AirPods abbinate selezionate. | Consenti a Fluidify di collegarsi alle AirPods accoppiate selezionate e controllarle. |
 | `airpods_feature_companion_setup` | Background reconnection | = | Riconnessione in background | Ricollegamento in background |
@@ -157,7 +205,7 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `airpods_feature_setting_aacp_conversation_detect_config` | Conversation awareness device switch | Conversation Awareness | Rilevamento conversazione | = |
 | `airpods_feature_setting_aacp_allow_off_option` | Allow Off listening mode | = | Consenti modalità disattivata | Consenti la modalità Disattivata |
 | `airpods_feature_setting_aacp_ear_detection_config` | Automatic ear detection device setting | Automatic Ear Detection | Rilevamento automatico delle orecchie | = |
-| `airpods_feature_setting_aacp_automatic_connection_config` | Automatic connection device configuration | Automatic connection | Connessione automatica | = |
+| `airpods_feature_setting_aacp_automatic_connection_config` | Automatic connection device configuration | Automatic connection | Connessione automatica | Collegamento automatico |
 | `airpods_feature_setting_aacp_ppe_toggle_config` | Hearing protection / workspace PPE | Hearing protection | Protezione uditiva | = |
 | `airpods_feature_setting_host_head_gestures` | Head gestures and live tracking plot | Head gestures | Gesti della testa | = |
 | `airpods_feature_setting_host_disconnect_unworn` | Disconnect audio when not wearing | Disconnect audio when not worn | Disconnetti audio quando non indossate | Scollega l’audio quando non le indossi |
@@ -176,8 +224,8 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `airpods_ui_right` | Right | = | Destro | Destra |
 | `airpods_ui_enable` | Enable controls | Turn on controls | Abilita controlli | Accendi i controlli |
 | `airpods_ui_disable` | Disable controls | Turn off controls | Disabilita controlli | Spegni i controlli |
-| `airpods_ui_stop` | Stop AirPods | = | Arresta AirPods | Ferma AirPods |
-| `airpods_ui_resume` | Resume AirPods | = | Riattiva AirPods | Riprendi AirPods |
+| `airpods_ui_stop` | Stop AirPods | Stop AirPods controls | Arresta AirPods | Ferma i controlli AirPods |
+| `airpods_ui_resume` | Resume AirPods | Resume AirPods controls | Riattiva AirPods | Riprendi i controlli AirPods |
 | `airpods_ui_automations` | Enable media automations | Media automations | Abilita automazioni multimediali | Automazioni multimediali |
 | `airpods_ui_other_apps` | Other apps · best effort | Other apps | Altre app · best effort | Altre app |
 | `airpods_ui_ear_pause` | Pause on removal | Pause when removed | Pausa alla rimozione | Pausa quando le togli |
@@ -221,15 +269,18 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `playlist_edit_rename_unconfirmed` | Rename of “%1$s” not confirmed | = | Rinomina di “%1$s” non confermata | Rinomina di «%1$s» non confermata |
 | `playlist_edit_delete_unconfirmed` | Deletion of “%1$s” not confirmed | = | Eliminazione di “%1$s” non confermata | Eliminazione di «%1$s» non confermata |
 | `playlist_edit_remove_unconfirmed` | Removal of “%1$s” not confirmed | = | Rimozione di “%1$s” non confermata | Rimozione di «%1$s» non confermata |
-| `playlist_edit_check_before_retry` | The service did not confirm the change. Reload the library or reopen the playlist to check before trying again. | Spotify didn’t confirm. Check before trying again. | Il servizio non ha confermato la modifica. Aggiorna la raccolta o riapri la playlist per verificare prima di riprovare. | Spotify non ha confermato. Controlla prima di riprovare. |
+| `playlist_edit_check_before_retry` | The service did not confirm the change. Reload the library or reopen the playlist to check before trying again. | Spotify didn’t confirm. Look in your Library before trying again. | Il servizio non ha confermato la modifica. Aggiorna la raccolta o riapri la playlist per verificare prima di riprovare. | Spotify non ha confermato. Guarda in Libreria prima di riprovare. |
 | `playlist_edit_unavailable` | Playlist editing is unavailable. Check the connection and the signed-in account before trying again. | = | Le modifiche alle playlist non sono disponibili. Controlla la connessione e l’account connesso prima di riprovare. | Le modifiche alle playlist non sono disponibili. Controlla la connessione e l’account collegato prima di riprovare. |
 | `playlist_edit_selection_changed` | The playlist changed or is still loading. Reopen the track menu and select the occurrence again. | The playlist changed. Choose the song again. | La playlist è cambiata o si sta ancora caricando. Riapri il menu del brano e seleziona di nuovo l’occorrenza. | La playlist è cambiata. Scegli di nuovo il brano. |
+| `playlist_search_loaded_count` | %1$d of %2$d loaded track / %1$d of %2$d loaded tracks | %1$d of %2$d loaded song / %1$d of %2$d loaded songs | %1$d di %2$d brano caricato / %1$d di %2$d brani caricati | = |
+| `playlist_search_loading_scope` | More tracks are loading. Search covers the tracks loaded so far. | More songs are loading. Search covers the songs loaded so far. | Altri brani in caricamento. La ricerca copre i brani caricati finora. | = |
 | `playlist_added_dates_unavailable` | The source has no added dates for these loaded tracks. Their original order is kept. | Added dates aren’t available for these songs. | La fonte non fornisce date di aggiunta per questi brani caricati. Viene mantenuto il loro ordine originale. | La data di aggiunta non è disponibile per questi brani. |
 | `listening_stats_local_source` | Local listens, including matched Spotify listens | On this device, including ones also on Spotify | Ascolti locali, inclusi quelli riconciliati con Spotify | Su questo dispositivo, anche quelli presenti in Spotify |
 | `listening_stats_spotify_source` | Spotify-only listens | Only from Spotify | Ascolti solo Spotify | Solo da Spotify |
 | `salto_soloist_waiting_pc` | Waiting for PC | Waiting for another device | Attendo il PC | In attesa di un altro dispositivo |
 | `salto_watch_pair_failed` | Pairing did not work: check that the watch still shows the pairing code, then try again | = | Associazione non riuscita: controlla che l’orologio mostri ancora il codice, poi riprova | Accoppiamento non riuscito: controlla che l’orologio mostri ancora il codice, poi riprova |
-| `search_downloads_empty` | No downloaded tracks match “%1$s”. Search covers titles, artists and albums of completed downloads. | = | Nessun brano scaricato corrisponde a “%1$s”. La ricerca include titoli, artisti e album dei download completati. | Nessun brano scaricato corrisponde a «%1$s». La ricerca include titoli, artisti e album dei download completati. |
+| `search_downloads_network_fallback` | Online search is unavailable due to a network error. Showing matching downloaded tracks. | Online search is unavailable due to a network error. Showing matching downloaded songs. | La ricerca online non è disponibile per un errore di rete. Sono mostrati i brani scaricati corrispondenti. | = |
+| `search_downloads_empty` | No downloaded tracks match “%1$s”. Search covers titles, artists and albums of completed downloads. | No downloaded songs match “%1$s”. Search covers titles, artists and albums of completed downloads. | Nessun brano scaricato corrisponde a “%1$s”. La ricerca include titoli, artisti e album dei download completati. | Nessun brano scaricato corrisponde a «%1$s». La ricerca include titoli, artisti e album dei download completati. |
 | `retry` | Retry | Try again | Riprova | = |
 | `log_out` | Log out | Sign out | Esci | = |
 | `off` | Off | = | Off | No |
@@ -243,6 +294,7 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `remove_from_liked` | Remove from Liked Songs | = | Togli dai brani che ti piacciono | Togli dai Brani che ti piacciono |
 | `connect_app_in_settings` | Connect your application in settings. | Add your personal key on the phone, in Settings → Account. | Collega la tua applicazione nelle impostazioni. | Aggiungi la chiave personale sul telefono, in Impostazioni → Account. |
 | `add_failed_permission` | Your application is not allowed to change playlists. Reconnect it under Settings → Web API. | Your key isn’t allowed to make this change. Reconnect it in Settings → Account. | La tua applicazione non ha il permesso di modificare le playlist. Riconnettila in Impostazioni → Web API. | La tua chiave non può fare questa modifica. Ricollegala in Impostazioni → Account. |
+| `no_devices` | No devices available | No devices yet. Open Spotify on the other device, then refresh. | Nessun dispositivo disponibile | Ancora nessun dispositivo. Apri Spotify sull’altro dispositivo e aggiorna. |
 | `shuffle_play` | Shuffle | = | Riproduzione casuale | Casuale |
 | `not_connected` | Not connected | = | Non connesso | Non collegato |
 | `log_in_to_resume` | Log in to carry on | Sign in to carry on | Accedi per riprendere | = |
@@ -254,10 +306,9 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `add_to_library` | Add to library | Add to Library | Aggiungi alla libreria | Aggiungi alla Libreria |
 | `remove_from_library` | Remove from library | Remove from Library | Togli dalla libreria | Togli dalla Libreria |
 | `add_friend_failed` | That link did not lead to a profile. | That link isn’t a profile. | Quel link non porta a un profilo. | = |
-| `add_friend_unsupported` | Connect your own Spotify application to follow people. | Add your personal key to follow people. | Collega la tua applicazione Spotify per seguire qualcuno. | Aggiungi la chiave personale per seguire qualcuno. |
+| `spotify_links_note` | Links to tracks, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen. | Links to songs, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen. | I link a brani, album, playlist e artisti possono aprirsi qui. Android chiede il permesso una volta, dalla sua schermata. | = |
 | `web_api_expired_body` | Sign in to your Spotify application again to bring search and the home page back. | Sign in again to see saved albums and followed artists. | Accedi di nuovo alla tua applicazione Spotify per riavere ricerca e home. | Accedi di nuovo per vedere album salvati e artisti seguiti. |
 | `web_api_regrant_why` | Fluidify now asks for more than it did when you connected this application. Signing in again takes one tap and nothing has to be registered a second time. | Fluidify needs new permissions. Sign in again to grant them. | Fluidify ora chiede più di quanto chiedeva quando hai collegato questa applicazione. Accedere di nuovo è un tocco e non devi registrare niente una seconda volta. | Fluidify ha bisogno di nuovi permessi. Accedi di nuovo per concederli. |
-| `needs_your_app` | You need your own Spotify application: set it up in Search. | To see every device, add your personal key in Settings → Account. | Serve la tua applicazione Spotify: configurala in Cerca. | Per vedere tutti i dispositivi aggiungi la chiave personale in Impostazioni → Account. |
 | `onboarding_welcome_1` | Your Spotify music, with lyrics, canvas and audio effects. | Your Spotify music, with lyrics, Canvas and karaoke. | La tua musica Spotify, con testi, canvas ed effetti audio. | La tua musica Spotify, con testi, Canvas e karaoke. |
 | `onboarding_welcome_3` | Two steps and you are ready. Five minutes, once. | Sign in and you’re ready. The rest is optional. | Due passaggi e sei pronto. Ci vogliono cinque minuti, una volta sola. | Accedi e sei pronto. Il resto è facoltativo. |
 | `onboarding_login_title` | 1. Log in to Spotify | 1. Sign in to Spotify | 1. Accedi a Spotify | = |
@@ -284,21 +335,26 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `unpin` | Unpin | = | Togli dall’alto | Togli dai fissati |
 | `glass_where_player` | Glass in the player | = | Vetro nel player | Vetro nel lettore |
 | `canvas_show` | Show a track’s Canvas | Show a song’s Canvas | Mostra il Canvas del brano | = |
+| `canvas_note` | The short looping clip some tracks ship instead of a cover. Off saves data and battery. | The short looping clip some songs ship instead of a cover. Off saves data and battery. | Il breve video che alcuni brani portano al posto della copertina. Spento risparmia dati e batteria. | = |
 | `remove_download` | Remove download | Delete download | Rimuovi download | Elimina download |
 | `download_liked_songs_note` | Downloads all your liked songs and keeps them up to date. | Downloads your Liked Songs and keeps them up to date. | Scarica tutti i preferiti e li tiene aggiornati. | Scarica i Brani che ti piacciono e li tiene aggiornati. |
 | `remove_all_downloads` | Remove all downloads | Delete all downloads | Rimuovi tutti i download | Elimina tutti i download |
 | `remove_all_downloads_confirm` | Everything downloaded will be deleted. Your playlists are not touched. | All downloads will be deleted and Liked Songs will stop downloading. Your playlists stay. | Tutto quello che hai scaricato verrà eliminato. Le tue playlist non vengono toccate. | Tutti i download verranno eliminati e i Brani che ti piacciono non si scaricheranno più. Le playlist restano. |
-| `offline_banner_slow` | Offline — the connection is worse than your downloads | Slow connection: downloads only. To stream, pick a fixed audio quality. | Offline — la connessione è peggiore dei tuoi download | Connessione lenta: solo download. Per lo streaming scegli una qualità fissa. |
+| `download_artist_confirm` | Download %1$d track by %2$s? That is about %3$s. / Download %1$d tracks by %2$s? That is about %3$s. | Download %1$d song by %2$s? That is about %3$s. / Download %1$d songs by %2$s? That is about %3$s. | Scaricare %1$d brano di %2$s? Sono circa %3$s. / Scaricare %1$d brani di %2$s? Sono circa %3$s. / Scaricare %1$d brani di %2$s? Sono circa %3$s. | = |
+| `offline_banner_slow` | Offline — the connection is worse than your downloads | Slow connection: downloads only. To stream, pick a fixed audio quality. | Offline — la connessione è peggiore dei tuoi download | Connessione lenta: solo download. Per ascoltare in streaming scegli una qualità fissa. |
 | `sleep_timer_track_end` | End of track | End of song | Fine del brano | = |
 | `sleep_timer_track_end_active` | Stops at the end of this track | Stops at the end of this song | Si ferma alla fine di questo brano | = |
 | `widget_nothing_playing` | Nothing playing | = | Non sta suonando niente | Nessun brano |
 | `library_needs_app` | Your followed artists and saved albums need your own Spotify application connected. | Add your personal key to see followed artists and saved albums. | Gli artisti che segui e gli album salvati richiedono la tua applicazione Spotify collegata. | Aggiungi la chiave personale per vedere artisti seguiti e album salvati. |
 | `watch_downloads_none` | Nothing yet: choose "Download to watch" on a playlist | Nothing yet: choose “Keep on watch” on a playlist | Ancora niente: scegli "Scarica sull’orologio" su una playlist | Ancora niente: scegli «Tieni sull’orologio» su una playlist |
+| `watch_downloads_summary` | %1$d of %2$d track · %3$s used, %4$s free / %1$d of %2$d tracks · %3$s used, %4$s free | %1$d of %2$d song · %3$s used, %4$s free / %1$d of %2$d songs · %3$s used, %4$s free | %1$d di %2$d brano · %3$s usati, %4$s liberi / %1$d di %2$d brani · %3$s usati, %4$s liberi / %1$d di %2$d brani · %3$s usati, %4$s liberi | = |
 | `watch_transfer_bluetooth` | Send over Bluetooth first | Bluetooth first | Invia prima via Bluetooth | Prima il Bluetooth |
 | `watch_keep` | Download to watch | Keep on watch | Scarica sull’orologio | Tieni sull’orologio |
+| `watch_install_steps` | On the watch: Settings › System › About › tap the build number seven times; then Developer options › turn on ADB debugging and Wireless debugging › Pair new device. Keep the watch on the same Wi-Fi as the phone. | = | Sull’orologio: Impostazioni › Sistema › Info › tocca sette volte il numero build; poi Opzioni sviluppatore › attiva Debug ADB e Debug wireless › Associa nuovo dispositivo. Tieni orologio e telefono sullo stesso Wi-Fi. | Sull’orologio: Impostazioni › Sistema › Info › tocca sette volte il numero build; poi Opzioni sviluppatore › attiva Debug ADB e Debug wireless › Accoppia nuovo dispositivo. Tieni orologio e telefono sullo stesso Wi-Fi. |
 | `watch_install_code` | Pairing code | = | Codice di associazione | Codice di accoppiamento |
 | `watch_install_go` | Pair and install | = | Associa e installa | Accoppia e installa |
 | `watch_install_pairing` | Pairing… | = | Associazione… | Accoppiamento… |
+| `watch_install_connecting` | Connecting… | = | Connessione… | Collegamento… |
 | `watch_update_connection_missing` | Watch not connected over Bluetooth. Bring it closer and retry. | Watch not connected over Bluetooth. Bring it closer and try again. | Orologio non collegato via Bluetooth. Avvicinalo e riprova. | = |
 | `watch_update_offer_failed` | Could not contact Fluidify on the watch. Open it and retry. | The watch isn’t answering. Open Fluidify on it and try again. | Fluidify sul Watch non risponde. Apri la app e riprova. | L’orologio non risponde. Apri Fluidify sull’orologio e riprova. |
 | `watch_update_auto_off` | Automatic updates are off on the watch: update from the watch’s More page | = | Gli aggiornamenti automatici sono disattivati sull’orologio: aggiorna dalla pagina Altro dell’orologio | Gli aggiornamenti automatici sono spenti sull’orologio: aggiorna dalla pagina Altro dell’orologio |
@@ -307,7 +363,7 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `history_retention` | Keep history until you delete it. Spotify imports are recent observations, not complete monthly history. Remote listening duration is unknown. | Kept on this device until you delete it. Spotify only shares recent plays. | La cronologia viene conservata finché non la elimini. Le importazioni Spotify sono osservazioni recenti, non una cronologia mensile completa. La durata degli ascolti remoti è sconosciuta. | Resta su questo dispositivo finché non la elimini. Spotify condivide solo gli ascolti recenti. |
 | `history_import_observed` | Recent observations imported; monthly coverage remains incomplete. | Recent plays imported. | Osservazioni recenti importate; la copertura mensile resta incompleta. | Ascolti recenti importati. |
 | `history_import_empty` | Spotify returned no recent observations. | Spotify had no recent plays. | Spotify non ha restituito osservazioni recenti. | Spotify non aveva ascolti recenti. |
-| `history_import_error` | Import failed. Saved history is retained. Check the connected Web API account and permission. | Import failed. Check your personal key in Account and try again. | Importazione non riuscita. La cronologia salvata viene conservata. Verifica account Web API e autorizzazioni. | Importazione non riuscita. Controlla la chiave personale in Account e riprova. |
+| `history_import_error` | Import failed. Saved history is retained. Check the connected Web API account and permission. | Import failed. Check your connection and your personal key, then try again. | Importazione non riuscita. La cronologia salvata viene conservata. Verifica account Web API e autorizzazioni. | Importazione non riuscita. Controlla la rete e la chiave personale, poi riprova. |
 | `history_import_partial` | Partial recent observations imported; coverage is limited. | Some recent plays imported. | Osservazioni recenti importate parzialmente; la copertura è limitata. | Alcuni ascolti recenti importati. |
 | `history_delete_confirm` | Delete all listening records and import coverage for %1$s on this phone? This cannot be undone. Recording will continue if enabled. | Delete all plays saved for %1$s on this device? You can’t undo this. | Eliminare tutti gli ascolti e i dati di copertura delle importazioni di %1$s su questo telefono? Questa azione è irreversibile. La registrazione continuerà se abilitata. | Eliminare tutti gli ascolti di %1$s salvati su questo dispositivo? Non si può annullare. |
 | `repeat_state_off` | Off | = | Spento | No |
@@ -349,15 +405,20 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `soloist_reason_unsupported` | Not available on this phone | Not available on this device | Non disponibile su questo telefono | Non disponibile su questo dispositivo |
 | `soloist_reason_expired` | This Soloist build has expired; a new one is on its way | This Soloist version has expired; a new one is on its way | Questa build di Soloist è scaduta; ne arriva una nuova | Questa versione di Soloist è scaduta; ne arriva una nuova |
 | `soloist_reason_local_file` | A file from the phone plays | A file from the device plays | Suona un file del telefono | Suona un file del dispositivo |
+| `soloist_controls_reconnecting` | Reconnecting · controls unavailable | = | Riconnessione · comandi sospesi | Ricollegamento · comandi sospesi |
 | `soloist_effects_off` | Speed, pitch, reverb, karaoke and crossfade return with Fluidify’s player. | Karaoke and crossfade are off while Soloist plays. | Velocità, tono, riverbero, karaoke e dissolvenza tornano attivi col player di Fluidify. | Con Soloist karaoke e dissolvenza sono spenti. |
 | `soloist_licences_spotify` | Soloist itself is Spotify’s and is not in Fluidify: the phone downloads it from Spotify and uses it with your key. | Soloist itself is Spotify’s and is not in Fluidify: the device downloads it from Spotify and uses it with your key. | Soloist è di Spotify e non è dentro Fluidify: il telefono lo scarica da Spotify e lo usa con la tua chiave. | Soloist è di Spotify e non è dentro Fluidify: il dispositivo lo scarica da Spotify e lo usa con la tua chiave. |
+| `wf_i06_queue_source_mismatch` | Not added: play a track from this source to start its queue. | Not added: play a song from this source to start its queue. | Non aggiunto: avvia un brano di questa sorgente per iniziare la sua coda. | = |
+| `wf_i06_queue_failed` | Couldn’t add these tracks to the queue. | Couldn’t add these songs to the queue. | Impossibile aggiungere questi brani alla coda. | = |
 | `wf_i07_radio_failed` | Radio is unavailable. Try again from the player. Tap to dismiss. | = | Radio non disponibile. Riprova dal player. Tocca per chiudere. | Radio non disponibile. Riprova dal lettore. Tocca per chiudere. |
+| `wf_i09_clear` | Clear search | = | Cancella ricerca | Svuota la ricerca |
+| `wf_i09_close` | Close search | = | Chiudi ricerca | Chiudi la ricerca |
 | `wf_i09_retry_download` | Retry missing downloads | Try missing downloads again | Riprova i download mancanti | = |
 | `wf_i09_retry_pending` | %1$d failed · retry pending / %1$d failed · retry pending | %1$d failed · will try again / %1$d failed · will try again | %1$d non riuscito · riprova prevista / %1$d non riusciti · riprova prevista | = |
-| `wf_i10_home_setup` | Connect Web API to see these suggestions. | Add your personal key to see these suggestions. | Collega la Web API per queste proposte. | Aggiungi la chiave personale per vedere queste proposte. |
-| `wf_i10_setup` | Connect Web API | Connect your key | Collega Web API | Collega la chiave |
+| `wf_i10_home_setup` | Connect Web API to see these suggestions. | Sign in to Spotify to see these suggestions. | Collega la Web API per queste proposte. | Accedi a Spotify per vedere queste proposte. |
 | `wf_i10_web_api_title` | Web API | Personal key | Web API | Chiave personale |
 | `wf_i10_web_api_explainer` | Optional access for artist pages and personal collections. Register an app in the Spotify dashboard and copy its Client ID here. | Optional: adds saved albums, followed artists and recent plays. Create an app on Spotify’s developer site and paste its Client ID here. | Accesso facoltativo per pagine artista e raccolte personali. Registra un’app nel dashboard Spotify e incolla qui il Client ID. | Facoltativo: aggiunge album salvati, artisti seguiti e ascolti recenti. Crea un’app sul sito per sviluppatori di Spotify e incolla qui il Client ID. |
+| `wf_i10_open_dashboard` | Open Spotify dashboard | Open the developer site | Apri dashboard Spotify | Apri il sito per sviluppatori |
 | `wf_i10_artist_requirement` | This artist page needs Web API access. Connect the same Spotify account here, then open the artist. | This artist page needs your personal key. Connect it here with the same Spotify account, then open the artist. | Questa pagina artista richiede la Web API. Collega qui lo stesso account Spotify, poi apri l’artista. | Questa pagina artista richiede la chiave personale. Collegala qui con lo stesso account Spotify, poi apri l’artista. |
 | `wf_i10_identity_mismatch` | A different Spotify account was authorized. Reconnect Web API with the account used for playback. | You authorized a different Spotify account. Reconnect your key with the account you listen with. | Hai autorizzato un altro account Spotify. Ricollega la Web API con l’account usato per ascoltare. | Hai autorizzato un altro account Spotify. Ricollega la chiave con l’account usato per ascoltare. |
 | `wf_i10_identity_verify` | Reconnect Web API to verify it belongs to your playback account. | Reconnect your key to check it belongs to the account you listen with. | Ricollega la Web API per verificare che appartenga all’account con cui ascolti. | Ricollega la chiave per verificare che appartenga all’account con cui ascolti. |
@@ -381,26 +442,26 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 |---|---|---|---|---|
 | `like` | Add to Liked Songs | = | Aggiungi a Brani che ti piacciono | Aggiungi ai Brani che ti piacciono |
 | `unlike` | Remove from Liked Songs | = | Rimuovi da Brani che ti piacciono | Togli dai Brani che ti piacciono |
-| `phone_no_answer` | Your phone isn’t answering | Phone not reachable | Il telefono non risponde | Telefono non raggiungibile |
-| `signature_mismatch` | Phone and watch builds don’t match | Reinstall Fluidify from the phone | Le versioni di telefono e orologio non corrispondono | Reinstalla Fluidify dal telefono |
+| `phone_no_answer` | Your phone isn’t answering | Open Fluidify on your phone | Il telefono non risponde | Apri Fluidify sul telefono |
+| `signature_mismatch` | Phone and watch builds don’t match | Uninstall and reinstall Fluidify | Le versioni di telefono e orologio non corrispondono | Disinstalla e reinstalla Fluidify |
 | `repeat_one` | Repeat track | This song | Ripeti brano | Questo brano |
 | `off` | Off | = | Disattivato | No |
 | `on` | On | = | Attivo | Sì |
 | `queue_empty` | Nothing queued | The queue is empty | Coda vuota | La coda è vuota |
-| `couldnt_load` | Couldn’t ask the phone | Phone not reachable | Il telefono non ha risposto | Telefono non raggiungibile |
+| `couldnt_load` | Couldn’t ask the phone | Couldn’t load | Il telefono non ha risposto | Caricamento non riuscito |
 | `sleep_at_track_end` | End of track | End of song | Fine del brano | = |
 | `sleep_cancel` | Turn off timer | = | Disattiva timer | Spegni timer |
 | `radio` | Radio from this song | Radio | Radio da questo brano | Radio |
 | `notifications_blocked` | Notifications are off for Fluidify | Notifications are off | Le notifiche di Fluidify sono disattivate | Notifiche spente |
 | `phone_notifications_summary` | Show Fluidify’s phone notifications here too | Phone alerts here too | Mostra anche qui le notifiche di Fluidify del telefono | Anche qui gli avvisi del telefono |
-| `mobile_data_summary` | Stream and download over the watch’s own connection | Uses the watch’s own network | Ascolta e scarica con la connessione dell’orologio | Usa la rete dell’orologio |
+| `mobile_data_summary` | Stream and download over the watch’s own connection | Uses your data plan | Ascolta e scarica con la connessione dell’orologio | Consuma il tuo piano dati |
 | `speaker_allowed_summary` | Play here when no headphones are connected | Even without headphones | Suona qui quando non ci sono cuffie collegate | Anche senza cuffie |
 | `watch_account_none` | Not yet: happens the first time it plays | Not yet: at first playback | Non ancora: avviene la prima volta che suona | Non ancora: al primo ascolto |
 | `watch_downloads_empty` | Nothing yet: turn on "Keep on this watch" in a playlist | Nothing yet: turn on “Keep on this watch” in a playlist | Ancora niente: attiva "Tieni sull’orologio" in una playlist | Ancora niente: attiva «Tieni sull’orologio» in una playlist |
 | `bluetooth_first_summary` | When the phone has the same file. Off: the watch’s Wi-Fi first | If the phone already has the song | Quando il telefono ha lo stesso file. Spento: prima il Wi-Fi dell’orologio | Se il telefono ha già il brano |
 | `headphone_prompt_summary` | When headphones connect to the watch | When headphones connect | Quando colleghi delle cuffie all’orologio | Quando colleghi le cuffie |
 | `developer_leave` | Turn off developer options | = | Disattiva opzioni sviluppatore | Spegni opzioni sviluppatore |
-| `now_bar_auto` | When the watch doesn’t show the phone’s music | If phone music isn’t shown | Quando l’orologio non mostra la musica del telefono | Se manca la musica del telefono |
+| `now_bar_auto` | When the watch doesn’t show the phone’s music | If phone music isn’t shown | Quando l’orologio non mostra la musica del telefono | Se la musica non compare già |
 | `now_bar_always` | Always, next to the watch’s controls | Always | Sempre, accanto ai controlli dell’orologio | Sempre |
 | `mirror_now_bar_summary` | Experiment: the phone keeps its notification and the watch shows its own | Test: the watch’s own notification | Esperimento: il telefono tiene la sua notifica e l’orologio mostra la propria | Prova: notifica propria dell’orologio |
 | `error_unreachable` | The phone isn’t answering | Phone not reachable | Il telefono non risponde | Telefono non raggiungibile |
@@ -417,12 +478,12 @@ Il segno «=» vuol dire che in quella lingua non è cambiato.
 | `watch_downloads_legacy_note` | Older downloads have no known owner. Keep them stored, or assign them to the account signed in on this watch. | = | I vecchi download non hanno un proprietario noto. Puoi conservarli senza attribuirli o assegnarli all’account connesso su questo orologio. | I vecchi download non hanno un proprietario noto. Puoi conservarli senza attribuirli o assegnarli all’account collegato su questo orologio. |
 | `watch_downloads_legacy_assign` | Assign older downloads... | Assign older downloads… | Assegna i vecchi download... | Assegna i vecchi download… |
 | `key_refused` | Spotify isn’t letting songs play right now. Try again in a few minutes. | Spotify is blocking songs. Try again soon. | Spotify al momento non permette di riprodurre i brani. Riprova tra qualche minuto. | Spotify blocca i brani. Riprova fra poco. |
-| `key_refused_account` | Spotify doesn’t let this account play songs in apps like Fluidify. Another Premium account may work. | Spotify blocks this account. Try another Premium one. | Spotify non permette a questo account di riprodurre brani in app come Fluidify. Con un altro account Premium potrebbe funzionare. | Spotify blocca questo account. Prova un altro Premium. |
+| `key_refused_account` | Spotify doesn’t let this account play songs in apps like Fluidify. Another Premium account may work. | Spotify rejects this account here. Try another Premium. | Spotify non permette a questo account di riprodurre brani in app come Fluidify. Con un altro account Premium potrebbe funzionare. | Qui Spotify rifiuta l’account. Prova un altro Premium. |
 | `wf_i15_phone_unavailable` | Phone unavailable | Phone not reachable | Telefono non disponibile | Telefono non raggiungibile |
 
 ## Testi tolti (in tutte le lingue)
 
-**Telefono (91):** `airpods_ui_host_observational`, `airpods_host_information`, `airpods_host_diagnostics`, `airpods_host_label_only`, `airpods_stem_no_command`, `airpods_feature_complete_settings`, `airpods_feature_enable`, `airpods_feature_enable_summary`, `airpods_feature_automations_enable`, `airpods_feature_automations_summary`, `airpods_feature_resume`, `airpods_feature_setup`, `airpods_feature_select_device`, `airpods_feature_verification_needed`, `airpods_feature_applying`, `airpods_feature_not_confirmed`, `airpods_feature_retry`, `airpods_feature_manual_restart`, `airpods_feature_unknown`, `airpods_feature_historical`, `airpods_feature_charging`, `airpods_feature_preferred_mode`, `airpods_feature_disconnect_controls`, `airpods_feature_permission_required`, `airpods_feature_local_controls`, `airpods_feature_remote_audio`, `airpods_feature_tracking_alternate`, `airpods_feature_tracking_compatibility`, `airpods_feature_protection_group`, `airpods_feature_advanced`, `airpods_ui_candidate`, `airpods_ui_observed`, `airpods_ui_excluded`, `airpods_ui_setup`, `airpods_ui_choose`, `airpods_ui_background_note`, `airpods_ui_quick_action`, `airpods_ui_rx_time`, `airpods_ui_historical`, `airpods_ui_hearing_excluded`, `airpods_ui_battery`, `airpods_ui_status`, `airpods_ui_eq_enabled`, `airpods_ui_battery_history`, `airpods_ui_age_unknown`, `airpods_ui_age_now`, `airpods_ui_age_minutes`, `airpods_ui_age_hours`, `airpods_ui_age_days`, `listening_stats_subtitle`, `listening_stats_under_minute`, `listening_stats_partial_detail`, `listening_stats_range`, `listening_stats_recording_detail`, `listening_stats_sources`, `listening_stats_sources_counts`, `listening_stats_loaded`, `listening_stats_page_title`, `listening_stats_period`, `artist_needs_app`, `turn_on_search`, `web_api_explainer`, `update_needs_permission`, `update_failed`, `playlist_name`, `glass_performance`, `glass_performance_note`, `glass_balanced`, `glass_balanced_note`, `glass_quality`, `glass_quality_note`, `glass_unsupported`, `glass_advanced`, `glass_vibrancy`, `glass_blur`, `glass_refraction_depth`, `glass_refraction_amount`, `glass_rim`, `glass_film`, `glass_dispersion`, `glass_dispersion_note`, `glass_depth`, `glass_depth_note`, `glass_where_bar`, `glass_where_mini_player`, `glass_reset`, `glass_indicator`, `soloist_guide_downloading`, `wf_i14_library_detail`, `wf_root_queue_loading`, `wf_root_queue_empty`
+**Telefono (102):** `airpods_call_permission`, `airpods_call_explanation`, `airpods_ui_host_observational`, `airpods_host_information`, `airpods_host_diagnostics`, `airpods_host_disconnect`, `airpods_host_label_only`, `airpods_stem_no_command`, `airpods_feature_complete_settings`, `airpods_feature_enable`, `airpods_feature_enable_summary`, `airpods_feature_automations_enable`, `airpods_feature_automations_summary`, `airpods_feature_resume`, `airpods_feature_setup`, `airpods_feature_select_device`, `airpods_feature_verification_needed`, `airpods_feature_applying`, `airpods_feature_not_confirmed`, `airpods_feature_retry`, `airpods_feature_manual_restart`, `airpods_feature_unknown`, `airpods_feature_historical`, `airpods_feature_charging`, `airpods_feature_preferred_mode`, `airpods_feature_disconnect_controls`, `airpods_feature_forget_summary`, `airpods_feature_permission_required`, `airpods_feature_local_controls`, `airpods_feature_remote_audio`, `airpods_feature_tracking_alternate`, `airpods_feature_tracking_compatibility`, `airpods_feature_protection_group`, `airpods_feature_advanced`, `airpods_ui_candidate`, `airpods_ui_pending`, `airpods_ui_not_confirmed`, `airpods_ui_observed`, `airpods_ui_excluded`, `airpods_ui_apply`, `airpods_ui_setup`, `airpods_ui_choose`, `airpods_ui_background_note`, `airpods_ui_quick_action`, `airpods_ui_rx_time`, `airpods_ui_historical`, `airpods_ui_hearing_excluded`, `airpods_ui_battery`, `airpods_ui_status`, `airpods_ui_eq_enabled`, `airpods_ui_battery_history`, `airpods_ui_age_unknown`, `airpods_ui_age_now`, `airpods_ui_age_minutes`, `airpods_ui_age_hours`, `airpods_ui_age_days`, `listening_stats_subtitle`, `listening_stats_under_minute`, `listening_stats_partial_detail`, `listening_stats_range`, `listening_stats_recording_detail`, `listening_stats_sources`, `listening_stats_sources_counts`, `listening_stats_loaded`, `listening_stats_page_title`, `listening_stats_period`, `artist_needs_app`, `add_friend_unsupported`, `needs_your_app`, `turn_on_search`, `web_api_explainer`, `update_needs_permission`, `update_failed`, `playlist_name`, `glass_performance`, `glass_performance_note`, `glass_balanced`, `glass_balanced_note`, `glass_quality`, `glass_quality_note`, `glass_unsupported`, `glass_advanced`, `glass_vibrancy`, `glass_blur`, `glass_refraction_depth`, `glass_refraction_amount`, `glass_rim`, `glass_film`, `glass_dispersion`, `glass_dispersion_note`, `glass_depth`, `glass_depth_note`, `glass_where_bar`, `glass_where_mini_player`, `glass_reset`, `glass_indicator`, `soloist_guide_downloading`, `soloist_activity_pairing`, `wf_i10_setup`, `wf_i14_library_detail`, `wf_root_queue_loading`, `wf_root_queue_empty`
 
 **Orologio (10):** `browse`, `command_failed`, `playing_on`, `library_soon`, `swipe_hint_more`, `watch_face_icon`, `watch_face_icon_summary`, `glass_diagnostics_value`, `radio_on_phone`, `hide_controls`
 
