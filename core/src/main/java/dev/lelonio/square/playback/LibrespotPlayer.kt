@@ -11,6 +11,12 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.nativecore.NativeEvents
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 /**
@@ -103,6 +109,10 @@ class LibrespotPlayer(
     private val networkPresent: () -> Boolean = { networkWorks(context.applicationContext) },
     /** Whether the engine has no session with Spotify now. Seam for the tests. */
     private val sessionLost: () -> Boolean = { NativeBridge.spircLost },
+    /** Asks the account who has the music now, and says whether it has answered. Seam for the tests. */
+    private val accountAnew: suspend () -> Boolean = { AccountWord.anew() },
+    /** Tells the engine that the listener chose something here (engine::listener_chose). Seam for the tests. */
+    private val listenerChose: () -> Unit = { NativeBridge.listenerChose() },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -1535,26 +1545,53 @@ class LibrespotPlayer(
     var onWaitingForSong: (() -> Unit)? = null
 
     private val retryLoad = Runnable { loadAgain() }
+    private val scope = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher())
+    private var asking: Job? = null
 
     /** The network is back, or the session: the song that could not load is asked for again, now. */
     fun retryFailedLoad() {
         failures = 0
         retries = 0
+        // A question put to the session that is gone may still be waiting for its answer.
+        asking?.cancel()
         loadAgain()
     }
 
+    private val waitsForFailedSong: Boolean
+        get() = !released && loadFailed && wantPlay && !isMirroring && !focus.isPlaybackSuppressed &&
+            !queueLoadPending && !awaitingEngine
+
+    /**
+     * Nobody has touched the phone: this is the one load that comes by itself, a
+     * while after it was wanted. So the account is asked first who has the music
+     * now, and nothing is loaded before it has answered ([AccountWord]). Without
+     * a session there is nobody to ask, nor to have the song from, and one left
+     * waiting in the engine would start with no question asked: its coming back
+     * is told, and leads here again.
+     */
     private fun loadAgain() {
-        if (released || !loadFailed || !wantPlay || isMirroring || focus.isPlaybackSuppressed) return
-        if (queueLoadPending || awaitingEngine) return
-        // A PC may have taken the music meanwhile: it keeps it. Soloist's own device, which the
-        // account may go on naming for a while after its song has come back here, is no such thing.
-        val owner = connectOwner()
-        if (owner != null && owner != returnedSoloistDevice && musicElsewhere()) {
-            leaveTheMusicElsewhere()
-            return
+        if (!waitsForFailedSong || asking?.isActive == true) return
+        asking = scope.launch {
+            val answered = if (deviceGone) { ensureDevice(); false } else accountAnew()
+            if (!waitsForFailedSong) return@launch
+            if (!answered) return@launch askLater()
+            // A PC may have taken the music meanwhile: it keeps it. Soloist's own device, which the
+            // account may go on naming for a while after its song has come back here, is no such thing.
+            val owner = connectOwner()
+            if (owner != null && owner != returnedSoloistDevice && musicElsewhere()) {
+                leaveTheMusicElsewhere()
+                return@launch
+            }
+            android.util.Log.i("SquarePlayer", "asking again for the song that did not load, ${queue.currentIndex}")
+            pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
         }
-        android.util.Log.i("SquarePlayer", "asking again for the song that did not load, ${queue.currentIndex}")
-        pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+    }
+
+    /** Half a minute, a minute, and so on up to five. */
+    private fun askLater() {
+        handler.removeCallbacks(retryLoad)
+        handler.postDelayed(retryLoad, (RETRY_FIRST_MS shl retries.coerceAtMost(4)).coerceAtMost(RETRY_MAX_MS))
+        retries++
     }
 
     private fun forgetFailedLoad() {
@@ -1588,9 +1625,7 @@ class LibrespotPlayer(
             requestSkipTo(queue.currentIndex + 1, 0L)
             return
         }
-        val wait = if (online && failures < TRIES_PER_SONG) SECOND_TRY_MS
-            else (RETRY_FIRST_MS shl retries.coerceAtMost(4)).coerceAtMost(RETRY_MAX_MS).also { retries++ }
-        handler.postDelayed(retryLoad, wait)
+        if (online && failures < TRIES_PER_SONG) handler.postDelayed(retryLoad, SECOND_TRY_MS) else askLater()
         onWaitingForSong?.invoke()
     }
 
@@ -1914,6 +1949,7 @@ class LibrespotPlayer(
         ) {
             return Futures.immediateVoidFuture()
         }
+        if (wanted) runCatching(listenerChose)
 
         // Play on the account's last track, with nothing playing anywhere.
         //
@@ -2109,6 +2145,7 @@ class LibrespotPlayer(
         }
 
         queue.items.getOrNull(mediaItemIndex) ?: return Futures.immediateVoidFuture()
+        runCatching(listenerChose)
         // A place chosen after the end of the queue is where the next play starts.
         trackEnded = false
 
@@ -2143,6 +2180,7 @@ class LibrespotPlayer(
         // is the only moment in the app where taking the account's playback is
         // what they meant. Everything else that reaches the engine leaves the
         // other device alone; see engine.rs.
+        runCatching(listenerChose)
         cancelQueueLoad()
         trackEnded = false
         val takeover = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull()
@@ -2641,6 +2679,7 @@ class LibrespotPlayer(
         mediaPolicy.close()
         handler.removeCallbacks(settleSkip)
         handler.removeCallbacks(retryLoad)
+        scope.cancel()
         handler.removeCallbacks(clusterSoon)
         handler.removeCallbacks(clusterLater)
         remoteTarget = null

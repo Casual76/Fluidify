@@ -83,7 +83,8 @@ class SoloistLink(
     private val isDownloaded: (String) -> Boolean,
     private val offline: () -> Boolean,
     private val accountConfirmed: () -> Boolean = { Soloist.get(context).engine.accountConfirmed() },
-    private val anotherDevice: (String?) -> Boolean = RemoteConnect::anotherDeviceNow,
+    /** Whether another device has the account's music, neither librespot here nor Soloist (its id). */
+    internal val anotherDevice: (String?) -> Boolean = RemoteConnect::anotherDeviceNow,
 ) {
     val soloist: Soloist by lazy { Soloist.get(context) }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)

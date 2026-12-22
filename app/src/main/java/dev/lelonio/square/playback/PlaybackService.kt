@@ -1102,7 +1102,7 @@ class PlaybackService : MediaLibraryService() {
                     return@runCurrent
                 }
                 if (player !== expected) return@runCurrent
-                val elsewhere = RemoteConnect.anotherDeviceNow(expected.localDevice)
+                val elsewhere = soloistLink.anotherDevice(expected.localDevice)
                 reason?.let(::noteReturn)
                 android.util.Log.w(TAG, "S2 return selection to librespot, elsewhere=$elsewhere")
                 pendingSoloistTransfer = false
@@ -1347,7 +1347,7 @@ class PlaybackService : MediaLibraryService() {
                     newQuality -> "another quality for this network"
                     else -> "Soloist cannot play now"
                 })
-                val elsewhere = (onDisk || newQuality) && RemoteConnect.anotherDeviceNow((player as SoloistPlayer).localDevice)
+                val elsewhere = (onDisk || newQuality) && soloistLink.anotherDevice((player as SoloistPlayer).localDevice)
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = !elsewhere)
                 if (onDisk && !elsewhere) {
                     heldDownload = librespot?.let(::sourceSelection)
@@ -1443,6 +1443,25 @@ class PlaybackService : MediaLibraryService() {
     /** Since music was last heard from Soloist with a network there, there has been none for a while. */
     private var soloistSawNoNetwork = false
 
+    /** Asks the account who has the music now ([AccountWord]). A field for the tests. */
+    private var accountAnew: suspend () -> Boolean = { AccountWord.anew() }
+
+    /** When the account last answered that question, and the question on its way. */
+    private var accountSaidAt = 0L
+    private var accountQuestion: Job? = null
+
+    /**
+     * Whether the account has said who has the music after [since]; asked if it
+     * has not. Nothing starts by itself after a gap before that (A-6).
+     */
+    private fun accountSaidSince(since: Long): Boolean {
+        if (accountSaidAt > since) return true
+        if (accountQuestion?.isActive != true) accountQuestion = scope.launch {
+            if (accountAnew()) accountSaidAt = android.os.SystemClock.elapsedRealtime() else delay(ACCOUNT_AGAIN_MS)
+        }
+        return false
+    }
+
     /**
      * While Soloist is in front: is it heard, and if not, what then (R-6 and the
      * silent half of R-5)? [SoloistSilence] decides; here it is asked, more
@@ -1455,6 +1474,8 @@ class PlaybackService : MediaLibraryService() {
         soloistSawNoNetwork = false
         scope.launch {
             var written = -1L
+            // The last moment with music, or without a network: what the account said before it is old.
+            var gapAt = android.os.SystemClock.elapsedRealtime()
             var lastAt = 0L
             var command = commandRevision
             while (player === front) {
@@ -1462,11 +1483,16 @@ class PlaybackService : MediaLibraryService() {
                 val uri = front.currentMediaItem?.mediaId
                 val copy = soloistLink.trackKind(uri) == TrackKind.DOWNLOADED
                 val wantsCopy = copy && !soloistLink.canStreamDownload()
-                if (network) front.resumeStarved()
                 val heard = soloistLink.audioWriteRevision
                 if (!network) soloistSawNoNetwork = true
                 else if (heard != written) soloistSawNoNetwork = false
+                if (heard != written || !network) gapAt = android.os.SystemClock.elapsedRealtime()
                 written = heard
+                // A PC may have the music by now: then it stays there, and this phone shows it.
+                if (network && front.waitsToResume && accountSaidSince(gapAt)) {
+                    if (soloistLink.anotherDevice(front.localDevice)) leaveSilentSoloist(front, forCopy = false)
+                    else front.resumeStarved()
+                }
                 // Nobody says that a song on repeat has started over: its place does.
                 val at = front.currentPosition
                 if (front.repeatMode == Player.REPEAT_MODE_ONE && command == commandRevision &&
@@ -1484,8 +1510,13 @@ class PlaybackService : MediaLibraryService() {
                 ))
                 front.waitingForNetwork = step == SoloistSilence.Step.WAIT
                 noteWaiting()
-                if (step == SoloistSilence.Step.LEAVE) leaveSilentSoloist(front, forCopy = copy && (wantsCopy || !network))
-                delay(if (front.playbackRequested && (!network || wantsCopy)) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
+                if (step == SoloistSilence.Step.LEAVE) {
+                    // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
+                    val forCopy = copy && (wantsCopy || !network)
+                    if (forCopy || accountSaidSince(gapAt)) leaveSilentSoloist(front, forCopy)
+                }
+                val closely = front.playbackRequested && (!network || wantsCopy || step != SoloistSilence.Step.NOTHING)
+                delay(if (closely) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
             }
         }
     }
@@ -1496,7 +1527,7 @@ class PlaybackService : MediaLibraryService() {
         accountLifecycle.runCurrent(ticket) {
             // A pause, a call or another choice may have come while waiting for the lock.
             if (player !== front || !front.playbackRequested || front.awaitingFocusResume) return@runCurrent
-            val elsewhere = RemoteConnect.anotherDeviceNow(front.localDevice)
+            val elsewhere = soloistLink.anotherDevice(front.localDevice)
             val song = front.currentMediaItem?.mediaId
             noteReturn(if (forCopy) "no more music and no network, using download" else "silent with a network there")
             pendingSoloistTransfer = false
@@ -3404,6 +3435,9 @@ class PlaybackService : MediaLibraryService() {
         /** How often Soloist's silence is looked for: with no network or the copy due, and otherwise. */
         private const val SOLOIST_WATCH_MS = 250L
         private const val SOLOIST_WATCH_IDLE_MS = 1_000L
+
+        /** After the account has not said who has the music, how long before it is asked again. */
+        private const val ACCOUNT_AGAIN_MS = 1_000L
 
         /** A song back within this of its start, from further on, has started over. */
         private const val SONG_AGAIN_MS = 3_000L

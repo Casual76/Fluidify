@@ -166,3 +166,89 @@ fn a_refused_song_costs_no_repeats_and_a_lost_one_does() {
     assert_eq!(after(LoadFailure::Failed, attempt), Next::Unavailable { unplayable: false });
     assert_eq!(after(LoadFailure::NetworkDenied, 0), Next::Stop);
 }
+
+/// The account's word: `device` is the active one, and plays or not.
+fn the_account_says(device: &str, playing: bool) {
+    use librespot_protocol::{connect::Cluster, player::PlayerState};
+    crate::remote::set_cluster(Cluster {
+        active_device_id: device.into(),
+        player_state: Some(PlayerState { is_playing: playing, ..Default::default() }).into(),
+        ..Default::default()
+    });
+}
+
+/// Undoes what a test said of the account.
+struct NoAccount;
+impl Drop for NoAccount {
+    fn drop(&mut self) {
+        crate::remote::clear();
+        crate::remote::set_sibling(String::new());
+        host_device::nothing_chosen();
+    }
+}
+
+/// B-4, A-6: a song that had been waiting for the session does not start over
+/// the music another device began meanwhile. What the account said before the
+/// gap does not count, and what it says now is waited for.
+#[test]
+fn a_song_that_waited_for_the_network_leaves_the_music_to_a_pc() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let _account = NoAccount;
+    let mut r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let _device = device(&rt);
+    let after = |device: &'static str, playing: bool| {
+        the_account_says("", false); // before the gap nobody had it
+        rt.block_on(host_device::load_that_waited(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            the_account_says(device, playing);
+        }))
+    };
+    host_device::nothing_chosen();
+    assert!(after("", false), "nobody has the music: the song goes on");
+    r.playing();
+    assert!(!after("pc", true), "the PC was stopped");
+    r.next("that it let go", |e| matches!(e, PlayerEvent::Stopped { .. }).then_some(()));
+    // Soloist on this same phone is no other device.
+    crate::remote::set_sibling("soloist".into());
+    assert!(after("soloist", true));
+    // Nor is the PC in the way of a song chosen here a moment ago.
+    engine::listener_chose();
+    assert!(after("pc", true), "a tap on this phone is a choice");
+}
+
+/// B-4: a phone playing by itself (a file, no network) tells the account when
+/// the session is back, but not over a PC that began to play meanwhile.
+#[test]
+fn the_song_this_phone_is_on_is_not_put_over_a_pcs() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let _account = NoAccount;
+    let mut r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let _device = device(&rt);
+    r.player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
+    r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+    r.settled();
+    host_device::nothing_chosen();
+    the_account_says("pc", true);
+    assert!(host_device::adopt().is_err());
+    the_account_says("pc", false);
+    assert!(host_device::adopt().is_ok(), "nobody is playing there");
+    the_account_says("pc", true);
+    engine::listener_chose();
+    assert!(host_device::adopt().is_ok(), "chosen here after");
+}
+
+/// B-4: a phone whose song has run out is silent, and says so.
+#[test]
+fn a_phone_at_the_end_of_its_song_is_not_playing() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(1_200);
+    r.player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
+    r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+    r.settled();
+    assert!(engine::active_here());
+    r.next("that it is over", |e| matches!(e, PlayerEvent::EndOfTrack { early: false, .. }).then_some(()));
+    r.settled();
+    assert!(!engine::active_here());
+}

@@ -1374,6 +1374,9 @@ class SoloistPlayer(
         return true
     }
 
+    /** Soloist has stopped by itself for want of a network, and the music is still wanted: [resumeStarved] is due. */
+    val waitsToResume: Boolean get() = starved && playbackRequested
+
     /** The network is back: the song goes on from where the music ended. False when there is nothing to resume. */
     fun resumeStarved(): Boolean {
         if (!starved || !playbackRequested) return false

@@ -22,6 +22,7 @@ use librespot_playback::{
 };
 use crate::events::{self, EndReason, EventService, Listen};
 use crate::inactive_rules::{Heard, LetGo, Now};
+use crate::sounding::{Said, Sounding};
 use once_cell::sync::OnceCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -379,6 +380,31 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(45);
 /// anyway. See `PlayerConfig::session_ready`.
 const SESSION_WAIT: Duration = Duration::from_secs(30);
 
+/// How long such a load then waits to hear who has the music now. The account
+/// says it as soon as the device is in its list, well within a second.
+const ACCOUNT_WAIT: Duration = Duration::from_secs(5);
+
+/// For how long what the listener does on this phone comes before a device
+/// that is playing: opening the app next to a PC that plays, and tapping a song
+/// while the session is still being made, takes the music here. A song that has
+/// been waiting for a network since before the PC started does not.
+const CHOICE_HOLDS_MS: u64 = 60_000;
+
+/// When the listener last chose something to hear on this phone, in
+/// [`uptime_ms`]; 0 for never.
+static CHOSEN_AT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The listener chose a song, pressed play or skipped, here. Not the queue going
+/// on by itself, nor a song asked for again when the network is back.
+pub fn listener_chose() {
+    CHOSEN_AT_MS.store(uptime_ms().max(1), Ordering::SeqCst);
+}
+
+fn chosen_lately() -> bool {
+    let at = CHOSEN_AT_MS.load(Ordering::SeqCst);
+    at != 0 && uptime_ms().saturating_sub(at) < CHOICE_HOLDS_MS
+}
+
 /// How long the Connect device is given to start loading a track it was handed.
 ///
 /// A device whose task has died still accepts the message and nobody reads
@@ -735,11 +761,16 @@ pub fn init_android_context(context: &JObject) -> EngineResult<()> {
 /// whatever session the engine has by then — the connected one if the
 /// handshake landed, the placeholder if it did not, in which case the load
 /// fails the ordinary way and is retried by the player.
+///
+/// A load that has waited also waits to hear who has the music by now, and is
+/// dropped if another device took it meanwhile (B-4): the song would have
+/// started by itself in a pocket, and stopped the PC.
 fn session_ready() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Session>> + Send>> {
     let lease = online_lease().unwrap_or_else(|_| NetworkLease::denied());
     Box::pin(async move {
         if lease.check().is_err() { return None; }
         if !CONNECTED.load(Ordering::SeqCst) {
+            let said = crate::remote::words();
             if let Some(up) = SESSION_UP.get() {
                 let mut rx = up.subscribe();
                 let waited = tokio::time::timeout(SESSION_WAIT, async move {
@@ -752,6 +783,13 @@ fn session_ready() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<
                 .await;
                 if waited.is_err() {
                     log::warn!("no session after {SESSION_WAIT:?}; loading against what there is");
+                } else if !chosen_lately() {
+                    let _ = tokio::time::timeout(ACCOUNT_WAIT, crate::remote::word_after(said)).await;
+                    if crate::remote::another_device().is_some() {
+                        log::info!("another device took the music while this song waited: leaving it there");
+                        let _ = with_engine(|engine| engine.player.stop());
+                        return None;
+                    }
                 }
             }
         }
@@ -1214,6 +1252,23 @@ pub(crate) mod host_device {
 
     pub(crate) fn adopt() -> EngineResult<()> {
         adopt_now()
+    }
+
+    /// What a streamed load waits for, begun with no session; the session comes, then `after`.
+    pub(crate) async fn load_that_waited(after: impl std::future::Future<Output = ()>) -> bool {
+        CONNECTED.store(false, Ordering::SeqCst);
+        let up = SESSION_UP.get_or_init(|| tokio::sync::watch::channel(false).0);
+        up.send_replace(false);
+        let load = tokio::spawn(session_ready());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        CONNECTED.store(true, Ordering::SeqCst);
+        up.send_replace(true);
+        after.await;
+        load.await.unwrap().is_some()
+    }
+
+    pub(crate) fn nothing_chosen() {
+        CHOSEN_AT_MS.store(0, Ordering::SeqCst);
     }
 }
 
@@ -1687,23 +1742,35 @@ fn spawn_event_forwarder(
         let mut preloaded: Option<String> = None;
         // The device letting go of the account's playback; see `inactive_rules`.
         let mut let_go = LetGo::default();
+        let mut sounding = Sounding::default();
 
         while let Some(event) = events.recv().await {
             if GENERATION.load(Ordering::SeqCst) != generation {
                 break;
             }
 
+            if let Some(said) = match &event {
+                PlayerEvent::Playing { .. } => Some(Said::Playing),
+                PlayerEvent::Paused { .. } => Some(Said::Paused),
+                PlayerEvent::Stopped { .. } => Some(Said::Stopped),
+                PlayerEvent::EndOfTrack { early, .. } => Some(Said::Ended { early: *early }),
+                PlayerEvent::Loading { .. } => Some(Said::Loading),
+                PlayerEvent::Unavailable { .. } => Some(Said::Unavailable),
+                _ => None,
+            } {
+                sounding.heard(said);
+                LOCAL_PLAYING.store(sounding.now, Ordering::SeqCst);
+                SONG_ON_ITS_WAY.store(sounding.on_its_way, Ordering::SeqCst);
+            }
+
             match &event {
                 PlayerEvent::Playing { position_ms, .. } => {
-                    LOCAL_PLAYING.store(true, Ordering::SeqCst);
                     CURRENT_POSITION_MS.store(*position_ms, Ordering::SeqCst);
                 }
                 PlayerEvent::Paused { position_ms, .. } => {
-                    LOCAL_PLAYING.store(false, Ordering::SeqCst);
                     CURRENT_POSITION_MS.store(*position_ms, Ordering::SeqCst);
                 }
                 PlayerEvent::Stopped { .. } => {
-                    LOCAL_PLAYING.store(false, Ordering::SeqCst);
                     if let Ok(mut current) = CURRENT_URI.lock() {
                         current.clear();
                     }
@@ -2947,13 +3014,20 @@ fn prepare_adoption() -> EngineResult<AdoptRequest> {
     if uri.is_empty() {
         return Err("nothing to adopt".into());
     }
-    let playing = LOCAL_PLAYING.load(Ordering::SeqCst);
-    // Paused, with another device active: adopting activates this one, which
+    let sounding = LOCAL_PLAYING.load(Ordering::SeqCst);
+    // Silent, with another device active: adopting activates this one, which
     // would take the session away from the device that is playing, for
     // nothing anybody asked for. The next play here is that request.
-    if !playing && crate::remote::elsewhere_active() {
+    if !sounding && crate::remote::elsewhere_active() {
         return Err("another device has playback".into());
     }
+    // Sounding, from a file or from memory, since before the other one began to
+    // play: each keeps its music (B-4). Told when the other stops, or when the
+    // listener chooses something here.
+    if !chosen_lately() && crate::remote::another_device().is_some_and(|(_, playing)| playing) {
+        return Err("another device is playing".into());
+    }
+    let playing = sounding || SONG_ON_ITS_WAY.load(Ordering::SeqCst);
 
     let uris = QUEUE.lock().map(|queue| queue.clone()).unwrap_or_default();
     let index = queue_row(&uris, &uri)
@@ -3163,6 +3237,9 @@ fn watch_skip(before: String, forward: bool, intent: u64) {
 /// The plainest fact available, and the one that settles the argument when the
 /// other two sources disagree; see [`elsewhere_active`].
 static LOCAL_PLAYING: AtomicBool = AtomicBool::new(false);
+
+/// Silent, and loading a song meant to be heard; see `sounding`.
+static SONG_ON_ITS_WAY: AtomicBool = AtomicBool::new(false);
 
 /// Whether the account's playback belongs to another device.
 ///
@@ -3764,6 +3841,8 @@ pub fn shutdown() {
 /// Shuffle and repeat stay: they are the listener's, not the player's.
 fn forget_playback() {
     LOCAL_PLAYING.store(false, Ordering::SeqCst);
+    SONG_ON_ITS_WAY.store(false, Ordering::SeqCst);
+    CHOSEN_AT_MS.store(0, Ordering::SeqCst);
     PLAYBACK_ARMED.store(true, Ordering::SeqCst);
     ARM_BY_MS.store(0, Ordering::SeqCst);
     CURRENT_PLAY_REQUEST_ID.store(0, Ordering::SeqCst);

@@ -252,6 +252,12 @@ object NativeBridge {
      */
     val isEstablished: Boolean get() = nativeIsEstablished()
 
+    /** The listener chose something to hear on this phone: for a minute that comes before a device that is playing. */
+    fun listenerChose() = nativeListenerChose()
+
+    /** Soloist's Connect id on this phone, which the engine never takes for another device. */
+    fun setSiblingDevice(id: String) = nativeSetSiblingDevice(id)
+
     /**
      * How many of this device's state updates the account has answered, ever. Read before a
      * change to the Connect state and waited on after it; see [RemoteConnect.awaitStatePublished].
@@ -831,6 +837,8 @@ object NativeBridge {
     private external fun nativeIsConnected(): Boolean
     private external fun nativeIsEstablished(): Boolean
     private external fun nativeStateAcks(): Long
+    private external fun nativeListenerChose()
+    private external fun nativeSetSiblingDevice(id: String)
     private external fun nativeSpircLost(): Boolean
     private external fun nativeSetQuality(bitrateKbps: Int, crossfadeMs: Int)
 

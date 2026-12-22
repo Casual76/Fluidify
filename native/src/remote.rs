@@ -31,6 +31,52 @@ use std::sync::Mutex;
 /// diff, so keeping anything from the previous one would be inventing state.
 static CLUSTER: Mutex<Option<Cluster>> = Mutex::new(None);
 
+/// How many times the account has said who plays, by either road, ever. What
+/// it said before a time without a network is old news (B-4): whoever has to
+/// know who has the music now waits for this to move ([`word_after`]).
+static WORDS: std::sync::LazyLock<tokio::sync::watch::Sender<u64>> =
+    std::sync::LazyLock::new(|| tokio::sync::watch::channel(0).0);
+
+pub fn words() -> u64 {
+    *WORDS.borrow()
+}
+
+/// Returns once the account has said something newer than `seen` ([`words`]).
+pub async fn word_after(seen: u64) {
+    let _ = WORDS.subscribe().wait_for(|words| *words > seen).await;
+}
+
+fn heard(cluster: Cluster) {
+    if let Ok(mut stored) = CLUSTER.lock() {
+        *stored = Some(cluster);
+    }
+    WORDS.send_modify(|words| *words += 1);
+}
+
+/// Spotify's Soloist on this same phone: to the account another device, and
+/// never one this one takes the music from. The app says which it is, and the
+/// last one stays: the account goes on naming it for a while after it has gone.
+static SIBLING: Mutex<String> = Mutex::new(String::new());
+
+pub fn set_sibling(id: String) {
+    if let Ok(mut sibling) = SIBLING.lock() {
+        *sibling = id;
+    }
+}
+
+/// Who has the account's music when it is neither this device nor Soloist here,
+/// and whether music is coming out of it.
+pub fn another_device() -> Option<(String, bool)> {
+    let own = engine::with_local_session(|session| session.device_id().to_string()).ok()?;
+    let guard = CLUSTER.lock().ok()?;
+    let cluster = guard.as_ref()?;
+    let active = named_elsewhere(cluster, &own)?;
+    if SIBLING.lock().is_ok_and(|sibling| *sibling == active) {
+        return None;
+    }
+    Some((active, cluster.player_state.is_playing && !cluster.player_state.is_paused))
+}
+
 /// Forgets the last cluster. Called when the engine goes away.
 pub fn clear() {
     if let Ok(mut cluster) = CLUSTER.lock() {
@@ -59,9 +105,7 @@ pub fn set_cluster(cluster: Cluster) {
         cluster.active_device_id,
         cluster.device.len(),
     );
-    if let Ok(mut stored) = CLUSTER.lock() {
-        *stored = Some(cluster);
-    }
+    heard(cluster);
 }
 
 /// Starts listening for cluster updates on `session`'s dealer.
@@ -112,9 +156,7 @@ pub fn watch(session: &Session, notify: impl Fn() + Send + 'static) {
                     .collect::<Vec<_>>()
                     .join(", "),
             );
-            if lease.admit(|| {
-                if let Ok(mut stored) = CLUSTER.lock() { *stored = Some(cluster); }
-            }).is_err() { break; }
+            if lease.admit(|| heard(cluster)).is_err() { break; }
             notify();
         }
         log::info!("cluster watch ended");

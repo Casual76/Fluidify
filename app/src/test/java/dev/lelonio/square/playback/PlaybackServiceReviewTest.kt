@@ -74,6 +74,11 @@ class PlaybackServiceReviewTest {
     private var connectOwner: String? = null
     private var networkHere = true
     private var sessionLost = false
+
+    /** Whether the account answers when asked who has the music, and how many times it was asked. */
+    private var accountAnswers = true
+    private var accountAsked = 0
+    private suspend fun account(): Boolean { accountAsked++; return accountAnswers }
     private val handback = mutableListOf<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
@@ -114,11 +119,14 @@ class PlaybackServiceReviewTest {
             elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
             takeOverCommand = { reclaims++; handback += "takeOver" },
             networkPresent = { networkHere }, sessionLost = { sessionLost },
+            accountAnew = ::account, listenerChose = {},
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
         ReflectionHelpers.setField(service, "player", local)
         ReflectionHelpers.setField(service, "librespot", local)
+        val anew: suspend () -> Boolean = ::account
+        ReflectionHelpers.setField(service, "accountAnew", anew)
         SoloistProcessFlags.switches = object : SoloistProcessFlags.Switches {
             override fun keepSounding(on: Boolean) { keepSounding += on }
             override fun soloistOwns(on: Boolean) {
@@ -1640,6 +1648,37 @@ class PlaybackServiceReviewTest {
         assertTrue(local.isPlaying)
     }
 
+    /** B-4: a PC took the music while the phone had no network. The account is asked anew, and the PC keeps it. */
+    @Test fun aSongThatWaitedForTheNetworkLeavesTheMusicToAPc() {
+        failToLoad()
+        // What the engine knows is from before the gap; the account has not spoken yet.
+        accountAnswers = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals("loaded without asking who has the music", emptyList<String>(), handback)
+        assertTrue(local.isLocalPlaybackRequested)
+        connectOwner = "pc"
+        accountAnswers = true
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertEquals("the song is still there", 1_000L, local.currentPosition)
+    }
+
+    /** B-4: with no session nothing is left waiting in the engine, where it would start with no question asked. */
+    @Test fun withoutASessionTheSongIsNotLeftWaitingInTheEngine() {
+        failToLoad()
+        sessionLost = true
+        main.idleFor(Duration.ofMinutes(20))
+        assertEquals(emptyList<String>(), handback)
+        sessionLost = false
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
     /** With no word from the session, it is asked for again after half a minute, then ever less often. */
     @Test fun aSongThatCouldNotLoadIsAskedForAgainNowAndThen() {
         networkHere = false
@@ -1904,6 +1943,28 @@ class PlaybackServiceReviewTest {
         assertSame(local, front)
         assertFalse(NetworkWait.waiting.value)
         assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
+    }
+
+    /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */
+    @Test fun aSoloistThatWaitedForTheNetworkLeavesTheMusicToAPc() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(60, sounding = false)
+        assertWaiting()
+        accountAnswers = false
+        networkIs(mobile)
+        pass(5, sounding = false)
+        assertTrue("not before the account has answered", accountAsked > 0)
+        assertEquals(emptyList<String>(), handback)
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+        activeDevice = "pc"
+        connectOwner = "pc"
+        accountAnswers = true
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(local.isLocalPlaybackRequested)
     }
 
     /** 3. Whoever pauses while it waits has paused: no network starts the music again. */
