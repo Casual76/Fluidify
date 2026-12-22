@@ -174,6 +174,11 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAirPods: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
+    /**
+     * Signed in to Spotify, whether or not the library has arrived. It is what the way out goes by: with
+     * the library refused, this page is the only place that has it (CA-1).
+     */
+    signedIn: Boolean = state is MainViewModel.UiState.Ready,
 ) {
     val ready = state as? MainViewModel.UiState.Ready
     val context = LocalContext.current
@@ -359,11 +364,13 @@ fun SettingsScreen(
             Section(stringResource(R.string.account)) {
                 FluidListRow(
                     title = ready?.displayName?.ifBlank { stringResource(R.string.backend_spotify) }
-                        ?: stringResource(R.string.not_connected),
-                    subtitle = if (ready != null) {
-                        pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
-                    } else {
-                        stringResource(R.string.log_in_to_resume)
+                        ?: stringResource(if (signedIn) R.string.backend_spotify else R.string.not_connected),
+                    subtitle = when {
+                        ready != null ->
+                            pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
+                        // In, and the library did not come: why, not an invitation to sign in again.
+                        signedIn -> (state as? MainViewModel.UiState.Failed)?.message.orEmpty()
+                        else -> stringResource(R.string.log_in_to_resume)
                     },
                     titleMaxLines = 1,
                     leading = {
@@ -680,7 +687,7 @@ fun SettingsScreen(
             )
         }
 
-        if (ready != null && open == SettingsPage.Account) {
+        if ((signedIn || ready != null) && open == SettingsPage.Account) {
             item("logout") {
                 Section(null) {
                     AskedActionRow(

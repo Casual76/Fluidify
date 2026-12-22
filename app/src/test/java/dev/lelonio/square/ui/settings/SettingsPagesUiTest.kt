@@ -4,6 +4,9 @@ package dev.lelonio.square.ui.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -49,7 +52,13 @@ class SettingsPagesUiTest {
 
     @After fun nothingPending() = SettingsPageRequest.consume()
 
-    private fun show(page: SettingsPage, webApi: MainViewModel.WebApiState = MainViewModel.WebApiState()) {
+    private var library by mutableStateOf<MainViewModel.UiState>(MainViewModel.UiState.Ready("Fixture", emptyList()))
+
+    private fun show(
+        page: SettingsPage,
+        webApi: MainViewModel.WebApiState = MainViewModel.WebApiState(),
+        signedIn: Boolean = true,
+    ) {
         SettingsPageRequest.request(page)
         compose.setContent {
             val updates = dev.antigravity.fluidengine.ui.fluid.rememberFluidUpdateController(
@@ -62,7 +71,7 @@ class SettingsPagesUiTest {
                     LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
                     Box {
                         SettingsScreen(
-                            state = MainViewModel.UiState.Ready("Fixture", emptyList()), webApi = webApi,
+                            state = library, signedIn = signedIn, webApi = webApi,
                             contentPadding = PaddingValues(0.dp), ground = ground, deviceName = "Phone",
                             onClientIdChange = {}, onConnectWebApi = {}, onDisconnectWebApi = { disconnected++ },
                             onLogOut = { left++ }, onShowTutorial = {}, language = "", onLanguage = {},
@@ -105,6 +114,35 @@ class SettingsPagesUiTest {
         compose.onAllNodes(hasText(word(R.string.log_out)))[1].performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(1, left) }
+    }
+
+    /** CA-1: with the library refused, this is the only way out of the account there is. */
+    @Test fun theWayOutIsThereWhenTheLibraryDidNotLoad() {
+        library = MainViewModel.UiState.Failed("No network")
+        show(SettingsPage.Account)
+        compose.onNodeWithText(word(R.string.not_connected)).assertDoesNotExist()
+        reach(word(R.string.log_out))
+        compose.onNodeWithText(word(R.string.log_out)).performClick()
+        compose.onNodeWithText(word(R.string.log_out_keeps)).assertIsDisplayed()
+    }
+
+    /** CA-1: the library is read again under the question, and the question stays. */
+    @Test fun theQuestionOutlivesALibraryThatIsReadAgain() {
+        show(SettingsPage.Account)
+        reach(word(R.string.log_out))
+        compose.onNodeWithText(word(R.string.log_out)).performClick()
+        compose.runOnIdle { library = MainViewModel.UiState.Loading }
+        compose.onNodeWithText(word(R.string.log_out_keeps)).assertIsDisplayed()
+        compose.onAllNodes(hasText(word(R.string.log_out)))[1].performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, left) }
+    }
+
+    @Test fun nobodySignedInHasNoWayOut() {
+        library = MainViewModel.UiState.Failed("Cancelled")
+        show(SettingsPage.Account, signedIn = false)
+        compose.onNodeWithText(word(R.string.not_connected)).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.log_out)).assertDoesNotExist()
     }
 
     @Test fun disconnectingTheKeyAsksFirstAndAFailedNewSignInIsSaidBesideTheOldOne() {

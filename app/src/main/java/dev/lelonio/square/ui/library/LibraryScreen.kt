@@ -222,6 +222,8 @@ fun LibraryScreen(
     onOpenListeningHistory: (() -> Unit)? = null,
     /** The listener explicitly forbids Spotify traffic; retry must not imply leaving this mode. */
     manualOffline: Boolean = false,
+    /** Signed in, library or not: a failure without an account offers the way in, not «Retry» (CA-1). */
+    signedIn: Boolean = true,
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
@@ -268,7 +270,8 @@ fun LibraryScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
-            GlassAction(stringResource(R.string.retry), onRetry)
+            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
+            else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
             // no way back in. The settings have it, with a question first (F-14, G1-06).
             FluidButton(

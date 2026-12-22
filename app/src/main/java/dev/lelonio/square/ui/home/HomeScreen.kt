@@ -213,6 +213,8 @@ fun HomeScreen(
     /** Adds a track to the queue; the Wrapped's song pill uses it when told to (see below). */
     onEnqueueWrapped: (CatalogTrack, (Boolean) -> Unit) -> Unit = { _, complete -> complete(false) },
     onSaveWrappedFile: (dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem) -> Boolean = { false },
+    /** Signed in, library or not: a failure without an account offers the way in, not «Retry» (CA-1). */
+    signedIn: Boolean = true,
 ) {
     val itemActions: (SearchItem) -> List<FluidContextAction> = { item ->
         collectionActions(CatalogPlaylist(item.uri, item.title, item.artworkUrl))
@@ -265,7 +267,8 @@ fun HomeScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
-            GlassAction(stringResource(R.string.retry), onRetry)
+            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
+            else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
             // no way back in. The settings have it, with a question first (F-14, G1-06).
             FluidButton(
