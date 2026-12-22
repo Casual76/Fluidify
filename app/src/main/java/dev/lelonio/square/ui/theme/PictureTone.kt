@@ -72,9 +72,28 @@ internal fun pictureToneOf(bitmap: Bitmap): PictureTone {
 /** How much of the ink the page's quiet words are written with: `onSurfaceVariant`, [InkDim]. */
 internal const val QuietInk = 0.66f
 
-/** The quiet ink of a side reads on [ground]. */
+/**
+ * How well the page's quiet words read over the loudest cover there is, and so how dark a white sleeve's page is by
+ * night and how light a black one's by day. **The one number to change for a page nearer to its cover**, at the cost
+ * of those words: at 4.6 a white sleeve is a page of #4d4d4d, at 3.4 one of #656565. Alessio's to choose, on
+ * `scelte-alessio/pagina-bianca.png` (LETTORE-21-12.md).
+ */
+private const val PageWordsContrast = ReadableContrast
+
+/** The quiet ink of a side reads on [ground]; by the hair a rounding and a small letter's soft edge take. */
 private fun quietInkReads(light: Boolean, ground: Color): Boolean =
-    Oklch.contrast((if (light) LightInk else DarkInk).copy(alpha = QuietInk).compositeOver(ground), ground) >= 4.5f
+    Oklch.contrast((if (light) LightInk else DarkInk).copy(alpha = QuietInk).compositeOver(ground), ground) >= PageWordsContrast
+
+/**
+ * How much darker a clip this bright has to be for a word written straight on it, at the most [most]; nothing for a
+ * clip that already lets one be read. [tone] is the clip under its own veil.
+ */
+internal fun clipDim(tone: PictureTone?, most: Float): Float {
+    if (tone == null || most <= 0f) return 0f
+    return (0..20).map { most * it / 20f }.firstOrNull { shade ->
+        Oklch.contrast(DarkInk, Color.Black.copy(alpha = shade).compositeOver(tone.lightest)) >= 4.5f
+    } ?: most
+}
 
 /**
  * [colour] as a light may be under the page's quiet words: itself when they read on it, else as near to it as

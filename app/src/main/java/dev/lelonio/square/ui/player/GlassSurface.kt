@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.GlassBackdropState
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import androidx.compose.runtime.getValue
+import dev.lelonio.square.ui.components.towards
 
 /** Record the stage's visible effects, excluding its sibling chrome. Order matters:
  * the engine source records modifiers after it, so the effect must be inside. */
@@ -110,11 +112,16 @@ fun PlayerPane(
 ) {
     val canvas = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
         ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()
-    val tint = if (onPicture?.invoke() == true) {
-        dev.lelonio.square.ui.components.paneTintOnPhoto()
-    } else {
-        dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint()
-    }
+    // From one film to the other on the clip's own fade: the picture takes half a second to go, and the pane
+    // over it had gone back to the page's film in the first frame of it (A-4).
+    val overPicture by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (onPicture?.invoke() == true) 1f else 0f,
+        animationSpec = dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420),
+        label = "pane-picture",
+    )
+    val page = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint()
+    val tint = if (overPicture <= 0f) page
+        else page.towards(dev.lelonio.square.ui.components.paneTintOnPhoto(), overPicture)
     Box(
         modifier.then(
             Modifier.glassSurface(

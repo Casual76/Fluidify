@@ -185,6 +185,18 @@ private const val STAGE_FADE_MS = 180
 private const val CLIP_FADE_MS = 460
 
 /**
+ * How much darker a near-white clip may be made for the name at the top and the times, which are written straight on
+ * it: nothing, today. **The one number to change to darken it**: at 0.45 they are read at 4.5:1 over a white one, and
+ * a clip that is not that bright is left as it is. Alessio's to choose, on `scelte-alessio/canvas-bianco.png`
+ * (LETTORE-21-12.md).
+ */
+private const val CLIP_BRIGHT_DIM = 0f
+
+/** How long a clip takes to come up over the page, and to go; the veil on it takes as long. */
+private const val CLIP_ARRIVE_MS = 420
+private const val CLIP_LEAVE_MS = 500
+
+/**
  * How long the stage stops re-recording itself after a panel changes.
  *
  * A little past [CLIP_FADE_MS], which is the longest of the animations a change
@@ -604,63 +616,9 @@ fun PlayerScreen(
             // to a cover crossfading out reads as two separate events.
             val clipAlpha = animateFloatAsState(
                 targetValue = if (canvasReady) 1f else 0f,
-                animationSpec = FluidMotion.crossFade(420),
+                animationSpec = FluidMotion.crossFade(CLIP_ARRIVE_MS),
                 label = "clipAlpha",
             )
-
-            Crossfade(
-                targetState = canvas,
-                animationSpec = FluidMotion.crossFade(500),
-                label = "canvas",
-                modifier = Modifier
-                    .fillMaxSize()
-                    // A still comes up like a clip does: it is decoded like one, and
-                    // without this it was simply there from one frame to the next.
-                    .graphicsLayer { alpha = if (canvas != null) clipAlpha.value else 1f },
-            ) { clip ->
-                when {
-                    clip == null -> Unit
-
-                    // The video only while the player is at rest.
-                    //
-                    // A TextureView inside a layer that is being scaled and
-                    // faded — which is exactly what the closing animation does —
-                    // goes black for the length of the travel: its surface is
-                    // detached and re-attached around the layer change, and
-                    // there is nothing to draw in between. Standing in the
-                    // artwork for those few hundred milliseconds is invisible;
-                    // a black rectangle sliding down the screen is not.
-                    clip.isVideo && LocalGlassEnabled.current -> CanvasSurface(
-                        url = clip.url,
-                        isPlaying = state.isPlaying,
-                        onFirstFrame = { canvasReady = true },
-                        onTone = { clipTone = it },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-
-                    // Nothing at all, rather than the cover: what shows through
-                    // is the app's own blurred artwork, which is the same
-                    // picture out of focus and reads as the clip softening for a
-                    // moment. Dropping a sharp cover in for the length of the
-                    // animation was worse than the black rectangle it fixed.
-                    clip.isVideo -> Unit
-
-                    // A handful of canvases are stills rather than clips.
-                    else -> AsyncImage(
-                        model = clip.url,
-                        onSuccess = { canvasReady = true },
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-
-            AudioLightHalo(audioLight, color = { lightColor.value },
-                cover = {
-                    if (lightCoverBounds == androidx.compose.ui.geometry.Rect.Zero) null
-                    else lightCoverBounds.translate(-lightOrigin)
-                }, bottomMix = { lightBottom.value }, contrastColor = CanvasAudioLightColor, contrastMix = { lightContrast.value })
 
             // Only over a Canvas, and deliberately light. Clips are graded for
             // their own sake and some are near-white; this buys the controls
@@ -676,68 +634,148 @@ fun PlayerScreen(
             // alone, this painted 55% black over a clip that had not rendered
             // a single frame yet — which is the whole of why opening the player
             // on a paused track showed a black screen.
-            if (canvas != null && canvasReady) {
-                // Darkened for a paused track and for an open panel alike. Both
-                // are the same statement — the clip is not what you are looking
-                // at right now — and the blur alone left a bright moving picture
-                // behind a column of text.
-                // Both of these are States read inside the draw lambda below
-                // rather than unwrapped here: this veil sits inside the layer
-                // the whole screen's glass samples, so a recomposition of it
-                // is a re-record of that layer and a re-capture in every pane
-                // above. Opening a panel starts both animations at once, which
-                // is precisely when nothing else can afford it.
-                val dim = animateFloatAsState(
-                    targetValue = if (state.isPlaying && !panelOpen) 0f else 1f,
-                    animationSpec = FluidMotion.crossFade(420),
-                    label = "canvasDim",
-                )
-                // The veil exists for the controls, so with the controls gone
-                // most of it goes too. Not all: a name still has to be legible
-                // over a near-white frame, and the little that is left is
-                // exactly what carries it.
-                val veil = animateFloatAsState(
-                    targetValue = if (immersive) IMMERSIVE_VEIL else 1f,
-                    animationSpec = FluidMotion.crossFade(420),
-                    label = "canvasVeil",
-                )
-                // Black on both sides, and this one does not turn over.
-                //
-                // It is the odd one out and it is worth saying why. Everywhere
-                // else a wash over a picture exists to carry the page's ink, so
-                // on paper it has to push towards paper — see pageWash. This one
-                // is grading a video. A moving picture put behind controls gets
-                // darkened, in every player there has ever been, because that is
-                // what the eye reads as "this is behind something"; lightening
-                // it washes the clip out and looks, in the one word that decided
-                // it, unnatural.
-                //
-                // What follows the picture instead is the page: standing on a
-                // clip this has just darkened, the player asks its caller for
-                // the dark theme whatever the phone is set to, and the letters,
-                // the films and the rims all turn over together. See the note
-                // under `overCanvas` below.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .drawWithContent {
-                            // As much of it as there is of the picture. Whole from its
-                            // first frame, the veil fell on a clip that was still
-                            // coming up, and the screen went dark with a jolt (G2-19).
-                            val shade = veil.value * clipAlpha.value
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.28f * shade),
-                                        Color.Black.copy(alpha = CLIP_VEIL_THINNEST * shade),
-                                        Color.Black.copy(alpha = 0.52f * shade),
-                                    ),
+            //
+            // And for as long as there is a picture to darken. Gone the instant the next song was known, it left
+            // the last half second of a clip bare, five times as bright at the foot as it had been the frame
+            // before, and twenty when paused (A-4). So it is laid on the picture and not on the screen: painted
+            // atop of it, in one layer with it, it is as much there as the clip is, all the way in and out. The
+            // music's light is in that layer too, and once the clip has gone comes out from under it.
+            val clipShown = canvas != null && canvasReady
+            val shadeAlpha = animateFloatAsState(
+                targetValue = if (clipShown) 1f else 0f,
+                animationSpec = if (clipShown) FluidMotion.crossFade(CLIP_ARRIVE_MS)
+                    else androidx.compose.animation.core.tween(CLIP_ARRIVE_MS, delayMillis = CLIP_LEAVE_MS),
+                label = "canvasShade",
+            )
+            // Darkened for a paused track and for an open panel alike. Both
+            // are the same statement — the clip is not what you are looking
+            // at right now — and the blur alone left a bright moving picture
+            // behind a column of text.
+            // Both of these are States read inside the draw lambda below
+            // rather than unwrapped here: this veil sits inside the layer
+            // the whole screen's glass samples, so a recomposition of it
+            // is a re-record of that layer and a re-capture in every pane
+            // above. Opening a panel starts both animations at once, which
+            // is precisely when nothing else can afford it.
+            val dim = animateFloatAsState(
+                targetValue = if (state.isPlaying && !panelOpen) 0f else 1f,
+                animationSpec = FluidMotion.crossFade(420),
+                label = "canvasDim",
+            )
+            // The veil exists for the controls, so with the controls gone
+            // most of it goes too. Not all: a name still has to be legible
+            // over a near-white frame, and the little that is left is
+            // exactly what carries it.
+            val veil = animateFloatAsState(
+                targetValue = if (immersive) IMMERSIVE_VEIL else 1f,
+                animationSpec = FluidMotion.crossFade(420),
+                label = "canvasVeil",
+            )
+            val bright = animateFloatAsState(
+                targetValue = dev.lelonio.square.ui.theme.clipDim(
+                    (if (canvas?.isVideo == true) clipTone else stillTone.takeIf { canvas != null })
+                        ?.under(Color.Black.copy(alpha = CLIP_VEIL_THINNEST)), CLIP_BRIGHT_DIM),
+                animationSpec = FluidMotion.crossFade(420),
+                label = "canvasBright",
+            )
+            // Black on both sides, and this one does not turn over.
+            //
+            // It is the odd one out and it is worth saying why. Everywhere
+            // else a wash over a picture exists to carry the page's ink, so
+            // on paper it has to push towards paper — see pageWash. This one
+            // is grading a video. A moving picture put behind controls gets
+            // darkened, in every player there has ever been, because that is
+            // what the eye reads as "this is behind something"; lightening
+            // it washes the clip out and looks, in the one word that decided
+            // it, unnatural.
+            //
+            // What follows the picture instead is the page: standing on a
+            // clip this has just darkened, the player asks its caller for
+            // the dark theme whatever the phone is set to, and the letters,
+            // the films and the rims all turn over together. See the note
+            // under `overCanvas` below.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        // Only while something comes or goes: a clip that is all there has nothing under it to
+                        // be kept apart from, and is spared a second full screen at every frame.
+                        val whole = shadeAlpha.value <= 0f || (canvas != null && canvasReady && clipAlpha.value >= 1f)
+                        compositingStrategy = if (whole) androidx.compose.ui.graphics.CompositingStrategy.Auto
+                            else androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val shade = shadeAlpha.value
+                        if (shade <= 0f) return@drawWithContent
+                        val much = veil.value * shade
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.28f * much),
+                                    Color.Black.copy(alpha = CLIP_VEIL_THINNEST * much),
+                                    Color.Black.copy(alpha = 0.52f * much),
                                 ),
-                            )
-                            drawContent()
-                            drawRect(Color.Black, alpha = dim.value * PAUSED_DIM * shade)
-                        },
-                )
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
+                        )
+                        val more = 1f - (1f - dim.value * PAUSED_DIM * much) * (1f - bright.value * much)
+                        if (more > 0f) drawRect(Color.Black, alpha = more, blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop)
+                    },
+            ) {
+                Crossfade(
+                    targetState = canvas,
+                    animationSpec = FluidMotion.crossFade(CLIP_LEAVE_MS),
+                    label = "canvas",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // A still comes up like a clip does: it is decoded like one, and
+                        // without this it was simply there from one frame to the next.
+                        .graphicsLayer { alpha = if (canvas != null) clipAlpha.value else 1f },
+                ) { clip ->
+                    when {
+                        clip == null -> Unit
+
+                        // The video only while the player is at rest.
+                        //
+                        // A TextureView inside a layer that is being scaled and
+                        // faded — which is exactly what the closing animation does —
+                        // goes black for the length of the travel: its surface is
+                        // detached and re-attached around the layer change, and
+                        // there is nothing to draw in between. Standing in the
+                        // artwork for those few hundred milliseconds is invisible;
+                        // a black rectangle sliding down the screen is not.
+                        clip.isVideo && LocalGlassEnabled.current -> CanvasSurface(
+                            url = clip.url,
+                            isPlaying = state.isPlaying,
+                            onFirstFrame = { canvasReady = true },
+                            onTone = { clipTone = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        // Nothing at all, rather than the cover: what shows through
+                        // is the app's own blurred artwork, which is the same
+                        // picture out of focus and reads as the clip softening for a
+                        // moment. Dropping a sharp cover in for the length of the
+                        // animation was worse than the black rectangle it fixed.
+                        clip.isVideo -> Unit
+
+                        // A handful of canvases are stills rather than clips.
+                        else -> AsyncImage(
+                            model = clip.url,
+                            onSuccess = { canvasReady = true },
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
+                AudioLightHalo(audioLight, color = { lightColor.value },
+                    cover = {
+                        if (lightCoverBounds == androidx.compose.ui.geometry.Rect.Zero) null
+                        else lightCoverBounds.translate(-lightOrigin)
+                    }, bottomMix = { lightBottom.value }, contrastColor = CanvasAudioLightColor, contrastMix = { lightContrast.value })
             }
         }
 

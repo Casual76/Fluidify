@@ -205,13 +205,15 @@ private fun GlassTint.denserOverPhoto(dense: GlassTint, contrast: Float, dim: Bo
         animationSpec = dev.antigravity.fluidengine.ui.fluid.FluidMotion.crossFade(420),
         label = "photo-tint",
     )
-    if (share <= 0.001f) return this
-    return GlassTint(
-        overlay = lerp(overlay, dense.overlay, share),
-        fallback = dense.fallback,
-        hairline = lerp(hairline, dense.hairline, share),
-    )
+    return if (share <= 0.001f) this else towards(dense, share)
 }
+
+/** This film, [share] of the way to [other]. */
+internal fun GlassTint.towards(other: GlassTint, share: Float): GlassTint = if (share >= 1f) other else GlassTint(
+    overlay = lerp(overlay, other.overlay, share),
+    fallback = other.fallback,
+    hairline = lerp(hairline, other.hairline, share),
+)
 
 /**
  * How far from [light] to [dense] the film has to go for [ink] to be read over [ground], 0 to 1. The end of
@@ -376,10 +378,20 @@ internal fun RoundGlassButton(
         }
         return
     }
-    // The engine's own film, which turns with what is behind it, unless that is a picture the glyph would
-    // be lost on; see [denserOverPhoto].
-    val denser = controlTintHere().takeIf { dev.lelonio.square.ui.theme.LocalPictureBehind.current != null }
-        ?.takeIf { it.overlay != GlassDefaults.controlTint().overlay }
+    // The engine's own film, unless there is a picture behind the glyph would be lost on: see [denserOverPhoto].
+    // Until that film has faded away, and not until the picture is gone, which is one frame for half a second
+    // of clip (A-4).
+    //
+    // Said to be the material's own ([GlassTintMode.Neutral]), and that is the engine's way of asking for another
+    // film where the film is painted and for nothing at all where it is not (A-8). The new glass has no film: it
+    // measures what is behind it and turns, letters and all. Handed a fixed one it stopped measuring, and the
+    // button changed material from one frame to the next as the first twentieth of the film came up.
+    val here = controlTintHere()
+    val own = GlassDefaults.controlTint()
+    val resting = if (dev.lelonio.square.ui.theme.LocalOnPicture.current) lightControlTintOnPhoto() else own
+    val behind = dev.lelonio.square.ui.theme.LocalPictureBehind.current != null
+    val denser = if (here.overlay == own.overlay || (!behind && here.overlay == resting.overlay)) null
+        else GlassTint(here.overlay, here.fallback, here.hairline, dev.antigravity.fluidengine.ui.fluid.GlassTintMode.Neutral)
     dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton(
         onClick = onClick,
         size = size,
