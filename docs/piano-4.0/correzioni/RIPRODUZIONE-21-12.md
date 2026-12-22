@@ -17,7 +17,7 @@ Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Solois
 | La rete torna | Play non bastava | L'app chiede all'account chi ha la musica: se intanto suona un PC, resta al PC. Altrimenti Soloist ha 10 s per riprendere da solo, **6 se si era dichiarato fermo**. Se non ce la fa, lo stesso brano riparte con l'integrato dallo stesso punto, e Soloist si riavvia per il brano dopo |
 | Pausa e Play, una chiamata breve o le AirPods tolte e rimesse, **con musica ancora in memoria** | La musica ripartiva | Riparte subito dallo stesso punto, senza rete. Se in memoria non c'era niente, dopo 2 s si torna ad aspettare |
 | Nel frattempo hai messo in pausa o hai staccato le cuffie | — | Non riparte niente |
-| Nel frattempo è arrivata una chiamata o una sveglia | — | Finita quella si torna ad aspettare la rete. I 15 minuti non ricominciano, e il tempo della chiamata conta |
+| Nel frattempo è arrivata una chiamata o una sveglia | — | Finita quella si torna ad aspettare la rete. I 15 minuti non ricominciano, e il tempo della chiamata conta. Ricominciano a ogni comando tuo |
 | Sono passati 15 minuti | — | Resta il brano con Play, e la scritta «La rete non è tornata» finché non lo premi o cambi brano |
 | La qualità per Wi-Fi e dati è diversa | Soloist teneva la vecchia finché restava davanti | Il brano in corso finisce com'è. Il successivo lo suona l'integrato mentre Soloist si riavvia con la qualità nuova, e quello dopo ancora torna a Soloist. Vale nei due versi e anche con «ripeti uno» |
 
@@ -277,9 +277,14 @@ Alessio ha scelto 15 minuti al posto di un'ora. Il numero sta in un punto solo e
 
 Il blocco che tiene sveglio il telefono resta di 10 minuti: fra 10 e 15 può svegliarlo il ritorno della rete, ma se succede e quanto ci mette lo dice solo il telefono (punto 16).
 
-**Due conseguenze da sapere:**
+**Il conto riparte a ogni comando della persona** (scelta di Alessio, 22/12): Play, Avanti, Indietro, un brano scelto, dall'app, dalle cuffie, dalla notifica, dall'orologio o dall'auto. Chi tocca il telefono al quattordicesimo minuto ha di nuovo 15 minuti, e il telefono resta sveglio per altri 10. **Non riparte** per i nostri tentativi, per una chiamata o per la rete che va e viene.
 
-- **Un Avanti a mano durante l'attesa non fa ripartire i 15 minuti.** L'attesa va dall'ultima musica sentita. Premuto al quattordicesimo minuto, il brano nuovo si aspetta un minuto solo, poi serve Play. Con Pausa e Play, invece, si ricomincia da capo. Era così anche con un'ora, ma ora capita più spesso.
+Tutti quei comandi passano dalla sessione, dove quello che riparte da solo non passa mai: il conto si rinnova lì (`PlaybackService.waitAnew`). Ci passano anche spostarsi nel brano, la coda, Casuale e Ripeti, quindi contano anche loro. Il cenno con la testa delle AirPods va dritto al lettore, e lo dice a parte. Prove: `nextBegins…`, `previousBegins…`, `aSongChosenBegins…`, `playBegins…`, `nextBeginsTheWaitOfSoloist…`, `aNetworkThatComesAndGoes…`, e per la chiamata `aCallDoesNotBeginTheWaitAnew`.
+
+**Per le AirPods:** `PlaybackAirPodsProvider` ha un parametro in più in coda, `onGesture`, che di serie non fa niente. La loro logica non cambia.
+
+**Una conseguenza da sapere:**
+
 - **Se il limite scade durante una chiamata e intanto la rete è tornata**, la frase è «Il brano non si è caricato».
 
 ## Dopo la terza revisione del lettore (22/12)
@@ -348,7 +353,7 @@ I numeri del codice consegnato sono così alti perché il banco è più severo d
 **Che cosa può ancora cadere, raro e lasciato com'è:**
 
 - **Una parola di pausa che non si distingue** (sequenza 30935). Stessa rete, silenzio di meno di 5 secondi, account che risponde subito, e Soloist che si dice in pausa: per l'app è un PC. È il limite già scritto in [Che cosa resta](#che-cosa-resta).
-- **Volume abbassato da un PC nell'istante in cui si infilano le cuffie** (sequenza 30899, una volta su sette). Può risalire di due passi. Ci vogliono due eventi negli stessi millisecondi.
+- **Volume che risale di due passi** (30577, 30899, 50513: mai due volte, 0 su 15 ripetendole). È il banco: il suo orologio corre cento volte più del vero, ma l'eco del volume la ascolta un thread vero, e a macchina carica arriva dopo gli 1,5 s in cui l'app la riconosce. Sul telefono ci vorrebbe un Soloist in ritardo di altrettanto. Ora il banco le lascia il tempo.
 
 Nel progetto restano 40 sequenze fisse, circa un minuto.
 
@@ -456,7 +461,6 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Che cosa resta
 
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
-- **Un Avanti a mano durante l'attesa non fa ripartire i 15 minuti:** vedi [Quindici minuti di attesa](#quindici-minuti-di-attesa-2212). Se si preferisce il contrario è una scelta da fare, non un difetto.
 - **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).
 - **D-7, un Avanti che Soloist non prende.** Senza rete, se dopo un silenzio Soloist riprende il brano di prima, lo schermo resta sul successivo. Improbabile, e mai visto.
 - **D-9, il PC e l'integrato con un account lento.** A fine brano l'app sa che un PC suona, ma se l'account non risponde entro 6 s va avanti lo stesso e può togliergli la musica.
@@ -474,6 +478,8 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 Dalla coda condivisa della VM, Java 21. Nessuna prova saltata.
 
 ### Quindici minuti di attesa (22/12)
+
+**Il conto che riparte a ogni comando è venuto dopo queste corse** e in Gradle non è ancora stato provato: la corsa si fa dopo la revisione. Fuori da Gradle: servizio 272 prove, ponte delle AirPods e ripresa 37, sequenze a caso 1500 con Soloist e 1000 con il solo integrato, 0 cadute. Cinque delle sei prove nuove le ho viste cadere prima; `aNetworkThatComesAndGoes…` dice che cosa non deve cambiare.
 
 | Corsa | Che cosa | Esito |
 |---|---|---|
