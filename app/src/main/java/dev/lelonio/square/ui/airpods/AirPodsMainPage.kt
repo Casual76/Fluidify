@@ -66,7 +66,17 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
     if (state.suppressed && state.allowed("setup.RESUME")) {
         Pane { SetupButton(state, SetupAction.RESUME, R.string.airpods_ui_resume, dispatch) }
     }
+    if (state.allowed("setup.RETRY_CONTROLS")) {
+        Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.retry, dispatch) }
+    }
     AudioRequestOutcome(state, dispatch)
+    if (state.surfaceAuthorized && state.domain.audioMovedElsewhere?.generation == state.domain.generation) FluidInlineMessage(
+        message = stringResource(R.string.airpods_audio_moved_other_device),
+        tone = FluidTone.Info,
+        leading = { Icon(PhosphorIcons.Regular.Info, contentDescription = null) },
+        glass = true,
+        modifier = Modifier.testTag("airpods-audio-moved"),
+    )
     // The gate is said once, at the top, in the tone of a warning.
     if (!state.productGatePassed) FluidInlineMessage(
         message = stringResource(R.string.airpods_ui_gate),
@@ -326,7 +336,7 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
 }
 
 @Composable internal fun MainSwitchRow(state: AirPodsUiState, spec: PropertySpec, dispatch: (AirPodsUiAction) -> Unit) {
-    val checked = effectiveNumber(state, spec.property) == 1
+    val checked = state.mainSwitchOn(spec.property)
     val canToggle = state.mainToggleAllowed(spec.property, !checked)
     val desired = state.domain.desired[spec.property]?.takeIf { it.wasRequestedIn(state.domain.generation) }
     // The current request gets priority, followed by availability and then the feature description.
@@ -337,6 +347,8 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
         desired?.status in setOf(DesiredStatus.QUEUED, DesiredStatus.WRITING, DesiredStatus.SENT) ->
             stringResource(R.string.airpods_state_awaiting_confirmation)
         !canToggle -> state.availability["property.${spec.property}"]?.reason ?: ""
+        checked && spec.property == CommandProperty.EAR_DETECTION_CONFIG && !state.pair.host.earResume ->
+            stringResource(R.string.airpods_ear_detection_pause_only)
         else -> featureDescriptions[spec.catalogId]?.let { stringResource(it) } ?: ""
     }
     FluidToggleRow(

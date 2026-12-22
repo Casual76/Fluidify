@@ -36,6 +36,8 @@ data class MediaCandidate(
     // Only the local renderer can attest no media item and no pending PLAY. UNKNOWN alone
     // (buffering, stopped, missing controller state, remote output) is never this evidence.
     val knownEmptyLocal: Boolean = false,
+    /** Grows with each command that the person gives to our own player, whichever player that is. */
+    val commandRevision: Long = 0,
 )
 
 /** Phone stream observation only: domain identifies the selected pair lifetime, not a media route. */
@@ -48,6 +50,15 @@ interface MediaRuntimeEnvironment {
     fun readPhoneVolume(): PhoneStreamVolume? = null
     /** Reread and reject changed domain/range or lost authority immediately before platform write. */
     fun writePhoneVolume(expected: PhoneStreamVolume, value: Int): Boolean = false
+    /** Someone else is playing media on this phone right now, known without any special access. */
+    fun otherMediaPlaying(): Boolean = false
+    /** Outlives the session and the port, never the process; bound to the pair of this session. */
+    fun recallLoweredVolume(): LoweredVolume? = null
+    fun rememberLoweredVolume(value: LoweredVolume?) {}
+    /** Someone moved the pair's volume since it was remembered, even if it is back by now. */
+    fun loweredVolumeMoved(): Boolean = false
+    /** Android keeps one media volume per output: the level read is the pair's only while media goes there. */
+    fun musicOnPair(): Boolean = true
     /** Reconfigure/revoke before observation; implementations clear all C6 history. */
     fun configureExternal(enabled: Boolean) {}
     /** Fresh reads, including route/account/permission; no cached authorization. */
@@ -61,9 +72,12 @@ interface MediaRuntimeEnvironment {
 class MediaRuntimeCore(
     private val environment: MediaRuntimeEnvironment,
     private val queue: MediaRuntimeQueue,
-    clock: AutomationClock,
+    private val clock: AutomationClock,
     private val trace: AirPodsQualificationObserver = AirPodsQualificationObserver.NONE,
     private val authority: () -> Boolean = { true },
+    private val onPlaying: (Boolean) -> Unit = {},
+    /** Music that was paused, not merely loading, plays on the pair again: someone asked for it. */
+    private val onResumed: () -> Unit = {},
     private val onVolume: (MediaVolume?) -> Unit = {},
 ) : MediaHost {
     private val coordinator = AirPodsAutomationCoordinator(this, clock)
@@ -77,7 +91,15 @@ class MediaRuntimeCore(
     private var sequence = 0L
     private var observer: Closeable? = null
     private var tick: Closeable? = null
+    private var tickFollowsRamp = false
+    private var tickAt = 0L
     private var previous: MediaCandidate? = null
+    private var wasPaused = false
+    private var commandsSeen: Long? = null
+    // Two facts that no pause or manual command changes, unlike the reasons of a pause: when the
+    // detector last heard the voice, and that the pair plays from another device.
+    private var voiceAt: Long? = null
+    private var audioElsewhere = false
     // Session-local: a fresh voice start can stand in for setting RX on firmware that omits it.
     private var conversationBlocked = false
     private var conversationRequestAt = Long.MIN_VALUE
@@ -86,9 +108,17 @@ class MediaRuntimeCore(
     private var cancelledThrough = -1L
     private val cancelledEffects = mutableSetOf<Long>()
 
+    private var recalled: LoweredVolume? = null
+    private var remembered: LoweredVolume? = null
+    private var rememberedHeld = false
+    /** The level being given back, until it is read: our own write is not somebody's move. */
+    private var givingBack: Int? = null
+
     fun start(value: AutomationSession, valueSettings: HostSettings) {
         stop()
         session = value
+        recalled = runCatching { environment.recallLoweredVolume() }.getOrNull()
+        remembered = recalled?.copy(ageMillis = 0)
         configure(valueSettings)
     }
 
@@ -114,6 +144,8 @@ class MediaRuntimeCore(
             value.conversationPause, value.conversationDuck,
             if (value.conversationRelative) VolumeMode.RELATIVE else VolumeMode.ABSOLUTE,
             value.conversationVolumePercent), s.generation)
+        recalled?.let(coordinator::recall)
+        recalled = null
         val captured = epoch
         val input = coordinator.status().inputEpoch
         // A single event (route, volume, player) often arrives on several
@@ -135,7 +167,8 @@ class MediaRuntimeCore(
         if (session == null) return
         // Visibility revokes media authority without discarding live sensor facts from this
         // same Bluetooth session. The ineligible refresh cancels every owned/queued effect;
-        // reopening does not replay a removal or recover the discarded C6 history.
+        // reopening does not replay a removal or recover the discarded C6 history. A volume
+        // lowered by us is given back all the same, see settleVolume.
         if (!settings.fluidifyBackgroundEnabled) environment.configureExternal(
             settings.automationsEnabled && settings.otherAppsEnabled && visible)
         refresh()
@@ -172,37 +205,88 @@ class MediaRuntimeCore(
             s.generation, token = it.observedVolumeEffect ?: it.correlatedVolumeEffect,
             value = it.volume?.current, flags = 1 shl 20)) }
         publishPhoneVolume()
+        val playing = c != null && c.playback == Playback.PLAYING && c.permitted && c.routedToPair
+        onPlaying(playing)
+        if (c?.playback == Playback.PAUSED) wasPaused = true
+        else if (playing && wasPaused) { wasPaused = false; audioElsewhere = false; onResumed() }
+        val commands = c?.takeIf { it.local }?.commandRevision
+        val commanded = commands != null && commandsSeen != null && commands != commandsSeen
+        if (commands != null) commandsSeen = commands
         coordinator.onMedia(MediaSnapshot(s, ++sequence, c?.target,
             c?.playback ?: Playback.UNKNOWN, c?.volume, c?.let(::allowed) == true,
             c != null, c?.routedToPair == true, c?.callActive == true,
             old?.target == c?.target && old?.transportRevision != c?.transportRevision,
-            old?.target == c?.target && old?.volumeRevision != c?.volumeRevision,
+            old?.target == c?.target && old?.volumeRevision != c?.volumeRevision &&
+                !(givingBack != null && c?.volume?.current == givingBack),
             c?.observedPauseEffect, c?.observedVolumeEffect, c?.foreignDuckActive ?: false,
             c?.evidence ?: MediaEvidence.LOCAL_CORROBORATED,
             settings.automationsEnabled && settings.otherAppsEnabled,
             c?.correlatedPauseEffect, c?.correlatedVolumeEffect,
-            c?.routeEvidence ?: RouteEvidence.UNAVAILABLE), input)
+            c?.routeEvidence ?: RouteEvidence.UNAVAILABLE, commanded), input)
+        settleVolume()
         publishRetention()
         scheduleTick()
         return c
     }
 
+    /** Gives back a level that we lowered and could not raise in time. Never over a call, someone
+     * else's attenuation or a level that is no longer the one we wrote. Also from a hidden app
+     * without the consent for the background, once: undoing our own change is not a new action. */
+    private fun settleVolume() {
+        if (!coordinator.owesVolume) return
+        rememberLowered()
+        if (runCatching { environment.loweredVolumeMoved() }.getOrDefault(true)) return coordinator.forgetLowered()
+        val now = (if (runCatching { environment.musicOnPair() }.getOrDefault(false)) phoneVolume() else null)
+            ?: return coordinator.holdRise() // also while a call is on
+        val c = previous
+        val level = coordinator.settleVolume(now.volume, safe = c?.callActive != true && c?.foreignDuckActive != true,
+            allowed = visible || settings.fluidifyBackgroundEnabled,
+            audible = c?.playback == Playback.PLAYING || runCatching { environment.otherMediaPlaying() }.getOrDefault(true)) ?: return
+        val accepted = runCatching { environment.writePhoneVolume(now, level) }.getOrDefault(false)
+        trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
+            session?.generation ?: 0, value = level, flags = if (accepted) 8 else 0))
+        givingBack = level
+        try { refresh() } finally { givingBack = null } // our own write is not the user's next choice
+    }
+
     fun ear(value: EarState) {
         val s = session ?: return
+        if (value == EarState.NONE) voiceAt = null
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onEar(s, value, expectedInputEpoch = input)
+        settleVolume()
         publishRetention()
         scheduleTick()
+    }
+
+    /** The pair plays from another device now. A pause of its own kind: no ear movement ends it. */
+    fun audioMoved() {
+        val s = session ?: return
+        audioElsewhere = true
+        val input = coordinator.status().inputEpoch
+        refresh(input)
+        coordinator.onAudioMoved(s, input)
+        publishRetention()
+        scheduleTick()
+    }
+
+    /** Nothing starts by itself here: the user, or the ears, may resume from now on. */
+    fun audioReturned() {
+        audioElsewhere = false
+        coordinator.onAudioReturned(session ?: return)
+        publishRetention()
     }
 
     fun conversation(active: Boolean) = conversation(active, detectorDisabled = false)
 
     private fun conversation(active: Boolean, detectorDisabled: Boolean) {
         val s = session ?: return
+        voiceAt = if (active) clock.nowMillis() else null
         val input = coordinator.status().inputEpoch
         refresh(input)
         coordinator.onConversation(s, active, expectedInputEpoch = input, detectorDisabled = detectorDisabled)
+        settleVolume()
         publishRetention()
         scheduleTick()
     }
@@ -228,6 +312,10 @@ class MediaRuntimeCore(
         when (rawStatus) {
             1, 2 -> conversation(true)
             6, 8, 9 -> conversation(false)
+            else -> {
+                if (voiceAt != null) voiceAt = clock.nowMillis()
+                session?.let(coordinator::onVoiceReport)
+            }
         }
     }
 
@@ -241,15 +329,27 @@ class MediaRuntimeCore(
 
     private fun scheduleTick() {
         val status = coordinator.status()
-        if (!status.pausePending && !status.rampActive) { tick?.close(); tick = null; return }
-        if (tick != null) return
+        // One timer: close steps while something is moving, else the nearer far bound of a
+        // conversation or of a pause.
+        val moving = status.pausePending || status.rampActive || status.volumeRising ||
+            status.pauseAwaitsRead
+        val delay = if (moving) 50L else listOfNotNull(status.speechLeftMillis, status.pauseLeftMillis)
+            .minOrNull()?.coerceAtLeast(50L)
+        if (delay == null) { tick?.close(); tick = null; return }
+        // A far bound that has moved on meanwhile finds itself early when it fires, and waits again.
+        val at = clock.nowMillis() + delay
+        if (tick != null && tickFollowsRamp == moving && tickAt <= at) return
+        tick?.close()
+        tickAt = at
+        tickFollowsRamp = moving
         val captured = epoch
         val input = status.inputEpoch
-        tick = queue.later(50) {
+        tick = queue.later(delay) {
             if (captured == epoch) {
                 tick = null
                 refresh(input)
                 coordinator.tick(input)
+                settleVolume()
                 publishRetention()
                 scheduleTick()
             }
@@ -274,6 +374,11 @@ class MediaRuntimeCore(
             // refresh may revoke the lease on account/route/permission/target/override change.
             if (c == null || !allowed(c) || c.target != effect.target ||
                 effect.lease != coordinator.status().lease || effect.id in cancelledEffects) { coordinator.onDispatched(effect, false, input); return@post }
+            // Our music was paused by us; whatever plays now was started by the person meanwhile. A
+            // resume is spent by its attempt, so it cannot start later over it either.
+            if (effect.action == MediaAction.PLAY && runCatching { environment.otherMediaPlaying() }.getOrDefault(false)) {
+                coordinator.onDispatched(effect, false, input); publishRetention(); return@post
+            }
             if (effect.action == MediaAction.SET_VOLUME && c.foreignDuckActive) { coordinator.onDispatched(effect, false, input); return@post }
             val accepted = environment.execute(effect.target, effect.action, effect.volume, effect.id)
             trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
@@ -315,7 +420,7 @@ class MediaRuntimeCore(
             now.domain == before.domain && now.volume.maximum == before.volume.maximum &&
             value in 0..now.volume.maximum &&
             runCatching { environment.writePhoneVolume(now, value) }.getOrDefault(false)
-        if (accepted) coordinator.onManualVolumeLevel(value)
+        if (accepted) coordinator.onManualVolumeLevel()
         // Publish a fresh platform read, including after a rejected/failed set. No callback echo.
         publishPhoneVolume()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_RESULT, QualificationPhase.UNCONFIRMED,
@@ -326,6 +431,9 @@ class MediaRuntimeCore(
     fun gesture(action: AirPodsMediaGesture, expectedTarget: MediaTarget? = null): Boolean {
         val c = selected() ?: return false
         if ((expectedTarget != null && c.target != expectedTarget) || !accessible(c)) return false
+        // Refused before it counts as a command: a pause of ours keeps its own way to end.
+        if (starts(action, c) && (talking() || audioElsewhere ||
+                runCatching { environment.otherMediaPlaying() }.getOrDefault(false))) return false
         coordinator.onManualTransportIntent()
         publishRetention()
         scheduleTick()
@@ -336,10 +444,19 @@ class MediaRuntimeCore(
         return accepted
     }
 
+    /** Whether the gesture would start music. Our own player, when it is neither playing nor paused,
+     * is loading what was asked for: there the gesture pauses. */
+    private fun starts(action: AirPodsMediaGesture, c: MediaCandidate): Boolean = when (action) {
+        AirPodsMediaGesture.PLAY -> c.playback != Playback.PLAYING
+        AirPodsMediaGesture.TOGGLE_PLAYBACK -> c.playback == Playback.PAUSED ||
+            c.playback == Playback.UNKNOWN && (!c.local || c.knownEmptyLocal)
+        else -> false
+    }
+    private fun talking() = voiceAt?.let { clock.nowMillis() - it < AirPodsAutomationCoordinator.SPEECH_SILENCE_MILLIS } == true
+
     private fun revokeManual() {
-        // Manual volume revokes pause transport authority, but the duck keeps living:
-        // the next snapshot rebases it onto the level the user just chose, so the
-        // conversation-end restore targets that level instead of orphaning volume.
+        // Manual volume revokes pause transport authority; the duck ends only once the user's
+        // level is really written, so a refused write leaves its restore in place.
         coordinator.onManualTransportIntent()
         publishRetention()
         scheduleTick()
@@ -351,20 +468,38 @@ class MediaRuntimeCore(
         observer?.close(); observer = null
         environment.configureExternal(false)
         tick?.close(); tick = null
+        if (coordinator.holdsVolume) coordinator.lowered?.let {
+            runCatching { environment.rememberLoweredVolume(it) } // in hand until this very moment
+        }
         coordinator.stop()
         conversationBlocked = false
         conversationRequestAt = Long.MIN_VALUE
         conversationSettingAt = Long.MIN_VALUE
         conversationOffAwaitingReport = false
         environment.retainAutomation(null)
+        // What this session leaves lowered stays remembered: its own rights ended before this.
+        recalled = null; remembered = null; rememberedHeld = false
         session = null; previous = null
         cancelledEffects.clear()
         onVolume(null)
+        onPlaying(false)
+        wasPaused = false
+        voiceAt = null; audioElsewhere = false; commandsSeen = null
         targetAliases.clear()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
     }
 
+    /** Again when a conversation lets go of it: its time runs from there. */
+    private fun rememberLowered() {
+        val lowered = coordinator.lowered
+        val held = lowered != null && coordinator.holdsVolume
+        if (lowered == remembered && held == rememberedHeld) return
+        remembered = lowered; rememberedHeld = held
+        runCatching { environment.rememberLoweredVolume(lowered) }
+    }
+
     private fun publishRetention() {
+        rememberLowered()
         val status = coordinator.status()
         val retained = status.pausePending || status.ownsPause || status.volumeOwned || status.rampActive
         environment.retainAutomation(previous?.takeIf { retained && allowed(it) }?.target)

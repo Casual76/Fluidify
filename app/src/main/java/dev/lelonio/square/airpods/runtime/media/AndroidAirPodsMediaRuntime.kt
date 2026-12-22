@@ -29,6 +29,10 @@ class AndroidAirPodsMediaRuntime(
 ) : AirPodsMediaPort {
     private val mutableVolume = MutableStateFlow<MediaVolume?>(null)
     override val volume: StateFlow<MediaVolume?> = mutableVolume
+    private val mutablePlaying = MutableStateFlow(false)
+    override val playing: StateFlow<Boolean> = mutablePlaying
+    private val mutableResumes = MutableStateFlow(0L)
+    override val resumes: StateFlow<Long> = mutableResumes
     private var session: AutomationSession? = null
     private val queue = object : MediaRuntimeQueue {
         override fun post(block: () -> Unit) { handler.post { block() } }
@@ -50,7 +54,8 @@ class AndroidAirPodsMediaRuntime(
         }
     }
     private val core = MediaRuntimeCore(observedEnvironment, queue, AutomationClock { SystemClock.elapsedRealtime() }, trace = observer,
-        authority = { !revoked && authority() }) {
+        authority = { !revoked && authority() }, onPlaying = { mutablePlaying.value = it && !revoked },
+        onResumed = { if (!revoked) mutableResumes.value++ }) {
         mutableVolume.value = if (revoked) null else it
     }
     private fun serial() { check(Looper.myLooper() == handler.looper) { "AirPods media requires main serialization" } }
@@ -74,8 +79,9 @@ class AndroidAirPodsMediaRuntime(
             is AacpEvent.Ear -> core.ear(EarState.valueOf(value.sample.normalized.name))
             is AacpEvent.ConversationSetting -> core.conversationSettingObserved(value.enabled, event.atMs)
             is AacpEvent.ConversationActivity -> core.conversationActivity(value.rawStatus, event.atMs)
-            // Another host took the audio (smart routing): pause exactly like a removal.
-            is AacpEvent.AudioMovedToOtherDevice -> core.ear(EarState.NONE)
+            // Another host took the audio. The buds are still in the ears: the ear state stays as it is.
+            is AacpEvent.AudioMovedToOtherDevice -> core.audioMoved()
+            AacpEvent.AudioBackOnThisDevice -> core.audioReturned()
             // Hardware stem defaults must not be duplicated.
             else -> Unit
         }
@@ -100,6 +106,6 @@ class AndroidAirPodsMediaRuntime(
     }
     /** Any thread, no handler hop and no wait: Stop holds the start gate here, and main-thread
      * readers take that gate. Observers stay registered until stop() runs on the handler. */
-    override fun revoke() { revoked = true; contextChanges.incrementAndGet(); mutableVolume.value = null }
-    override fun stop() { serial(); contextChanges.incrementAndGet(); session = null; core.stop(); environment.pair = null; mutableVolume.value = null }
+    override fun revoke() { revoked = true; contextChanges.incrementAndGet(); mutableVolume.value = null; mutablePlaying.value = false }
+    override fun stop() { serial(); contextChanges.incrementAndGet(); session = null; core.stop(); environment.pair = null; mutableVolume.value = null; mutablePlaying.value = false }
 }

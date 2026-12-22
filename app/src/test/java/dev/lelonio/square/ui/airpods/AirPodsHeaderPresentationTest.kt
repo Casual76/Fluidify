@@ -23,7 +23,8 @@ class AirPodsHeaderPresentationTest {
         val s = cached().let { it.copy(domain = it.domain.copy(batteries = mapOf(
             BatteryCase to Received(BatteryValue(40, 1), 1000, 7)))) }
         assertEquals(CaseBatteryReading(40, true, 1), s.caseBatteryReading())
-        assertEquals(CaseBatteryReading(61, false, 2), s.copy(nowMs = 301000).caseBatteryReading())
+        // Old but of this session: later than the saved one, and never charging.
+        assertEquals(CaseBatteryReading(40, false, 2), s.copy(nowMs = 301000).caseBatteryReading())
         // An A2DP profile drop alone no longer hides a current AACP sample.
         assertEquals(CaseBatteryReading(40, true, 1), s.copy(profileConnected = false).caseBatteryReading())
         assertEquals(CaseBatteryReading(61, false, 2), s.copy(nowMs = 999).caseBatteryReading())

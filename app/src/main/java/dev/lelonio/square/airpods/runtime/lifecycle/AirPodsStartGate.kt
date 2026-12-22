@@ -15,7 +15,11 @@ sealed class ExitHistory {
 fun interface ExitHistoryProvider { fun query(): ExitHistory }
 enum class StartIngress { SYSTEM_CONNECTION, DISCOVERY, EXPLICIT_ENABLE, EXPLICIT_RESUME, APP_OPEN, APPLICATION, RECEIVER, COMPANION, RESTORE, TILE_LISTENING, NLS_CALLBACK, TILE_USER_ACTION,
     /** A manual check gave the link back to the ordinary session. */
-    VERIFICATION_ENDED }
+    VERIFICATION_ENDED,
+    /** One of the few attempts the owner makes by itself after a control channel failed. */
+    CONTROL_RETRY,
+    /** The user asked to try that channel again. */
+    USER_RETRY }
 enum class ConnectionPurpose { PRODUCT, VERIFICATION_ONLY, FUNCTIONAL_TEST, QUALIFICATION_TEST }
 
 enum class GateReason { DISABLED, SUPPRESSED, HISTORY_FAILED, PERSISTENCE_FAILED, SETUP_REQUIRED, PERMISSION_DENIED, NOT_BONDED, NOT_CONNECTED, FGS_DENIED, DUPLICATE_CONNECTION, ALREADY_ACTIVE, START_FAILED, STALE_GENERATION, CLEANUP_FAILED,
@@ -263,11 +267,15 @@ class AirPodsStartGate(
         require(admission.connectionId.isNotBlank())
         val connection = admission.address to admission.connectionId
         val ordinal = admission.connectionOrdinal
-        val retryFailed = (ingress == StartIngress.APP_OPEN || probe) && recoveryOpening != null &&
-            recoveryOpening > lastRecoveryOpening && failedConnection?.let {
-                it.address == admission.address && it.connectionId == admission.connectionId &&
-                    it.connectionOrdinal == ordinal && it.expectedConsentGeneration == state.consentGeneration
-            } == true
+        val sameFailedLink = failedConnection?.let {
+            it.address == admission.address && it.connectionId == admission.connectionId &&
+                it.connectionOrdinal == ordinal && it.expectedConsentGeneration == state.consentGeneration
+        } == true
+        // A retry belongs to the link whose channel failed. It never opens another one.
+        val retry = ingress == StartIngress.CONTROL_RETRY || ingress == StartIngress.USER_RETRY
+        if (retry && !sameFailedLink) return denied(GateReason.DUPLICATE_CONNECTION)
+        val retryFailed = sameFailedLink && (retry || (ingress == StartIngress.APP_OPEN || probe) &&
+            recoveryOpening != null && recoveryOpening > lastRecoveryOpening)
         if (!retryFailed) {
             if (ordinal != null) {
                 if (ordinal <= highestConnectionOrdinal) return denied(GateReason.DUPLICATE_CONNECTION)

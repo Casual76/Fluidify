@@ -126,8 +126,10 @@ fun AirPodsCapsule(binding: AirPodsUiBinding, modifier: Modifier = Modifier,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CapsuleCell(earbudsPicture, earbudsText, live, earbuds != null, "airpods-capsule-earbuds-text")
-            CapsuleCell(choice.artwork.case, caseText, live, caseText != missing, "airpods-capsule-case-text")
+            // Two cells of a few letters: an old reading is faded here, and named by the voice and
+            // by the pane this opens.
+            CapsuleCell(earbudsPicture, earbudsText, live, earbuds?.live == true, "airpods-capsule-earbuds-text")
+            CapsuleCell(choice.artwork.case, caseText, live, caseText != missing && s.caseLive, "airpods-capsule-case-text")
         }
     }
 }
@@ -151,7 +153,8 @@ private fun CapsuleCell(picture: Int, text: String, live: Boolean, known: Boolea
 
 @Composable private fun capsuleBatteryLabel(reading: CapsuleBatteryReading?): String {
     if (reading == null) return stringResource(R.string.airpods_ui_missing)
-    val percent = stringResource(R.string.airpods_feature_percent, reading.percent)
+    val percent = stringResource(R.string.airpods_feature_percent, reading.percent) +
+        if (reading.live) "" else " " + stringResource(R.string.airpods_header_not_live)
     return when (reading.component) {
         BatteryLeft -> stringResource(R.string.airpods_ui_left_short) + " " + percent
         BatteryRight -> stringResource(R.string.airpods_ui_right_short) + " " + percent
