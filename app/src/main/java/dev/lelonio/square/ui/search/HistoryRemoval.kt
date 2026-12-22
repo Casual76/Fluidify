@@ -11,6 +11,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationAction
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState
@@ -61,6 +63,8 @@ internal fun <S> rememberHistoryRemoval(
     }
     SideEffect { removal.sync(history, session) }
     DisposableEffect(removal) { onDispose { removal.flush() } }
+    // The notice's seconds do not run with the app out of sight, and Android may close it there (CA-6).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { removal.settle() }
     return removal
 }
 
@@ -131,6 +135,13 @@ internal class HistoryRemoval<S>(
     fun clearPending() {
         val notice = pending?.notice ?: return
         pending = null
+        dismiss(notice)
+    }
+
+    /** Writes what is waiting, and takes away the notice whose «Undo» no longer has anything to undo. */
+    fun settle() {
+        val notice = pending?.notice ?: return
+        flush()
         dismiss(notice)
     }
 

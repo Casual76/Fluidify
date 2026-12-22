@@ -42,6 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.FluidFloatingTabBar
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
@@ -86,6 +90,11 @@ class SearchHistoryUiTest {
     private var opened: SearchItem? = null
     private val commitAccounts = mutableListOf<String?>()
     private lateinit var removal: HistoryRemoval<String?>
+    /** The activity's lifecycle, moved by the test. */
+    private val activity = object : LifecycleOwner {
+        val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val lifecycle: Lifecycle get() = registry
+    }
 
     private fun show(
         history: List<SearchHistoryEntry>,
@@ -108,7 +117,7 @@ class SearchHistoryUiTest {
         },
     ) {
         compose.setContent {
-            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+            CompositionLocalProvider(LocalLifecycleOwner provides activity) { SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
                 val notices = rememberFluidNotificationHostState()
                 val entriesHolder = remember { entriesState ?: mutableStateOf(history) }
                 val entries = entriesHolder.value
@@ -147,7 +156,7 @@ class SearchHistoryUiTest {
                 if (informationalNotice) LaunchedEffect(notices) {
                     notices.show(FluidNotification(id = "info", title = "", message = "Information"))
                 }
-            }
+            } }
         }
     }
 
@@ -179,6 +188,31 @@ class SearchHistoryUiTest {
             assertEquals(listOf(meanwhile), entries.value)
             assertEquals(listOf<String?>("account-a"), commitAccounts)
         }
+    }
+
+    /**
+     * CA-6: «Clear», the phone locked at once, the app closed by Android: the searches came back, after «Recent
+     * searches cleared». Going out of sight writes it, and the notice does not wait there with a dead «Undo».
+     */
+    @Test fun clearingIsWrittenWhenTheAppGoesOutOfSight() {
+        val entries = androidx.compose.runtime.mutableStateOf(mixed)
+        show(mixed, entriesState = entries)
+        compose.onNodeWithText(word(R.string.clear)).performClick()
+        compose.mainClock.advanceTimeBy(900)
+        compose.runOnIdle { assertEquals("still to be undone", mixed, entries.value) }
+        compose.runOnUiThread { activity.registry.currentState = Lifecycle.State.STARTED }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("a dialog over it is not out of sight", mixed, entries.value) }
+        compose.runOnUiThread { activity.registry.currentState = Lifecycle.State.CREATED }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertTrue(entries.value.isEmpty())
+            assertEquals(listOf<String?>("account-a"), commitAccounts)
+        }
+        compose.runOnUiThread { activity.registry.currentState = Lifecycle.State.RESUMED }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithText(word(R.string.undo)).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("written once", 1, commitAccounts.size) }
     }
 
     @Test fun pagesAreNamedByKindAndOpenAgain() {
