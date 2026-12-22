@@ -74,7 +74,7 @@ Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standa
 
 Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, A, C.
 
-- Nessuna in attesa: il 22/12 alle 15:4x Alessio ha scelto attesa della rete di 15 minuti e titolo lungo che scorre.
+- Nessuna in attesa: il 22/12 verso le 16:00 Alessio ha scelto attesa della rete di 15 minuti e titolo lungo che scorre. In arrivo le immagini dello sfondo del lettore molto più leggero, da mostrargli (`scelte-alessio/leggera-*.png`).
 
 ## Da guardare sul Tab S9 con la nuova `.e4`
 
