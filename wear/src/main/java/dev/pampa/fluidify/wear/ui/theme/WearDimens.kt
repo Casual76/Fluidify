@@ -38,6 +38,13 @@ object WearDimens {
     /** The largest font scale the clock above the player takes on a compact screen; see [PlayerClock]. */
     const val CompactClockMaxFontScale = 1.15f
 
+    /** The largest one the title and the notices take in their capsule: one line, and not a cut one. */
+    const val TitleMaxFontScale = 1.65f
+    const val CompactTitleMaxFontScale = 1.4f
+
     /** The font scale from which a compact screen counts as tight: its room above the player is the problem. */
     const val TightFontScale = 1.2f
+
+    /** The same for the 216 dp class. */
+    const val TightFontScaleMedium = 1.5f
 }

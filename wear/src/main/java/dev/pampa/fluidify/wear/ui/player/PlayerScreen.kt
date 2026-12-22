@@ -96,6 +96,7 @@ import dev.pampa.fluidify.wear.protocol.DeviceKind
 import dev.pampa.fluidify.wear.ui.common.CoverLayer
 import dev.pampa.fluidify.wear.ui.common.rememberArtworkAccent
 import dev.pampa.fluidify.wear.ui.common.screenStarted
+import dev.pampa.fluidify.wear.ui.common.TextNoLargerThan
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -238,6 +239,7 @@ fun PlayerScreen(
                 val capsuleMax = maxWidth * CapsuleWidthFraction
                 PlayerLayout(
                     compact = compact,
+                    medium = sizes == DiscSizes.Medium,
                     arcTop = maxHeight - FluidWearDimens.ArcEdgeClearance - sizes.queue,
                     arcSideTop = maxHeight / 2 +
                         (minOf(maxWidth, maxHeight) / 2 - FluidWearDimens.ArcEdgeClearance - sizes.arc / 2) *
@@ -262,7 +264,7 @@ fun PlayerScreen(
                             )
                         }
                     },
-                    title = {
+                    title = { TextNoLargerThan(if (compact) WearDimens.CompactTitleMaxFontScale else WearDimens.TitleMaxFontScale) {
                         Box(contentAlignment = Alignment.Center) {
                             TitleCapsule(
                                 nowState = nowState,
@@ -285,7 +287,7 @@ fun PlayerScreen(
                                     .graphicsLayer { alpha = plainAlpha() },
                             )
                         }
-                    },
+                    } },
                     transport = { maxDisc ->
                         Box(Modifier.graphicsLayer { alpha = controlsAlpha() }) {
                             Transport(controls, nowState, backdrop, sizes, maxDisc)
@@ -377,6 +379,7 @@ private fun coverDim(ambient: FluidAmbientState): Float = when {
 @Composable
 private fun PlayerLayout(
     compact: Boolean,
+    medium: Boolean,
     arcTop: Dp,
     arcSideTop: Dp,
     modifier: Modifier = Modifier,
@@ -384,7 +387,7 @@ private fun PlayerLayout(
     title: @Composable () -> Unit,
     transport: @Composable (Dp) -> Unit,
 ) {
-    val tight = isTightClock(compact)
+    val tight = isTightClock(compact, medium)
     SubcomposeLayout(modifier = modifier.fillMaxSize()) { constraints ->
         val loose = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
         val clockPlaceable = subcompose("clock") { PlayerClock(tight, clock) }.firstOrNull()?.measure(loose)

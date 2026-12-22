@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,7 @@ import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.playback.VolumeControl
 import dev.pampa.fluidify.wear.playback.canTurnVolume
 import dev.pampa.fluidify.wear.playback.volumeIsFixed
+import dev.pampa.fluidify.wear.ui.common.TextNoLargerThan
 import dev.pampa.fluidify.wear.ui.player.playerNotice
 import kotlin.math.roundToInt
 
@@ -76,36 +78,39 @@ fun VolumeScreen(controls: PlaybackControls, volume: VolumeControl) {
         contentAlignment = Alignment.Center,
     ) {
         if (works) FluidEdgeLevelArc(level = level, startAngle = 135f, sweepAngle = 270f)
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            // Clear of the round edge above and below, once there is something to scroll.
-            modifier = if (works) Modifier else Modifier.verticalScroll(scroll).padding(vertical = EdgeRoom),
-        ) {
-            Text(stringResource(R.string.volume), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (blocked == null) {
-                Text(
-                    if (known) stringResource(R.string.volume_percent, (level * 100).roundToInt()) else stringResource(R.string.orologio_unknown_short),
-                    style = MaterialTheme.typography.numeralMedium,
-                    maxLines = 1,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                Text(
-                    now.snapshot?.device?.name.orEmpty(),
-                    style = MaterialTheme.typography.bodyExtraSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 28.dp),
-                )
-            } else {
-                Text(
-                    blocked,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
+        // At work nothing scrolls, the bezel being the volume's: the words keep to the room there is.
+        TextNoLargerThan(if (works) LocalConfiguration.current.screenWidthDp * WorkingTextScalePerDp else Float.MAX_VALUE) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                // Clear of the round edge above and below, once there is something to scroll.
+                modifier = if (works) Modifier else Modifier.verticalScroll(scroll).padding(vertical = EdgeRoom),
+            ) {
+                Text(stringResource(R.string.volume), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (blocked == null) {
+                    Text(
+                        if (known) stringResource(R.string.volume_percent, (level * 100).roundToInt()) else stringResource(R.string.orologio_unknown_short),
+                        style = MaterialTheme.typography.numeralMedium,
+                        maxLines = 1,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Text(
+                        now.snapshot?.device?.name.orEmpty(),
+                        style = MaterialTheme.typography.bodyExtraSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    )
+                } else {
+                    Text(
+                        blocked,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                VolumeButtons(volume, enabled = works)
             }
-            VolumeButtons(volume, enabled = works)
         }
     }
 }
@@ -125,3 +130,6 @@ private fun VolumeButtons(volume: VolumeControl, enabled: Boolean) {
 
 /** Two discs side by side end where the circle of the smallest watch is still wide enough for them. */
 private val EdgeRoom = 28.dp
+
+/** The largest text beside the arc: 1.3 times the plain one on 192 dp, more where the circle is wider. */
+private const val WorkingTextScalePerDp = 1.3f / 192
