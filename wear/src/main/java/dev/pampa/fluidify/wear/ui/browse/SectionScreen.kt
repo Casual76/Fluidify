@@ -34,7 +34,7 @@ fun SectionScreen(
             // All the shelves in one list: the same uri can be on two of them.
             else -> page.shelves.flatMap { it.items }.forEachIndexed { index, entry ->
                 item(key = "$index:${entry.uri}") {
-                    val song = songRowActions(entry.uri)
+                    val song = songRowActions(entry.uri, entry.title)
                     WatchRow(
                         title = entry.title,
                         modifier = song.modifier,

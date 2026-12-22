@@ -150,7 +150,7 @@ fun ContextScreen(
             // key used twice takes the list down.
             else -> loaded.tracks.forEachIndexed { index, track ->
                 item(key = "$index:${track.uri}") {
-                    val song = songRowActions(track.uri)
+                    val song = songRowActions(track.uri, track.title)
                     WatchRow(
                         title = track.title,
                         subtitle = track.subtitle.ifEmpty { null },

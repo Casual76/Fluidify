@@ -74,7 +74,7 @@ fun EssentialsScreen(
                 WatchRow(
                     title = stringResource(R.string.orologio_add_to_queue),
                     titleMaxLines = WearDimens.NameLines,
-                    onClick = { track?.uri?.let(addToQueue) },
+                    onClick = { track?.let { addToQueue(it.uri, it.title) } },
                     leading = { Icon(PhosphorIcons.Regular.Plus, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
                 )
             }

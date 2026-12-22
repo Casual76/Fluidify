@@ -105,7 +105,7 @@ fun SearchScreen(
                 if (shelf.title.isNotEmpty()) item { ListSubHeader { Text(shelf.title, maxLines = 2, overflow = TextOverflow.Ellipsis) } }
                 shelf.items.forEachIndexed { index, entry ->
                     item(key = "$shelfIndex/$index:${entry.uri}") {
-                        val song = songRowActions(entry.uri)
+                        val song = songRowActions(entry.uri, entry.title)
                         WatchRow(
                             title = entry.title,
                             modifier = song.modifier,

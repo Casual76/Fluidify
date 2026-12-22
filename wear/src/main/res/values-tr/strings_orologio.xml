@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="orologio_battery_airpods">AirPods pili</string>
+    <string name="orologio_battery_stale">güncel değil</string>
     <string name="orologio_charging">şarj oluyor</string>
     <string name="orologio_add_to_queue">Sıraya ekle</string>
-    <string name="orologio_added_to_queue">Sıraya eklendi</string>
+    <string name="orologio_added_to_queue">Sırada: %1$s</string>
     <string name="orologio_queue_source">Telefon kendi dosyalarını çalıyor</string>
     <string name="orologio_queue_unconfirmed">Eklendi mi belli değil: sıraya bak</string>
     <string name="orologio_repeat_all">Tüm şarkılar</string>

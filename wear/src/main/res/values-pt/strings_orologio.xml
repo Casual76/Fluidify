@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="orologio_battery_airpods">Bateria dos AirPods</string>
+    <string name="orologio_battery_stale">desatualizada</string>
     <string name="orologio_charging">carregando</string>
     <string name="orologio_add_to_queue">Adicionar à fila</string>
-    <string name="orologio_added_to_queue">Adicionada à fila</string>
+    <string name="orologio_added_to_queue">Na fila: %1$s</string>
     <string name="orologio_queue_source">O telefone toca os próprios arquivos</string>
     <string name="orologio_queue_unconfirmed">Não sei se entrou: veja a fila</string>
     <string name="orologio_repeat_all">Todas as músicas</string>

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="orologio_battery_airpods">AirPods-Akku</string>
+    <string name="orologio_battery_stale">nicht aktuell</string>
     <string name="orologio_charging">lädt</string>
     <string name="orologio_add_to_queue">Einreihen</string>
-    <string name="orologio_added_to_queue">Eingereiht</string>
+    <string name="orologio_added_to_queue">Eingereiht: %1$s</string>
     <string name="orologio_queue_source">Das Telefon spielt eigene Dateien</string>
     <string name="orologio_queue_unconfirmed">Nicht bestätigt: Warteschlange ansehen</string>
     <string name="orologio_repeat_all">Alle Titel</string>

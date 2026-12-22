@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="orologio_battery_airpods">AirPods battery</string>
+    <string name="orologio_battery_stale">not updated</string>
     <string name="orologio_charging">charging</string>
     <!-- What the phone's battery rings write when a value is unknown. -->
     <string name="orologio_unknown_short" translatable="false">--</string>
     <string name="orologio_add_to_queue">Add to queue</string>
-    <string name="orologio_added_to_queue">Added to queue</string>
+    <string name="orologio_added_to_queue">Queued: %1$s</string>
     <string name="orologio_queue_source">The phone is playing its own files</string>
     <string name="orologio_queue_unconfirmed">Not sure it went in: check the queue</string>
     <string name="orologio_repeat_all">All songs</string>

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="orologio_battery_airpods">AirPods बैटरी</string>
+    <string name="orologio_battery_stale">अपडेट नहीं</string>
     <string name="orologio_charging">चार्ज हो रहा है</string>
     <string name="orologio_add_to_queue">क्यू में जोड़ें</string>
-    <string name="orologio_added_to_queue">क्यू में जोड़ा गया</string>
+    <string name="orologio_added_to_queue">क्यू में: %1$s</string>
     <string name="orologio_queue_source">फ़ोन अपनी फ़ाइलें चला रहा है</string>
     <string name="orologio_queue_unconfirmed">पक्का नहीं कि जुड़ा: क्यू देखें</string>
     <string name="orologio_repeat_all">सभी गाने</string>
