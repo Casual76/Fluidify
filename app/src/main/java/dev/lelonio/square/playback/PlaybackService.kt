@@ -1592,9 +1592,10 @@ class PlaybackService : MediaLibraryService() {
      * minutes, or the music would not start again before somebody turned the
      * screen on; once for each wait, not for each try, which on a network that
      * lets nothing through kept it awake for good (A-12). And it has an end
-     * ([NetworkWait.LIMIT_MS]).
+     * ([NetworkWait.LIMIT_MS]), past which even music that does come is late.
      */
     private fun noteWaiting() {
+        if (endOverdueWait()) return
         val front = player
         val wanted = when (front) {
             is SoloistPlayer -> front.playbackRequested && !front.awaitingFocusResume
@@ -1611,7 +1612,7 @@ class PlaybackService : MediaLibraryService() {
             is SoloistPlayer -> soloistLink.soloist.audioBridge.quietMs < SoloistSilence.DRY_MS
             else -> front.isPlaying
         }
-        // A call or an alarm holds the music, and not its hour (A2-11).
+        // A call or an alarm holds the music, and not the time of its wait (A2-11).
         val interrupted = when (front) {
             is SoloistPlayer -> front.awaitingFocusResume
             is LibrespotPlayer -> front.awaitingFocusResume
@@ -1642,12 +1643,13 @@ class PlaybackService : MediaLibraryService() {
     private var waitingSince = 0L
     private var waitEnd: Job? = null
 
+    /** The phone may sleep before the end ([WAIT_AWAKE_MS]), and a delay stands still while it does: looked at every
+     * second it is awake, the wait ends, and says how, as soon as somebody turns the screen on. */
     private fun beginWait() {
         waitingSince = android.os.SystemClock.elapsedRealtime()
         stayAwake(WAIT_AWAKE_MS)
         waitEnd = scope.launch {
-            delay(NetworkWait.LIMIT_MS)
-            endOverdueWait()
+            while (!endOverdueWait()) delay(WAIT_LOOK_MS)
         }
     }
 
@@ -1666,6 +1668,7 @@ class PlaybackService : MediaLibraryService() {
         if (!waitIsOver()) return false
         android.util.Log.i(TAG, "no music for ${NetworkWait.LIMIT_MS / 60_000} minutes: it is not waited for any longer")
         val missing = NetworkWait.missing.value ?: missingNow()
+        endWait()
         pauseApplicationPlayer()
         gaveUp = GaveUp(player.currentMediaItem?.mediaId, missing)
         noteWaiting()
@@ -2103,7 +2106,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         engine.onWaitingForSong = ::noteWaiting
-        engine.waitIsOver = ::waitIsOver
+        engine.waitIsOver = ::endOverdueWait
         engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
@@ -3616,6 +3619,7 @@ class PlaybackService : MediaLibraryService() {
         /** How long the phone stays awake waiting for a network, and once there is one again. */
         private const val WAIT_AWAKE_MS = 10 * 60_000L
         private const val BACK_AWAKE_MS = 60_000L
+        private const val WAIT_LOOK_MS = 1_000L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null

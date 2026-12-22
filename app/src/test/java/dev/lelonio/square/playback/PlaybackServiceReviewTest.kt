@@ -1691,39 +1691,136 @@ class PlaybackServiceReviewTest {
         assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
     }
 
-    /** After an hour nothing starts by itself any more: the song is there, with Play to press. */
-    @Test fun afterAnHourTheMusicIsNotWaitedForAnyLonger() {
+    /** After a quarter of an hour nothing starts by itself any more: the song is there, with Play to press. */
+    @Test fun afterAQuarterOfAnHourTheMusicIsNotWaitedForAnyLonger() {
         failToLoad()
-        repeat(6) {
-            main.idleFor(Duration.ofMinutes(9))
+        repeat(4) {
+            main.idleFor(Duration.ofMinutes(3))
             doesNotLoad()
         }
-        // The last try before the hour, answered as the others.
-        main.idleFor(Duration.ofMinutes(5))
-        doesNotLoad()
-        assertTrue("an hour is not over", local.isLocalPlaybackRequested)
+        // The last try before the end, answered as the others.
         main.idleFor(Duration.ofMinutes(2))
-        assertFalse(local.isLocalPlaybackRequested)
-        assertNull(NetworkWait.missing.value)
-        handback.clear()
-        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
-        main.idleFor(Duration.ofMinutes(10))
-        assertEquals(emptyList<String>(), handback)
+        doesNotLoad()
+        assertTrue("it is not over yet", local.isLocalPlaybackRequested)
+        main.idleFor(Duration.ofMinutes(2))
+        assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
         assertEquals(1_000L, local.currentPosition)
         local.play()
         main.idle()
         assertEquals(listOf("load 1 true 1000"), handback)
     }
 
-    /** The same when the phone has slept through it, and its timers with it: the network comes back first. */
-    @Test fun aPhoneThatSleptThroughTheHourStaysSilentToo() {
+    /** The wait of librespot has ended: it says how, and neither the session nor the time starts the music. */
+    private fun assertStaysSilent(line: Int) {
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+    }
+
+    private fun failToLoadWithNoNetwork() {
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
         failToLoad()
-        ReflectionHelpers.setField(service, "waitingSince",
-            android.os.SystemClock.elapsedRealtime() - NetworkWait.LIMIT_MS)
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** Ten minutes awake, then a sleep in which the wait should have ended: the timers of a phone stand still meanwhile. */
+    private fun sleepThroughTheEnd() {
+        main.idleFor(Duration.ofMinutes(10).plusSeconds(1))
+        assertFalse("nothing lets the phone sleep", awake.isHeld)
+        handback.clear() // the tries of the first minutes
+        org.robolectric.shadows.ShadowSystemClock.simulateDeepSleep(Duration.ofHours(3))
+    }
+
+    /** Somebody turns the screen on, and the network is still away: the song says at once how the wait ended. */
+    @Test fun aPhoneThatSleptThroughTheEndSaysSoAsSoonAsItWakes() {
+        failToLoadWithNoNetwork()
+        sleepThroughTheEnd()
+        main.idleFor(Duration.ofSeconds(2))
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** The network wakes it, or the session with it: whichever is first, nothing starts, and the song says why. */
+    @Test fun aPhoneWokenByTheNetworkAfterTheEndStaysSilentToo() {
+        failToLoadWithNoNetwork()
+        sleepThroughTheEnd()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    @Test fun aPhoneWokenByTheSessionAfterTheEndStaysSilentToo() {
+        failToLoadWithNoNetwork()
+        sleepThroughTheEnd()
+        doesNotLoad()
         local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
         main.idle()
         assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
+    }
+
+    /** A Wi-Fi that brought nothing brings the song asked for hours ago, and Android has nothing to say of it. */
+    @Test fun aSongThatComesAfterTheEndDoesNotPlay() {
+        // The service follows its player, as from its first moment on a phone.
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        failToLoad()
+        sleepThroughTheEnd()
+        local.onEvent("playing", local.currentMediaItem!!.mediaId, 1_000L)
+        main.idle()
+        assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
+    }
+
+    /** The tries of librespot, ever further apart: the last comes before the end, and an answer after it loads nothing. */
+    @Test fun noTryComesAfterTheEndOfTheWait() {
+        failToLoad()
+        val since = android.os.SystemClock.elapsedRealtime()
+        val tries = mutableListOf<Long>()
+        repeat(30 * 60) {
+            main.idleFor(Duration.ofSeconds(1))
+            if (handback.isNotEmpty()) {
+                tries += android.os.SystemClock.elapsedRealtime() - since
+                doesNotLoad()
+                handback.clear()
+            }
+        }
+        assertTrue("$tries", tries.size >= 4 && tries.last() < NetworkWait.LIMIT_MS)
         assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    @Test fun anAnswerThatComesAfterTheEndLoadsNothing() {
+        failToLoad()
+        main.idleFor(Duration.ofMillis(NetworkWait.LIMIT_MS - 3_000))
+        accountAnswers = false
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofSeconds(5))
+        accountAnswers = true
+        local.onEvent("cluster", "", 0L)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_brano_non_caricato)
+    }
+
+    /** A2-11 with librespot: the end comes during a call. After it nothing starts, and the song says why. */
+    @Test fun aCallThatOutlastsTheWaitIsFollowedByNoMusic() {
+        failToLoadWithNoNetwork()
+        main.idleFor(Duration.ofMinutes(5))
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idleFor(Duration.ofMinutes(12))
+        handback.clear()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(emptyList<String>(), handback)
+        assertStaysSilent(dev.lelonio.square.R.string.rete_non_tornata)
     }
 
     /** A-13: opened with no network, the app knows it at once. Android tells of a network lost, not of one never had. */
@@ -1849,7 +1946,7 @@ class PlaybackServiceReviewTest {
     @Test fun withoutASessionTheSongIsNotLeftWaitingInTheEngine() {
         failToLoad()
         sessionLost = true
-        main.idleFor(Duration.ofMinutes(20))
+        main.idleFor(Duration.ofMinutes(12))
         assertEquals(emptyList<String>(), handback)
         sessionLost = false
         local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
@@ -1877,7 +1974,7 @@ class PlaybackServiceReviewTest {
         assertEquals("the next song gets its try", 1, local.currentMediaItemIndex)
         repeat(6) {
             doesNotLoad()
-            main.idleFor(Duration.ofMinutes(5))
+            main.idleFor(Duration.ofMinutes(2))
         }
         assertEquals(1, local.currentMediaItemIndex)
         assertTrue(local.isLocalPlaybackRequested)
@@ -1887,9 +1984,10 @@ class PlaybackServiceReviewTest {
     @Test fun aSongAlreadyBegunIsNeverLeftForTheNext() {
         failToLoad(index = 0, at = 90_000L)
         repeat(6) {
-            main.idleFor(Duration.ofMinutes(5))
+            main.idleFor(Duration.ofMinutes(2))
             doesNotLoad()
         }
+        assertTrue(local.isLocalPlaybackRequested)
         assertEquals(0, local.currentMediaItemIndex)
         assertEquals(90_000L, local.currentPosition)
         assertTrue("$handback", handback.isNotEmpty() && handback.all { it == "load 0 true 90000" })
@@ -1900,9 +1998,10 @@ class PlaybackServiceReviewTest {
         sessionLost = true
         failToLoad(index = 0, at = 0L)
         repeat(6) {
-            main.idleFor(Duration.ofMinutes(5))
+            main.idleFor(Duration.ofMinutes(2))
             doesNotLoad()
         }
+        assertTrue(local.isLocalPlaybackRequested)
         assertEquals(0, local.currentMediaItemIndex)
     }
 
@@ -2209,23 +2308,53 @@ class PlaybackServiceReviewTest {
         assertNull(NetworkWait.missing.value)
     }
 
-    /** And with Soloist: an hour in a tunnel, and the network does not start the music. */
-    @Test fun afterAnHourSoloistIsNotWaitedForEither() = leavingHome {
+    /** And with Soloist: a quarter of an hour in a tunnel, and the network does not start the music. */
+    @Test fun afterAQuarterOfAnHourSoloistIsNotWaitedForEither() = leavingHome {
         networkIs(nothing)
         saysPlaying(1, 70_000)
         saysPlaying(1, 70_000, "paused")
         pass(30, sounding = false)
+        main.idleFor(Duration.ofMinutes(14))
         assertWaiting()
-        main.idleFor(Duration.ofMinutes(61))
+        main.idleFor(Duration.ofMinutes(1))
+        assertSoloistStaysSilent()
+    }
+
+    /** The wait of Soloist has ended: it says that the network did not come back, and its coming back starts nothing. */
+    private fun assertSoloistStaysSilent(line: Int = dev.lelonio.square.R.string.rete_non_tornata) {
         assertFalse(front.playWhenReady)
         assertNull(NetworkWait.missing.value)
-        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_non_tornata)))
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
         networkIs(mobile)
         pass(30, sounding = false)
         assertFalse(front.playWhenReady)
         assertTrue("$handback", handback.none { "true" in it })
         assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
-        assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_non_tornata)))
+        assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+    }
+
+    /** The same when the phone has slept through the end, whether the screen or the network wakes it. */
+    @Test fun aPhoneThatSleptThroughTheEndDoesNotStartSoloist() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        sleepThroughTheEnd()
+        main.idleFor(Duration.ofSeconds(2))
+        assertSoloistStaysSilent()
+    }
+
+    @Test fun aPhoneWokenByTheNetworkAfterTheEndDoesNotStartSoloist() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "buffering")
+        pass(30, sounding = false)
+        assertWaiting()
+        sleepThroughTheEnd()
+        networkIs(mobile)
+        pass(2, sounding = false)
+        assertSoloistStaysSilent()
     }
 
     /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */
@@ -2649,8 +2778,8 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
     }
 
-    /** A2-3: a network that brings nothing is said, and has its hour. At the end the song says why it stands there. */
-    @Test fun aNetworkThatBringsNothingIsSaidAndHasItsHour() = leavingHome {
+    /** A2-3: a network that brings nothing is said, and has the same end. The song says then why it stands there. */
+    @Test fun aNetworkThatBringsNothingIsSaidAndHasItsEnd() = leavingHome {
         pass(3, sounding = true)
         accountAnswers = false
         saysPlaying(1, 64_000, "buffering")
@@ -2658,7 +2787,9 @@ class PlaybackServiceReviewTest {
         assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
         assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_riprovo)))
         assertEquals("the artist is still there", "Artist", front.mediaMetadata.subtitle?.toString())
-        main.idleFor(Duration.ofMinutes(61))
+        main.idleFor(Duration.ofMinutes(13))
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        main.idleFor(Duration.ofMinutes(2))
         assertFalse(front.playWhenReady)
         assertNull(NetworkWait.missing.value)
         assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_non_caricato)))
@@ -3007,23 +3138,45 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
     }
 
-    /** A2-11: a call in the middle of the wait does not give it another hour. */
-    @Test fun aCallDoesNotGiveTheWaitAnotherHour() = leavingHome {
+    /** A2-11: a call in the middle of the wait does not begin it anew. */
+    @Test fun aCallDoesNotBeginTheWaitAnew() = leavingHome {
         networkIs(nothing)
         saysPlaying(1, 70_000)
         saysPlaying(1, 70_000, "paused")
         pass(30, sounding = false)
         assertWaiting()
-        main.idleFor(Duration.ofMinutes(40))
+        main.idleFor(Duration.ofMinutes(9))
         val listener = focusListener
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        main.idleFor(Duration.ofMinutes(5))
+        main.idleFor(Duration.ofMinutes(3))
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
-        main.idleFor(Duration.ofMinutes(10))
+        main.idleFor(Duration.ofMinutes(2))
         assertWaiting()
+        main.idleFor(Duration.ofMinutes(1))
+        assertSoloistStaysSilent()
+    }
+
+    /** And one that outlasts the wait is followed by no music, with the network away or back meanwhile. */
+    @Test fun aCallThatOutlastsTheWaitDoesNotStartSoloist() = leavingHome { callThatOutlastsTheWait(back = false) }
+
+    @Test fun norWithTheNetworkBackDuringTheCall() = leavingHome { callThatOutlastsTheWait(back = true) }
+
+    private fun callThatOutlastsTheWait(back: Boolean) {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(5))
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idleFor(Duration.ofMinutes(2))
+        if (back) networkIs(mobile)
         main.idleFor(Duration.ofMinutes(10))
-        assertFalse(front.playWhenReady)
-        assertNull(NetworkWait.missing.value)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofSeconds(2))
+        assertSoloistStaysSilent(if (back) dev.lelonio.square.R.string.rete_brano_non_caricato
+            else dev.lelonio.square.R.string.rete_non_tornata)
     }
 
     /** A2-13: Next on a slow network, and Soloist says nothing of the new song: its copy plays, not the one left. */
