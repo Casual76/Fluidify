@@ -36,9 +36,10 @@ object NetworkWait {
      * For how long music that does not come is still wanted: then the song is
      * left there with Play to press, and nothing starts by itself any more.
      * Taking a phone out of aeroplane mode three hours later is not asking for
-     * music. The one place where this is decided.
+     * music. A quarter of an hour, by Alessio's choice (22/12). The one place
+     * where this is decided, for both players.
      */
-    const val LIMIT_MS = 60 * 60_000L
+    const val LIMIT_MS = 15 * 60_000L
 
     internal fun set(what: Missing?) {
         _missing.value = what

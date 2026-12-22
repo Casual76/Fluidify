@@ -45,7 +45,7 @@ class NativeBridgeShadow {
         say(if (playing) "playing" else "paused")
     }
 
-    private fun say(what: String) { checkNotNull(events) { "engine not started" }.onEvent(what, song, place) }
+    private fun say(what: String) { if (!silent) checkNotNull(events) { "engine not started" }.onEvent(what, song, place) }
 
     companion object {
         @Volatile var events: NativeEvents? = null
@@ -55,10 +55,13 @@ class NativeBridgeShadow {
         /** The start takes its time, for as long as this is true. */
         @Volatile var held = false
         @Volatile var refuses = false
+
+        /** It takes what it is told and answers nothing, as the real one with a song it cannot have. */
+        @Volatile var silent = false
         val loads: MutableList<List<String>> = java.util.concurrent.CopyOnWriteArrayList()
         @Volatile private var song = ""
         @Volatile private var place = 0L
 
-        fun reset() { events = null; starts = 0; shutdowns = 0; held = false; refuses = false; loads.clear(); song = ""; place = 0 }
+        fun reset() { events = null; starts = 0; shutdowns = 0; held = false; refuses = false; silent = false; loads.clear(); song = ""; place = 0 }
     }
 }

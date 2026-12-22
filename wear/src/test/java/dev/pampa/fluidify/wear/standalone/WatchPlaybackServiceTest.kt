@@ -153,6 +153,24 @@ class WatchPlaybackServiceTest {
         assertEquals("d", song())
     }
 
+    /** The next song does not load, and the engine has no word for a pause of it: the button must not stay on Pause. */
+    @Test fun aPauseWhileTheNextSongDoesNotLoadIsAPause() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.silent = true
+        engine.onEvent("end_of_track", "spotify:track:b", 0L)
+        engine.onEvent("loading", "spotify:track:c", 0L)
+        engine.onEvent("unavailable", "spotify:track:c", 0L)
+        settle { song() == "c" && shown?.isPlaying == false }
+        assertTrue(shown!!.playWhenReady)
+        local.togglePlay()
+        settle { shown?.playWhenReady == false }
+        NativeBridgeShadow.silent = false
+        local.togglePlay()
+        settle { shown?.isPlaying == true }
+        assertEquals("c", song())
+    }
+
     @Test fun anEngineThatDoesNotStartIsSaidAndTheNextPlayTriesAgain() {
         playTheList(at = "b")
         rest()

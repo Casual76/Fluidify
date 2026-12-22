@@ -115,6 +115,8 @@ class LibrespotPlayer(
     private val listenerChose: () -> Unit = { NativeBridge.listenerChose() },
     /** Whether music is coming out of [elsewhereDevice], and not only its name on the account. Seam for the tests. */
     private val elsewherePlays: () -> Boolean = { NativeBridge.playbackElsewherePlays },
+    /** One song on, or one back, of the queue the engine has. Seam for the tests. */
+    private val stepCommand: (Boolean) -> Unit = { forward -> if (forward) NativeBridge.next() else NativeBridge.previous() },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -297,6 +299,7 @@ class LibrespotPlayer(
             setPlaybackIntent(false)
             engine("pause", pauseCommand)
             onPlaybackActive(false)
+            invalidateState()
             onFocusPause?.invoke()
         },
         onResume = {
@@ -320,6 +323,7 @@ class LibrespotPlayer(
                     else engine("play", playCommand)
                 }
                 onPlaybackActive(true)
+                invalidateState()
             }
         },
         onDuck = ::applyDuck,
@@ -1395,12 +1399,23 @@ class LibrespotPlayer(
     private var wantPlay = false
     private var playbackIntentRxFloor = 0L
 
+    /** Paused, here or elsewhere, since a song last began. Its list may still be being read ([adopt]). */
+    private var pausedSince = false
+
+    /** The engine's last word was that it plays, whichever song: it has music, and confirms a pause of it. */
+    private var enginePlays = false
+
     private fun setPlaybackIntent(wanted: Boolean) {
         // A native pause revokes a still-unacknowledged recovery. A later explicit play
         // must send the current queue anew rather than play an abandoned native load.
         if (!wanted && ownQueuePending) engineQueueStale = true
         val changed = wantPlay != wanted
         wantPlay = wanted
+        pausedSince = !wanted
+        // The engine confirms a pause of music it has (player.rs, handle_pause), be it the song a new one is about to
+        // take the place of. Of a song it is loading, or could not load, or has played to its end, it says nothing:
+        // waited for, its word left the button on Pause for good, and each touch of it was one more pause (L-1, 22/12).
+        if (!wanted && (playbackState == Player.STATE_BUFFERING || trackEnded) && !enginePlays) playWhenReady = false
         if (changed && loadFailed) onWaitingForSong?.invoke()
         // An event already received before this command describes the past,
         // even if its handler runs after the command on the player's looper.
@@ -1985,7 +2000,7 @@ class LibrespotPlayer(
             !engineQueueStale && from >= 0 && target == from + 1 -> fadeOutThen {
                 handler.post {
                     if (released) return@post
-                    runCatching { NativeBridge.next() }
+                    runCatching { stepCommand(true) }
                     if (wantPlay) fadeIn()
                 }
             }
@@ -1993,7 +2008,7 @@ class LibrespotPlayer(
             !engineQueueStale && from >= 0 && target == from - 1 -> fadeOutThen {
                 handler.post {
                     if (released) return@post
-                    runCatching { NativeBridge.previous() }
+                    runCatching { stepCommand(false) }
                     if (wantPlay) fadeIn()
                 }
             }
@@ -2067,9 +2082,18 @@ class LibrespotPlayer(
         // would start the wrong song. There is no device to send it to either —
         // the one that was playing is what went away. Taking the track is the
         // only thing "play" can mean; see [resumeAccount]. A pause is nothing at
-        // all, since nothing is making a sound.
+        // all, since nothing is making a sound, unless it takes that play back.
         standby?.let { account ->
             if (wanted) resumeAccount(account)
+            // Asked for here, and not come yet: shown as playing by this side alone, so it is this side that says it is not.
+            else if (wantPlay) {
+                setPlaybackIntent(false)
+                standby = account.copy(playing = false)
+                engine("pause", pauseCommand)
+                onPlaybackActive(false)
+                focus.abandonFocus()
+                invalidateState()
+            }
             return Futures.immediateVoidFuture()
         }
 
@@ -2686,8 +2710,10 @@ class LibrespotPlayer(
         }
 
         this.positionMs = positionMs
-        playWhenReady = playing
-        wantPlay = playing
+        // Paused while the list was being read: the engine has said so already, and says it once (L-1).
+        val plays = playing && !pausedSince
+        playWhenReady = plays
+        wantPlay = plays
         playbackState = Player.STATE_READY
         // The account's last track has been answered: the queue behind it is
         // here, so this side can draw the whole of it again. Held until now
@@ -3053,6 +3079,7 @@ class LibrespotPlayer(
         // listener wants, so it is read before the filter below: a stop that
         // came in before the last command emptied the player all the same.
         // Events arrive in order, so a later load or play still clears it.
+        if (type in setOf("playing", "loading", "paused", "stopped", "end_of_track")) enginePlays = type == "playing"
         when (type) {
             "stopped" -> {
                 engineEmpty = true
@@ -3162,6 +3189,7 @@ class LibrespotPlayer(
                     "engine event $type for an item outside this queue of ${queue.items.size}",
                 )
                 unknownAsked = uri
+                pausedSince = false
                 onUnknownTrack?.invoke(uri)
             }
             if (index >= 0) {
@@ -3216,6 +3244,8 @@ class LibrespotPlayer(
                 if (awaitedOutside != null || uri == queue.items.getOrNull(queue.currentIndex)?.uri) forgetFailedLoad()
                 if (uri.isNotEmpty()) bandwidth.loading(uri)
                 loadInFlight = true
+                // Paused as the song before ended: no word of that pause will come.
+                if (!wantPlay) playWhenReady = false
                 handler.removeCallbacks(stallWatch)
             }
             "playing" -> {
@@ -3231,6 +3261,7 @@ class LibrespotPlayer(
                 playbackState = Player.STATE_READY
                 playWhenReady = true
                 wantPlay = true
+                pausedSince = false
                 if (uri.isNotEmpty()) bandwidth.playing(uri)
                 loadInFlight = false
                 forgetFailedLoad()
@@ -3253,6 +3284,7 @@ class LibrespotPlayer(
                 playbackState = Player.STATE_READY
                 playWhenReady = false
                 wantPlay = false
+                pausedSince = true
                 // A Connect pause releases focus too. Preserve only the resume
                 // ticket for a pause this controller caused for an interruption.
                 focus.onPlaybackPaused()
