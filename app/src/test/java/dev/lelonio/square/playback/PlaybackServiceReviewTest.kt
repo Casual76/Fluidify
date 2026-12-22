@@ -2414,13 +2414,84 @@ class PlaybackServiceReviewTest {
         return video
     }
 
-    private fun videoRequest(request: dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request) {
-        val method = PlaybackService::class.java.declaredMethods.single { it.name == "playVideoRequest" }
+    private fun videoRequest(request: dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request) =
+        inTheService("playVideoRequest", request)
+
+    private fun inTheService(name: String, vararg arguments: Any?) {
+        val method = PlaybackService::class.java.declaredMethods.single { it.name == name }
         method.isAccessible = true
         ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch {
-            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next -> method.invoke(service, request, next) }
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next -> method.invoke(service, *arguments, next) }
         }
         main.idle()
+    }
+
+    /** R-10, the way there: Soloist gives way to the video, and its queue waits behind it. */
+    @Test fun fromSoloistToTheVideoAndBack() {
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", service)
+        val request = startTrial()
+        confirmTrack(request.uris[request.index])
+        writeAudio()
+        assertTrue(front is SoloistPlayer)
+        val soloist = front
+        // A server that never answers: the video is always about to start. One that cannot go on is for the next test.
+        val silent = java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())
+        val video = MediaItem.Builder().setMediaId(tracks[1].uri).setUri("http://127.0.0.1:${silent.localPort}/video.mpd").build()
+        inTheService("showVideoOwned", video, null, 42_000L, false, dev.lelonio.square.data.SpotifyNetworkPolicy.capture(),
+            PlaybackService.mediaAccountEpoch, {})
+        assertTrue(handoverDiagnostics(), front is androidx.media3.exoplayer.ExoPlayer)
+        assertTrue(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+        assertFalse(soloist.playWhenReady)
+        assertFalse("two players at once", local.isLocalPlaybackRequested)
+        assertEquals(tracks.map { it.uri }, (0 until local.mediaItemCount).map { local.getMediaItemAt(it).mediaId })
+        assertEquals(1, local.currentMediaItemIndex)
+        assertEquals(42_000L, front.currentPosition)
+        requests.clear()
+        videoRequest(dev.lelonio.square.backend.spotify.SpotifyVideoMode.Request.Listen(42_000L))
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertFalse(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+        assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(42_000L, front.currentPosition)
+        silent.close()
+    }
+
+    /** A-15: the network goes in the middle of a video. The song goes on from there, and it knows how to wait. */
+    @Test fun aVideoThatCannotGoOnGivesTheSongBack() {
+        ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", service)
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 1_000L)
+        main.idle()
+        handback.clear()
+        val video = MediaItem.Builder().setMediaId(tracks[1].uri).setUri("file:///missing.mpd").build()
+        inTheService("showVideoOwned", video, null, 42_000L, true, dev.lelonio.square.data.SpotifyNetworkPolicy.capture(),
+            PlaybackService.mediaAccountEpoch, {})
+        pumpUntil {
+            main.idleFor(Duration.ofMillis(20)) // the song fades out before the video takes its place
+            front === local && org.robolectric.shadows.ShadowLog.getLogsForTag("PlaybackService")
+                .any { it.msg.startsWith("the video cannot go on") }
+        }
+        main.idle()
+        assertFalse(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals(1, local.currentMediaItemIndex)
+        // The clock of the test has gone on by a few steps of the wait above.
+        assertTrue("${local.currentPosition}", local.currentPosition in 42_000L..42_200L)
+    }
+
+    /** A-5: music sent from the PC to Soloist takes the video's place, and the screens are told so. */
+    @Test fun musicSentToSoloistOverAVideoTurnsTheVideoOff() {
+        observeSoloist()
+        choose()
+        local.onEvent("paused", tracks[1].uri, 1_000L)
+        videoInFront()
+        dev.lelonio.square.backend.spotify.SpotifyVideoMode.setEnabled(true)
+        ready()
+        setSoloistActive()
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertFalse(dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled.value)
     }
 
     /** R-10: from the video back to Soloist, the same song from where the video was. */
@@ -2525,11 +2596,7 @@ class PlaybackServiceReviewTest {
         confirmTrack(request.uris[request.index])
         writeAudio()
         val soloist = front as SoloistPlayer
-        val method = PlaybackService::class.java.declaredMethods.single { it.name == "fadeOutAndPause" }
-        method.isAccessible = true
-        ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch {
-            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { next -> method.invoke(service, next) }
-        }
+        inTheService("fadeOutAndPause")
         main.idleFor(Duration.ofMillis(3_000))
         assertTrue(soloist.playWhenReady)
         assertTrue("${soloist.outputGain}", soloist.outputGain in 0.3f..0.7f)

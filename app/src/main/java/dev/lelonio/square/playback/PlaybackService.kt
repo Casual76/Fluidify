@@ -15,6 +15,7 @@ import dev.lelonio.square.data.restoredListeningOccurrence
 import dev.lelonio.square.data.listeningRestoreAuthorization
 import dev.lelonio.square.data.PlaybackStore
 import dev.lelonio.square.backend.spotify.SpotifyVideoMode
+import dev.lelonio.square.backend.spotify.VideoManifest
 import dev.lelonio.square.backend.spotify.licenseUrl
 import dev.lelonio.square.backend.spotify.toMpd
 import dev.lelonio.square.data.SavedPlayback
@@ -1754,33 +1755,10 @@ class PlaybackService : MediaLibraryService() {
                         // that swap branch does not suspend or tear down the native engine.
                         lease.requireCurrent()
                         videoPermit.check()
-                        videoNetworkPermit = videoPermit
-                        videoOwnerAlive.set(false)
-                        videoOwnerAlive = java.util.concurrent.atomic.AtomicBoolean(true)
-                        val owner = videoOwnerAlive
-                        videoNetworkOwner = { owner.get() && accountLifecycle.current(ticket) }
-                        (player as? SoloistPlayer)?.let { soloist ->
-                            // Silent, and then parked with the queue Soloist was playing: the video shows
-                            // that queue, and gives it back ([leaveVideoOwned]).
-                            soloist.pause()
-                            swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+                        showVideoOwned(item, manifest, request.positionMs, selection.playWhenReady, videoPermit, ticket) {
+                            if (!currentCommand()) throw CancellationException("Video command changed")
                         }
-                        swapPlayerOwned(PlayerKind.VIDEO, restore = false)
-                        if (!currentCommand()) throw CancellationException("Video command changed")
-                        videoPermit.admit {
-                            player.setMediaItem(item)
-                            player.prepare()
-                            player.seekTo(request.positionMs)
-                            // Switching the picture does not turn a paused selection into PLAY.
-                            player.playWhenReady = selection.playWhenReady
-                            SpotifyVideoMode.setManifest(manifest)
-                            SpotifyVideoMode.setEnabled(true)
-                            installed = true
-                        }
-                        parkedSpotify?.let { spotify ->
-                            VideoPlaybackQueue.show(VideoQueueOwner(spotify, ticket,
-                                handOver = ::handOverVideoQueue, changed = ::savePlayback))
-                        }
+                        installed = true
                     }
                 } finally {
                     if (!installed) file?.delete()
@@ -1797,6 +1775,41 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Puts [item], a song's video, in the place of the song, with the account's
+     * lock. The song's player is parked behind it with its queue. [admitted] is
+     * asked last, and throws if somebody has chosen otherwise meanwhile.
+     */
+    private suspend fun showVideoOwned(item: androidx.media3.common.MediaItem, manifest: VideoManifest?, at: Long, play: Boolean,
+        permit: SpotifyNetworkPolicy.Permit, ticket: Long, admitted: () -> Unit) {
+        videoNetworkPermit = permit
+        videoOwnerAlive.set(false)
+        videoOwnerAlive = java.util.concurrent.atomic.AtomicBoolean(true)
+        val owner = videoOwnerAlive
+        videoNetworkOwner = { owner.get() && accountLifecycle.current(ticket) }
+        (player as? SoloistPlayer)?.let { soloist ->
+            // Silent, and then parked with the queue Soloist was playing: the video shows
+            // that queue, and gives it back ([leaveVideoOwned]).
+            soloist.pause()
+            swapPlayerOwned(PlayerKind.SPOTIFY, restore = true)
+        }
+        swapPlayerOwned(PlayerKind.VIDEO, restore = false)
+        permit.admit {
+            admitted()
+            player.setMediaItem(item)
+            player.prepare()
+            player.seekTo(at)
+            // Switching the picture does not turn a paused selection into PLAY.
+            player.playWhenReady = play
+            SpotifyVideoMode.setManifest(manifest)
+            SpotifyVideoMode.setEnabled(true)
+        }
+        parkedSpotify?.let { spotify ->
+            VideoPlaybackQueue.show(VideoQueueOwner(spotify, ticket,
+                handOver = ::handOverVideoQueue, changed = ::savePlayback))
+        }
+    }
+
+    /**
      * From the video back to the song: the same one at the same place, or the
      * one the skip or the end of the video leads to, on the player that would
      * play it now. Soloist takes its queue back directly (R-10), without a few
@@ -1805,8 +1818,6 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun leaveVideoOwned(request: SpotifyVideoMode.Request, current: () -> Boolean) {
         val parked = parkedSpotify ?: return
         val to = afterVideo(request, parked, player.currentPosition.coerceAtLeast(0), player.playWhenReady)
-        SpotifyVideoMode.setEnabled(false)
-        SpotifyVideoMode.setManifest(null)
         val uri = if (to.index in 0 until parked.mediaItemCount) parked.getMediaItemAt(to.index).mediaId else null
         if (uri != null && soloistLink.wantsSoloist(uri)) {
             val items = (0 until parked.mediaItemCount).map(parked::getMediaItemAt)
@@ -1831,8 +1842,6 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             accountLifecycle.runCurrent(ticket) {
                 if (!snapshot.isCurrent() || playerKind != PlayerKind.VIDEO) return@runCurrent
-                dev.lelonio.square.backend.spotify.SpotifyVideoMode.setEnabled(false)
-                dev.lelonio.square.backend.spotify.SpotifyVideoMode.setManifest(null)
                 swapPlayerOwned(PlayerKind.SPOTIFY, restore = false)
                 selected(player)
             }
@@ -1879,17 +1888,6 @@ class PlaybackService : MediaLibraryService() {
         ) endsOnLibrespot(firstUri)
         if (wanted == playerKind) return
 
-        // Leaving the video behind, if that is what was in front.
-        //
-        // Choosing a song somewhere else while a video plays is a choice to
-        // listen to that song: the player swapped underneath, but the screen was
-        // never told the video had ended, so it went on drawing the video's slot
-        // — a black rectangle over a song that was playing perfectly well, with
-        // the switch back to audio pointing at a video that no longer existed.
-        if (playerKind == PlayerKind.VIDEO) {
-            dev.lelonio.square.backend.spotify.SpotifyVideoMode.setEnabled(false)
-            dev.lelonio.square.backend.spotify.SpotifyVideoMode.setManifest(null)
-        }
         // Nothing to put back: the queue that caused this swap is about to be
         // set on the new player by the session itself.
         swapPlayer(wanted, restore = false)
@@ -1957,12 +1955,23 @@ class PlaybackService : MediaLibraryService() {
                     // player, on to the next track.
                     built.addListener(object : androidx.media3.common.Player.Listener {
                         override fun onPlaybackStateChanged(state: Int) {
-                            if (state != androidx.media3.common.Player.STATE_ENDED) return
+                            if (state == androidx.media3.common.Player.STATE_ENDED) leave { SpotifyVideoMode.Request.Ended() }
+                        }
+
+                        // A video that cannot go on, most often for want of a network: the song
+                        // from the same place, which knows how to wait for one, or has a copy
+                        // (A-15). The player of the video only stopped, and nothing came after.
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            android.util.Log.w(TAG, "the video cannot go on: ${error.errorCodeName}")
+                            leave { SpotifyVideoMode.Request.Listen(built.currentPosition.coerceAtLeast(0)) }
+                        }
+
+                        private fun leave(request: () -> SpotifyVideoMode.Request) {
                             if (playerKind != PlayerKind.VIDEO || player !== built) return
                             scope.launch {
                                 if (player !== built || playerKind != PlayerKind.VIDEO) return@launch
                                 runCatching {
-                                    playVideoRequest(SpotifyVideoMode.Request.Ended())
+                                    playVideoRequest(request())
                                 }.onFailure {
                                     android.util.Log.w(TAG, "after the video: $it")
                                 }
@@ -2060,10 +2069,6 @@ class PlaybackService : MediaLibraryService() {
             playerKind != PlayerKind.LOCAL && playerKind != PlayerKind.VIDEO
         ) return
         android.util.Log.i(TAG, "the engine was started from another device: it comes to the front")
-        if (playerKind == PlayerKind.VIDEO) {
-            SpotifyVideoMode.setEnabled(false)
-            SpotifyVideoMode.setManifest(null)
-        }
         swapPlayerOwned(PlayerKind.SPOTIFY, restore = false)
         if (queue?.items.orEmpty().none { it.uri == uri }) adoptPlayingTrack(uri)
     }
@@ -2173,6 +2178,14 @@ class PlaybackService : MediaLibraryService() {
         }
         if (kind != PlayerKind.VIDEO) videoOwnerAlive.set(false)
         if (kind != PlayerKind.VIDEO) VideoPlaybackQueue.clear()
+        if (kind != PlayerKind.VIDEO && playerKind == PlayerKind.VIDEO) {
+            // The screens are told here, whoever takes the video's place (A-5): a song chosen
+            // elsewhere in the app, one sent from a PC, this phone picked in the list of devices.
+            // Told by each of them, one was forgotten: the video's slot stayed there, a black
+            // rectangle over a song that was playing perfectly well, with buttons that did nothing.
+            SpotifyVideoMode.setEnabled(false)
+            SpotifyVideoMode.setManifest(null)
+        }
         detachAirPodsPlayer()
         // Only a player with something in it has anything to save, and saving
         // an empty one does not write nothing: it clears the store. At startup
