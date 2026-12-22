@@ -137,3 +137,32 @@ fn only_a_song_that_cannot_be_played_is_passed() {
         assert_eq!(device.current_uri(), then, "unplayable={unplayable}");
     }
 }
+
+/// B-5: what the catalogue refuses is refused at once, whatever `Error` it comes in;
+/// what only did not arrive is tried again.
+#[test]
+fn a_refused_song_costs_no_repeats_and_a_lost_one_does() {
+    use librespot_core::{audio_key::AudioKeyError, Error};
+    use librespot_metadata::MetadataError;
+    use librespot_playback::load_failure::{after, all_refused, refused_by_the_catalogue, Alternative::*, LoadFailure, Next};
+    // As `AudioItem::get_file` wraps them: the same kind as a server that is down.
+    for refusal in [MetadataError::ExplicitContentFiltered, MetadataError::NonPlayable, MetadataError::InvalidDuration(0)] {
+        assert!(refused_by_the_catalogue(&Error::unavailable(refusal)));
+    }
+    for lost in [Error::unavailable(MetadataError::Empty), Error::unavailable("the server is down"),
+        Error::deadline_exceeded("no answer"), Error::permission_denied("403"), AudioKeyError::Timeout.into()] {
+        assert!(!refused_by_the_catalogue(&lost), "{lost}");
+    }
+    assert!(all_refused(&[Refused, Refused]));
+    assert!(!all_refused(&[Refused, NoAnswer]), "the one that did not answer may play");
+
+    assert_eq!(after(LoadFailure::Unplayable, 0), Next::Unavailable { unplayable: true });
+    // The key service has been asked three times by then, up to half a minute apart.
+    assert_eq!(after(LoadFailure::NoKey, 0), Next::Unavailable { unplayable: false });
+    let mut waited = Duration::ZERO;
+    let mut attempt = 0;
+    while let Next::Again(wait) = after(LoadFailure::Failed, attempt) { waited += wait; attempt += 1; }
+    assert_eq!((attempt, waited), (3, Duration::from_millis(6_300)));
+    assert_eq!(after(LoadFailure::Failed, attempt), Next::Unavailable { unplayable: false });
+    assert_eq!(after(LoadFailure::NetworkDenied, 0), Next::Stop);
+}

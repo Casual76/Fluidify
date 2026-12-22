@@ -26,12 +26,13 @@ use crate::{
     convert::Converter,
     core::{Error, Session, SpotifyId, SpotifyUri, util::SeqGenerator},
     decoder::{AudioDecoder, AudioPacket, AudioPacketPosition, SymphoniaDecoder},
+    load_failure::{self, Alternative, LoadFailure},
     local_file::{LocalFileLookup, create_local_file_lookup},
     metadata::audio::{AudioFileFormat, AudioFiles, AudioItem},
     mixer::VolumeGetter,
 };
 use futures_util::{
-    StreamExt, FutureExt, future, future::FusedFuture,
+    StreamExt, FutureExt, future::FusedFuture,
     stream::futures_unordered::FuturesUnordered,
 };
 use librespot_metadata::{audio::UniqueFields, track::Tracks};
@@ -41,15 +42,6 @@ use symphonia::core::probe::Hint;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::{NUM_CHANNELS, SAMPLE_RATE, SAMPLES_PER_SECOND};
-
-/// LOCAL PATCH: how many times a failed load is tried again before the track is
-/// called unavailable, and how long the first wait is (it doubles each time).
-///
-/// Four attempts over about seven seconds. Long enough to ride out a lift, a
-/// tunnel or a handover between cells, short enough that a track which really
-/// is gone does not hold the queue for a minute.
-const MAX_LOAD_ATTEMPTS: u8 = 3;
-const LOAD_RETRY_BACKOFF: Duration = Duration::from_millis(900);
 
 const PRELOAD_NEXT_TRACK_BEFORE_END_DURATION_MS: u32 = 30000;
 
@@ -1094,14 +1086,6 @@ impl PlayerState {
     }
 }
 
-#[derive(Debug)]
-enum LoadFailure {
-    Failed,
-    NetworkDenied,
-    /// LOCAL PATCH: the catalogue answered, and this account cannot play the song.
-    Unplayable,
-}
-
 struct PlayerTrackLoader {
     network: librespot_core::network::NetworkLease,
     session: Session,
@@ -1111,14 +1095,14 @@ struct PlayerTrackLoader {
     /// start on the next one. Only the former tells `audio_key` that a
     /// listener is waiting, so a refused preload says nothing.
     for_playback: bool,
-    /// LOCAL PATCH: set once the catalogue has said that this account cannot
-    /// play the song, as opposed to the many ways a load fails on its way.
-    unplayable: std::sync::atomic::AtomicBool,
+    /// LOCAL PATCH: why the load failed, once that is known to be more than a
+    /// request gone wrong. See `load_failure.rs`.
+    failure: std::sync::OnceLock<LoadFailure>,
 }
 
 impl PlayerTrackLoader {
     fn refused_by_the_catalogue(&self) {
-        self.unplayable.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.failure.set(LoadFailure::Unplayable);
     }
 
     async fn find_available_alternative(
@@ -1135,16 +1119,27 @@ impl PlayerTrackLoader {
         } else if let Some(alternatives) = audio_item.alternatives {
             let Tracks(alternatives_vec) = alternatives; // required to make `into_iter` able to move
 
-            let alternatives: FuturesUnordered<_> = alternatives_vec
+            let mut alternatives: FuturesUnordered<_> = alternatives_vec
                 .into_iter()
                 .map(|alt_id| AudioItem::get_file(session, alt_id))
                 .collect();
 
-            alternatives
-                .filter_map(|x| future::ready(x.ok()))
-                .filter(|x| future::ready(x.availability.is_ok()))
-                .next()
-                .await
+            // LOCAL PATCH: what each of them answers is kept, not only the
+            // first that will do: a song all of whose copies are refused is
+            // refused, and was taken for one the network had lost (B-5).
+            let mut said = Vec::new();
+            while let Some(alternative) = alternatives.next().await {
+                said.push(match alternative {
+                    Ok(item) if item.availability.is_ok() => return Some(item),
+                    Ok(_) => Alternative::Refused,
+                    Err(e) if load_failure::refused_by_the_catalogue(&e) => Alternative::Refused,
+                    Err(_) => Alternative::NoAnswer,
+                });
+            }
+            if load_failure::all_refused(&said) {
+                self.refused_by_the_catalogue();
+            }
+            None
         } else {
             error!("Track should be available, but no alternatives found.");
             self.refused_by_the_catalogue();
@@ -1432,6 +1427,9 @@ impl PlayerTrackLoader {
             },
             Err(e) => {
                 error!("Unable to load audio item: {e:?}");
+                if load_failure::refused_by_the_catalogue(&e) {
+                    self.refused_by_the_catalogue();
+                }
                 return None;
             }
         };
@@ -1536,9 +1534,8 @@ impl PlayerTrackLoader {
             // queue flick past in silence, with nothing in the log but a
             // decoder complaining about the end of the stream.
             //
-            // Failing the load here puts it on the retry path instead (see
-            // MAX_LOAD_ATTEMPTS above), which waits and tries again, and says
-            // so plainly if it still cannot. Only a refusal or a timeout is
+            // Failing the load here says so plainly instead, and the app asks
+            // again later (see load_failure.rs). Only a refusal or a timeout is
             // treated this way; any other key failure keeps upstream's
             // behaviour, since a file that is genuinely unencrypted has to go
             // on playing.
@@ -1562,6 +1559,9 @@ impl PlayerTrackLoader {
                     ) || session.is_invalid();
                     if refused {
                         warn!("no key for <{track_id:?}>, not playing it undecrypted: {e}");
+                        if !session.is_invalid() {
+                            let _ = self.failure.set(LoadFailure::NoKey);
+                        }
                         return None;
                     }
                     warn!("Unable to load key, continuing without decryption: {e}");
@@ -1902,15 +1902,16 @@ impl Future for PlayerInternal {
                             // songs kept being skipped long after the signal
                             // came back. A slow network should mean the music
                             // takes longer to start, not that the queue empties.
-                            if matches!(e, LoadFailure::NetworkDenied) {
+                            match load_failure::after(e, self.load_attempt) {
+                            load_failure::Next::Stop => {
                                 // A policy rejection is neither transient nor global track unavailability.
                                 self.send_event(PlayerEvent::Stopped { play_request_id, track_id: track_id.clone() });
                                 self.state = PlayerState::Stopped;
-                            } else if self.load_attempt < MAX_LOAD_ATTEMPTS {
-                                let backoff = LOAD_RETRY_BACKOFF * (1 << self.load_attempt);
+                            }
+                            load_failure::Next::Again(backoff) => {
                                 self.load_attempt += 1;
                                 warn!(
-                                    "retrying load of <{track_id:?}> in {backoff:?}, attempt {} of {MAX_LOAD_ATTEMPTS}: {e:?}",
+                                    "retrying load of <{track_id:?}> in {backoff:?}, attempt {}: {e:?}",
                                     self.load_attempt + 1,
                                 );
                                 // Says it is still working on this track rather
@@ -1940,13 +1941,15 @@ impl Future for PlayerInternal {
                                 // retry was only read at the next command: a
                                 // song that failed once loaded for ever (R-3).
                                 all_futures_completed_or_not_ready = false;
-                            } else {
+                            }
+                            load_failure::Next::Unavailable { unplayable } => {
                                 error!("Unable to load track <{track_id:?}>: {e:?}");
                                 self.send_event(PlayerEvent::Unavailable {
                                     track_id,
                                     play_request_id,
-                                    unplayable: matches!(e, LoadFailure::Unplayable),
+                                    unplayable,
                                 })
+                            }
                             }
                         }
                         Poll::Pending => (),
@@ -3421,7 +3424,7 @@ impl PlayerInternal {
             position_ms,
         });
 
-        let loader = Box::pin(self.load_track_after(track_id.clone(), position_ms, LOAD_RETRY_BACKOFF, true));
+        let loader = Box::pin(self.load_track_after(track_id.clone(), position_ms, load_failure::RELOAD_AFTER, true));
         self.state = PlayerState::Loading {
             track_id,
             play_request_id,
@@ -3473,7 +3476,7 @@ impl PlayerInternal {
             config: self.config.clone(),
             local_file_lookup: self.local_file_lookup.clone(),
             for_playback,
-            unplayable: std::sync::atomic::AtomicBool::new(false),
+            failure: std::sync::OnceLock::new(),
         };
 
         let (result_tx, result_rx) = oneshot::channel();
@@ -3490,10 +3493,7 @@ impl PlayerInternal {
                 let result = match data {
                     Some(data) => Ok(data),
                     None if loader.network.check().is_err() => Err(LoadFailure::NetworkDenied),
-                    None if loader.unplayable.load(std::sync::atomic::Ordering::Relaxed) => {
-                        Err(LoadFailure::Unplayable)
-                    }
-                    None => Err(LoadFailure::Failed),
+                    None => Err(loader.failure.get().copied().unwrap_or(LoadFailure::Failed)),
                 };
                 let _ = result_tx.send(result);
             }

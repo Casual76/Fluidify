@@ -101,6 +101,8 @@ class LibrespotPlayer(
     private val soloistDevice: () -> String? = { dev.lelonio.square.data.RemoteConnect.soloistDevice },
     /** Whether Android has a network that works. Seam for the tests. */
     private val networkPresent: () -> Boolean = { networkWorks(context.applicationContext) },
+    /** Whether the engine has no session with Spotify now. Seam for the tests. */
+    private val sessionLost: () -> Boolean = { NativeBridge.spircLost },
 ) : SimpleBasePlayer(looper), NativeEvents {
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
@@ -1171,7 +1173,7 @@ class LibrespotPlayer(
 
     /** Whether the engine says its Connect device is gone; false if it cannot answer. */
     private val deviceGone: Boolean
-        get() = runCatching { NativeBridge.spircLost }.getOrDefault(false)
+        get() = runCatching { sessionLost() }.getOrDefault(false)
 
     /**
      * Whether the queue is this side's to advance.
@@ -1566,9 +1568,11 @@ class LibrespotPlayer(
      * The song on screen did not load, for want of a network or of an answer.
      *
      * Without a network it waits: the queue is not to run past every song of
-     * the list in silence. With one, the song gets a second try, then the next
-     * song its own; if that one fails as well it is no song's fault, and the
-     * music stops there and waits (R-16).
+     * the list in silence. With one, and a session to ask through, the song gets
+     * a second try, then the next song its own; if that one fails as well it is
+     * no song's fault, and the music stops there and waits (R-16). A song that
+     * had begun is never left for the next: it has shown it can be played, and
+     * whoever was listening to it wants the rest of it (A-9).
      */
     private fun onLoadFailed() {
         loadFailed = true
@@ -1576,7 +1580,10 @@ class LibrespotPlayer(
         handler.removeCallbacks(retryLoad)
         if (!wantPlay) return
         val online = networkPresent()
-        if (online && failures >= TRIES_PER_SONG && !passedOne && queue.currentIndex < queue.items.lastIndex) {
+        val begun = positionMs > 0
+        if (online && !deviceGone && !begun && failures >= TRIES_PER_SONG && !passedOne &&
+            queue.currentIndex < queue.items.lastIndex
+        ) {
             passedOne = true
             requestSkipTo(queue.currentIndex + 1, 0L)
             return

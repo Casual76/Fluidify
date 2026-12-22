@@ -73,6 +73,7 @@ class PlaybackServiceReviewTest {
     private var reclaims = 0
     private var connectOwner: String? = null
     private var networkHere = true
+    private var sessionLost = false
     private val handback = mutableListOf<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
@@ -112,7 +113,7 @@ class PlaybackServiceReviewTest {
             queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
             elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
             takeOverCommand = { reclaims++; handback += "takeOver" },
-            networkPresent = { networkHere },
+            networkPresent = { networkHere }, sessionLost = { sessionLost },
         ).also { it.shutdownEngineOnRelease = false }
         ReflectionHelpers.setField(service, "container", app)
         ReflectionHelpers.setField(service, "playbackStore", store)
@@ -154,8 +155,8 @@ class PlaybackServiceReviewTest {
         }
     }
 
-    private fun choose() {
-        local.setMediaItems(tracks.map { MediaItem.Builder().setMediaId(it.uri).build() }, 1, 1_000L)
+    private fun choose(index: Int = 1, at: Long = 1_000L) {
+        local.setMediaItems(tracks.map { MediaItem.Builder().setMediaId(it.uri).build() }, index, at)
     }
 
     @Test fun removingTaskKeepsAnAcceptedPlayDuringTheFirstLoad() {
@@ -1539,15 +1540,21 @@ class PlaybackServiceReviewTest {
         assertTrue(local.isPlaying)
     }
 
-    private fun failToLoad() {
+    private fun failToLoad(index: Int = 1, at: Long = 1_000L) {
         bindCallbacks()
-        choose()
+        choose(index, at)
         local.play()
         main.idle()
-        local.onEvent("loading", tracks[1].uri, 0L)
-        local.onEvent("unavailable", tracks[1].uri, 0L)
-        main.idle()
+        doesNotLoad()
         handback.clear()
+    }
+
+    /** What the engine says of the song on screen when it does not come. */
+    private fun doesNotLoad() {
+        val song = local.currentMediaItem!!.mediaId
+        local.onEvent("loading", song, 0L)
+        local.onEvent("unavailable", song, 0L)
+        main.idle()
     }
 
     /** R-3: the engine gave up on the song; Play alone leaves it loading for ever. */
@@ -1647,19 +1654,39 @@ class PlaybackServiceReviewTest {
 
     /** R-16: with a network, a song gets a second try and the next one its own; then the music waits. */
     @Test fun theQueueNeverRunsPastTwoSongsThatDoNotLoad() {
-        failToLoad()
-        repeat(2) {
-            main.idleFor(Duration.ofSeconds(5))
-            local.onEvent("unavailable", local.currentMediaItem!!.mediaId, 0L)
-            main.idle()
-        }
-        val second = local.currentMediaItemIndex
-        repeat(4) {
-            local.onEvent("unavailable", local.currentMediaItem!!.mediaId, 0L)
+        failToLoad(index = 0, at = 0L)
+        main.idleFor(Duration.ofSeconds(5))
+        doesNotLoad()
+        assertEquals("the next song gets its try", 1, local.currentMediaItemIndex)
+        repeat(6) {
+            doesNotLoad()
             main.idleFor(Duration.ofMinutes(5))
         }
-        assertEquals(second, local.currentMediaItemIndex)
+        assertEquals(1, local.currentMediaItemIndex)
         assertTrue(local.isLocalPlaybackRequested)
+    }
+
+    /** A-9: a song heard halfway is not left for the next one, however many times it does not come back. */
+    @Test fun aSongAlreadyBegunIsNeverLeftForTheNext() {
+        failToLoad(index = 0, at = 90_000L)
+        repeat(6) {
+            main.idleFor(Duration.ofMinutes(5))
+            doesNotLoad()
+        }
+        assertEquals(0, local.currentMediaItemIndex)
+        assertEquals(90_000L, local.currentPosition)
+        assertTrue("$handback", handback.isNotEmpty() && handback.all { it == "load 0 true 90000" })
+    }
+
+    /** A-9: nor is any, while there is no session to ask Spotify through: that is not about the song. */
+    @Test fun withoutASessionNoSongIsLeftForTheNext() {
+        sessionLost = true
+        failToLoad(index = 0, at = 0L)
+        repeat(6) {
+            main.idleFor(Duration.ofMinutes(5))
+            doesNotLoad()
+        }
+        assertEquals(0, local.currentMediaItemIndex)
     }
 
     @Test fun aSongPausedWhileTheNetworkWasAwayStaysPaused() {
