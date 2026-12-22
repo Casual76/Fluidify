@@ -349,6 +349,11 @@ fun PlayerScreen(
 ) {
     val motionPolicy = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current
     I13PlayerScreenOn(keepScreenOn, state.isPlaying && !state.isBuffering, playerOpen)
+    // The title and the artists that do not fit go by once: here, above everything the panels and a phone turned on
+    // its side put together again.
+    val openNow by rememberUpdatedState(playerOpen)
+    val uncovered by rememberUpdatedState(backEnabled)
+    val passes = remember { LinePasses { openNow() && uncovered } }
     // Font-scale changes recreate the Activity even when ordinary window resizes do not.
     var panel by rememberSaveable { mutableStateOf(PlayerPanel.NONE) }
     val queueScroll = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1206,7 +1211,7 @@ fun PlayerScreen(
                             TabletPlayerControls(
                                 compact = short,
                                 tight = tight,
-                                state = state, positionMs = positionMs, panel = panel,
+                                state = state, passes = passes, positionMs = positionMs, panel = panel,
                                 onSelectPanel = { panel = it }, controlsScroll = controlsScroll,
                                 lyrics = lyrics, lyricsLoading = lyricsLoading, immersive = immersive,
                                 onPicture = { canvas != null },
@@ -1353,6 +1358,7 @@ fun PlayerScreen(
                             ) {
                                 TitleBlock(
                                     state,
+                                    passes,
                                     Modifier.weight(1f),
                                     onOpenArtist = { uri, name ->
                                         onCollapse()
@@ -1471,6 +1477,7 @@ fun PlayerScreen(
 @Composable
 private fun TabletPlayerControls(
     state: PlaybackState,
+    passes: LinePasses,
     positionMs: State<Long>,
     panel: PlayerPanel,
     onSelectPanel: (PlayerPanel) -> Unit,
@@ -1514,7 +1521,7 @@ private fun TabletPlayerControls(
             shadow = false,
         ) {
             Column(Modifier.padding(horizontal = if (tight) 14.dp else 20.dp, vertical = if (compact) 10.dp else 16.dp)) {
-                TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum,
+                TitleBlock(state, passes, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum,
                     compact = compact)
 
                 // A quiet, tappable annotation within the same material. The full
@@ -2275,6 +2282,8 @@ private fun Cover(
 @Composable
 private fun TitleBlock(
     state: PlaybackState,
+    /** Which of its lines have gone by already. */
+    passes: LinePasses,
     modifier: Modifier = Modifier,
     onOpenArtist: (uri: String, name: String) -> Unit = { _, _ -> },
     tablet: Boolean = false,
@@ -2284,7 +2293,13 @@ private fun TitleBlock(
     compact: Boolean = false,
 ) {
     val goToAlbum = stringResource(R.string.go_to_album)
-    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val large = density.fontScale >= 1.5f
+    // Lines go by while there is music and somebody can be looking at them; otherwise they stand still, with their dots.
+    val alone by remember(passes) { derivedStateOf { passes.open() } }
+    val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val goes = alone && (state.isPlaying || state.waitingForPlay) && lifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+        dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.allowDecorativeMotion
     // Slid rather than swapped on a track change: this capsule is the only place
     // the track is named now that the big cover is gone, so the change has to be
     // visible without watching for it.
@@ -2292,7 +2307,7 @@ private fun TitleBlock(
     // All the lines of one song travel together: the artists and the rating used to be read from the
     // song playing now, and the title on its way out was already signed by the next one (G2-37).
     AnimatedContent(
-        targetState = TitleLines(state.title, state.artist, state.artistUri, state.artists, state.explicit),
+        targetState = TitleLines(state.title, state.artist, state.artistUri, state.artists, state.explicit, state.mediaId),
         // The credits arrive a moment after the title: the same song said better, not another song.
         contentKey = { it.title to it.artist },
         transitionSpec = {
@@ -2302,9 +2317,20 @@ private fun TitleBlock(
         label = "title",
         modifier = modifier,
     ) { lines ->
+        val title = remember { LineSlide() }
+        val names = remember { LineSlide() }
+        val leaving = transition.targetState != androidx.compose.animation.EnterExitState.Visible
+        LaunchedEffect(lines.song, goes, leaving) {
+            // On its way out it goes as it is: nothing of it is put right any more.
+            if (leaving) return@LaunchedEffect
+            if (goes) with(density) { passes.run(lines.song, listOf(title, names), LineGap.toPx(), LineSpeed.toPx() * fontScale) }
+            title.rest()
+            names.rest()
+        }
         Column {
-            Text(
+            SlidingText(
                 text = lines.title,
+                slide = title,
                 style = when {
                     tablet && !compact -> MaterialTheme.typography.headlineSmall
                     // With letters twice the size the lowest phones have eight points too few for Play (N-15).
@@ -2326,7 +2352,6 @@ private fun TitleBlock(
                     } ?: Modifier,
                 ),
                 maxLines = if (!compact && (large || tablet)) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
             )
             // L7 (Square 8a2cb31b): the rating beside the names rather than
             // on a line of its own, where it would read as a warning.
@@ -2334,10 +2359,10 @@ private fun TitleBlock(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     dev.lelonio.square.ui.components.ExplicitMark(color = GlassInkDim)
                     Spacer(Modifier.width(6.dp))
-                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(lines, onOpenArtist, tablet && !compact, compact) }
+                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(lines, names, onOpenArtist, tablet && !compact, compact) }
                 }
             } else {
-                ArtistLine(lines, onOpenArtist, tablet && !compact, compact)
+                ArtistLine(lines, names, onOpenArtist, tablet && !compact, compact)
             }
         }
     }
@@ -2351,6 +2376,7 @@ private data class TitleLines(
     val artistUri: String?,
     val artists: List<dev.lelonio.square.data.CatalogArtist>,
     val explicit: Boolean,
+    val song: String?,
 )
 
 /**
@@ -2368,6 +2394,7 @@ private data class TitleLines(
 @Composable
 private fun ArtistLine(
     lines: TitleLines,
+    slide: LineSlide,
     onOpenArtist: (uri: String, name: String) -> Unit,
     /** As tall as a finger, where the column has the room. */
     roomy: Boolean = false,
@@ -2383,12 +2410,12 @@ private fun ArtistLine(
     val openable = credits.any { it.uri != null } || lines.artistUri != null
     val goToArtist = stringResource(R.string.go_to_artist)
 
-    Text(
+    SlidingText(
         text = label,
         style = MaterialTheme.typography.bodyMedium,
+        slide = slide,
         color = GlassInkDim,
         maxLines = if (!single && androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-        overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout = it },
         // The line a finger can press has the same words for TalkBack on a phone and on a tablet (G2-44).
         modifier = (if (openable) Modifier.then(if (roomy) Modifier.heightIn(min = 48.dp) else Modifier).semantics {
@@ -2408,7 +2435,7 @@ private fun ArtistLine(
         } else {
             Modifier.pointerInput(credits, label) {
                 detectTapGestures { position ->
-                    val offset = layout?.getOffsetForPosition(position)
+                    val offset = slide.letterAt(position, layout, LineGap.toPx())
                     val hit = offset?.let { at ->
                         var start = 0
                         credits.firstOrNull { credit ->
