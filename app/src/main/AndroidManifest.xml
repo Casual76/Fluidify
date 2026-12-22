@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Soloist's bit-perfect output on a USB DAC: AudioManager.setPreferredMixerAttributes asks for it, and
+         refuses in silence without. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Optional AirPods integration: ask for nearby devices once after onboarding.
          Bonded-device selection does not require an app-owned discovery scan. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
