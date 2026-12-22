@@ -177,28 +177,117 @@ class ManualOfflineDownloadQueueTest {
         }
     }
 
-    /** R-12 (21/12): Spotify's servers not answering says nothing of the song. */
+    /** A playlist of [songs], an engine that answers as [download] says, and one clock for the store, the queue and the test. */
+    private inner class Bench(scope: TestScope, songs: Int, fixture: AccountLocalDataFixture,
+        val access: AccountLocalDataCoordinator.Access, private val download: (uri: String, request: Int) -> String) {
+        val songs = List(songs) { track.copy(uri = "spotify:track:song$it") }
+        val requests = mutableListOf<Pair<String, Long>>()
+        var restarts = 0
+        private val context = accountDataTestContext()
+        private val clock = { scope.testScheduler.currentTime }
+        private val again = { restarts++; wake() }
+        val store = DownloadStore(context, StandardTestDispatcher(scope.testScheduler),
+            { f, s -> f.parentFile?.mkdirs(); f.writeText(s) }, fixture.accounts, clock)
+        val queue: DownloadQueue = DownloadQueue(context, store, DownloadSettingsStore(context, fixture.accounts), scope.backgroundScope,
+            { uri, _ -> requests += uri to clock(); download(uri, requests.size) }, {}, { true }, { DownloadQueue.Link.UNMETERED },
+            extrasOverride = { _, _ -> }, transferDispatcher = StandardTestDispatcher(scope.testScheduler),
+            clock = clock, restart = again)
+        private fun wake() { queue.wake() }
+        suspend fun ask() { songs.forEach { store.addSingle(access, it) }; queue.wake() }
+    }
+
+    private suspend fun bench(scope: TestScope, songs: Int, download: (uri: String, request: Int) -> String): Bench {
+        val fixture = AccountLocalDataFixture()
+        return Bench(scope, songs, fixture, fixture.connect(), download)
+    }
+
+    private val badNetwork = "CDN request failed: connection reset"
+
+    /** R-12 (21/12): Spotify's servers not answering says nothing of the song. It is asked for ever less often, and comes. */
     @Test fun aBadNetworkIsNotTheSongsFault() = runTest {
-        val context = accountDataTestContext()
+        val bench = bench(this, 1) { _, request -> if (request < 8) error(badNetwork) else sidecar }
+        bench.ask()
+        advanceTimeBy(10 * 60_000L)
+        assertTrue(bench.store.files.value.containsKey(bench.songs[0].uri))
+        val waits = bench.requests.map { it.second }.zipWithNext { a, b -> b - a }
+        assertEquals("$waits", waits.sorted(), waits)
+        assertTrue("$waits", waits.first() < 5_000 && waits.last() > 60_000)
+        assertFalse(bench.queue.status.value.running)
+        bench.queue.stop()
+    }
+
+    /** B-3: the wait really grows, to minutes. It was sixteen seconds for ever. */
+    @Test fun aSongTheNetworkKeepsRefusingIsAskedForEveryFewMinutes() = runTest {
         val fixture = AccountLocalDataFixture()
         val access = fixture.connect()
-        val settings = DownloadSettingsStore(context, fixture.accounts)
-        val store = DownloadStore(context, StandardTestDispatcher(testScheduler),
+        val store = DownloadStore(accountDataTestContext(), StandardTestDispatcher(testScheduler),
             { f, s -> f.parentFile?.mkdirs(); f.writeText(s) }, fixture.accounts)
         store.addSingle(access, track)
-        var requests = 0
-        val queue = DownloadQueue(context, store, settings, backgroundScope,
-            { _, _ -> requests++; error("CDN request failed: connection reset") }, {}, { true }, { DownloadQueue.Link.UNMETERED },
-            extrasOverride = { _, _ -> }, transferDispatcher = StandardTestDispatcher(testScheduler))
-        // The waits between the tries are of the real clock: each failure is made to be an old one.
-        val failures = org.robolectric.util.ReflectionHelpers
-            .getField<kotlinx.coroutines.flow.MutableStateFlow<Map<String, DownloadStore.Failure>>>(store, "_failures")
-        fun waitedLongEnough() { failures.value = failures.value.mapValues { it.value.copy(at = 0) } }
-        try {
-            repeat(8) { waitedLongEnough(); queue.wake(); advanceTimeBy(60_000L); runCurrent() }
-            waitedLongEnough()
-            assertEquals("still waiting, not given up", listOf(track.uri), store.pending())
-            assertTrue("$requests requests", requests >= 8)
-        } finally { queue.stop() }
+        repeat(9) { store.onFailed(access, track.uri, badNetwork, networks = true) }
+        val wait = store.retryAt()!! - System.currentTimeMillis()
+        assertTrue("$wait ms", wait > 4 * 60_000L)
+    }
+
+    /** B-3: a network that brings nothing ends the queue, notification and all, after few requests, until it changes or somebody asks. */
+    @Test fun aNetworkThatBringsNothingEndsTheQueueUntilItChanges() = runTest {
+        var works = false
+        val bench = bench(this, 50) { _, _ -> if (works) sidecar else error(badNetwork) }
+        bench.ask()
+        advanceTimeBy(60 * 60_000L)
+        assertFalse("the notification never goes away", bench.queue.status.value.running)
+        assertTrue("${bench.requests.size} requests", bench.requests.size <= DownloadStore.MAX_NETWORK_ATTEMPTS)
+        assertEquals("they can be asked for again", 50, bench.store.givenUp().size)
+        // Asked for nothing else, however long it takes.
+        val before = bench.requests.size
+        advanceTimeBy(60 * 60_000L)
+        assertEquals(before, bench.requests.size)
+        works = true
+        bench.queue.networkChanged()
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(1, bench.restarts)
+        assertEquals(50, bench.store.files.value.size)
+        assertFalse(bench.queue.status.value.running)
+        bench.queue.stop()
+    }
+
+    @Test fun retryAsksAgainForWhatTheNetworkDidNotBring() = runTest {
+        var works = false
+        val bench = bench(this, 3) { _, _ -> if (works) sidecar else error(badNetwork) }
+        bench.ask()
+        advanceTimeBy(60 * 60_000L)
+        assertFalse(bench.queue.status.value.running)
+        works = true
+        bench.store.retryFailed(bench.access)
+        bench.queue.wake()
+        advanceTimeBy(60_000L)
+        assertEquals(3, bench.store.files.value.size)
+        bench.queue.stop()
+    }
+
+    /** B-3: an answer that refuses the song is not a network that fails, although both are «metadata failed». */
+    @Test fun anExplicitSongTheAccountFiltersIsGivenUpLikeAnyRefusal() = runTest {
+        val bench = bench(this, 3) { uri, _ ->
+            if (uri.endsWith("song1")) error("metadata failed: Service unavailable { track is marked as explicit, which client setting forbids }")
+            sidecar
+        }
+        bench.ask()
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(2, bench.store.files.value.size)
+        assertEquals(DownloadStore.MAX_ATTEMPTS, bench.requests.count { it.first.endsWith("song1") })
+        assertEquals(listOf("spotify:track:song1"), bench.store.givenUp())
+        assertFalse(bench.queue.status.value.running)
+        assertFalse(bench.store.restsOnNetwork())
+        bench.queue.stop()
+    }
+
+    /** One song the servers will not give does not keep the others waiting. */
+    @Test fun aSongThatWillNotComeLetsTheOthersThrough() = runTest {
+        val bench = bench(this, 5) { uri, _ -> if (uri.endsWith("song0")) error("CDN answered 503") else sidecar }
+        bench.ask()
+        advanceTimeBy(60_000L)
+        assertEquals(4, bench.store.files.value.size)
+        advanceTimeBy(20 * 60_000L)
+        assertFalse(bench.queue.status.value.running)
+        bench.queue.stop()
     }
 }
