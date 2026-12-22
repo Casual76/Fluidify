@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_refused">Spotify blockiert Songs. Versuch es gleich nochmal.</string>
-    <string name="key_refused_account">Dieses Konto geht hier nicht. Nimm ein anderes Premium.</string>
+    <string name="key_refused_account">Hier lehnt Spotify das Konto ab. Anderes Premium?</string>
 </resources>
