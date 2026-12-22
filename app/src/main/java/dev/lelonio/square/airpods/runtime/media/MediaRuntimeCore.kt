@@ -92,6 +92,7 @@ class MediaRuntimeCore(
     private var observer: Closeable? = null
     private var tick: Closeable? = null
     private var tickFollowsRamp = false
+    private var tickAt = 0L
     private var previous: MediaCandidate? = null
     private var wasPaused = false
     private var commandsSeen: Long? = null
@@ -324,14 +325,18 @@ class MediaRuntimeCore(
 
     private fun scheduleTick() {
         val status = coordinator.status()
-        // One timer: close steps while something is moving, else the far bound of a conversation.
+        // One timer: close steps while something is moving, else the nearer far bound of a
+        // conversation or of a pause.
         val moving = status.pausePending || status.rampActive || status.volumeRising ||
             status.pauseAwaitsRead
-        val delay = if (moving) 50L else status.speechLeftMillis?.coerceAtLeast(50L)
+        val delay = if (moving) 50L else listOfNotNull(status.speechLeftMillis, status.pauseLeftMillis)
+            .minOrNull()?.coerceAtLeast(50L)
         if (delay == null) { tick?.close(); tick = null; return }
         // A far bound that has moved on meanwhile finds itself early when it fires, and waits again.
-        if (tick != null && tickFollowsRamp == moving) return
+        val at = clock.nowMillis() + delay
+        if (tick != null && tickFollowsRamp == moving && tickAt <= at) return
         tick?.close()
+        tickAt = at
         tickFollowsRamp = moving
         val captured = epoch
         val input = status.inputEpoch

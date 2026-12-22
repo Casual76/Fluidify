@@ -30,7 +30,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         // LibrePods semantics: ownership is decided by "we dispatched the PAUSE and the
         // target then paused", not by a correlated receipt id. Receipts stay telemetry.
         val dispatched: Boolean = false)
-    private data class OwnedPause(val target: MediaTarget, val origin: PauseReason)
+    private data class OwnedPause(val target: MediaTarget, val origin: PauseReason, val since: Long)
     // dispatchedUntil: set only when the host actually handed this PLAY to its target. It bounds
     // the window in which a transitional state can be that target executing our resume.
     private data class PendingResume(val effect: MediaEffect, val earDependent: Boolean,
@@ -256,7 +256,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
                 else if (snapshot.playback == Playback.PAUSED) {
                     val observed = pauseEvidence(snapshot)
                     if (observed == p.effect.id || (observed == null && p.dispatched)) {
-                        if (reasons.isNotEmpty()) ownedPause = OwnedPause(snapshot.target!!, p.origin)
+                        if (reasons.isNotEmpty()) ownedPause = OwnedPause(snapshot.target!!, p.origin, clock.nowMillis())
                         pending = null
                     } else if (observed != null) {
                         host.cancelEffect(p.effect)
@@ -333,6 +333,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         }
         // The timer sleeps with the phone, the clock does not.
         if (speechSilent()) speechExpires()
+        forgetOldPause()
         if (loaded && !snapshot.transportOverride) {
             // The one that lasts longest is the origin: only its own end may resume.
             val reason = listOf(PauseReason.OTHER_DEVICE, PauseReason.EAR, PauseReason.CONVERSATION).firstOrNull { it in whenLoaded }
@@ -650,7 +651,14 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         PauseReason.OTHER_DEVICE -> false
     }
 
+    /** Hours later they have moved on: neither an ear nor two words may start the music again, and
+     * the player need not be kept ready. */
+    private fun forgetOldPause() {
+        if (ownedPause?.let { clock.nowMillis() - it.since >= PAUSE_LIFETIME_MILLIS } == true) ownedPause = null
+    }
+
     private fun release(reason: PauseReason) {
+        forgetOldPause()
         whenLoaded.remove(reason)
         if (!reasons.remove(reason) || reasons.isNotEmpty()) return
         val s = media
@@ -733,6 +741,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         val c = config ?: return
         val now = clock.nowMillis()
         if (speechSilent()) speechExpires()
+        forgetOldPause()
         if (pending?.let { now >= it.deadline } == true) dropPendingPause()
         // A resume still unconfirmed at the bound: UNKNOWN now forfeits; otherwise close the window.
         if (pendingResume?.dispatchedUntil?.let { now >= it } == true) {
@@ -763,6 +772,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         (lastVoice + SPEECH_SILENCE_MILLIS - clock.nowMillis()).coerceAtLeast(0)
             .takeIf { speaking && (duck != null || owed != null || PauseReason.CONVERSATION in reasons) },
         due()?.rising != null,
+        ownedPause?.let { (it.since + PAUSE_LIFETIME_MILLIS - clock.nowMillis()).coerceAtLeast(0) },
         whenLoaded.isNotEmpty() && eligible(media) && media?.playback == Playback.PLAYING)
 
     internal companion object {
@@ -772,6 +782,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         /** Long enough for a call, a reconnection, a trip away from the phone; beyond it the level is
          * the one they have been listening at. */
         const val LOWERED_LIFETIME_MILLIS = 15 * 60_000L
+        /** How long a pause of ours can still end by itself. */
+        const val PAUSE_LIFETIME_MILLIS = 60 * 60_000L
         /** The longest that another app's next track may take to start and still be the one already on
          * its way. Our own player tells when the person asks for something else. */
         const val LOADING_MILLIS = 15_000L

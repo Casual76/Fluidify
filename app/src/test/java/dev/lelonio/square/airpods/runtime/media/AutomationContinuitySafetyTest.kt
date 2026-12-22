@@ -796,6 +796,31 @@ class AutomationContinuitySafetyTest {
             assertEquals("external=$external viaEars=$viaEars", listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
         }
     }
+    /** B-7: whatever paused it, a pause is ours for an hour. */
+    @Test fun aPauseIsOursForAnHourAtMost() {
+        for (external in listOf(false, true)) for (conversation in listOf(false, true)) for (late in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationPause = true))
+            r.core.ear(EarState.BOTH)
+            if (conversation) r.core.conversation(true) else r.core.ear(EarState.NONE)
+            r.queue.drain()
+            r.now += if (late) 60 * 60_000L else 59 * 60_000L // asleep: no timer
+            if (conversation) r.core.conversation(false) else r.core.ear(EarState.BOTH)
+            r.queue.drain()
+            assertEquals("external=$external conversation=$conversation late=$late",
+                if (late) listOf(MediaAction.PAUSE) else listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+        }
+    }
+    @Test fun aPauseFromAnOldConversationDoesNotResumeAfterAnotherOne() {
+        for (external in listOf(false, true)) {
+            val r = Rig(external, enabled.copy(conversationPause = true))
+            r.core.ear(EarState.BOTH); r.core.conversation(true); r.queue.drain()
+            r.step(11 * 60_000L); r.step(49 * 60_000L)
+            assertTrue("the player is let go, and nothing is left running", r.queue.timers.isEmpty())
+            r.now += 5 * 3_600_000L; r.observe()
+            r.core.conversation(true); r.queue.drain(); r.core.conversation(false); r.queue.drain()
+            assertEquals(listOf(MediaAction.PAUSE), r.actions())
+        }
+    }
     @Test fun aPhoneThatSleptPastTheExpiryNoticesItAtTheNextRead() {
         for (external in listOf(false, true)) {
             val r = ducked(external)
