@@ -1945,6 +1945,77 @@ class PlaybackServiceReviewTest {
         assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
     }
 
+    /** A-1: the song has been heard to its end in the gap. What comes next is the next one, from its copy. */
+    @Test fun aSongThatEndsInTheGapGoesOnWithTheNextOnesCopy() = leavingHome(setOf(2)) {
+        networkIs(nothing)
+        pass(5, sounding = true)
+        saysPlaying(1, 199_900)
+        saysPlaying(1, 200_000, "idle")
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+        assertTrue(local.isLocalPlaybackRequested)
+    }
+
+    /** The same when Soloist never says it has stopped. */
+    @Test fun aSongThatEndsInSilenceGoesOnWithTheNextOnesCopy() = leavingHome(setOf(2)) {
+        networkIs(nothing)
+        saysPlaying(1, 199_000)
+        pass(5, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+    }
+
+    /** A-1, with no copy of it either: the next song is the one that waits, and the one that plays when the network is back. */
+    @Test fun aSongThatEndsInTheGapWaitsForTheNextOne() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 199_900)
+        saysPlaying(1, 200_000, "paused")
+        pass(60, sounding = false)
+        assertWaiting()
+        assertEquals(tracks[2].uri, front.currentMediaItem!!.mediaId)
+        assertEquals(0L, front.currentPosition)
+        networkIs(mobile)
+        pass(2, sounding = false)
+        val request = checkNotNull(requests.poll(5, TimeUnit.SECONDS), ::handoverDiagnostics)
+        assertEquals(tracks[2].uri, request.uris[request.index])
+        assertEquals(0L, request.positionMs)
+        // And if Soloist does not make it, librespot plays that one.
+        pass(40, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 2 true 0", handback.last())
+    }
+
+    /** A-1 with the other ways of going on: over again, round the list, and in the order heard when it is shuffled. */
+    @Test fun aSongOnRepeatThatEndsInTheGapStartsOver() = endsInTheGap(1) { it.repeatMode = Player.REPEAT_MODE_ONE }
+    @Test fun theLastSongOfARepeatedListGoesOnWithTheFirst() = endsInTheGap(0, ending = 2) { it.repeatMode = Player.REPEAT_MODE_ALL }
+
+    private fun endsInTheGap(next: Int, ending: Int = 1, prepare: (androidx.media3.common.Player) -> Unit) =
+        leavingHome(setOf(next)) {
+            prepare(sessionPlayer)
+            main.idle()
+            if (ending != 1) saysPlaying(ending, 1_000)
+            networkIs(nothing)
+            saysPlaying(ending, 199_900)
+            saysPlaying(ending, 200_000, "idle")
+            pass(5, sounding = false)
+            assertSame(handoverDiagnostics(), local, front)
+            assertEquals("load $next true 0", handback.last())
+        }
+
+    /** The last song of a list has nothing after it: it ends, gap or not. */
+    @Test fun theLastSongThatEndsInTheGapIsTheEnd() = leavingHome(setOf(1)) {
+        saysPlaying(2, 1_000)
+        networkIs(nothing)
+        saysPlaying(2, 199_900)
+        saysPlaying(2, 200_000, "idle")
+        pass(30, sounding = false)
+        networkIs(mobile)
+        pass(30, sounding = false)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(NetworkWait.waiting.value)
+    }
+
     /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */
     @Test fun aSoloistThatWaitedForTheNetworkLeavesTheMusicToAPc() = leavingHome {
         networkIs(nothing)

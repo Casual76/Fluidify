@@ -1480,7 +1480,8 @@ class PlaybackService : MediaLibraryService() {
             var command = commandRevision
             while (player === front) {
                 val network = soloistLink.networkPresent
-                val uri = front.currentMediaItem?.mediaId
+                // Past the end of a song, the one that is to come (A-1).
+                val uri = front.awaitedSong
                 val copy = soloistLink.trackKind(uri) == TrackKind.DOWNLOADED
                 val wantsCopy = copy && !soloistLink.canStreamDownload()
                 val heard = soloistLink.audioWriteRevision
@@ -1508,6 +1509,7 @@ class PlaybackService : MediaLibraryService() {
                     written = heard, network = network, copy = copy, copyPreferred = wantsCopy,
                     starting = front.awaitingPlayback,
                 ))
+                if (step == SoloistSilence.Step.LEAVE || step == SoloistSilence.Step.WAIT && !network) front.goToAwaitedSong()
                 front.waitingForNetwork = step == SoloistSilence.Step.WAIT
                 noteWaiting()
                 if (step == SoloistSilence.Step.LEAVE) {

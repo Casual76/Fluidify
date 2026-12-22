@@ -1380,9 +1380,64 @@ class SoloistPlayer(
     /** The network is back: the song goes on from where the music ended. False when there is nothing to resume. */
     fun resumeStarved(): Boolean {
         if (!starved || !playbackRequested) return false
+        if (queue.hasPending) {
+            // The next song, moved to in the gap: Soloist has never been asked for it.
+            starved = false
+            engine.controlTicket()?.let { playAgain(it, 0L) } ?: playSelection(null)
+            invalidateState()
+            return true
+        }
         val uri = queue.current?.uri ?: return false
         starved = false
         beginResume(uri, heardAt(), manual = true)
+        invalidateState()
+        return true
+    }
+
+    /**
+     * The song whose music is missing when none is heard: the one in front, or
+     * the one after it when that has been heard to its end (A-1, 22/12). On a
+     * good Wi-Fi a whole song is soon in memory, and most gaps end it: with the
+     * next one on the phone, the copy was looked for under the song just over.
+     */
+    val awaitedSong: String?
+        get() = if (endedInTheGap && !goesRound) nextUri else queue.shown().let { it.uri(it.index) { item -> item.mediaId } }
+
+    /** The same song starts over at its end. */
+    private val goesRound: Boolean get() = repeat == "track" || deviceLoops
+
+    private val nextUri: String?
+        get() = if (queue.shownInApp) queue.nextUri else queue.shown().let { it.uri(it.index + 1) { item -> item.mediaId } }
+
+    private val endedInTheGap: Boolean
+        get() = ended && playbackRequested && !queue.hasPending && starting == null && resume == null &&
+            (goesRound || nextUri != null)
+
+    /**
+     * Moves to [awaitedSong], from its start: from there on what goes for any
+     * song goes for it, the copy, the wait and the resume. Nothing is asked of
+     * Soloist, which has no way to answer. False when the song has not ended.
+     */
+    fun goToAwaitedSong(): Boolean {
+        if (!endedInTheGap) return false
+        if (!goesRound) {
+            if (queue.shownInApp) {
+                if (!queue.stageNext()) return false
+            } else {
+                // Somebody else's list: from here on the rows Soloist told are the list.
+                val items = windowItems()
+                val next = queue.shown().index + 1
+                if (next !in items.indices) return false
+                queue.stageHandover(items, next, 0L, contextOf(items), requestedRepeat)
+            }
+            clearSelection()
+        }
+        engine.queueNote("the song ended with no music after it, " + if (goesRound) "from its start again" else "the next one is awaited")
+        queue.wish(true)
+        lastTransport = true
+        starved = true
+        changedByItself = true
+        position = still(0L)
         invalidateState()
         return true
     }

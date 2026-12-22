@@ -608,6 +608,12 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         return listOf(SoloistCommand.Socket(if (play) SoloistMessages.play() else SoloistMessages.pause()))
     }
 
+    /** The wish for music, with nothing sent for it: a list held until the network can bring it. */
+    internal fun wish(play: Boolean) {
+        requested = play
+        wanted = play
+    }
+
     /** Stopped: nothing more is asked of Soloist here (whoever let it go decides, see SoloistLink). */
     fun stop() {
         requested = false
