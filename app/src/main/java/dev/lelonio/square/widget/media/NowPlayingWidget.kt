@@ -126,6 +126,14 @@ object NowPlayingWidgetBridge {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /**
+     * Where the cards are drawn: one at a time and in the order they were told, so that none has to be drawn under
+     * [renderLock]. The app's own thread takes that lock at every piece of news, and waited there for the drawing of
+     * the one before (L-5).
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val drawing = Dispatchers.Default.limitedParallelism(1)
+
     /** The last thing drawn, so a redraw with no new information does not have to ask the player. */
     @Volatile
     private var last: MediaPlaybackSnapshot? = null
@@ -165,13 +173,21 @@ object NowPlayingWidgetBridge {
             artwork = told.artwork.takeIf { told.artworkUri == now.artworkUri }))
     }
 
-    /** Whether the card is counting from a place where the song is not any more. */
-    internal fun isAstray(player: Player): Boolean {
-        val told = last ?: return false
+    /**
+     * Puts the card right when it is counting from a place where the song is not any more.
+     *
+     * And when it is the song that stands still, with the player saying that it plays, the clock stands with it until it
+     * moves: told the same place again and again, the card was drawn every two seconds, with the screen off as well.
+     */
+    internal fun keepPlace(context: Context, player: Player) {
+        val told = last ?: return
         if (told.availability != MediaPlaybackAvailability.Active || told.mediaId != player.currentMediaItem?.mediaId ||
-            player.playbackState == Player.STATE_BUFFERING) return false
-        val counted = told.at(android.os.SystemClock.elapsedRealtime()).positionMs
-        return kotlin.math.abs(counted - player.currentPosition.coerceAtLeast(0L)) > ASTRAY_MS
+            player.playbackState == Player.STATE_BUFFERING) return
+        val here = player.currentPosition.coerceAtLeast(0L)
+        if (kotlin.math.abs(told.at(android.os.SystemClock.elapsedRealtime()).positionMs - here) <= ASTRAY_MS) return
+        val now = read(context, player)
+        val stands = told.clockRuns && kotlin.math.abs(here - told.positionMs) < STANDS_MS
+        render(context, if (stands) now.copy(playbackSpeed = 0f) else now)
     }
 
     private fun read(context: Context, player: Player): MediaPlaybackSnapshot {
@@ -260,26 +276,23 @@ object NowPlayingWidgetBridge {
             artworkJob?.cancel()
             clockJob?.cancel()
             last = pushed
-            artworkJob = scope.launch {
+            artworkJob = scope.launch(drawing) {
                 val ids = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
                 if (ids.isEmpty()) return@launch
                 val snapshot = if (pushed.availability == MediaPlaybackAvailability.Active) pushed
                     else lastSong(app) ?: pushed
                 // Publish new metadata immediately; never leave the previous cover under a new track.
+                if (!artworkEpoch.isCurrent(token)) return@launch
+                MediaWidgetUpdater.update(app, ids, snapshot.copy(artwork = snapshot.artwork ?: cachedCover?.takeIf { it.first == snapshot.artworkUri }?.second), widgetSettings(app))
+                val withCover = snapshot.copy(artwork = snapshot.artwork ?: cover(app, snapshot.artworkUri))
                 synchronized(renderLock) {
                     if (!artworkEpoch.isCurrent(token)) return@launch
-                    MediaWidgetUpdater.update(app, ids, snapshot.copy(artwork = snapshot.artwork ?: cachedCover?.takeIf { it.first == snapshot.artworkUri }?.second), widgetSettings(app))
-                }
-                val bitmap = snapshot.artwork ?: cover(app, snapshot.artworkUri)
-                synchronized(renderLock) {
-                    if (!artworkEpoch.isCurrent(token)) return@launch
-                    val withCover = snapshot.copy(artwork = bitmap)
                     // An empty session stays an empty session: what is shown in its place is asked
                     // again at every redraw, and is gone with the account it belongs to.
                     if (pushed.availability == MediaPlaybackAvailability.Active) last = withCover
-                    MediaWidgetUpdater.update(app, ids, withCover, widgetSettings(app))
-                    if (withCover.clockRuns) clockJob = scope.launch { followSong(app, withCover, token) }
+                    if (withCover.clockRuns) clockJob = scope.launch(drawing) { followSong(app, withCover, token) }
                 }
+                MediaWidgetUpdater.update(app, ids, withCover, widgetSettings(app))
             }
         }
     }
@@ -300,15 +313,15 @@ object NowPlayingWidgetBridge {
             delay(minOf(BAR_STEP_MS, from.leftAt(android.os.SystemClock.elapsedRealtime())))
             val over = from.leftAt(android.os.SystemClock.elapsedRealtime()) == 0L
             if (!over && power?.isInteractive == false) continue
+            val ids = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
+            if (ids.isEmpty()) return
+            val now = from.at(android.os.SystemClock.elapsedRealtime()).let { if (over) it.copy(playbackSpeed = 0f) else it }
             synchronized(renderLock) {
                 if (!artworkEpoch.isCurrent(token)) return
-                val ids = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
-                if (ids.isEmpty()) return
-                val now = from.at(android.os.SystemClock.elapsedRealtime()).let { if (over) it.copy(playbackSpeed = 0f) else it }
                 last = now
-                MediaWidgetUpdater.update(app, ids, now, widgetSettings(app))
-                if (over) return
             }
+            MediaWidgetUpdater.update(app, ids, now, widgetSettings(app))
+            if (over) return
         }
     }
 
@@ -440,6 +453,8 @@ object NowPlayingWidgetBridge {
     private const val BAR_STEP_MS = 20_000L
     /** How far from the song the card may count: more than the player's own corrections, less than anybody sees. */
     private const val ASTRAY_MS = 1_500L
+    /** And how little a song has moved meanwhile that is not moving. */
+    private const val STANDS_MS = 300L
     private const val COVER_PX = 512
     private const val COVER_TIMEOUT_MS = 5_000L
     private const val CONNECT_TIMEOUT_MS = 4_000L

@@ -86,7 +86,8 @@ private const val BackgroundMaxSidePx = 384
 private fun statusWords(snapshot: MediaPlaybackSnapshot): Int = when {
   snapshot.availability != MediaPlaybackAvailability.Active -> R.string.widget_v2_empty
   snapshot.waitingFor != null -> snapshot.waitingFor.words
-  snapshot.isBuffering -> R.string.widget_v2_loading
+  // A song paused before it had loaded is not loading: nobody asked for it (L-4).
+  snapshot.isBuffering && snapshot.isPlaying -> R.string.widget_v2_loading
   snapshot.isPlaying -> R.string.widget_v2_playing
   else -> R.string.widget_v2_paused
 }

@@ -3215,6 +3215,70 @@ class PlaybackServiceReviewTest {
         assertCardAt("still, where it was left", 30_000)
     }
 
+    /** L-3: a watch or a car holds the service up after the app has gone, and what is played from there is on the card. */
+    @Test fun whatAWatchPlaysWithTheAppClosedIsOnTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        service.onTaskRemoved(null)
+        main.idle()
+        assertFalse(told("isPlaying"))
+        sessionPlayer.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 31_000L)
+        main.idle()
+        assertTrue("the music goes and the card does not", told("isPlaying"))
+        assertCardAt("from where it had been left", 31_000)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals("the next song", tracks[2].uri, told("mediaId"))
+    }
+
+    /** B-5, the other way out: nobody closed the app, and the service comes to its end by itself. */
+    @Test fun aServiceThatEndsByItselfStopsTheCard() {
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 30_000L)
+        main.idle()
+        assertTrue(told("isPlaying"))
+        // No engine to shut down in a test.
+        ReflectionHelpers.setField(service, "librespot", null)
+        val gate = PlaybackService.connections
+        val session = ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session")
+        try {
+            service.onDestroy()
+            assertFalse("a card that says it plays, with nobody playing", told("isPlaying"))
+            assertEquals(0f, told<Float>("playbackSpeed"), 0f)
+            assertCardAt("still, where it was", 30_000)
+        } finally {
+            // What it leaves to do is waited for a moment, and is not left to the next test.
+            val leaving = ReflectionHelpers.getStaticField<kotlinx.coroutines.Job?>(PlaybackService::class.java, "nativeTeardownWork")
+            repeat(100) { if (leaving?.isActive == true) { main.idle(); Thread.sleep(10) } }
+            leaving?.cancel()
+            main.idle()
+            session.release()
+            gate.beginRetirement(force = true)?.let(gate::finish)
+        }
+    }
+
+    /** Soloist says it plays and the song stands where it was: the card stands with it, and is not drawn over and over. */
+    @Test fun aSongThatDoesNotMoveIsNotDrawnAgainAndAgain() = leavingHome {
+        pass(3, sounding = true)
+        val drawn = mutableListOf(card)
+        repeat(30) { pass(1, sounding = true); if (card !== drawn.last()) drawn += card }
+        assertTrue("drawn ${drawn.size} times in half a minute", drawn.size <= 3)
+        assertCardAt("where the song stands", front.currentPosition)
+        saysPlaying(1, 90_000)
+        pass(2, sounding = true)
+        assertCardAt("and off again with it", 90_000, near = 1_500)
+    }
+
     /** B-20: nothing in the player changes when a wait begins, turns into another and ends; the card changes all the same. */
     @Test fun theCardHearsOfTheWaitAsItBeginsAndAsItEnds() {
         ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")

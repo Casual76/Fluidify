@@ -168,7 +168,16 @@ class Lettore2112WidgetTest {
     private val told get() = org.robolectric.util.ReflectionHelpers.getField<MediaPlaybackSnapshot>(NowPlayingWidgetBridge, "last")
 
     /** B-5: at the end of the song its clock stops too, whether or not somebody says that it is over. */
-    @Test fun theClockStopsWithTheSong() {
+    @Test fun theClockStopsWithTheSong() = theClockStops()
+
+    /** With the screen off as well, when nothing else of the card is touched: it is what is there when it comes on. */
+    @Test fun theClockStopsWithTheSongInAPocket() {
+        org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<Application>()
+            .getSystemService(android.os.PowerManager::class.java)).turnScreenOn(false)
+        theClockStops()
+    }
+
+    private fun theClockStops() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         org.robolectric.Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(app))
             .createWidget(NowPlayingWidget::class.java, R.layout.widget_media_controls)
@@ -181,6 +190,42 @@ class Lettore2112WidgetTest {
         assertFalse("the song is over and its clock goes on", told.clockRuns)
         assertEquals(60_000L, told.positionMs)
         assertEquals("01:00 / 01:00", inflate(told).findViewById<TextView>(R.id.media_widget_time).text.toString())
+    }
+
+    /** L-5: a card that takes its time to draw keeps nobody waiting who only has something to tell it. */
+    @Config(shadows = [SlowLauncher::class])
+    @Test fun theDrawingKeepsNobodyWaiting() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(app))
+            .createWidget(NowPlayingWidget::class.java, R.layout.widget_media_controls)
+        SlowLauncher.gate = java.util.concurrent.CountDownLatch(1)
+        SlowLauncher.drawing = java.util.concurrent.CountDownLatch(1)
+        try {
+            NowPlayingWidgetBridge.push(app, player(1_000, 60_000))
+            assertTrue("it is being drawn", SlowLauncher.drawing!!.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            kotlin.concurrent.thread { Thread.sleep(3_000); SlowLauncher.gate?.countDown() }
+            NowPlayingWidgetBridge.push(app, player(2_000, 60_000))
+            assertEquals("whoever told it the next thing had to wait", 1L, SlowLauncher.gate!!.count)
+            assertEquals(2_000L, told.positionMs)
+        } finally {
+            SlowLauncher.gate!!.countDown()
+            SlowLauncher.gate = null
+        }
+    }
+
+    /** A home screen that does not take the card until it is let. */
+    @org.robolectric.annotation.Implements(android.appwidget.AppWidgetManager::class)
+    class SlowLauncher : org.robolectric.shadows.ShadowAppWidgetManager() {
+        @org.robolectric.annotation.Implementation
+        override fun updateAppWidget(appWidgetId: Int, views: android.widget.RemoteViews) {
+            val wait = gate ?: return super.updateAppWidget(appWidgetId, views)
+            drawing?.countDown()
+            wait.await(20, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        companion object {
+            @Volatile var gate: java.util.concurrent.CountDownLatch? = null
+            @Volatile var drawing: java.util.concurrent.CountDownLatch? = null
+        }
     }
 
     /** B-20: what the music waits for, in the card's own line, or in the artist's where the card has none. */
@@ -207,6 +252,8 @@ class Lettore2112WidgetTest {
             assertEquals("Marea", small.words(R.id.media_widget_title))
         }
         assertEquals(context.getString(R.string.widget_v2_loading), card(null, 344, 360).words(R.id.media_widget_status))
+        // Paused before it had loaded, it is a song in pause (L-4).
+        assertEquals(context.getString(R.string.widget_v2_paused), inflate(told.copy(isPlaying = false)).words(R.id.media_widget_status))
         assertEquals("Luma", card(null, 344, 176).words(R.id.media_widget_artist))
     }
 

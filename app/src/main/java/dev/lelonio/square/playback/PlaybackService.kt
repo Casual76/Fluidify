@@ -124,7 +124,8 @@ class PlaybackService : MediaLibraryService() {
      * breath. A song on repeat that has started over and a place chosen on a PC are seen from here, by looking.
      */
     private fun keepWidgetClock() {
-        if (dev.lelonio.square.widget.media.NowPlayingWidgetBridge.isAstray(player)) pushWidget(anyway = true)
+        runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.keepPlace(this, player) }
+            .onFailure { android.util.Log.w(TAG, "widget not told the place: ${it.javaClass.simpleName}") }
     }
 
     /** The player is going and nobody will tell the card anything more: left as it was, it went on counting (B-5). */
@@ -217,15 +218,19 @@ class PlaybackService : MediaLibraryService() {
         airPodsPlayerAttachment = null
     }
 
+    private fun listenToFront() {
+        idleObservedPlayer = player
+        player.addListener(idleActivityListener)
+        player.addListener(requestOwnershipListener)
+        player.addListener(outsideListener)
+    }
+
     /** Replace the observation provider along with the session player; no playback start/bind. */
     private fun attachAirPodsPlayer(): androidx.media3.common.Player {
         detachAirPodsPlayer()
         noteIdleActivity()
-        idleObservedPlayer = player
         ownedVolumeWrite = null
-        player.addListener(idleActivityListener)
-        player.addListener(requestOwnershipListener)
-        player.addListener(outsideListener)
+        listenToFront()
         // An empty player on its way to a queue is no news, and would blank a widget that is right. Any other has
         // a place of its own, even in the same song.
         if (player.mediaItemCount > 0) pushWidget(anyway = true)
@@ -3549,6 +3554,8 @@ class PlaybackService : MediaLibraryService() {
         native?.stopMirroring()
         pauseAllPlayersAndStopSelf()
         stillWidget()
+        // A watch or a car may still hold the service up, and what is played from there is news as well (L-3).
+        listenToFront()
     }
 
     override fun onDestroy() {
