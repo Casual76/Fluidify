@@ -31,6 +31,8 @@ import dev.pampa.fluidify.wear.protocol.DeviceInfo
 import dev.pampa.fluidify.wear.protocol.DeviceKind
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
+import dev.pampa.fluidify.wear.protocol.QueueEntry
+import dev.pampa.fluidify.wear.protocol.QueueWindow
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.SleepInfo
 import dev.pampa.fluidify.wear.protocol.TrackInfo
@@ -680,13 +682,37 @@ class LocalControls(
         }
     }
 
-    /** Queue items read back for the queue screen. */
-    fun queueItems(): List<MediaItem> {
-        val current = controller ?: return emptyList()
-        return (0 until current.mediaItemCount).map(current::getMediaItemAt)
+    /** The queue around the song playing, for the queue screen; a player at rest still has its own. */
+    fun queue(): QueueWindow {
+        val player = controller
+        val rested = memory.saved
+        return when {
+            player != null -> window(player.currentMediaItemIndex, player.mediaItemCount) { index ->
+                val item = player.getMediaItemAt(index)
+                val meta = item.mediaMetadata
+                entry(index, item.mediaId, meta.title?.toString(), meta.artist?.toString(), meta.artworkUri?.toString())
+            }
+            rested != null -> window(rested.index, rested.tracks.size) { index ->
+                rested.tracks[index].let { entry(index, it.uri, it.title, it.artist, it.artworkUri?.toString()) }
+            }
+            else -> window(-1, 0) { error("nothing queued") }
+        }
     }
 
-    val currentIndex: Int get() = controller?.currentMediaItemIndex ?: -1
+    private fun window(current: Int, total: Int, entry: (Int) -> QueueEntry): QueueWindow {
+        val from = (current - QUEUE_BEFORE).coerceAtLeast(0)
+        val to = (current + QUEUE_AFTER).coerceAtMost(total - 1)
+        return QueueWindow(currentIndex = current, total = total, items = (from..to).map(entry))
+    }
+
+    private fun entry(index: Int, uri: String, title: String?, artist: String?, artUrl: String?) = QueueEntry(
+        index = index,
+        uri = uri,
+        title = title.orEmpty(),
+        artist = artist.orEmpty(),
+        artKey = artKeyOf(artUrl),
+        artUrl = artUrl?.takeIf { it.startsWith("https://") },
+    )
 
     companion object {
         private const val TAG = "LocalControls"
@@ -696,6 +722,10 @@ class LocalControls(
 
         /** Paused this long, the watch lets its engine go; see [rest]. The service's own idle stop. */
         private const val IDLE_MS = WatchPlaybackService.IDLE_MS
+
+        /** How much of the queue the queue screen is given, around the song playing. */
+        private const val QUEUE_BEFORE = 3
+        private const val QUEUE_AFTER = 60
 
         /** How long a write waits for a resting engine to come back. */
         private const val ENGINE_WAKE_MS = 15_000L

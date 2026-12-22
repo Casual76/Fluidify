@@ -189,23 +189,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
     /** The queue screen's source: the phone's queue, or the watch's own when it is playing. */
     suspend fun queue(): Result<dev.pampa.fluidify.wear.protocol.QueueWindow> {
         if (playback.mode.value != dev.pampa.fluidify.wear.playback.PlaybackMode.WATCH) return library.queue()
-        val items = local.queueItems()
-        val current = local.currentIndex
-        val from = (current - 3).coerceAtLeast(0)
-        val to = (current + 60).coerceAtMost(items.lastIndex)
-        val window = if (items.isEmpty()) emptyList() else (from..to).map { index ->
-            val item = items[index]
-            val artUrl = item.mediaMetadata.artworkUri?.toString()
-            dev.pampa.fluidify.wear.protocol.QueueEntry(
-                index = index,
-                uri = item.mediaId,
-                title = item.mediaMetadata.title?.toString().orEmpty(),
-                artist = item.mediaMetadata.artist?.toString().orEmpty(),
-                artKey = dev.pampa.fluidify.wear.protocol.artKeyOf(artUrl),
-                artUrl = artUrl?.takeIf { it.startsWith("https://") },
-            )
-        }
-        return Result.success(dev.pampa.fluidify.wear.protocol.QueueWindow(currentIndex = current, total = items.size, items = window))
+        return Result.success(local.queue())
     }
 
     /** The phone's library and state, with a copy on disk for instant screens. */

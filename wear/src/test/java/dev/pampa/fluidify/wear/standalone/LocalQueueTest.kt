@@ -209,6 +209,26 @@ class LocalQueueTest {
         assertEquals("spotify:track:x", local.nowPlaying.value.snapshot?.track?.uri)
     }
 
+    @Test fun theQueueIsStillThereToLookAtDuringARest() {
+        playTheList(at = "b")
+        assertTrue(add("spotify:track:x"))
+        settle { local.queue().total == 13 }
+        val before = local.queue()
+        assertEquals(listOf("a", "b", "x", "c"), before.items.take(4).map { it.title })
+        rest()
+        assertEquals(before, local.queue())
+        assertEquals("looking wakes nothing", 1, players.size)
+        // And a row pressed there is the song that plays.
+        local.playQueueIndex(2, "spotify:track:x")
+        local.setPlaying(true)
+        settle { players.size == 2 }
+        player.engineCame()
+        settle { player.playing }
+        assertEquals("x", player.now)
+        local.stop()
+        assertEquals(0, local.queue().total)
+    }
+
     /** Shuffle on, a song put up next, a rest: the same order goes on, and the playlist's own is still known. */
     @Test fun aShuffledQueueComesBackInTheOrderItWasPlayingIn() {
         playTheList(at = "c")
