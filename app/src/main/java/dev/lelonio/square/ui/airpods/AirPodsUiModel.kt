@@ -189,9 +189,13 @@ class AirPodsUiBinding(
     internal val capsule get() = if (testSession.value) state.capsuleState() else charge.value
 }
 
-private fun AirPodsUiState.capsuleState() = AirPodsCapsuleState(
-    artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(),
-    batteryReading(BatteryCase)?.value?.percent, batteryReading(BatteryCase)?.live != false)
+private fun AirPodsUiState.capsuleState(): AirPodsCapsuleState {
+    val case = capsuleCase()
+    return AirPodsCapsuleState(artworkChoice(), homeVisible, testAuthorized, capsuleBatteryReading(),
+        case?.percent, case?.live != false)
+}
+/** The pane's own reading of the case, which also knows the saved one. Only of connected earbuds. */
+private fun AirPodsUiState.capsuleCase(): CaseBatteryReading? = caseBatteryReading()?.takeIf { homeVisible }
 
 internal data class AirPodsCapsuleState(
     val choice: AirPodsArtworkChoice,
@@ -308,8 +312,8 @@ internal data class BatteryReading(val value: BatteryValue, val live: Boolean)
 
 internal fun AirPodsUiState.batteryReading(component: Int): BatteryReading? {
     freshBattery(component)?.let { return BatteryReading(it, live = true) }
-    val last = domain.sessionBattery(component)?.takeIf { homeVisible && nowMs - it.atMs >= 300_000 } ?: return null
-    return last.value.percent?.let { BatteryReading(BatteryValue(it, status = 2), live = false) }
+    return domain.staleBattery(component, nowMs)?.takeIf { homeVisible }
+        ?.let { BatteryReading(BatteryValue(it, status = 2), live = false) }
 }
 
 /**
@@ -336,7 +340,6 @@ internal data class CapsuleBatteryReading(val percent: Int, val component: Int? 
 internal fun AirPodsUiState.capsuleBatteryReading(): CapsuleBatteryReading? {
     val left = batteryReading(BatteryLeft)
     val right = batteryReading(BatteryRight)
-    val case = batteryReading(BatteryCase)
     fun earbuds(live: Boolean): CapsuleBatteryReading? {
         val l = left?.takeIf { it.live == live }?.value?.percent
         val r = right?.takeIf { it.live == live }?.value?.percent
@@ -348,5 +351,5 @@ internal fun AirPodsUiState.capsuleBatteryReading(): CapsuleBatteryReading? {
         }
     }
     return earbuds(live = true) ?: earbuds(live = false)
-        ?: case?.value?.percent?.let { CapsuleBatteryReading(it, BatteryCase, case.live) }
+        ?: capsuleCase()?.let { CapsuleBatteryReading(it.percent, BatteryCase, it.live) }
 }

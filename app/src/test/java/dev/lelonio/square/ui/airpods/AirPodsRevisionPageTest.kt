@@ -150,6 +150,17 @@ class AirPodsRevisionPageTest {
         assertEquals(context.getString(R.string.airpods_feature_percent, 35), text("airpods-capsule-case-text"))
         assertTrue(spoken("airpods-capsule-body").contains(context.getString(R.string.airpods_header_not_live)))
     }
+    /** The case reports itself as gone, with no percentage: capsule and pane keep the same last one. */
+    @Test fun theCapsuleAndThePaneSayTheSameAboutTheCase() {
+        val state = silentFor(1).let { it.copy(domain = it.domain.copy(
+            batteries = it.domain.batteries + (BatteryCase to Received(BatteryValue(null, 4), 1_000, it.domain.generation)),
+            cachedValues = dev.lelonio.square.airpods.runtime.storage.AirPodsPairValues(casePercent = dev.lelonio.square.airpods.runtime.storage.SavedCasePercent(35, 1_700_000_000_000)))) }
+        val capsule = AirPodsUiBinding(state, {}, {}).capsule
+        assertEquals(CaseBatteryReading(35, live = false), state.caseBatteryReading())
+        assertEquals(35 to false, capsule.casePercent to capsule.caseLive)
+        val gone = state.copy(enabled = false)
+        assertNull("no earbuds, no reading", AirPodsUiBinding(gone, {}, {}).capsule.casePercent)
+    }
     @Test fun afterADisconnectionNoOldChargeOfTheEarbudsIsShown() {
         val state = silentFor(300_000).let { it.copy(domain = it.domain.copy(stage = AacpStage.CLOSED, generation = it.domain.generation + 1)) }
         assertNull(state.capsuleBatteryReading())

@@ -109,11 +109,14 @@ data class AirPodsState(
     fun liveBattery(component: Int, nowMs: Long): BatteryValue? = sessionBattery(component)?.takeIf {
         nowMs - it.atMs in 0 until 300_000
     }?.value
-    /** The last reading of a session still open, whatever its age. An old one is a percentage to
-     * show as such, never evidence of charging. */
-    fun sessionBattery(component: Int): Received<BatteryValue>? = batteries[component]?.takeIf {
+    private fun sessionBattery(component: Int): Received<BatteryValue>? = batteries[component]?.takeIf {
         it.generation == generation && stage in setOf(AacpStage.CONNECTED, AacpStage.HANDSHAKE_SENT, AacpStage.SUBSCRIBED)
     }
+    /** THE mark of an old charge, for every place that shows one, the watch included: the last
+     * percentage of a session still open once [liveBattery] no longer vouches for it. Null while the
+     * reading is current, and when there is none. To be shown as not updated, never as charging. */
+    fun staleBattery(component: Int, nowMs: Long): Int? = sessionBattery(component)
+        ?.takeIf { nowMs - it.atMs >= 300_000 }?.value?.percent
 }
 
 /** Internal, inert until construct() is explicitly called. Does not own application lifecycle,
