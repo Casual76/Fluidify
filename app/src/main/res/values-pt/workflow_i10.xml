@@ -10,10 +10,10 @@
     <string name="wf_i10_search_category_empty">%1$s: nenhum resultado para “%2$s”.</string>
     <string name="wf_i10_cancel_wait">Cancelar o login</string>
     <string name="wf_i10_web_api_title">Chave pessoal</string>
-    <string name="wf_i10_web_api_explainer">Opcional: adiciona álbuns salvos, artistas seguidos e o que você ouviu recentemente. Crie um app no site de desenvolvedores do Spotify e cole aqui o Client ID dele.</string>
+    <string name="wf_i10_web_api_explainer">Opcional: permite importar o que você ouviu recentemente e ver as descrições das playlists. Crie um app no site de desenvolvedores do Spotify e cole aqui o Client ID dele.</string>
     <string name="wf_i10_same_account">Use a mesma conta do Spotify que você usa para ouvir.</string>
     <string name="wf_i10_open_dashboard">Abrir o site para desenvolvedores</string>
-    <string name="wf_i10_artist_requirement">Esta página de artista precisa da sua chave pessoal. Conecte-a aqui com a mesma conta do Spotify e depois abra o artista.</string>
+    <string name="wf_i10_artist_requirement">Conecte aqui sua chave pessoal com a mesma conta do Spotify e depois abra o artista.</string>
     <string name="wf_i10_artist_failed">Não foi possível abrir este artista. Tente novamente.</string>
     <string name="wf_i10_open_artist">Abrir artista</string>
     <string name="wf_i10_identity_mismatch">Você autorizou outra conta do Spotify. Reconecte sua chave com a conta que usa para ouvir.</string>

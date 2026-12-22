@@ -12,7 +12,7 @@
     <string name="orologio_no_volume">This device has no volume control</string>
     <string name="orologio_no_other_devices">No other devices</string>
     <string name="orologio_preparing">Getting ready</string>
-    <string name="orologio_drop_title">Delete from this watch?</string>
+    <string name="orologio_drop_title">Delete from watch?</string>
     <plurals name="orologio_drop_text">
         <item quantity="one">%1$d song already downloaded</item>
         <item quantity="other">%1$d songs already downloaded</item>

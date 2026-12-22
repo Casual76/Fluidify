@@ -132,7 +132,7 @@
     <string name="remove_from_liked">Togli dai Brani che ti piacciono</string>
     <string name="no_playlists_in_account">Nessuna playlist nel tuo account</string>
     <string name="track_cannot_be_added">Questo brano non può essere aggiunto.</string>
-    <string name="connect_app_in_settings">Aggiungi la chiave personale sul telefono, in Impostazioni → Account.</string>
+    <string name="connect_app_in_settings">Spotify non ha dato l’elenco. Si può aggiungere la chiave personale sul telefono, in Impostazioni → Account.</string>
     <string name="add_failed">Non è stato possibile aggiungere a %1$s. Se la playlist non è tua, non puoi modificarla.</string>
     <string name="remove_failed">Non è stato possibile modificare %1$s. Riprova tra poco.</string>
     <string name="add_failed_permission">La tua chiave non può fare questa modifica. Ricollegala in Impostazioni → Account.</string>
@@ -201,7 +201,7 @@
     <string name="spotify_links_note">I link a brani, album, playlist e artisti possono aprirsi qui. Android chiede il permesso una volta, dalla sua schermata.</string>
     <string name="open_by_default">Apertura predefinita</string>
     <string name="web_api_expired_title">Sessione scaduta</string>
-    <string name="web_api_expired_body">Accedi di nuovo per vedere album salvati e artisti seguiti.</string>
+    <string name="web_api_expired_body">Per importare gli ascolti recenti e vedere le descrizioni delle playlist, accedi di nuovo con la chiave personale.</string>
     <string name="web_api_expired_action">Accedi di nuovo</string>
     <string name="web_api_regrant">Concedi i permessi mancanti</string>
     <string name="web_api_regrant_why">Fluidify ha bisogno di nuovi permessi. Accedi di nuovo per concederli.</string>
@@ -218,7 +218,7 @@
     <string name="onboarding_login_2">La password la scrivi solo nella pagina di Spotify: Fluidify non la vede.</string>
     <string name="onboarding_login_done">Accesso completato</string>
     <string name="onboarding_key_title">2. Crea la tua chiave</string>
-    <string name="onboarding_key_intro">Facoltativo. Una chiave personale aggiunge album salvati, artisti seguiti e ascolti recenti. È gratis e richiede pochi minuti.</string>
+    <string name="onboarding_key_intro">Con una chiave personale Fluidify può anche importare gli ascolti recenti e mostrare la foto del profilo e le descrizioni delle playlist. È gratis e richiede pochi minuti.</string>
     <string name="onboarding_open_dashboard">Apri il dashboard</string>
     <string name="onboarding_step_login">Accedi con lo stesso account Spotify.</string>
     <string name="onboarding_step_create">In alto a destra premi «Create app».</string>
@@ -342,7 +342,7 @@
     <string name="download_storage">Spazio</string>
     <string name="download_storage_used">%1$s usati dai download</string>
     <string name="remove_all_downloads">Elimina tutti i download</string>
-    <string name="remove_all_downloads_confirm">Tutti i download verranno eliminati e i Brani che ti piacciono non si scaricheranno più. Le playlist restano.</string>
+    <string name="remove_all_downloads_confirm">Tutti i download verranno eliminati. Le playlist restano.</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">Scaricare %1$d brano di %2$s? Sono circa %3$s.</item>
         <item quantity="other">Scaricare %1$d brani di %2$s? Sono circa %3$s.</item>
@@ -387,7 +387,7 @@
     <string name="widget_nothing_playing_hint">Apri Fluidify e premi play</string>
     <string name="library_offline">Stai visualizzando i contenuti scaricati.</string>
     <string name="library_offline_action">Riprova</string>
-    <string name="library_needs_app">Aggiungi la chiave personale per vedere artisti seguiti e album salvati.</string>
+    <string name="library_needs_app">Spotify non ha dato l’elenco. Con una chiave personale si può riprovare.</string>
     <string name="library_needs_app_action">Collega</string>
 
     <!-- The watch companion. -->
@@ -480,7 +480,6 @@
     <string name="unknown">Sconosciuto</string>
     <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Apri Fluidify</string>
-    <string name="widget_settings">Impostazioni del widget</string>
     <string name="update_channel">Canale degli aggiornamenti</string>
     <string name="update_channel_stable">Stabile</string>
     <string name="update_channel_beta">Beta</string>

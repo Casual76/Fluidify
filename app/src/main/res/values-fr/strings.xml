@@ -131,7 +131,7 @@
     <string name="remove_from_liked">Retirer de vos titres likés</string>
     <string name="no_playlists_in_account">Aucune playlist dans votre compte</string>
     <string name="track_cannot_be_added">Ce titre ne peut pas être ajouté.</string>
-    <string name="connect_app_in_settings">Ajoutez votre clé personnelle sur le téléphone, dans Réglages → Compte.</string>
+    <string name="connect_app_in_settings">Spotify n’a pas envoyé la liste. Vous pouvez ajouter votre clé personnelle sur le téléphone, dans Réglages → Compte.</string>
     <string name="add_failed">Impossible d\'ajouter à %1$s. Si la playlist n\'est pas la vôtre, vous ne pouvez pas la modifier.</string>
     <string name="remove_failed">Impossible de modifier %1$s. Réessayez dans un instant.</string>
     <string name="add_failed_permission">Votre clé n’a pas le droit d’effectuer cette modification. Reconnectez-la dans Réglages → Compte.</string>
@@ -200,7 +200,7 @@
     <string name="spotify_links_note">Les liens vers des titres, albums, playlists et artistes peuvent s’ouvrir ici. Android le demande une fois, sur son propre écran.</string>
     <string name="open_by_default">Ouvrir par défaut</string>
     <string name="web_api_expired_title">Session expirée</string>
-    <string name="web_api_expired_body">Reconnectez-vous pour voir les albums enregistrés et les artistes suivis.</string>
+    <string name="web_api_expired_body">Reconnectez-vous avec votre clé personnelle pour importer les écoutes récentes et afficher les descriptions des playlists.</string>
     <string name="web_api_expired_action">Se reconnecter</string>
     <string name="web_api_regrant">Accorder les autorisations manquantes</string>
     <string name="web_api_regrant_why">Fluidify a besoin de nouvelles autorisations. Reconnectez-vous pour les accorder.</string>
@@ -217,7 +217,7 @@
     <string name="onboarding_login_2">Le mot de passe ne s\'écrit que sur la page de Spotify : Fluidify ne le voit pas.</string>
     <string name="onboarding_login_done">Connexion effectuée</string>
     <string name="onboarding_key_title">2. Créez votre clé</string>
-    <string name="onboarding_key_intro">Facultatif. Une clé personnelle ajoute vos albums enregistrés, les artistes suivis et vos écoutes récentes. Elle est gratuite et se crée en quelques minutes.</string>
+    <string name="onboarding_key_intro">Avec une clé personnelle, Fluidify peut aussi importer vos écoutes récentes et afficher votre photo de profil et les descriptions de vos playlists. Elle est gratuite et se crée en quelques minutes.</string>
     <string name="onboarding_open_dashboard">Ouvrir le tableau de bord</string>
     <string name="onboarding_step_login">Connectez-vous avec le même compte Spotify.</string>
     <string name="onboarding_step_create">En haut à droite, appuyez sur « Create app ».</string>
@@ -341,7 +341,7 @@
     <string name="download_storage">Stockage</string>
     <string name="download_storage_used">%1$s occupés par les téléchargements</string>
     <string name="remove_all_downloads">Supprimer tous les téléchargements</string>
-    <string name="remove_all_downloads_confirm">Tous les téléchargements seront supprimés et les Titres likés ne seront plus téléchargés. Vos playlists restent.</string>
+    <string name="remove_all_downloads_confirm">Tous les téléchargements seront supprimés. Vos playlists restent.</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">Télécharger %1$d titre de %2$s ? Cela représente environ %3$s.</item>
         <item quantity="other">Télécharger %1$d titres de %2$s ? Cela représente environ %3$s.</item>
@@ -394,7 +394,7 @@
     <string name="widget_nothing_playing_hint">Ouvrez Fluidify et appuyez sur lecture</string>
     <string name="library_offline">Contenu téléchargé affiché.</string>
     <string name="library_offline_action">Réessayer</string>
-    <string name="library_needs_app">Ajoutez votre clé personnelle pour voir les artistes suivis et les albums enregistrés.</string>
+    <string name="library_needs_app">Spotify n’a pas envoyé la liste. Avec une clé personnelle, vous pouvez essayer autrement.</string>
     <string name="library_needs_app_action">Connecter</string>
 
     <!-- The watch companion. -->
@@ -487,7 +487,6 @@
     <string name="unknown">Inconnu</string>
     <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Ouvrir Fluidify</string>
-    <string name="widget_settings">Réglages du widget</string>
     <string name="update_channel">Canal de mise à jour</string>
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_beta">Bêta</string>

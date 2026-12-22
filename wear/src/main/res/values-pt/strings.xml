@@ -153,7 +153,7 @@
     <string name="song_options">Opções da música</string>
     <string name="not_updated">Não atualizado</string>
     <string name="retry">Tentar de novo</string>
-    <string name="headphone_picker_unavailable">Não foi possível abrir as configurações de Bluetooth</string>
+    <string name="headphone_picker_unavailable">Bluetooth não abriu</string>
     <string name="two_parts">%1$s · %2$s</string>
     <string name="percent_value">%1$d%%</string>
     <string name="quality_kbps">%1$d kbps</string>

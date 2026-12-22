@@ -141,7 +141,7 @@
     <string name="remove_from_liked">Remove from Liked Songs</string>
     <string name="no_playlists_in_account">No playlists in your account</string>
     <string name="track_cannot_be_added">This song cannot be added.</string>
-    <string name="connect_app_in_settings">Add your personal key on the phone, in Settings → Account.</string>
+    <string name="connect_app_in_settings">Spotify didn’t send the list. You can add your personal key on the phone, in Settings → Account.</string>
     <string name="add_failed">%1$s could not be added to. If the playlist is not yours, you cannot change it.</string>
     <string name="remove_failed">%1$s could not be changed. Try again in a moment.</string>
     <string name="add_failed_permission">Your key isn’t allowed to make this change. Reconnect it in Settings → Account.</string>
@@ -213,7 +213,7 @@
     <string name="spotify_links_note">Links to songs, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen.</string>
     <string name="open_by_default">Open by default</string>
     <string name="web_api_expired_title">Session expired</string>
-    <string name="web_api_expired_body">Sign in again to see saved albums and followed artists.</string>
+    <string name="web_api_expired_body">Your personal key needs a new sign-in to import recent plays and show playlist descriptions.</string>
     <string name="web_api_expired_action">Sign in again</string>
     <string name="web_api_regrant">Grant the missing permissions</string>
     <string name="web_api_regrant_why">Fluidify needs new permissions. Sign in again to grant them.</string>
@@ -232,7 +232,7 @@
     <string name="onboarding_login_2">You only ever type your password on Spotify’s own page: Fluidify never sees it.</string>
     <string name="onboarding_login_done">Signed in</string>
     <string name="onboarding_key_title">2. Create your key</string>
-    <string name="onboarding_key_intro">Optional. A personal key adds your saved albums, followed artists and recent plays. It’s free and takes a few minutes.</string>
+    <string name="onboarding_key_intro">With a personal key Fluidify can also import your recent plays and show your profile photo and playlist descriptions. It’s free and takes a few minutes.</string>
     <string name="onboarding_open_dashboard">Open the dashboard</string>
     <string name="onboarding_step_login">Sign in with the same Spotify account.</string>
     <string name="onboarding_step_create">Top right, press “Create app”.</string>
@@ -355,7 +355,7 @@
     <string name="download_storage">Storage</string>
     <string name="download_storage_used">%1$s used by downloads</string>
     <string name="remove_all_downloads">Delete all downloads</string>
-    <string name="remove_all_downloads_confirm">All downloads will be deleted and Liked Songs will stop downloading. Your playlists stay.</string>
+    <string name="remove_all_downloads_confirm">All downloads will be deleted. Your playlists stay.</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">Download %1$d song by %2$s? That is about %3$s.</item>
         <item quantity="other">Download %1$d songs by %2$s? That is about %3$s.</item>
@@ -398,7 +398,7 @@
     <string name="widget_nothing_playing_hint">Open Fluidify and press play</string>
     <string name="library_offline">Showing downloaded content.</string>
     <string name="library_offline_action">Try again</string>
-    <string name="library_needs_app">Add your personal key to see followed artists and saved albums.</string>
+    <string name="library_needs_app">Spotify didn’t send the list. With a personal key you can try another way.</string>
     <string name="library_needs_app_action">Connect</string>
 
     <!-- The watch companion. -->
@@ -489,7 +489,6 @@
     <string name="unknown">Unknown</string>
     <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Open Fluidify</string>
-    <string name="widget_settings">Widget settings</string>
     <string name="update_channel">Update channel</string>
     <string name="update_channel_stable">Stable</string>
     <string name="update_channel_beta">Beta</string>

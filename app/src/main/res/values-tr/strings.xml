@@ -135,7 +135,7 @@
     <string name="remove_from_liked">Beğenilen şarkılardan kaldır</string>
     <string name="no_playlists_in_account">Hesabında çalma listesi yok</string>
     <string name="track_cannot_be_added">Bu şarkı eklenemiyor.</string>
-    <string name="connect_app_in_settings">Kişisel anahtarını telefonda Ayarlar → Hesap bölümünden ekle.</string>
+    <string name="connect_app_in_settings">Spotify listeyi göndermedi. Kişisel anahtarını telefonda Ayarlar → Hesap bölümünden ekleyebilirsin.</string>
     <string name="add_failed">%1$s listesine eklenemedi. Liste senin değilse değiştiremezsin.</string>
     <string name="remove_failed">%1$s değiştirilemedi. Birazdan tekrar dene.</string>
     <string name="add_failed_permission">Anahtarının bu değişikliği yapma izni yok. Ayarlar → Hesap bölümünden yeniden bağla.</string>
@@ -207,7 +207,7 @@
     <string name="spotify_links_note">Parça, albüm, çalma listesi ve sanatçı bağlantıları burada açılabilir. Android bunu kendi ekranında bir kez sorar.</string>
     <string name="open_by_default">Varsayılan olarak aç</string>
     <string name="web_api_expired_title">Oturum sona erdi</string>
-    <string name="web_api_expired_body">Kaydedilen albümleri ve takip edilen sanatçıları görmek için yeniden giriş yap.</string>
+    <string name="web_api_expired_body">Son dinlediklerini içe aktarmak ve çalma listesi açıklamalarını görmek için kişisel anahtarınla yeniden giriş yap.</string>
     <string name="web_api_expired_action">Yeniden giriş yap</string>
     <string name="web_api_regrant">Eksik izinleri ver</string>
     <string name="web_api_regrant_why">Fluidify’ın yeni izinlere ihtiyacı var. Vermek için yeniden giriş yap.</string>
@@ -226,7 +226,7 @@
     <string name="onboarding_login_2">Şifreni yalnızca Spotify\'ın kendi sayfasına yazarsın: Fluidify onu hiç görmez.</string>
     <string name="onboarding_login_done">Giriş yapıldı</string>
     <string name="onboarding_key_title">2. Anahtarını oluştur</string>
-    <string name="onboarding_key_intro">İsteğe bağlı. Kişisel anahtar; kaydettiğin albümleri, takip ettiğin sanatçıları ve son dinlediklerini ekler. Ücretsizdir ve birkaç dakika sürer.</string>
+    <string name="onboarding_key_intro">Kişisel bir anahtarla Fluidify son dinlediklerini de içe aktarabilir, profil fotoğrafını ve çalma listesi açıklamalarını gösterebilir. Ücretsizdir ve birkaç dakika sürer.</string>
     <string name="onboarding_open_dashboard">Paneli aç</string>
     <string name="onboarding_step_login">Aynı Spotify hesabıyla giriş yap.</string>
     <string name="onboarding_step_create">Sağ üstte “Create app”e bas.</string>
@@ -349,7 +349,7 @@
     <string name="download_storage">Depolama</string>
     <string name="download_storage_used">İndirmeler %1$s kullanıyor</string>
     <string name="remove_all_downloads">Tüm indirmeleri sil</string>
-    <string name="remove_all_downloads_confirm">Tüm indirmeler silinecek ve Beğenilen Şarkılar artık indirilmeyecek. Çalma listelerin kalır.</string>
+    <string name="remove_all_downloads_confirm">Tüm indirmeler silinecek. Çalma listelerin kalır.</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">%2$s sanatçısından %1$d parça indirilsin mi? Yaklaşık %3$s.</item>
         <item quantity="other">%2$s sanatçısından %1$d parça indirilsin mi? Yaklaşık %3$s.</item>
@@ -400,7 +400,7 @@
     <string name="widget_nothing_playing_hint">Fluidify&#8217;ı aç ve oynata bas</string>
     <string name="library_offline">İndirilen içerik gösteriliyor.</string>
     <string name="library_offline_action">Yeniden dene</string>
-    <string name="library_needs_app">Takip edilen sanatçıları ve kaydedilen albümleri görmek için kişisel anahtarını ekle.</string>
+    <string name="library_needs_app">Spotify listeyi göndermedi. Kişisel anahtarla başka bir yoldan deneyebilirsin.</string>
     <string name="library_needs_app_action">Bağla</string>
 
     <!-- The watch companion. -->
@@ -491,7 +491,6 @@
     <string name="unknown">Bilinmiyor</string>
     <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Fluidify&#8217;ı aç</string>
-    <string name="widget_settings">Widget ayarları</string>
     <string name="update_channel">Güncelleme kanalı</string>
     <string name="update_channel_stable">Kararlı</string>
     <string name="update_channel_beta">Beta</string>

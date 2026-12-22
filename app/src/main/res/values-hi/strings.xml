@@ -135,7 +135,7 @@
     <string name="remove_from_liked">पसंद किए गए गानों से हटाएं</string>
     <string name="no_playlists_in_account">आपके खाते में कोई प्लेलिस्ट नहीं</string>
     <string name="track_cannot_be_added">यह गाना जोड़ा नहीं जा सकता।</string>
-    <string name="connect_app_in_settings">फ़ोन पर सेटिंग → खाता में अपनी निजी कुंजी जोड़ें।</string>
+    <string name="connect_app_in_settings">Spotify ने सूची नहीं भेजी। फ़ोन पर सेटिंग → खाता में अपनी निजी कुंजी जोड़ी जा सकती है।</string>
     <string name="add_failed">%1$s में नहीं जोड़ा जा सका। अगर प्लेलिस्ट आपकी नहीं है तो आप उसे बदल नहीं सकते।</string>
     <string name="remove_failed">%1$s को बदला नहीं जा सका। थोड़ी देर बाद फिर कोशिश करें।</string>
     <string name="add_failed_permission">आपकी कुंजी को यह बदलाव करने की अनुमति नहीं है। सेटिंग → खाता में इसे फिर से जोड़ें।</string>
@@ -207,7 +207,7 @@
     <string name="spotify_links_note">ट्रैक, ऐल्बम, प्लेलिस्ट और कलाकार के लिंक यहीं खुल सकते हैं। Android इसकी अनुमति अपनी स्क्रीन पर एक बार पूछता है।</string>
     <string name="open_by_default">डिफ़ॉल्ट रूप से खोलें</string>
     <string name="web_api_expired_title">सत्र समाप्त हो गया</string>
-    <string name="web_api_expired_body">सहेजे गए एल्बम और फ़ॉलो किए गए कलाकार देखने के लिए फिर से साइन इन करें।</string>
+    <string name="web_api_expired_body">हाल में सुने गए गाने आयात करने और प्लेलिस्ट के विवरण देखने के लिए निजी कुंजी से फिर साइन इन करें।</string>
     <string name="web_api_expired_action">फिर से साइन इन करें</string>
     <string name="web_api_regrant">गायब अनुमतियाँ दें</string>
     <string name="web_api_regrant_why">Fluidify को नई अनुमतियाँ चाहिए। उन्हें देने के लिए फिर से साइन इन करें।</string>
@@ -226,7 +226,7 @@
     <string name="onboarding_login_2">पासवर्ड आप सिर्फ़ Spotify के अपने पेज पर लिखते हैं: Fluidify उसे कभी नहीं देखता।</string>
     <string name="onboarding_login_done">लॉग इन हो गया</string>
     <string name="onboarding_key_title">2. अपनी कुंजी बनाएँ</string>
-    <string name="onboarding_key_intro">वैकल्पिक। निजी कुंजी से आपके सहेजे गए एल्बम, फ़ॉलो किए गए कलाकार और हाल में सुने गए गाने जुड़ जाते हैं। यह मुफ़्त है और कुछ ही मिनट लगते हैं।</string>
+    <string name="onboarding_key_intro">निजी कुंजी के साथ Fluidify हाल में सुने गए गाने भी आयात कर सकता है और आपकी प्रोफ़ाइल फ़ोटो व प्लेलिस्ट के विवरण दिखा सकता है। यह मुफ़्त है और कुछ ही मिनट लगते हैं।</string>
     <string name="onboarding_open_dashboard">डैशबोर्ड खोलें</string>
     <string name="onboarding_step_login">उसी Spotify खाते से लॉग इन करें।</string>
     <string name="onboarding_step_create">ऊपर दाईं ओर “Create app” दबाएँ।</string>
@@ -349,7 +349,7 @@
     <string name="download_storage">स्टोरेज</string>
     <string name="download_storage_used">डाउनलोड ने %1$s लिया</string>
     <string name="remove_all_downloads">सभी डाउनलोड मिटाएँ</string>
-    <string name="remove_all_downloads_confirm">सभी डाउनलोड मिटा दिए जाएँगे और पसंद किए गए गाने अब डाउनलोड नहीं होंगे। आपकी प्लेलिस्ट बनी रहेंगी।</string>
+    <string name="remove_all_downloads_confirm">सभी डाउनलोड मिटा दिए जाएँगे। आपकी प्लेलिस्ट बनी रहेंगी।</string>
     <plurals name="download_artist_confirm">
         <item quantity="one">%2$s का %1$d गाना डाउनलोड करें? लगभग %3$s।</item>
         <item quantity="other">%2$s के %1$d गाने डाउनलोड करें? लगभग %3$s।</item>
@@ -400,7 +400,7 @@
     <string name="widget_nothing_playing_hint">Fluidify खोलें और प्ले दबाएं</string>
     <string name="library_offline">डाउनलोड की गई सामग्री दिखाई जा रही है.</string>
     <string name="library_offline_action">फिर कोशिश करें</string>
-    <string name="library_needs_app">फ़ॉलो किए गए कलाकार और सहेजे गए एल्बम देखने के लिए अपनी निजी कुंजी जोड़ें।</string>
+    <string name="library_needs_app">Spotify ने सूची नहीं भेजी। निजी कुंजी से दूसरे तरीके से कोशिश की जा सकती है।</string>
     <string name="library_needs_app_action">जोड़ें</string>
 
     <!-- The watch companion. -->
@@ -491,7 +491,6 @@
     <string name="unknown">अज्ञात</string>
     <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Fluidify खोलें</string>
-    <string name="widget_settings">विजेट सेटिंग</string>
     <string name="update_channel">अपडेट चैनल</string>
     <string name="update_channel_stable">स्थिर</string>
     <string name="update_channel_beta">बीटा</string>

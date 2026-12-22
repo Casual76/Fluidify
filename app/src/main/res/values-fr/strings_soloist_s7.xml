@@ -26,7 +26,7 @@
     </plurals>
     <string name="soloist_guide_key_failed">Impossible d’enregistrer la clé. Réessayez.</string>
     <string name="soloist_dj_failed">Le DJ n’a pas démarré. Réessayez.</string>
-    <string name="jam_no_soloist">Cette Jam nécessite Soloist sur cet appareil.</string>
+    <string name="jam_no_soloist">Une Jam nécessite Soloist sur cet appareil.</string>
     <string name="jam_scan_failed">Le lecteur de codes de Google ne s’est pas ouvert.</string>
     <string name="jam_scan_installing">Google Play prépare le lecteur de codes : réessayez dans un instant.</string>
     <string name="soloist_guide_key_account_refused">Clé non enregistrée. Reconnectez-vous à Spotify et réessayez.</string>

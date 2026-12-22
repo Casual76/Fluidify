@@ -10,10 +10,10 @@
     <string name="wf_i10_search_category_empty">%1$s: “%2$s” için sonuç yok.</string>
     <string name="wf_i10_cancel_wait">Girişi iptal et</string>
     <string name="wf_i10_web_api_title">Kişisel anahtar</string>
-    <string name="wf_i10_web_api_explainer">İsteğe bağlı: kaydedilen albümleri, takip edilen sanatçıları ve son dinlenenleri ekler. Spotify’ın geliştirici sitesinde bir uygulama oluştur ve Client ID’sini buraya yapıştır.</string>
+    <string name="wf_i10_web_api_explainer">İsteğe bağlı: son dinlenenlerin içe aktarılmasını ve çalma listesi açıklamalarının gösterilmesini sağlar. Spotify’ın geliştirici sitesinde bir uygulama oluştur ve Client ID’sini buraya yapıştır.</string>
     <string name="wf_i10_same_account">Dinlemek için kullandığın Spotify hesabının aynısını kullan.</string>
     <string name="wf_i10_open_dashboard">Geliştirici sitesini aç</string>
-    <string name="wf_i10_artist_requirement">Bu sanatçı sayfası kişisel anahtarını gerektiriyor. Anahtarı buraya aynı Spotify hesabıyla bağla, sonra sanatçıyı aç.</string>
+    <string name="wf_i10_artist_requirement">Kişisel anahtarını buraya aynı Spotify hesabıyla bağla, sonra sanatçıyı aç.</string>
     <string name="wf_i10_artist_failed">Bu sanatçı açılamadı. Tekrar dene.</string>
     <string name="wf_i10_open_artist">Sanatçıyı aç</string>
     <string name="wf_i10_identity_mismatch">Farklı bir Spotify hesabını yetkilendirdin. Anahtarını dinlemek için kullandığın hesapla yeniden bağla.</string>

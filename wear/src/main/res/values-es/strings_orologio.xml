@@ -10,13 +10,13 @@
     <string name="orologio_no_volume">Este dispositivo no permite ajustar el volumen</string>
     <string name="orologio_no_other_devices">No hay otros dispositivos</string>
     <string name="orologio_preparing">Preparando</string>
-    <string name="orologio_drop_title">¿Borrar del reloj?</string>
+    <string name="orologio_drop_title">¿Eliminar del reloj?</string>
     <plurals name="orologio_drop_text">
         <item quantity="one">%1$d canción ya descargada</item>
         <item quantity="many">%1$d canciones ya descargadas</item>
         <item quantity="other">%1$d canciones ya descargadas</item>
     </plurals>
-    <string name="orologio_drop_confirm">Borrar</string>
+    <string name="orologio_drop_confirm">Eliminar</string>
     <string name="orologio_unlike_question">¿Quitar el Me gusta?</string>
     <string name="orologio_on_phone_choice">Se elige en el teléfono</string>
     <!-- Names of rows and switches that fit a 192 dp watch at large text: two lines, no word broken. -->
