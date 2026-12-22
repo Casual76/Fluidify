@@ -36,6 +36,8 @@ data class MediaCandidate(
     // Only the local renderer can attest no media item and no pending PLAY. UNKNOWN alone
     // (buffering, stopped, missing controller state, remote output) is never this evidence.
     val knownEmptyLocal: Boolean = false,
+    /** Grows with each command that the person gives to our own player, whichever player that is. */
+    val commandRevision: Long = 0,
 )
 
 /** Phone stream observation only: domain identifies the selected pair lifetime, not a media route. */
@@ -92,6 +94,7 @@ class MediaRuntimeCore(
     private var tickFollowsRamp = false
     private var previous: MediaCandidate? = null
     private var wasPaused = false
+    private var commandsSeen: Long? = null
     // Two facts that no pause or manual command changes, unlike the reasons of a pause: when the
     // detector last heard the voice, and that the pair plays from another device.
     private var voiceAt: Long? = null
@@ -203,6 +206,9 @@ class MediaRuntimeCore(
         onPlaying(playing)
         if (c?.playback == Playback.PAUSED) wasPaused = true
         else if (playing && wasPaused) { wasPaused = false; audioElsewhere = false; onResumed() }
+        val commands = c?.takeIf { it.local }?.commandRevision
+        val commanded = commands != null && commandsSeen != null && commands != commandsSeen
+        if (commands != null) commandsSeen = commands
         coordinator.onMedia(MediaSnapshot(s, ++sequence, c?.target,
             c?.playback ?: Playback.UNKNOWN, c?.volume, c?.let(::allowed) == true,
             c != null, c?.routedToPair == true, c?.callActive == true,
@@ -212,7 +218,7 @@ class MediaRuntimeCore(
             c?.evidence ?: MediaEvidence.LOCAL_CORROBORATED,
             settings.automationsEnabled && settings.otherAppsEnabled,
             c?.correlatedPauseEffect, c?.correlatedVolumeEffect,
-            c?.routeEvidence ?: RouteEvidence.UNAVAILABLE), input)
+            c?.routeEvidence ?: RouteEvidence.UNAVAILABLE, commanded), input)
         settleVolume()
         publishRetention()
         scheduleTick()
@@ -468,7 +474,7 @@ class MediaRuntimeCore(
         onVolume(null)
         onPlaying(false)
         wasPaused = false
-        voiceAt = null; audioElsewhere = false
+        voiceAt = null; audioElsewhere = false; commandsSeen = null
         targetAliases.clear()
         trace.observe(QualificationEvent(QualificationStep.MEDIA_CLOSE, QualificationPhase.COMPLETED))
     }

@@ -128,6 +128,7 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         earManualOverride = true
         abandonTransportEffects()
         reasons.clear()
+        pauseWhenLoaded = null
     }
 
     /**
@@ -208,7 +209,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             lastKnownPlayback = null; pauseWhenLoaded = null
         }
         if (snapshot.playback != Playback.UNKNOWN) lastKnownPlayback = snapshot.playback
-        if (snapshot.playback == Playback.PAUSED || pauseWhenLoaded?.let { clock.nowMillis() >= it } == true) pauseWhenLoaded = null
+        // What they ask for now is not what was loading when the audio left.
+        if (snapshot.personCommand || snapshot.playback == Playback.PAUSED || pauseWhenLoaded?.let { clock.nowMillis() >= it } == true) pauseWhenLoaded = null
         // A manual-play attestation must be latched even on a snapshot that is not
         // (or no longer) eligible: the override is exactly what invalidated it. A pending
         // PAUSE attests only once dispatched: a fenced queued effect never reached the player.

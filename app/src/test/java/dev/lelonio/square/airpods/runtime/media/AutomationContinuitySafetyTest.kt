@@ -618,6 +618,21 @@ class AutomationContinuitySafetyTest {
             assertEquals("its own kind of pause", listOf(MediaAction.PAUSE), r.actions())
         }
     }
+    /** B-10: after the loss they choose another song: that one plays. */
+    @Test fun aSongChosenByHandAfterTheLossIsNotPaused() {
+        for (nod in listOf(false, true)) {
+            val r = Rig(false)
+            r.core.ear(EarState.BOTH); r.queue.drain()
+            r.env.main = r.env.main.copy(playback = Playback.UNKNOWN); r.observe()
+            r.core.audioMoved(); r.queue.drain()
+            r.now += 10_000
+            if (nod) assertTrue(r.core.gesture(AirPodsMediaGesture.NEXT))
+            else r.env.main = r.env.main.copy(commandRevision = 1, transportRevision = 1)
+            r.observe()
+            r.env.main = r.env.main.copy(playback = Playback.PLAYING, transportRevision = 9); r.observe(); r.observe()
+            assertTrue("nod=$nod", r.actions().isEmpty())
+        }
+    }
     @Test fun aPlayerThatHadStoppedIsNotPausedWhenThePersonStartsIt() {
         for (longAfter in listOf(false, true)) {
             val r = Rig(false)

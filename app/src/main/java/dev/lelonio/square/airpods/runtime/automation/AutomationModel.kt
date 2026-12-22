@@ -86,6 +86,9 @@ data class MediaSnapshot(
     val correlatedPauseEffect: Long? = null,
     val correlatedVolumeEffect: Long? = null,
     val routeEvidence: RouteEvidence = RouteEvidence.UNAVAILABLE,
+    /** The person gave a command to our own player since the last read: play, a skip, another song.
+     * [transportOverride] also covers what the player does by itself, a next track included. */
+    val personCommand: Boolean = false,
 )
 
 enum class MediaAction { PAUSE, PLAY, SET_VOLUME }

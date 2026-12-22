@@ -218,22 +218,25 @@ internal class PlaybackAirPodsProvider(
         }
         revokeTransport(); signal()
     }
+    /** Only what reaches the player through its session, or a gesture: what the player does by
+     * itself, or the app on its behalf, also calls [manualTransport]. */
+    private fun personCommand() { personCommands++; manualTransport() }
     val sessionPlayer: Player = object : ForwardingPlayer(raw) {
-        override fun play() { manualTransport(); super.play() }
-        override fun pause() { manualTransport(); super.pause() }
-        override fun setPlayWhenReady(value: Boolean) { manualTransport(); super.setPlayWhenReady(value) }
-        override fun stop() { manualTransport(); super.stop() }
+        override fun play() { personCommand(); super.play() }
+        override fun pause() { personCommand(); super.pause() }
+        override fun setPlayWhenReady(value: Boolean) { personCommand(); super.setPlayWhenReady(value) }
+        override fun stop() { personCommand(); super.stop() }
         override fun setVolume(value: Float) { revokeVolume(); signal(); super.setVolume(value) }
-        override fun seekTo(positionMs: Long) { manualTransport(); super.seekTo(positionMs) }
-        override fun seekTo(index: Int, positionMs: Long) { manualTransport(); super.seekTo(index, positionMs) }
-        override fun seekBack() { manualTransport(); super.seekBack() }
-        override fun seekForward() { manualTransport(); super.seekForward() }
-        override fun seekToDefaultPosition() { manualTransport(); super.seekToDefaultPosition() }
-        override fun seekToDefaultPosition(index: Int) { manualTransport(); super.seekToDefaultPosition(index) }
-        override fun seekToNext() { manualTransport(); super.seekToNext() }
-        override fun seekToPrevious() { manualTransport(); super.seekToPrevious() }
-        override fun seekToNextMediaItem() { manualTransport(); super.seekToNextMediaItem() }
-        override fun seekToPreviousMediaItem() { manualTransport(); super.seekToPreviousMediaItem() }
+        override fun seekTo(positionMs: Long) { personCommand(); super.seekTo(positionMs) }
+        override fun seekTo(index: Int, positionMs: Long) { personCommand(); super.seekTo(index, positionMs) }
+        override fun seekBack() { personCommand(); super.seekBack() }
+        override fun seekForward() { personCommand(); super.seekForward() }
+        override fun seekToDefaultPosition() { personCommand(); super.seekToDefaultPosition() }
+        override fun seekToDefaultPosition(index: Int) { personCommand(); super.seekToDefaultPosition(index) }
+        override fun seekToNext() { personCommand(); super.seekToNext() }
+        override fun seekToPrevious() { personCommand(); super.seekToPrevious() }
+        override fun seekToNextMediaItem() { personCommand(); super.seekToNextMediaItem() }
+        override fun seekToPreviousMediaItem() { personCommand(); super.seekToPreviousMediaItem() }
     }
     private val listener = object : Player.Listener {
         // Media3 batches onEvents after its synchronous position callbacks. Every position
@@ -355,6 +358,7 @@ internal class PlaybackAirPodsProvider(
             routeEvidence = if (routeId == null) RouteEvidence.UNAVAILABLE
                 else if (evidence.historical) RouteEvidence.LOCAL_HISTORICAL_RENDERER else RouteEvidence.LOCAL_RENDERER,
             transportRevision = transportRevision, volumeRevision = volumeRevision,
+            commandRevision = personCommands,
             // A controller's UNKNOWN is otherwise ambiguous. Only this local producer knows
             // that no item exists and no PLAY is pending; remote and buffering stay contenders.
             knownEmptyLocal = !remote && !playing && !raw.playWhenReady && raw.mediaItemCount == 0,
@@ -441,7 +445,7 @@ internal class PlaybackAirPodsProvider(
     }
     override fun gesture(target: MediaTarget, action: AirPodsMediaGesture): Boolean {
         if (!valid(target)) return false
-        manualTransport()
+        personCommand()
         return runCatching {
             when (action) {
                 AirPodsMediaGesture.NEXT -> {
@@ -476,5 +480,9 @@ internal class PlaybackAirPodsProvider(
         handler.removeCallbacksAndMessages(null)
         evidence.invalidate(); observers.clear()
     }
-    companion object { private var nextGeneration = 1L }
+    companion object {
+        private var nextGeneration = 1L
+        /** Shared by all players: another song can also mean another player. Main thread only. */
+        private var personCommands = 0L
+    }
 }
