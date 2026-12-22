@@ -423,6 +423,9 @@ class SoloistPlayer(
     )
     private var left: Left? = null
 
+    /** The wait for the network was on when a call or an alarm came: it goes on after it (A2-7). */
+    private var waitedBefore = false
+
     /** The last step asked of Soloist's own queue, until Soloist says it is there: its row, and the song. */
     private class Step(val row: Int, val uri: String)
     private var lastStep: Step? = null
@@ -1009,6 +1012,7 @@ class SoloistPlayer(
         lastStep = null
         stop = null
         left = null
+        waitedBefore = false
         resume = null
         blockedAt = null
         awaitingPause = false
@@ -1976,6 +1980,7 @@ class SoloistPlayer(
     private fun pauseLocally(manual: Boolean) {
         val interrupted = starting
         retireStart()
+        waitedBefore = !manual && (starved || waitingForNetwork || waitedBefore)
         starved = false
         stop = null
         lastStep = null
@@ -2015,6 +2020,13 @@ class SoloistPlayer(
 
     fun resumeAfterFocusLoss() {
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId ?: run { focus?.abandon(); return }
+        // Nothing was in memory before the call, and the network may have come back during it: the wait takes it from
+        // here, asks the account, and has the song played as a Play pressed here would (A2-7).
+        if (waitedBefore) {
+            waitedBefore = false
+            waitInstead(blockedAt?.takeIf { it.uri == uri }?.at)
+            return
+        }
         beginResume(uri, blockedAt?.takeIf { it.uri == uri }?.at, manual = false)
         invalidateState()
     }
@@ -2265,6 +2277,7 @@ class SoloistPlayer(
         }
         resume = null
         stop = null // whoever's it was, this Play is after it
+        waitedBefore = false
         awaitingPause = false
         engine.cancelPendingPause()
         lastTransport = true
@@ -2573,6 +2586,7 @@ class SoloistPlayer(
         stop = null
         left = null
         lastStep = null
+        waitedBefore = false
         plan = null
         managed = false
         playedContext = null

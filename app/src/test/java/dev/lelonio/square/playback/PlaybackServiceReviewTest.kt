@@ -2686,6 +2686,32 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
+    @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
+        networkIs(nothing)
+        soloistSays("buffering", at = 70_000)
+        pass(3, sounding = false)
+        assertWaiting()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        networkIs(mobile)
+        soloistSays("idle", at = 70_000)
+        pass(10, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        pumpUntil {
+            main.idleFor(Duration.ofMillis(20))
+            soloistSays("idle", at = 70_000)
+            requests.isNotEmpty()
+        }
+        val request = requests.poll()!!
+        assertEquals(tracks[1].uri, request.uris[request.index])
+        assertEquals(70_000L, request.positionMs)
+    }
+
     /** A2-10: four seconds before its end a song is not over: it waits, and is heard to the end. */
     @Test fun aSongSecondsFromItsEndIsNotLeftForTheNext() = leavingHome {
         networkIs(nothing)
