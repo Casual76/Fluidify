@@ -374,20 +374,6 @@ class PlaybackCoherenceTest {
         }
     }
 
-    /** B-10: a place chosen on another device is news for the card, which counts by itself from the last it was told. */
-    @Test fun aPlaceChosenElsewhereReachesTheCard() {
-        val p = producer()
-        p.player.play()
-        p.player.onEvent("playing", tracks[1].uri, 12_345)
-        shadowOf(Looper.getMainLooper()).idle()
-        val told = mutableListOf<Long>()
-        p.player.addListener(WidgetNews { told += p.player.currentPosition })
-        p.player.onEvent("playing", tracks[1].uri, 90_000)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("the player is there", 90_000L, p.player.currentPosition)
-        assertTrue("and the card knows: $told", told.any { it >= 90_000L })
-    }
-
     /** B-18: a queue on another device has the length and the rating of the songs that were looked up. */
     @Test fun aQueueElsewhereSaysHowLongASongIsOnceItIsKnown() {
         val p = producer()

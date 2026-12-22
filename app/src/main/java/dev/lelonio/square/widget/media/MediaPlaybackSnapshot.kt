@@ -58,6 +58,12 @@ data class MediaPlaybackSnapshot(
     return copy(positionMs = (positionMs + gone).coerceAtMost(end), lastPositionUpdateTimeMs = nowMs)
   }
 
+  /** How long until the song's end at [nowMs], in the phone's time and not in the song's; for ever when nobody knows. */
+  fun leftAt(nowMs: Long): Long {
+    if (durationMs <= 0L || playbackSpeed <= 0f) return Long.MAX_VALUE
+    return kotlin.math.ceil((durationMs - at(nowMs).positionMs).coerceAtLeast(0L) / playbackSpeed.toDouble()).toLong()
+  }
+
   /** Stable identity used to reject late artwork and cache entries from another track. */
   val trackKey: String
     get() {

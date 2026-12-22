@@ -152,6 +152,36 @@ class Lettore2112WidgetTest {
         assertNull("gone with the queue", NowPlayingWidgetBridge.lastSong(app))
     }
 
+    /** Just enough of a player to tell the card about. */
+    private fun player(positionMs: Long, durationMs: Long, state: Int = androidx.media3.common.Player.STATE_READY) =
+        object : androidx.media3.common.SimpleBasePlayer(android.os.Looper.getMainLooper()) {
+            override fun getState(): State = State.Builder()
+                .setAvailableCommands(androidx.media3.common.Player.Commands.Builder().addAllCommands().build())
+                .setPlaylist(listOf(MediaItemData.Builder("one").setDurationUs(durationMs * 1_000)
+                    .setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("one").setMediaMetadata(
+                        androidx.media3.common.MediaMetadata.Builder().setTitle("Marea").setArtist("Luma").build()).build()).build()))
+                .setPlayWhenReady(true, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                .setPlaybackState(state).setContentPositionMs(positionMs).build()
+        }
+
+    private val told get() = org.robolectric.util.ReflectionHelpers.getField<MediaPlaybackSnapshot>(NowPlayingWidgetBridge, "last")
+
+    /** B-5: at the end of the song its clock stops too, whether or not somebody says that it is over. */
+    @Test fun theClockStopsWithTheSong() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(app))
+            .createWidget(NowPlayingWidget::class.java, R.layout.widget_media_controls)
+        NowPlayingWidgetBridge.push(app, player(positionMs = 59_000, durationMs = 60_000))
+        assertTrue(told.clockRuns)
+        // The card is drawn and followed on other threads, in real time; the phone's clock is the test's.
+        SystemClock.sleep(1_200)
+        val until = System.nanoTime() + 5_000_000_000L
+        while (told.clockRuns && System.nanoTime() < until) Thread.sleep(50)
+        assertFalse("the song is over and its clock goes on", told.clockRuns)
+        assertEquals(60_000L, told.positionMs)
+        assertEquals("01:00 / 01:00", inflate(told).findViewById<TextView>(R.id.media_widget_time).text.toString())
+    }
+
     /** G2-31. */
     @Test fun aButtonThatDoesNothingLooksIt() {
         val root = inflate(song(cover(Color.DKGRAY)).copy(canSkipNext = false))

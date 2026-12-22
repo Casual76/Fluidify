@@ -89,9 +89,13 @@ class PlaybackService : MediaLibraryService() {
      */
     private val outsideListener = object : androidx.media3.common.Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
+            // A place in the song nobody waited for, whoever chose it: everything else may be as it was, and the
+            // card counts by itself from the last place it was told (B-4).
+            if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) pushWidget(anyway = true)
+            else if (events.containsAny(Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
-                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) pushWidget()
+                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_AVAILABLE_COMMANDS_CHANGED)) pushWidget()
         }
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = redrawButtons()
         override fun onRepeatModeChanged(repeatMode: Int) = redrawButtons()
@@ -99,15 +103,34 @@ class PlaybackService : MediaLibraryService() {
 
     private var widgetKey: List<Any?>? = null
 
-    /** Drawn again only for something it shows: Soloist and the covers change the timeline many times a song. */
-    private fun pushWidget() {
+    /**
+     * Drawn again only for something it shows: Soloist and the covers change the timeline many times a song. Or
+     * [anyway], for the one thing that is not in the key, since it changes all the time: where the song is.
+     */
+    private fun pushWidget(anyway: Boolean = false) {
         val key = listOf(player.currentMediaItem?.mediaId, player.mediaMetadata.title, player.mediaMetadata.artist,
             player.mediaMetadata.artworkUri, player.playWhenReady, player.isPlaying, player.playbackState,
-            player.hasNextMediaItem(), player.hasPreviousMediaItem())
-        if (key == widgetKey) return
+            player.hasNextMediaItem(), PreviousSong.available(player), player.duration, player.playbackParameters.speed,
+            player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
+            player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+        if (!anyway && key == widgetKey) return
         widgetKey = key
         runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) }
             .onFailure { android.util.Log.w(TAG, "widget not told: ${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * Soloist says nothing of a new place, and Media3 cannot tell: it asks him where the song is and where it was in one
+     * breath. A song on repeat that has started over and a place chosen on a PC are seen from here, by looking.
+     */
+    private fun keepWidgetClock() {
+        if (dev.lelonio.square.widget.media.NowPlayingWidgetBridge.isAstray(player)) pushWidget(anyway = true)
+    }
+
+    /** The player is going and nobody will tell the card anything more: left as it was, it went on counting (B-5). */
+    private fun stillWidget() {
+        runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.still(this, player) }
+            .onFailure { android.util.Log.w(TAG, "widget not stopped: ${it.javaClass.simpleName}") }
     }
 
     /** One pair for the shade and for the car; see [MediaBrowseTree.layoutFor]. */
@@ -203,8 +226,9 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(idleActivityListener)
         player.addListener(requestOwnershipListener)
         player.addListener(outsideListener)
-        // An empty player on its way to a queue is no news, and would blank a widget that is right.
-        if (player.mediaItemCount > 0) pushWidget()
+        // An empty player on its way to a queue is no news, and would blank a widget that is right. Any other has
+        // a place of its own, even in the same song.
+        if (player.mediaItemCount > 0) pushWidget(anyway = true)
         redrawButtons()
         nativeIntentBinding = (player as? LibrespotPlayer)?.observeAirPodsCommands { playbackRevision++ }
         val bridge = PlaybackAirPodsProvider(this, player,
@@ -1519,6 +1543,7 @@ class PlaybackService : MediaLibraryService() {
                 val step = if (front.stopInDoubt != null) SoloistSilence.Step.NOTHING else found
                 if (step == SoloistSilence.Step.LEAVE || step == SoloistSilence.Step.WAIT && !network) front.goToAwaitedSong()
                 front.waitingForNetwork = step == SoloistSilence.Step.WAIT
+                keepWidgetClock()
                 // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
                 leavingUnanswered = step == SoloistSilence.Step.LEAVE && !copy && !accountSaidSince(gapAt)
                 noteWaiting()
@@ -3520,9 +3545,11 @@ class PlaybackService : MediaLibraryService() {
         detachAirPodsPlayer()
         native?.stopMirroring()
         pauseAllPlayersAndStopSelf()
+        stillWidget()
     }
 
     override fun onDestroy() {
+        stillWidget()
         abortSoloistTrial()
         soloistChanges.close()
         runCatching { soloistLink.release() }

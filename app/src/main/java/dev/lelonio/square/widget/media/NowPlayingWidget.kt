@@ -151,11 +151,34 @@ object NowPlayingWidgetBridge {
     }
 
     /** Called from the service's own player listener. */
-    fun push(context: Context, player: Player) {
+    fun push(context: Context, player: Player) = render(context, read(context, player))
+
+    /**
+     * The same song where it is, not playing any more: for a player on its way out, which nobody listens to (B-5).
+     * With nothing in it any more, the card stays on what it was told last, as far on as it has counted.
+     */
+    internal fun still(context: Context, player: Player) {
+        val told = last ?: return
+        if (told.availability != MediaPlaybackAvailability.Active) return
+        val now = if (player.mediaItemCount > 0) read(context, player) else told.at(android.os.SystemClock.elapsedRealtime())
+        render(context, now.copy(isPlaying = false, isBuffering = false, playbackSpeed = 0f,
+            artwork = told.artwork.takeIf { told.artworkUri == now.artworkUri }))
+    }
+
+    /** Whether the card is counting from a place where the song is not any more. */
+    internal fun isAstray(player: Player): Boolean {
+        val told = last ?: return false
+        if (told.availability != MediaPlaybackAvailability.Active || told.mediaId != player.currentMediaItem?.mediaId ||
+            player.playbackState == Player.STATE_BUFFERING) return false
+        val counted = told.at(android.os.SystemClock.elapsedRealtime()).positionMs
+        return kotlin.math.abs(counted - player.currentPosition.coerceAtLeast(0L)) > ASTRAY_MS
+    }
+
+    private fun read(context: Context, player: Player): MediaPlaybackSnapshot {
         val metadata = player.mediaMetadata
         val hasItem = player.currentMediaItem != null
         val artworkUri = if (hasItem) metadata.artworkUri?.toString().orEmpty() else ""
-        val snapshot = MediaPlaybackSnapshot(
+        return MediaPlaybackSnapshot(
             availability = if (hasItem) {
                 MediaPlaybackAvailability.Active
             } else {
@@ -182,7 +205,6 @@ object NowPlayingWidgetBridge {
             // What the clock on the card runs at: nothing while the song is being fetched.
             playbackSpeed = if (player.isPlaying) player.playbackParameters.speed else 0f,
         )
-        render(context, snapshot)
     }
 
     /**
@@ -265,20 +287,24 @@ object NowPlayingWidgetBridge {
      * The time next to it needs nobody: it is the system's own clock, and counts in the launcher. A bar has no
      * such thing, so it is written again every [BAR_STEP_MS], from the position last heard and the time gone
      * by, without asking the player. Only with the screen on, and only for as long as the card shows this song.
+     *
+     * The last step is as long as what is left, and stops the clock with the bar, screen on or off: left to itself it
+     * counted past the end of the song whenever nobody said that it was over (B-5).
      */
     private suspend fun followSong(app: Context, from: MediaPlaybackSnapshot, token: Long) {
         val power = app.getSystemService(android.os.PowerManager::class.java)
         while (true) {
-            delay(BAR_STEP_MS)
-            if (power?.isInteractive == false) continue
+            delay(minOf(BAR_STEP_MS, from.leftAt(android.os.SystemClock.elapsedRealtime())))
+            val over = from.leftAt(android.os.SystemClock.elapsedRealtime()) == 0L
+            if (!over && power?.isInteractive == false) continue
             synchronized(renderLock) {
                 if (!artworkEpoch.isCurrent(token)) return
                 val ids = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, NowPlayingWidget::class.java))
                 if (ids.isEmpty()) return
-                val now = from.at(android.os.SystemClock.elapsedRealtime())
+                val now = from.at(android.os.SystemClock.elapsedRealtime()).let { if (over) it.copy(playbackSpeed = 0f) else it }
                 last = now
                 MediaWidgetUpdater.update(app, ids, now, widgetSettings(app))
-                if (now.durationMs > 0L && now.positionMs >= now.durationMs) return
+                if (over) return
             }
         }
     }
@@ -409,6 +435,8 @@ object NowPlayingWidgetBridge {
 
     /** How often the bar is written again while a song goes. */
     private const val BAR_STEP_MS = 20_000L
+    /** How far from the song the card may count: more than the player's own corrections, less than anybody sees. */
+    private const val ASTRAY_MS = 1_500L
     private const val COVER_PX = 512
     private const val COVER_TIMEOUT_MS = 5_000L
     private const val CONNECT_TIMEOUT_MS = 4_000L
