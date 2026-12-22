@@ -21,7 +21,7 @@ import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.QueueWindow
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.ui.common.WatchList
-import dev.antigravity.fluidengine.wear.components.failedItem
+import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
 
@@ -53,7 +53,7 @@ fun QueueScreen(
     WatchList(title = stringResource(R.string.queue)) {
         val current = window
         when {
-            current == null && failed -> failedItem(failedText, retryText) { attempt++ }
+            current == null && failed -> failedRow(failedText, retryText) { attempt++ }
             current == null -> loadingItem(loadingText)
             current.items.isEmpty() -> noticeItem(emptyText)
             else -> {

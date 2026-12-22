@@ -271,11 +271,8 @@ class PhoneLink(
         if (!hello.wantsReply) state.confirmAirPodsBatteryContact(hello.sentAtEpochMs, fromNode)
         nodeId = fromNode
         _phone.value = hello
-        // The phone handles updates while it is around; see WatchSelfUpdateWorker.
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(dev.pampa.fluidify.wear.update.WatchSelfUpdateWorker.KEY_PHONE_SEEN, System.currentTimeMillis())
-            .apply()
-        // And what it decided for that updater's own checks: whether, and on which release line.
+        // The phone handles updates while it is around (see WatchSelfUpdateWorker), and says what it
+        // decided for that updater's own checks: whether, and on which release line.
         dev.pampa.fluidify.wear.update.AutoUpdatePrefs.onHeard(context)
         dev.pampa.fluidify.wear.update.AutoUpdatePrefs.onHello(context, fromNode, hello)
         answerWatch?.cancel()

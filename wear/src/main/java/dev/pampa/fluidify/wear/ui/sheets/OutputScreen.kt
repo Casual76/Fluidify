@@ -25,10 +25,10 @@ import dev.pampa.fluidify.wear.playback.PlaybackControls
 import dev.pampa.fluidify.wear.protocol.DeviceList
 import dev.pampa.fluidify.wear.standalone.LocalOutput
 import dev.pampa.fluidify.wear.ui.common.WatchList
-import dev.antigravity.fluidengine.wear.components.failedItem
+import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
-import dev.antigravity.fluidengine.wear.components.staleItem
+import dev.pampa.fluidify.wear.ui.common.staleRow
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import dev.pampa.fluidify.wear.ui.player.deviceIcon
 import kotlin.math.roundToInt
@@ -111,10 +111,10 @@ fun OutputScreen(
         val current = list
         item { ListSubHeader { Text(stringResource(R.string.other_devices)) } }
         when {
-            current == null && failed -> failedItem(failedText, retryText) { attempt++ }
+            current == null && failed -> failedRow(failedText, retryText) { attempt++ }
             current == null -> loadingItem(loadingText)
             else -> {
-                if (failed) staleItem(notUpdated, retryText, refresh)
+                if (failed) staleRow(notUpdated, retryText, refresh)
                 val others = current.devices.filter { it.id != watchConnectId }
                 if (others.isEmpty()) noticeItem(noOthers)
                 others.forEach { device ->

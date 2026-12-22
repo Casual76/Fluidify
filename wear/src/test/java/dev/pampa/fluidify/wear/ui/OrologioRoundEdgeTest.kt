@@ -16,10 +16,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -43,6 +46,8 @@ import dev.pampa.fluidify.wear.ui.browse.SectionScreen
 import dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen
 import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.pampa.fluidify.wear.ui.common.WatchRow
+import dev.pampa.fluidify.wear.ui.common.failedRow
+import dev.pampa.fluidify.wear.ui.common.staleRow
 import dev.pampa.fluidify.wear.ui.more.CellularScreen
 import dev.pampa.fluidify.wear.ui.more.MoreScreen
 import dev.pampa.fluidify.wear.ui.player.UnlikeDialog
@@ -214,6 +219,21 @@ class OrologioRoundEdgeTest(private val size: Int, private val scale: Float) {
         compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.2f, durationMillis = 800) }
         compose.waitForIdle()
         assertTrue(texts().none { layout(it).layoutInput.text.text == "Titolo" && it.boundsInRoot.top > size * 2 * 0.05f })
+    }
+
+    /** The two rows that ask again are as tall as a thumb with no icon beside them too (second review, 8). */
+    @Test fun askingAgainIsAThumbHigh() {
+        var asked = 0
+        show { WatchList("Titolo") { staleRow("Vecchio", "Di nuovo") { asked++ }; failedRow("Non arriva", "Riprova") { asked++ } } }
+        for (name in listOf("Vecchio", "Riprova")) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
+            compose.waitForIdle()
+            val row = compose.onNodeWithText(name).fetchSemanticsNode()
+            // Its own height: the round edge draws a row smaller, and that is not the row's doing.
+            assertTrue("$name is ${row.layoutInfo.height / 2f} dp high", row.layoutInfo.height >= 48 * 2)
+            compose.onNodeWithText(name).performClick()
+        }
+        assertEquals(2, asked)
     }
 
     @Test fun g3b_14_aListOpensOnItsTitleWhenThePhoneDoesNotAnswer() {

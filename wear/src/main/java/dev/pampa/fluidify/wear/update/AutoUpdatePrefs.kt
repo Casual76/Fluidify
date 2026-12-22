@@ -94,11 +94,18 @@ internal object AutoUpdatePrefs {
 
     /** No phone with Fluidify is to be found, or none has been heard for a week. */
     fun phoneIsGone(context: Context, status: LinkStatus, nowMs: Long = System.currentTimeMillis()): Boolean =
-        status == LinkStatus.NOT_FOUND || (status != LinkStatus.CONNECTED && nowMs - lastHeard(context, nowMs) > GONE_MS)
+        status == LinkStatus.NOT_FOUND || (status != LinkStatus.CONNECTED && nowMs - lastHeard(context, never = nowMs) > GONE_MS)
+
+    /** Whether a phone has been heard in the last week, by a hello or by its music alone; never heard, no. */
+    fun phoneHeardLately(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean =
+        nowMs - lastHeard(context, never = 0) < GONE_MS
 
     /** A watch updated from before [KEY_HEARD] has the last hello to go by. */
-    private fun lastHeard(context: Context, nowMs: Long): Long =
-        prefs(context).let { it.getLong(KEY_HEARD, it.getLong(WatchSelfUpdateWorker.KEY_PHONE_SEEN, nowMs)) }
+    private fun lastHeard(context: Context, never: Long): Long =
+        prefs(context).let { it.getLong(KEY_HEARD, it.getLong(KEY_LAST_HELLO, never)) }
+
+    /** Written by the versions before [KEY_HEARD], and only read since. */
+    const val KEY_LAST_HELLO = "phone_seen_at"
 
     private const val HEARD_STEP_MS = 60 * 60_000L
 }

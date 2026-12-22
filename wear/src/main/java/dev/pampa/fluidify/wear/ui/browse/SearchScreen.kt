@@ -32,7 +32,7 @@ import dev.pampa.fluidify.wear.protocol.LibraryPage
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.ui.common.songRowActions
 import dev.pampa.fluidify.wear.ui.common.WatchList
-import dev.antigravity.fluidengine.wear.components.failedItem
+import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
@@ -99,7 +99,7 @@ fun SearchScreen(
         val page = results
         when {
             busy -> loadingItem(loadingText)
-            failed -> failedItem(failedText, retryText) { run(query) }
+            failed -> failedRow(failedText, retryText) { run(query) }
             page != null && page.shelves.all { it.items.isEmpty() } -> noticeItem(noResults)
             page != null -> page.shelves.forEachIndexed { shelfIndex, shelf ->
                 if (shelf.title.isNotEmpty()) item { ListSubHeader { Text(shelf.title, maxLines = 2, overflow = TextOverflow.Ellipsis) } }

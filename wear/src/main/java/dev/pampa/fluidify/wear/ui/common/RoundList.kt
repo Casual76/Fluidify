@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,12 +19,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.Icon
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.ArrowClockwise
 import dev.antigravity.fluidengine.wear.components.FluidWearList
 import dev.antigravity.fluidengine.wear.components.FluidWearListRow
 import dev.antigravity.fluidengine.wear.components.FluidWearListScope
 import dev.antigravity.fluidengine.wear.components.FluidWearToggleRow
+import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.antigravity.fluidengine.wear.components.rememberFluidWearListState
 import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
+import dev.pampa.fluidify.wear.ui.theme.WearDimens
 
 /*
  * The engine's list and rows, with what a round watch still needs of them. Every list of the app
@@ -109,6 +116,28 @@ fun WatchRow(
     selected = selected,
     subtitleMaxLines = subtitleMaxLines,
     titleMaxLines = titleMaxLines,
+)
+
+/**
+ * Why nothing came, and a way to ask again. The engine's `failedItem` and `staleItem` with a
+ * [WatchRow] under them: at large text its row loses the icon, and "Retry" alone was not a thumb high.
+ */
+fun FluidWearListScope.failedRow(text: String, retryText: String, onRetry: () -> Unit) {
+    noticeItem(text)
+    item { RetryRow(retryText, subtitle = null, onRetry) }
+}
+
+/** Over a list kept from before, when asking again did not work. */
+fun FluidWearListScope.staleRow(text: String, retryText: String, onRetry: () -> Unit) {
+    item { RetryRow(text, subtitle = retryText, onRetry) }
+}
+
+@Composable
+private fun RetryRow(title: String, subtitle: String?, onRetry: () -> Unit) = WatchRow(
+    title = title,
+    subtitle = subtitle,
+    onClick = onRetry,
+    leading = { Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(WearDimens.ListIcon)) },
 )
 
 /** The engine's switch, kept clear of the bar that says how far the list has scrolled. */

@@ -24,10 +24,10 @@ import com.adamglin.phosphoricons.regular.User
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.antigravity.fluidengine.wear.components.FluidWearListScope
-import dev.antigravity.fluidengine.wear.components.failedItem
+import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
-import dev.antigravity.fluidengine.wear.components.staleItem
+import dev.pampa.fluidify.wear.ui.common.staleRow
 
 /**
  * Loads something the phone has, showing the copy kept on the watch first.
@@ -107,9 +107,9 @@ fun <T : Any> FluidWearListScope.phoneDataNotices(data: PhoneData<T>, texts: Pho
     val value = data.value
     when {
         data.signedOut -> noticeItem(texts.signedOut)
-        value == null && data.failed -> failedItem(texts.failed, texts.retry, data.retry)
+        value == null && data.failed -> failedRow(texts.failed, texts.retry, data.retry)
         value == null -> loadingItem(texts.loading)
-        data.failed -> staleItem(texts.notUpdated, texts.retry, data.retry)
+        data.failed -> staleRow(texts.notUpdated, texts.retry, data.retry)
     }
     return value
 }
@@ -119,7 +119,7 @@ fun <T : Any> FluidWearListScope.phoneDataNotices(data: PhoneData<T>, texts: Pho
  * out, offline) is often gone by the time it has been read.
  */
 fun <T> FluidWearListScope.unavailableItem(reason: String, data: PhoneData<T>, texts: PhoneDataTexts) {
-    if (data.loading) loadingItem(texts.loading) else failedItem(reason, texts.retry, data.retry)
+    if (data.loading) loadingItem(texts.loading) else failedRow(reason, texts.retry, data.retry)
 }
 
 /** Pulling a list down to ask again: [refresh] asks, [refreshing] while that question is out. */

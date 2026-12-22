@@ -18,15 +18,14 @@ import java.util.concurrent.TimeUnit
 import dev.lelonio.square.update.WatchApkValidation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import dev.pampa.fluidify.wear.link.PhoneLink
 
 /**
  * The watch updating itself, for when the phone is not around to do it.
  *
  * The phone is the normal route (it notices on every hello and sends the build
- * over Bluetooth). This covers the other case: a watch that has not seen its
+ * over Bluetooth). This covers the other case: a watch that has not heard its
  * phone for a week checks `manifest-wear.json` itself, on the charger, and
- * installs what it finds. With the phone seen recently it does nothing, so the
+ * installs what it finds. With the phone heard recently it does nothing, so the
  * same build is never fetched twice over two radios.
  */
 class WatchSelfUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -34,9 +33,7 @@ class WatchSelfUpdateWorker(context: Context, params: WorkerParameters) : Corout
     override suspend fun doWork(): Result {
         val updates = (applicationContext as dev.pampa.fluidify.wear.WearApp).updater
         if (!updates.autoUpdate) return Result.success()
-        val phoneSeenAt = applicationContext.getSharedPreferences(PhoneLink.PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_PHONE_SEEN, 0)
-        if (System.currentTimeMillis() - phoneSeenAt < PHONE_RECENT_MS) return Result.success()
+        if (AutoUpdatePrefs.phoneHeardLately(applicationContext)) return Result.success()
 
         val http = EngineHttp(userAgent = "Fluidify-Wear/${BuildConfig.VERSION_NAME}")
         val installer = AndroidAppUpdateInstaller(applicationContext, http)
@@ -70,8 +67,6 @@ class WatchSelfUpdateWorker(context: Context, params: WorkerParameters) : Corout
     companion object {
         private const val TAG = "WatchSelfUpdate"
         private const val WORK = "watch-self-update"
-        const val KEY_PHONE_SEEN = "phone_seen_at"
-        private const val PHONE_RECENT_MS = 7L * 24 * 60 * 60_000L
 
         const val WEAR_MANIFEST_URL =
             "https://raw.githubusercontent.com/Casual76/Fluidify/master/manifest-wear.json"

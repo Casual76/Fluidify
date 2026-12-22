@@ -341,6 +341,15 @@ class OrologioBehaviourTest {
         app.getSharedPreferences(PhoneLink.PREFS, Context.MODE_PRIVATE).edit().putLong(AutoUpdatePrefs.KEY_HEARD, now - 8 * day).commit()
         assertTrue(AutoUpdatePrefs.phoneIsGone(app, LinkStatus.UNREACHABLE, now))
         assertFalse(AutoUpdatePrefs.phoneIsGone(app, LinkStatus.CONNECTED, now))
+        // The watch's own updater goes by the same count: the music alone is the phone being there.
+        assertFalse(AutoUpdatePrefs.phoneHeardLately(app, now))
+        AutoUpdatePrefs.onHeard(app, now - 6 * day)
+        assertTrue(AutoUpdatePrefs.phoneHeardLately(app, now))
+        val prefs = app.getSharedPreferences(PhoneLink.PREFS, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        assertFalse("never heard", AutoUpdatePrefs.phoneHeardLately(app, now))
+        prefs.edit().putLong(AutoUpdatePrefs.KEY_LAST_HELLO, now - 2 * day).commit()
+        assertTrue("the hello of a version before", AutoUpdatePrefs.phoneHeardLately(app, now))
     }
 
     // --- The tile's colour --------------------------------------------------------------
