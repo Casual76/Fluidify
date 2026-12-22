@@ -327,8 +327,22 @@ class MediaBrowseTree private constructor(
         }
         // Redrawn at once. The button carries the state, so a press that left
         // the old icon up read as a press that had not landed.
-        session.setMediaButtonPreferences(layoutFor(player))
+        redrawButtons(session)
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    /**
+     * Per controller, because the two layouts differ: the shade shows radio where the car shows repeat. One
+     * update for everybody handed both the car's pair, and the radio left the notification at the first
+     * press of shuffle (F-20).
+     */
+    fun redrawButtons(session: MediaSession) {
+        session.connectedControllers.forEach { controller ->
+            session.setMediaButtonPreferences(
+                controller,
+                layoutFor(session.player, radioInsteadOfRepeat = session.isMediaNotificationController(controller)),
+            )
+        }
     }
 
     /** Acknowledged widget transport: the lease stays held until the service applies the command. */

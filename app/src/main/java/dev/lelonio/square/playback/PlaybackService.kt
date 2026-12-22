@@ -491,23 +491,7 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
 
-            /**
-             * Per controller, because the two layouts differ: the shade shows
-             * radio where the car shows repeat, and one blanket update would
-             * hand every controller the same pair.
-             */
-            private fun redrawButtons() {
-                val live = session ?: return
-                live.connectedControllers.forEach { controller ->
-                    live.setMediaButtonPreferences(
-                        controller,
-                        browseTree.layoutFor(
-                            player,
-                            radioInsteadOfRepeat = live.isMediaNotificationController(controller),
-                        ),
-                    )
-                }
-            }
+            private fun redrawButtons() { session?.let(browseTree::redrawButtons) }
         })
 
         // The sleep timer runs here rather than on the screen that set it; see
