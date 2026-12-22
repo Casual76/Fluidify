@@ -191,10 +191,11 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         // and the theme is not part of its state, so a page that was black would have stayed light
         // on the home screen until the next track. Here rather than in the preferences, which have
         // no business knowing what a widget is, and rather than in the settings screen, which is not
-        // the only thing that can change this. The language the same: below Android 13 nobody is told of it, and
-        // the card went on in the old one until the next song (B-12).
+        // the only thing that can change this. The language the same: nobody is told of it, and the card went on in
+        // the old one until the next song (B-12). When the words have changed, not when the choice has (N-8).
         appScope.launch {
-            combine(preferences.themeMode, fallbackAccent, language.tag, ::Triple).drop(1).collect {
+            val drawn = if (language.changedWhileClosed) 0 else 1
+            combine(preferences.themeMode, fallbackAccent, language.spoken, ::Triple).drop(drawn).collect {
                 dev.lelonio.square.widget.media.NowPlayingWidgetBridge
                     .redraw(this@SquareApplication)
             }
@@ -205,6 +206,11 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         reportProfileStatus(
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()),
         )
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        language.configurationChanged(newConfig)
     }
 
     /**

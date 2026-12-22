@@ -471,6 +471,10 @@ class PlaybackService : MediaLibraryService() {
                 session?.setMediaButtonPreferences(browseTree.layoutFor(player))
             }
         })
+        // Their names are written in them, and are all TalkBack has of the icons: again when the language changes (N-7).
+        scope.launch {
+            container.language.spoken.drop(1).collect { session?.setMediaButtonPreferences(browseTree.layoutFor(player)) }
+        }
         player.addListener(WidgetNews { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) })
 
         // The sleep timer runs here rather than on the screen that set it; see

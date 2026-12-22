@@ -72,7 +72,8 @@ class MediaBrowseTree private constructor(
      * player than either streaming service. See PlaybackService.ensurePlayerFor.
      */
     private val ensurePlayerFor: suspend (String?) -> Unit,
-    private val strings: Context,
+    /** Asked for every time: the language changes while the service goes on (N-7). */
+    private val words: () -> Context,
     private val likes: () -> SessionLikedTracks?,
     private val localAccounts: dev.lelonio.square.data.AccountLocalDataCoordinator? = null,
     private val ingressTracks: (suspend (Access, String) -> List<CatalogTrack>)? = null,
@@ -83,7 +84,7 @@ class MediaBrowseTree private constructor(
         scope: CoroutineScope,
         ensurePlayerFor: suspend (String?) -> Unit = {},
     ) : this(context, scope, ensurePlayerFor,
-        (context.applicationContext as SquareApplication).let { it.language.wrap(it) },
+        { (context.applicationContext as SquareApplication).let { it.language.wrap(it) } },
         {
             val application = context.applicationContext as SquareApplication
             val access = application.accountLocalData.captureOnline()
@@ -105,14 +106,15 @@ class MediaBrowseTree private constructor(
 
     /** Same callbacks and dispatch, with a recording account-library sink for host tests. */
     internal constructor(context: Context, scope: CoroutineScope, likes: SessionLikedTracks) :
-        this(context, scope, {}, context, { likes })
+        this(context, scope, {}, { context }, { likes })
 
     internal constructor(context: Context, scope: CoroutineScope, likes: SessionLikedTracks,
         accounts: dev.lelonio.square.data.AccountLocalDataCoordinator,
         ensurePlayerFor: suspend (String?) -> Unit = {},
         tracksForNode: (suspend (Access, String) -> List<CatalogTrack>)? = null) :
-        this(context, scope, ensurePlayerFor, context, { likes }, accounts, tracksForNode)
+        this(context, scope, ensurePlayerFor, { context }, { likes }, accounts, tracksForNode)
 
+    private val strings get() = words()
     private val app by lazy { context.applicationContext as SquareApplication }
     private val accounts get() = localAccounts ?: app.accountLocalData
     private fun <T> accountFuture(

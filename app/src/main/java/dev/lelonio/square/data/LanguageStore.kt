@@ -32,6 +32,37 @@ class LanguageStore(context: Context) {
     /** The chosen tag, or empty for the system's. */
     val tag: StateFlow<String> = _tag.asStateFlow()
 
+    private val _spoken = MutableStateFlow(spokenIn(app.resources.configuration))
+
+    /**
+     * The languages the words come out in at this very moment.
+     *
+     * For what the app has drawn outside itself, the card on the home screen and the notification, which stay in the
+     * old one until somebody draws them again. They follow this and not [tag]: from Android 13 on the system applies
+     * a choice a moment after it is made, and has a page of its own where it is made without the app (N-8).
+     */
+    val spoken: StateFlow<String> = _spoken.asStateFlow()
+
+    /** The last time the app ran it was in another language: chosen in the system's own page, with the app closed. */
+    val changedWhileClosed: Boolean = prefs.getString(KEY_SPOKEN, null).let { it != null && it != _spoken.value }
+
+    init { keepSpoken() }
+
+    /** The system has handed the app another configuration; see [spoken]. */
+    fun configurationChanged(now: Configuration) {
+        _spoken.value = spokenIn(now)
+        keepSpoken()
+    }
+
+    private fun spokenIn(now: Configuration): String {
+        val own = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) _tag.value else ""
+        return own.ifEmpty { now.locales.toLanguageTags() }
+    }
+
+    private fun keepSpoken() {
+        if (prefs.getString(KEY_SPOKEN, null) != _spoken.value) prefs.edit().putString(KEY_SPOKEN, _spoken.value).apply()
+    }
+
     /**
      * The two-letter language actually in force, which is what the engine wants.
      *
@@ -53,7 +84,7 @@ class LanguageStore(context: Context) {
             manager?.applicationLocales =
                 if (tag.isEmpty()) LocaleList.getEmptyLocaleList()
                 else LocaleList.forLanguageTags(tag)
-        }
+        } else configurationChanged(app.resources.configuration)
     }
 
     /**
@@ -86,6 +117,7 @@ class LanguageStore(context: Context) {
     private companion object {
         const val FILE_NAME = "square_language"
         const val KEY_LANGUAGE = "language"
+        const val KEY_SPOKEN = "spoken"
     }
 }
 
