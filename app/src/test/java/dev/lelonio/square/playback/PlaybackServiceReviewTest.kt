@@ -1648,6 +1648,56 @@ class PlaybackServiceReviewTest {
         NetworkWait.set(null)
     }
 
+    private val awake get() = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+
+    /** A-12: many tries are one wait, and the phone is kept awake for its first minutes only. */
+    @Test fun thePhoneIsNotKeptAwakeForEveryTry() {
+        failToLoad()
+        assertTrue(awake.isHeld)
+        main.idleFor(Duration.ofMinutes(11))
+        repeat(3) {
+            doesNotLoad()
+            assertFalse("awake again at try $it", awake.isHeld)
+            main.idleFor(Duration.ofMinutes(1))
+        }
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+    }
+
+    /** After an hour nothing starts by itself any more: the song is there, with Play to press. */
+    @Test fun afterAnHourTheMusicIsNotWaitedForAnyLonger() {
+        failToLoad()
+        repeat(6) {
+            main.idleFor(Duration.ofMinutes(9))
+            doesNotLoad()
+        }
+        // The last try before the hour, answered as the others.
+        main.idleFor(Duration.ofMinutes(5))
+        doesNotLoad()
+        assertTrue("an hour is not over", local.isLocalPlaybackRequested)
+        main.idleFor(Duration.ofMinutes(2))
+        assertFalse(local.isLocalPlaybackRequested)
+        assertNull(NetworkWait.missing.value)
+        handback.clear()
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(10))
+        assertEquals(emptyList<String>(), handback)
+        assertEquals(1_000L, local.currentPosition)
+        local.play()
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
+    /** The same when the phone has slept through it, and its timers with it: the network comes back first. */
+    @Test fun aPhoneThatSleptThroughTheHourStaysSilentToo() {
+        failToLoad()
+        ReflectionHelpers.setField(service, "waitingSince",
+            android.os.SystemClock.elapsedRealtime() - NetworkWait.LIMIT_MS)
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(emptyList<String>(), handback)
+        assertFalse(local.isLocalPlaybackRequested)
+    }
+
     /** A-13: opened with no network, the app knows it at once. Android tells of a network lost, not of one never had. */
     @Test fun anAppOpenedWithNoNetworkKnowsIt() {
         val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
@@ -2091,6 +2141,23 @@ class PlaybackServiceReviewTest {
         pass(30, sounding = false)
         assertTrue("$handback", handback.none { "true" in it })
         assertNull(NetworkWait.missing.value)
+    }
+
+    /** And with Soloist: an hour in a tunnel, and the network does not start the music. */
+    @Test fun afterAnHourSoloistIsNotWaitedForEither() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000)
+        saysPlaying(1, 70_000, "paused")
+        pass(30, sounding = false)
+        assertWaiting()
+        main.idleFor(Duration.ofMinutes(61))
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        networkIs(mobile)
+        pass(30, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
     }
 
     /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */

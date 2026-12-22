@@ -32,6 +32,14 @@ object NetworkWait {
     /** [missing] is the network. */
     val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
 
+    /**
+     * For how long music that does not come is still wanted: then the song is
+     * left there with Play to press, and nothing starts by itself any more.
+     * Taking a phone out of aeroplane mode three hours later is not asking for
+     * music. The one place where this is decided.
+     */
+    const val LIMIT_MS = 60 * 60_000L
+
     internal fun set(what: Missing?) {
         _missing.value = what
         _waiting.value = what == Missing.NETWORK

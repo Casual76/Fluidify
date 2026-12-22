@@ -1571,6 +1571,9 @@ class LibrespotPlayer(
     /** Wanted, and waiting for a network to bring it: the screens may say so. */
     val waitingForSong: Boolean get() = loadFailed && wantPlay && !isMirroring
 
+    /** Whether the music has been waited for long enough: it is not to start by itself any more. Set by the service. */
+    var waitIsOver: () -> Boolean = { false }
+
     /** Told when [waitingForSong] may have changed. */
     var onWaitingForSong: (() -> Unit)? = null
 
@@ -1601,6 +1604,8 @@ class LibrespotPlayer(
      */
     private fun loadAgain() {
         if (!waitsForFailedSong || asking?.isActive == true) return
+        // The phone may have slept through the end of the wait.
+        if (waitIsOver()) return stopWaiting()
         asking = scope.launch {
             val answered = if (deviceGone) { ensureDevice(); false } else accountAnew()
             if (!waitsForFailedSong) return@launch
@@ -2506,13 +2511,18 @@ class LibrespotPlayer(
     fun giveUpWaitingForEngine(): Boolean {
         if (!awaitingEngine && !waitsForQueueLoad) return false
         val wanted = wantPlay
+        stopWaiting()
+        return wanted
+    }
+
+    /** What was waited for is not wanted any more: the song stays there, with Play to press. */
+    private fun stopWaiting() {
         setPlaybackIntent(false)
         focus.abandonFocus()
         onPlaybackActive(false)
         playWhenReady = false
         playbackState = if (queue.items.isEmpty()) Player.STATE_IDLE else Player.STATE_READY
         invalidateState()
-        return wanted
     }
 
     /**
