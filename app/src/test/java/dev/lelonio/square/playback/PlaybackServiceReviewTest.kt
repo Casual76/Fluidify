@@ -5105,6 +5105,52 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 0 true 7000"), handback)
     }
 
+    /**
+     * Asked for here, and a PC takes the music before the engine has it: an empty engine has no word for that. The
+     * PC done with it, nothing is wanted here any more, and the button of this phone's queue is its own again.
+     */
+    @Test fun theAccountsSongTakenByAPcMeanwhileIsNotWantedHereAnyMore() {
+        choose(1, 1_000L)
+        main.idleFor(Duration.ofSeconds(10))
+        for (failed in listOf(false, true)) {
+            theAccountsSongIsTakenHere()
+            if (failed) main.idleFor(Duration.ofSeconds(20))
+            assertEquals(if (failed) NetworkWait.Missing.SONG else null, NetworkWait.missing.value)
+            local.showRemote(projection("pc"))
+            main.idle()
+            assertNull(NetworkWait.missing.value)
+            local.showRemote(null)
+            main.idleFor(Duration.ofSeconds(1))
+            assertFalse("failed=$failed: the button is on Pause, and nothing comes", local.playWhenReady)
+            handback.clear()
+            taken.clear()
+            main.idleFor(Duration.ofMinutes(5))
+            commandsHaveLeft()
+            assertEquals("failed=$failed: the music starts by itself", emptyList<String>(), handback + taken)
+        }
+        // A song chosen here is that song, and nothing is left of the other.
+        choose(2, 0L)
+        local.play()
+        main.idle()
+        assertEquals("load 2 true 0", handback.last())
+        assertEquals(emptyList<String>(), taken.toList())
+    }
+
+    /** A headset's Play that woke the app is watched for music that does not come. This one has come. */
+    @Test fun theAccountsSongHeardHereIsWhatAHeadsetsPlayWasFor() {
+        theAccountsSongIsTakenHere()
+        local.onUnknownTrack = { }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "watchColdMediaButtonPlay")
+        local.onEvent("loading", "spotify:track:theirs", 0L)
+        local.onEvent("playing", "spotify:track:theirs", 7_000L)
+        main.idle()
+        val before = pauses
+        main.idleFor(Duration.ofMinutes(1))
+        assertEquals("the music is stopped", before, pauses)
+        assertTrue(local.isPlaying)
+        assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
+    }
+
     /** And moved in while it plays, it is the music that moves. */
     @Test fun theAccountsSongHeardHereCanBeMovedIn() {
         theAccountsSongIsTakenHere()

@@ -759,8 +759,14 @@ class LibrespotPlayer(
         // behind in the other room.
         val quiet = !sounding && !playWhenReady && !wantPlay && !ownQueuePending
         // One that is being taken here already is left alone: nobody else has it.
+        val account = standby
         if (playback != null) standby = null
         else if (quiet) standby = was?.copy(playing = false)
+        // And one somebody has taken before it played here is over with: the engine, empty, has no word for that.
+        if (playback != null && account != null) {
+            if (awaitedOutside == account.uri) forgetFailedLoad()
+            if (wantPlay && !enginePlays) stopWaiting()
+        }
         if (was?.uri != mirrored?.uri) cachedPlaylist = null
         invalidateState()
     }

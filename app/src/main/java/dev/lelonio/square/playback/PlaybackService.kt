@@ -174,7 +174,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) return
             noteIdleActivity()
-            if ((player as? LibrespotPlayer)?.isMirroring != true) {
+            if ((player as? LibrespotPlayer)?.isRemotePlayback != true) {
                 coldMediaButton?.cancel()
                 coldMediaButton = null
             }
@@ -2971,7 +2971,7 @@ class PlaybackService : MediaLibraryService() {
             delay(COLD_MEDIA_BUTTON_TIMEOUT_MS)
             coldMediaButton = null
             val native = player as? LibrespotPlayer
-            if (!player.isPlaying || native?.isMirroring == true) {
+            if (!player.isPlaying || native?.isRemotePlayback == true) {
                 native?.stopMirroring()
                 pauseAllPlayersAndStopSelf()
                 stopForeground(STOP_FOREGROUND_REMOVE)
