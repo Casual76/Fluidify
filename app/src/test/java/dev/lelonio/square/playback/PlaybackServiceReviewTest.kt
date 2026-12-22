@@ -3198,6 +3198,50 @@ class PlaybackServiceReviewTest {
         assertTrue("$handback", handback.none { "true" in it })
     }
 
+    /** Nor what a PC has played on it meanwhile, and paused: that is the PC's affair (E-6, 22/12). */
+    @Test fun norWhatAPcPlaysAndPausesDuringTheCall() = soloistStartsOverInACall { listener ->
+        saysPlaying(2, 1_000)
+        pass(2, sounding = false)
+        saysPlaying(2, 3_000, "paused")
+        pass(2, sounding = false)
+        requests.clear()
+        handback.clear()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pass(20, sounding = false)
+        assertNull(requests.poll())
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(front.playWhenReady)
+    }
+
+    /** It has a song again, a PC's: the start is over and done with, and a list taken away later is taken away. */
+    @Test fun aListTakenAwayLongAfterASoloistStartedOverIsGone() = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused", at = 63_000)
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(1, sounding = false)
+        assertEquals("it does not start over", 2, phone.processes.size)
+        phone.signIn(2)
+        saysPlaying(2, 1_000)
+        pass(5, sounding = true)
+        assertTrue(front.isPlaying)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        saysPlaying(2, 6_000, "paused")
+        phone.says("""{"type":"playback_state","status":"idle","is_active":true}""")
+        pass(2, sounding = false)
+        requests.clear()
+        handback.clear()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pass(20, sounding = false)
+        assertNull(requests.poll())
+        assertTrue("$handback", handback.none { "true" in it })
+        assertFalse(front.playWhenReady)
+    }
+
     private fun callThenNext(pc: Boolean = false, then: (SoloistPlayRequest) -> Unit) = leavingHome {
         soloistSays("playing")
         pass(3, sounding = true)
