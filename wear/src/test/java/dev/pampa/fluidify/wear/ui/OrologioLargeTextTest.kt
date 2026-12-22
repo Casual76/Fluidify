@@ -1,5 +1,8 @@
 package dev.pampa.fluidify.wear.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.SemanticsMatcher
@@ -9,10 +12,14 @@ import androidx.test.core.app.ApplicationProvider
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.link.LinkStatus
+import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.playback.VolumeControl
+import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.screenshots.FakeControls
 import dev.pampa.fluidify.wear.screenshots.WatchFrame
 import dev.pampa.fluidify.wear.screenshots.sampleSnapshot
+import dev.pampa.fluidify.wear.ui.common.ErrorMessages
+import dev.pampa.fluidify.wear.ui.common.WatchNotice
 import dev.pampa.fluidify.wear.ui.player.PlayerScreen
 import dev.pampa.fluidify.wear.ui.sheets.VolumeScreen
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +111,24 @@ class OrologioLargeTextTest(private val size: Int, private val scale: Float) {
         assertInside(app.getString(R.string.volume), arc)
         assertInside(app.getString(R.string.volume_percent, 62), arc)
         assertInside(sampleSnapshot().device!!.name, arc)
+    }
+
+    /** Every short notice is read to its end, but for the two about Spotify refusing the songs: too long at any size. */
+    @Test fun aShortNoticeIsReadToItsEnd() {
+        val res = app.resources
+        val said = (AckErrors::class.java.fields.filter { it.type == String::class.java }.map { it.get(null) as String } +
+            listOf(ActivePlayback.NO_OUTPUT, ActivePlayback.ENGINE_NEEDS_PHONE, ActivePlayback.ENGINE_SIGNED_OUT, ActivePlayback.ENGINE_PREMIUM, ActivePlayback.ENGINE_FAILED))
+            .map { res.getString(ErrorMessages.textFor(it)) }.distinct() +
+            res.getString(R.string.orologio_no_volume) + res.getString(R.string.orologio_added_to_queue, "Un titolo molto lungo che n\u2026")
+        assertTrue(said.size > 15)
+        var message by mutableStateOf<String?>(null)
+        compose.setContent { WatchFrame { WatchNotice(message) } }
+        val cut = said.filter { words ->
+            message = words
+            compose.waitForIdle()
+            layout(text(words)).hasVisualOverflow
+        }
+        assertEquals(emptyList<String>(), cut)
     }
 
     private fun assertWholeInHeight(words: String) {

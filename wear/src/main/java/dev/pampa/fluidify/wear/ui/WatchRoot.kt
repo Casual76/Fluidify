@@ -39,7 +39,6 @@ import androidx.wear.compose.navigation.currentBackStackEntryAsState
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
 import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
-import dev.antigravity.fluidengine.wear.components.FluidWearToast
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.playback.PlaybackMode
@@ -61,6 +60,7 @@ import dev.pampa.fluidify.wear.ui.common.rememberAddToQueue
 import dev.pampa.fluidify.wear.ui.common.screenStarted
 import dev.pampa.fluidify.wear.ui.common.NoticeSink
 import dev.pampa.fluidify.wear.ui.common.NoticeWindow
+import dev.pampa.fluidify.wear.ui.common.WatchNotice
 import dev.pampa.fluidify.wear.ui.debug.FrameLog
 import dev.pampa.fluidify.wear.ui.debug.GlassMeter
 import dev.pampa.fluidify.wear.ui.more.CellularScreen
@@ -438,7 +438,7 @@ fun WatchRoot(
                         }
                     }
                 }
-                FluidWearToast(message = notice)
+                WatchNotice(message = notice)
                 LaunchedEffect(trackUri) {
                     if (trackUri != unlikeUri) confirmUnlike = false
                 }
