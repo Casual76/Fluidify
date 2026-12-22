@@ -2494,6 +2494,15 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** A2-10: four seconds before its end a song is not over: it waits, and is heard to the end. */
+    @Test fun aSongSecondsFromItsEndIsNotLeftForTheNext() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 196_000)
+        pass(5, sounding = false)
+        assertWaiting()
+        assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
+    }
+
     }
 
     /** With a network there, a Soloist that goes silent for good does not take the music with it. */

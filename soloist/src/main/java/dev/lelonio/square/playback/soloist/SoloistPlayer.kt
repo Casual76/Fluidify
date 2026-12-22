@@ -1386,7 +1386,7 @@ class SoloistPlayer(
         if (!starved && networkPresent() && !unasked) return false
         if (!playbackRequested || resume != null || awaitingPause || starting != null || queue.current == null) return false
         // The last song of the list has ended: there is nothing to wait for.
-        if (ended && nextUri == null && !goesRound) return false
+        if (heardOut && nextUri == null && !goesRound) return false
         if (!starved) engine.queueNote("no more music, status kept: said=${statusOf(event)} network=${networkPresent()} quiet_ms=$quiet")
         starved = true
         position = position?.let { held(it, moving = false) }
@@ -1434,8 +1434,16 @@ class SoloistPlayer(
     private val nextUri: String?
         get() = if (queue.shownInApp) queue.nextUri else queue.shown().let { it.uri(it.index + 1) { item -> item.mediaId } }
 
+    /**
+     * Heard to its end, for whoever goes on to the next with no word of
+     * Soloist's: closer than [ended], or its last five seconds were lost, and
+     * never by the shortness of the song (A2-10).
+     */
+    private val heardOut: Boolean get() = length?.let { heardAt() >= it - endMargin(it) } == true
+    private fun endMargin(length: Long) = minOf(GAP_END_MS, length / 4)
+
     private val endedInTheGap: Boolean
-        get() = ended && playbackRequested && !queue.hasPending && starting == null && resume == null &&
+        get() = heardOut && playbackRequested && !queue.hasPending && starting == null && resume == null &&
             (goesRound || nextUri != null)
 
     /**
@@ -2656,6 +2664,9 @@ class SoloistPlayer(
 
         /** This close to its end, a song that gives way to the next one has ended. */
         private const val END_NEAR_MS = 5_000L
+
+        /** This near its end a song has been heard, when nothing follows it. */
+        private const val GAP_END_MS = 2_000L
 
         /** How long Soloist has to take a song up again from its memory, with no network. */
         private const val OFFLINE_RESUME_MS = 2_000L
