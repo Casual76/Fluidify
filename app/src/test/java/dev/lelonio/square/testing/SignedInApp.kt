@@ -7,7 +7,9 @@ import dev.lelonio.square.auth.LocalSpotifyAuthority
 import dev.lelonio.square.auth.TokenStore
 import dev.lelonio.square.auth.WebApiAccount
 import dev.lelonio.square.data.AccountLocalDataFixture
+import dev.lelonio.square.data.Gateway
 import dev.lelonio.square.data.LikedTracks
+import dev.lelonio.square.data.PathfinderKeys
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
@@ -37,6 +39,8 @@ internal class SignedInApp : ShadowApplication() {
     @Implementation fun getWebApi() = web
     @Implementation fun getAccountLocalData() = account.accounts
     @Implementation fun getLikedTracks() = likedTracks
+    private val library by lazy { Gateway(PathfinderKeys(app)) }
+    @Implementation fun getGateway() = library
 
     companion object {
         lateinit var account: AccountLocalDataFixture

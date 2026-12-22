@@ -40,6 +40,7 @@ import dev.lelonio.square.data.LocalLibrary
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.TransferRequestDto
 import dev.lelonio.square.data.SearchResults
+import dev.lelonio.square.data.hasKnownPlaylistAddedAt
 import dev.lelonio.square.data.toCatalogTrack
 import dev.lelonio.square.data.toResults
 import dev.lelonio.square.nativecore.NativeBridge
@@ -1036,6 +1037,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Writes nobody has answered for, being asked about again; see [confirmLikeLater]. */
     private val unconfirmedLikes = mutableSetOf<String>()
 
+    /** The same ones on the phone, for the next time the app is opened. */
+    private val keptLikes = dev.lelonio.square.data.UnconfirmedLikes(app)
+
     /**
      * Puts [trackUri] in Liked Songs from the player's heart.
      *
@@ -1046,7 +1050,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * - the account took it: filled, even if the connection went the moment after;
      * - it did not: empty, and the app says of which song, since another may be playing by then (B-13);
      * - nobody can tell, because the connection went while it was being asked: the account is asked, and if it
-     *   cannot be, the heart is empty, the app says that it will look again, and looks.
+     *   cannot be, the heart is empty, the app says that it will look again, and looks: now, or the next time it
+     *   is opened.
      *
      * Nothing is said when it is the account that has changed: the song belonged to the other one.
      */
@@ -1061,7 +1066,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var outcome: Boolean? = true
             // To its end once begun, page or no page: a write that is on its way is not undone by leaving.
             pendingLikes.put(trackUri) {
-                withContext(kotlinx.coroutines.NonCancellable) { outcome = writeLike(lease, trackUri) }
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    keptLikes.add(lease.owner, trackUri, title)
+                    outcome = writeLike(lease, trackUri)
+                    if (outcome == false) keptLikes.remove(lease.owner, trackUri)
+                }
             }
             if (outcome == true || !lease.sameAccount()) return@launch
             if (outcome == false) sayOfLike(R.string.lettore_like_failed, title)
@@ -1101,7 +1110,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** Asks about [trackUri] every time there is a connection to ask over, until there is an answer. */
+    /**
+     * Asks about [trackUri] every time there is a connection to ask over, until there is an answer. After
+     * [LIKE_RECHECKS] of them it stops for now: the song stays among [keptLikes], and is asked about again when the
+     * account next comes on line ([lookAgainAtLikes]).
+     */
     private fun confirmLikeLater(lease: dev.lelonio.square.ui.library.CollectionWriteLease, trackUri: String, title: String) {
         if (!unconfirmedLikes.add(trackUri)) return
         viewModelScope.launch {
@@ -1109,18 +1122,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 var wait = LIKE_RECHECK_MS
                 repeat(LIKE_RECHECKS) {
                     container.accountLocalData.access.first { !lease.sameAccount() || container.accountLocalData.captureOnline() != null }
-                    if (!lease.sameAccount()) return@launch
-                    // Pressed again meanwhile, and taken.
-                    if (trackUri in container.likedTracks.known.value) return@launch
+                    // Answered some other way meanwhile: pressed again and taken, or taken off from the list.
+                    if (!lease.sameAccount() || trackUri !in keptLikes.of(lease.owner)) return@launch
+                    if (trackUri in container.likedTracks.known.value) return@launch keptLikes.remove(lease.owner, trackUri)
                     when (container.likedTracks.reread(trackUri)) {
                         true -> return@launch likedListChanged(trackUri, liked = true)
-                        false -> return@launch sayOfLike(R.string.lettore_like_failed, title)
+                        false -> {
+                            keptLikes.remove(lease.owner, trackUri)
+                            return@launch sayOfLike(R.string.lettore_like_failed, title)
+                        }
                         null -> Unit
                     }
                     delay(wait)
                     wait = (wait * 2).coerceAtMost(LIKE_RECHECK_MOST_MS)
                 }
             } finally { unconfirmedLikes.remove(trackUri) }
+        }
+    }
+
+    /** The hearts the app was closed on, or gave up on, before anybody had answered for them (N-6). */
+    private fun lookAgainAtLikes() {
+        val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData) ?: return
+        for ((uri, title) in keptLikes.of(lease.owner)) {
+            // Not one that is on its way at this moment: that one will say by itself.
+            if (uri in container.likedTracks.known.value || uri !in likedOrLiking.value) confirmLikeLater(lease, uri, title)
         }
     }
 
@@ -1138,13 +1163,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * again behind it in any case.
      */
     private fun likedListChanged(trackUri: String, liked: Boolean) {
-        val collection = (_state.value as? UiState.Ready)?.playlists?.firstOrNull { it.uri.endsWith(":collection") } ?: return
         val access = container.accountLocalData.capture() ?: return
+        keptLikes.remove(access.namespace, trackUri)
+        val collection = (_state.value as? UiState.Ready)?.playlists?.firstOrNull { it.uri.endsWith(":collection") } ?: return
         viewModelScope.launch {
             val track = if (liked) resolveTrack(trackUri) else null
+            // Taken off again while its name was being looked for (N-4).
+            if (liked && trackUri !in container.likedTracks.known.value) return@launch
             fun changed(tracks: List<CatalogTrack>) = when {
                 !liked -> tracks.filterNot { it.uri == trackUri }
                 track == null || tracks.any { it.uri == trackUri } -> tracks
+                // Dated like the others where they are: without a date it is the last of "recently added" (N-9).
+                hasKnownPlaylistAddedAt(tracks) -> listOf(track.copy(addedAt = java.time.Instant.now().toString())) + tracks
                 else -> listOf(track) + tracks
             }
             // A connection that has gone since is no other account: the copy is on this phone.
@@ -1154,8 +1184,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             contextCache[key]?.let { contextCache[key] = it.copy(tracks = changed(it.tracks)) }
             val page = _playlist.value
             if (page.uri == collection.uri) {
-                // One that is still being read would be written over by the end of that reading.
-                if (page.loading || page.loadingMore || (liked && track == null)) openPlaylist(collection)
+                // One that is still being read would be written over by the end of that reading, and that is also a
+                // list already whole on the screen, being read again behind it without a sign (N-1). And one kept on
+                // the phone is read again for the sake of its files: it is the reading that sends for them (N-5).
+                val reading = page.loading || page.loadingMore || playlistJob?.isActive == true
+                if (reading || (liked && track == null) || collection.uri in container.downloads.owners.value) openPlaylist(collection)
                 else _playlist.update { it.copy(tracks = changed(it.tracks)) }
             }
             runCatching { playlistContextCaches.disk(now).edit(collection.uri, container.accountLocalData, now, ::changed) }
@@ -2103,6 +2136,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 container.contextCache.clear()
                 previousContextAccess?.let { playlistContextCaches.disk(it).clear() }
                 container.preferences.clearLastProfile()
+                keptLikes.clear()
                 container.recentStore.clear()
                 container.recentContexts.clear()
                 container.pinnedPlaylists.clear()
@@ -2162,6 +2196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.recentStore.clear()
         container.playlistOrder.clear()
         container.preferences.clearLastProfile()
+        keptLikes.clear()
         // Somebody else's library must not be sitting in the cache when the
         // next account signs in.
         contextCache.clear()
@@ -4845,6 +4880,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        viewModelScope.launch {
+            container.accountLocalData.access.collect { access -> if (access != null) lookAgainAtLikes() }
+        }
         viewModelScope.launch {
             SpotifyNetworkPolicy.manual.collect { offline ->
                 if (offline) {

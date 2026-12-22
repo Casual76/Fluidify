@@ -14,9 +14,16 @@ import dev.lelonio.square.data.ContextCacheStore
 import dev.lelonio.square.data.LikedTracks
 import dev.lelonio.square.data.PathfinderKeys
 import dev.lelonio.square.data.Gateway
+import dev.lelonio.square.data.DownloadStore
+import dev.lelonio.square.data.GatewayPage
+import dev.lelonio.square.data.UnconfirmedLikes
+import dev.lelonio.square.data.orderPlaylistTracksByAddedAt
 import dev.lelonio.square.testing.NativeAccount
+import dev.lelonio.square.testing.SavedSongs
 import dev.lelonio.square.testing.SignedInApp
+import dev.lelonio.square.testing.StillKeys
 import dev.lelonio.square.ui.navigation.PlaylistContextCaches
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +44,7 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The player's heart, from the press to what it ends up saying (G2-24; B-7, B-13, B-14).
@@ -45,7 +53,7 @@ import java.util.concurrent.TimeUnit
  * the account answers when it is asked are each test's to say.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = SquareApplication::class, shadows = [SignedInApp::class, NativeAccount::class])
+@Config(sdk = [35], application = SquareApplication::class, shadows = [SignedInApp::class, NativeAccount::class, SavedSongs::class, StillKeys::class])
 class HeartTest {
     private val app: SquareApplication get() = ApplicationProvider.getApplicationContext()
     private val account = AccountLocalDataFixture()
@@ -62,7 +70,8 @@ class HeartTest {
     @Before fun prepare() {
         runBlocking { account.connect() }
         SignedInApp.account = account
-        SignedInApp.likedTracks = LikedTracks(Gateway(PathfinderKeys(app)), account.accounts, lookup = { asked -> truth?.let { answer -> asked.map { answer } } })
+        SignedInApp.likedTracks = marks()
+        SavedSongs.read = { null }
         NativeAccount.connected = { account.nativeReady }
         NativeAccount.write = { _, _ -> }
         NativeAccount.metadata = { "[]" }
@@ -71,6 +80,9 @@ class HeartTest {
         settle()
         said.clear()
     }
+
+    private fun marks() = LikedTracks(Gateway(PathfinderKeys(app)), account.accounts,
+        lookup = { asked -> truth?.let { answer -> asked.map { answer } } })
 
     @After fun clear() {
         store.clear()
@@ -171,19 +183,126 @@ class HeartTest {
         assertEquals(emptyList<String>(), said)
     }
 
+    private val collection = CatalogPlaylist(uri = "spotify:user:account-a:collection", name = "Brani che ti piacciono")
+    private val old = (1..40).map { CatalogTrack("spotify:track:old$it", "Song $it", "Artist") }
+    private val named = """[{"uri":"$song","name":"$title","artist":"Aurora Viola"}]"""
+    private val copies by lazy { PlaylistContextCaches(app) }
+
+    /** Liked Songs in the library, with a [copy] of it on this phone. */
+    private fun library(copy: List<CatalogTrack> = old) {
+        ready(collection)
+        NativeAccount.metadata = { named }
+        runBlocking { copies.disk(checkNotNull(account.accounts.capture())).write(collection.uri, copy, null) }
+    }
+    private fun kept(): ContextCacheStore.Entry? =
+        runBlocking { copies.read(collection.uri, checkNotNull(account.accounts.capture())) }
+    private fun page(tracks: List<CatalogTrack>) = GatewayPage(tracks, null, tracks.size)
+    private fun withSong() = listOf(CatalogTrack(song, title, "Aurora Viola")) + old
+
     /** B-14: the copy of Liked Songs on the phone gains the song, and is not read again from nothing. */
     @Test fun theCopyOfLikedSongsGainsTheSong() {
-        val collection = CatalogPlaylist(uri = "spotify:user:account-a:collection", name = "Brani che ti piacciono")
-        ready(collection)
-        val old = (1..40).map { CatalogTrack("spotify:track:old$it", "Song $it", "Artist") }
-        val copy = PlaylistContextCaches(app)
-        runBlocking { copy.disk(checkNotNull(account.accounts.capture())).write(collection.uri, old, null) }
-        NativeAccount.metadata = { """[{"uri":"$song","name":"$title","artist":"Aurora Viola"}]""" }
+        library()
         model.like(song, title)
-        fun kept(): ContextCacheStore.Entry? = runBlocking { copy.read(collection.uri, checkNotNull(account.accounts.capture())) }
         until("in the copy") { kept()?.tracks?.size == 41 }
         assertEquals(song, kept()!!.tracks.first().uri)
         assertEquals(old, kept()!!.tracks.drop(1))
+    }
+
+    /** N-1: the list is whole on the screen and being read again behind it; what that reading ends with is from before. */
+    @Test fun aHeartDuringASilentRereadingStaysInTheList() {
+        library()
+        val first = CompletableDeferred<GatewayPage>()
+        val reads = AtomicInteger()
+        SavedSongs.read = { if (reads.incrementAndGet() == 1) first.await() else page(withSong()) }
+        model.openPlaylist(collection)
+        until("the copy on the screen, and being read again") { model.playlist.value.tracks.size == 40 && reads.get() == 1 }
+        assertFalse("without a sign", model.playlist.value.loading || model.playlist.value.loadingMore)
+        model.like(song, title)
+        until("taken") { song in SignedInApp.likedTracks.known.value }
+        until("on the screen") { model.playlist.value.tracks.any { it.uri == song } }
+        first.complete(page(old))
+        repeat(5) { settle() }
+        assertTrue("on the screen still", model.playlist.value.tracks.any { it.uri == song })
+        assertTrue("and in the copy", kept()!!.tracks.any { it.uri == song })
+    }
+
+    /** N-4: taken off again before the phone knew what the song is called. */
+    @Test fun aHeartTakenOffAtOnceDoesNotComeBackInTheCopy() {
+        library()
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        NativeAccount.metadata = { asked.countDown(); check(answer.await(8, TimeUnit.SECONDS)); named }
+        model.like(song, title)
+        until("its name is being looked for") { asked.count == 0L }
+        SignedInApp.likedTracks.recordConfirmed(song, false)
+        answer.countDown()
+        repeat(5) { settle() }
+        assertEquals(old, kept()!!.tracks)
+    }
+
+    /** N-5: Liked Songs kept on the phone, and open: the new one is sent for as well. */
+    @Test fun aHeartWithTheListOnThePhoneSendsForTheSong() {
+        library()
+        val access = checkNotNull(account.accounts.capture())
+        runBlocking { app.downloads.setOwner(access, collection.uri, old, DownloadStore.OwnerLabel(collection.name)) }
+        val reads = AtomicInteger()
+        SavedSongs.read = { page(if (reads.incrementAndGet() == 1) old else withSong()) }
+        model.openPlaylist(collection)
+        until("open, and read") { model.playlist.value.tracks.size == 40 && reads.get() == 1 }
+        repeat(3) { settle() }
+        model.like(song, title)
+        until("among what is kept on the phone") { song in app.downloads.owners.value.getValue(collection.uri) }
+    }
+
+    /** N-9: a list that has the dates has this one's too, and in "recently added" it comes first and not last. */
+    @Test fun aHeartInADatedListHasItsDate() {
+        library(old.mapIndexed { index, track -> track.copy(addedAt = "2025-01-%02dT10:00:00Z".format(1 + index % 28)) })
+        model.like(song, title)
+        until("in the copy") { kept()?.tracks?.size == 41 }
+        assertEquals(song, orderPlaylistTracksByAddedAt(kept()!!.tracks, oldestFirst = false).first().uri)
+    }
+
+    /** N-6: closed before the answer, the app asks when it is opened again, and says nothing of a heart that was taken. */
+    @Test fun aHeartNobodyAnsweredForIsLookedAtAgainTheNextTimeTheAppIsOpened() {
+        reopenedWith(true)
+        until("the truth") { lit }
+        assertEquals(emptyList<String>(), said)
+        until("nothing left to ask") { UnconfirmedLikes(app).of(checkNotNull(account.accounts.capture()).namespace).isEmpty() }
+    }
+
+    @Test fun andSaysSoIfItWasNotTaken() {
+        reopenedWith(false)
+        until("said") { said.isNotEmpty() }
+        assertFalse(lit)
+        assertEquals(listOf(text(R.string.lettore_like_failed)), said)
+    }
+
+    private fun reopenedWith(answer: Boolean) {
+        NativeAccount.write = { _, _ -> lose(); throw IOException("connection reset") }
+        model.like(song, title)
+        until("said") { said.isNotEmpty() }
+        store.clear()
+        settle()
+        // Another run: nothing in memory of the one before.
+        SignedInApp.likedTracks = marks()
+        model = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory(app))[MainViewModel::class.java]
+        settle()
+        synchronized(said) { said.clear() }
+        truth = answer
+        back()
+    }
+
+    @Test fun whatIsWaitingForAnAnswerIsEachAccountsOwnAndGoesWithTheSignOut() {
+        val likes = UnconfirmedLikes(app)
+        likes.add("a", song, title)
+        likes.add("a", "spotify:track:two", "")
+        likes.remove("b", song)
+        assertEquals(mapOf(song to title, "spotify:track:two" to ""), UnconfirmedLikes(app).of("a"))
+        assertEquals(emptyMap<String, String>(), likes.of("b"))
+        likes.remove("a", song)
+        assertEquals(setOf("spotify:track:two"), likes.of("a").keys)
+        likes.clear()
+        assertEquals(emptyMap<String, String>(), likes.of("a"))
     }
 
     @Suppress("UNCHECKED_CAST")

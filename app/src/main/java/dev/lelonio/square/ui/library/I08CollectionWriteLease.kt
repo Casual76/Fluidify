@@ -11,6 +11,9 @@ internal class CollectionWriteLease private constructor(
 ) {
     fun accountCurrent() = accounts.isOnlineCurrent(access)
 
+    /** Whose it is, as what this phone keeps of an account names it. */
+    val owner: String get() = access.namespace
+
     /** Still the account the write was for, with or without a connection. */
     fun sameAccount() = accounts.capture()?.binding == access.binding
     fun dispatch(write: () -> Unit) = network.dispatch {
