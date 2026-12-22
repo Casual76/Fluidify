@@ -3851,8 +3851,7 @@ class PlaybackServiceReviewTest {
         // Soloist is asked for meanwhile, and comes.
         ready()
         ReflectionHelpers.getField<CoroutineScope>(service, "scope").launch { service.ensurePlayerFor(tracks[2].uri) }
-        main.idle()
-        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        pumpUntil { front is SoloistPlayer }
         sessionPlayer.setMediaItems(listOf(tracks[2].toQueueItem()), 0, 0L)
         main.idle()
         // The list of a song left long ago comes too late.
