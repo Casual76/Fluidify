@@ -1975,6 +1975,16 @@ class LibrespotPlayer(
     private val skipGaveUp = Runnable {
         skipPending = false
         skipInFlight = false
+        // Or it went elsewhere: a step is one of the list the engine has, and of a list a PC has just begun here
+        // this side may have read nothing yet. What sounds is what is shown.
+        val (song, at) = enginePlace?.takeIf { enginePlays } ?: return@Runnable
+        val index = queue.nearestIndexOf(song, queue.currentIndex)
+        if (index < 0 || index == queue.currentIndex) return@Runnable
+        engineIndex = index
+        queue.currentIndex = index
+        sounding = true
+        positionMs = at
+        invalidateState()
     }
 
     /** The two later looks at the cluster; see the `cluster` event. */
@@ -2760,7 +2770,11 @@ class LibrespotPlayer(
         }
 
         // Whoever read the list may not know the place, or know the one the song was at when it began to.
-        this.positionMs = enginePlace?.takeIf { it.first == queue.items[queue.currentIndex].uri }?.second ?: positionMs
+        val song = queue.items[queue.currentIndex].uri
+        this.positionMs = enginePlace?.takeIf { it.first == song }?.second
+            ?: standby?.takeIf { it.uri == song }?.positionMs ?: positionMs
+        // The account's song was asked for, and the engine has not taken it yet: its list is no answer to that.
+        val unanswered = resuming != null
         // The engine's last word is what is so, not what was asked for when the list began to be read: played since,
         // paused since, and it says that once (L-1), or let go of by whoever took the music back (E-4).
         val plays = enginePlays || (playing || wantPlay) && !pausedSince && !engineEmpty
@@ -2777,12 +2791,12 @@ class LibrespotPlayer(
         dropStandby()
         onQueueChanged()
         // The engine has this song, and gave up on it (C-6): it is asked for, now that it has a row.
-        if (awaited != null && awaited == queue.items.getOrNull(queue.currentIndex)?.uri) {
+        if (awaited == song || unanswered) {
             playWhenReady = false
             setPlaybackIntent(wanted)
             if (wanted) {
                 playbackState = Player.STATE_BUFFERING
-                pushQueue()
+                pushQueue(positionMs = this.positionMs.toInt())
             } else loadFailed = true
         }
         invalidateState()
@@ -3225,7 +3239,8 @@ class LibrespotPlayer(
             } else null
             val index = authoritative ?: queue.nearestIndexOf(uri,
                 engineIndex.takeIf { it >= 0 } ?: queue.currentIndex)
-            if (uri == standby?.uri) resuming = null
+            val taken = standby?.takeIf { it.uri == uri }
+            if (taken != null) resuming = null
             // The account's last track stops standing in the moment this phone
             // has one of its own again.
             //
@@ -3241,17 +3256,20 @@ class LibrespotPlayer(
             }
             if (
                 index < 0 && !ownQueuePending &&
-                (type == "playing" || type == "loading") && unknownAsked != uri
+                (type == "loading" || type == "playing" && unknownAsked != uri)
             ) {
                 // Not ours: somebody else chose it. Asked for once per track,
                 // and only on a track that is actually starting, so a position
-                // report on a queue mid-rebuild does not set this going.
+                // report on a queue mid-rebuild does not set this going. One
+                // that is loaded again is asked for again: its list may not
+                // have been read the first time.
                 android.util.Log.i(
                     "SquarePlayer",
                     "engine event $type for an item outside this queue of ${queue.items.size}",
                 )
+                // The same song, that the engine is still trying to load, may have been paused meanwhile.
+                if (unknownAsked != uri) pausedSince = false
                 unknownAsked = uri
-                pausedSince = false
                 onUnknownTrack?.invoke(uri)
             }
             if (index >= 0) {
@@ -3269,6 +3287,7 @@ class LibrespotPlayer(
                     // song had stopped at: the engine does not say which, and a
                     // zero here lost it for good when the load then failed (R-3).
                     if (type == "playing" || type == "loading" && hadEnded) positionMs = 0
+                    if (type == "loading" && taken != null) positionMs = taken.positionMs
                 } else if (!skipPending && type == "playing") {
                     // The engine is the truth about what is coming out of the
                     // speaker. While a skip is on its way its events are about
@@ -3287,15 +3306,16 @@ class LibrespotPlayer(
                     skipInFlight = false
                     sounding = type == "playing"
                     positionMs = 0
-                } else if (!skipPending && (type == "loading" && hadEnded || type == "unavailable")) {
-                    // Two loads that are a track change: the one after the end
-                    // of a song, and the one that has just failed ([engineLoads]).
+                } else if (!skipPending && (type == "loading" && (hadEnded || taken != null) || type == "unavailable")) {
+                    // Loads that are a track change: the one after the end of a
+                    // song, that of the account's song asked for here, which was
+                    // on the screen, and the one that has just failed ([engineLoads]).
                     // Left on the song before, the screen went round for ever: the
                     // failure was not its own, and nobody asked for the next one
                     // again (B-1).
                     queue.currentIndex = index
                     skipInFlight = false
-                    positionMs = 0
+                    positionMs = taken?.positionMs ?: 0
                 }
             }
         }

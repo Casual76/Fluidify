@@ -4498,6 +4498,70 @@ class PlaybackServiceReviewTest {
         assertTrue("the song is coming, and the button says Play", local.playWhenReady)
     }
 
+    /** Found by the sequences (22/12): the same song of the same list, started again after something else was chosen here. */
+    @Test fun aSongAPcStartsHereAgainIsShownAgain() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        choose(1, 0L)
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 0L)
+        main.idle()
+        assertEquals(tracks[1].uri, local.currentMediaItem!!.mediaId)
+        local.onEvent("playing", theirs.uri, 0L)
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+    }
+
+    /** And one whose list could not be read the first time. */
+    @Test fun aSongAPcStartsHereAgainIsShownWhenItsListCanBeRead() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        read("spotify:playlist:theirs").complete(emptyList())
+        read(theirs.uri).complete(emptyList())
+        pass(1)
+        local.onEvent("paused", theirs.uri, 5_000L)
+        main.idle()
+        reads.clear()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+    }
+
+    /** Found by the sequences: Next before the list is read is a step of the PC's list, not of the one on the screen. */
+    @Test fun nextInAListNotReadYetShowsTheSongThatPlays() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs")
+        local.seekToNextMediaItem()
+        main.idleFor(Duration.ofSeconds(1))
+        assertEquals(tracks[2].uri, local.currentMediaItem!!.mediaId)
+        // After theirs comes a song that is in this phone's queue too, in another row.
+        local.onEvent("loading", tracks[0].uri, 0L)
+        local.onEvent("playing", tracks[0].uri, 0L)
+        repeat(9) { second ->
+            main.idleFor(Duration.ofSeconds(1))
+            local.onEvent("position", tracks[0].uri, second * 1_000L)
+        }
+        main.idle()
+        assertEquals("another song is in the ears", tracks[0].uri, local.currentMediaItem!!.mediaId)
+        assertEquals(8_000L, local.currentPosition)
+    }
+
+    /** Still trying, the engine says that it loads the song again: that is no answer to the pause of it. */
+    @Test fun aSongThatIsLoadedAgainStaysPaused() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.togglePlay()
+        main.idle()
+        assertFalse(local.playWhenReady)
+        local.onEvent("loading", theirs.uri, 0L)
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse("the pause is undone", local.playWhenReady)
+    }
+
     /** Two songs, one after the other: the list of the first is slower, and does not cover that of the second. */
     @Test fun aSlowListDoesNotCoverTheOneAfterIt() {
         playingOnLibrespot()
@@ -4964,6 +5028,55 @@ class PlaybackServiceReviewTest {
         local.togglePlay()
         local.onEvent("paused", "spotify:track:theirs", 41_000L)
         assertTheAccountsSongIsPaused(at = 41_000)
+    }
+
+    /** Found by the sequences: one that is in this phone's queue as well, whose own song came back while it loaded. */
+    @Test fun theAccountsSongThatIsInThisQueueTooStaysOnTheScreen() {
+        choose(0, 0L)
+        main.idleFor(Duration.ofSeconds(10))
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        bindCallbacks()
+        local.showAccountLast(projection("pc").copy(uri = tracks[2].uri, positionMs = 42_000))
+        assertEquals(tracks[2].uri, local.currentMediaItem!!.mediaId)
+        local.togglePlay()
+        main.idle()
+        commandsHaveLeft()
+        local.onEvent("loading", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(tracks[2].uri, local.currentMediaItem!!.mediaId)
+        assertEquals(42_000L, local.currentPosition)
+        // It does not come, and is asked for again from there.
+        local.onEvent("unavailable", tracks[2].uri, 0L)
+        main.idle()
+        handback.clear()
+        local.pause()
+        local.play()
+        main.idle()
+        assertEquals(listOf("load 2 true 42000"), handback)
+    }
+
+    /**
+     * Found by the sequences: handed over paused, its list comes just after a Play that the engine could not take.
+     * The list was taken for the answer, and nobody asked for the music again.
+     */
+    @Test fun aPlayOfTheAccountsSongIsNotLostWhenItsListComesFirst() {
+        engineMissing = true
+        theAccountsLastSongIsShown()
+        local.onEvent("paused", "spotify:track:theirs", 7_000L)
+        main.idle()
+        handback.clear()
+        val answer = CountDownLatch(1)
+        ReflectionHelpers.getField<java.util.concurrent.ExecutorService>(local, "remoteCommands").execute { answer.await() }
+        local.togglePlay()
+        main.idle()
+        engineMissing = false
+        local.adopt(listOf(PlayQueue.Track("spotify:track:theirs", "Song", "Artist", durationMs = 60_000, artworkUri = null)),
+            0, 0L, "spotify:playlist:theirs", "", playing = false)
+        answer.countDown()
+        commandsHaveLeft()
+        assertTrue(local.playWhenReady)
+        assertEquals(emptyList<String>(), taken)
+        assertEquals(listOf("load 0 true 7000"), handback)
     }
 
     /** And moved in while it plays, it is the music that moves. */

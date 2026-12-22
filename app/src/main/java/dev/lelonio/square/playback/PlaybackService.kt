@@ -2625,8 +2625,15 @@ class PlaybackService : MediaLibraryService() {
         ) }
     }
 
-    /** The queue last taken on, so the same transfer is not resolved twice. */
+    /**
+     * The queue being read, so the same transfer, said by the account and by
+     * the engine, is not resolved twice. Only while it is: a PC that starts the
+     * same song of the same list again later on has it shown again.
+     */
     private var adoptedContext: String? = null
+
+    /** The last one the account handed over that could not be read: it says the same again at each change. */
+    private var unreadableContext: String? = null
 
     /**
      * Fills in the queue behind a track the engine was handed.
@@ -2641,10 +2648,10 @@ class PlaybackService : MediaLibraryService() {
         if (here == null || here.uri.isEmpty()) return
         var adopting: LibrespotPlayer? = null
         var reading = 0L
+        val key = "${here.contextUri}|${here.uri}"
         accountLifecycle.runCurrent(ticket) {
             if (queue?.items.orEmpty().any { it.uri == here.uri }) return@runCurrent
-            val key = "${here.contextUri}|${here.uri}"
-            if (librespot == null || adoptedContext == key) return@runCurrent
+            if (librespot == null || adoptedContext == key || unreadableContext == key) return@runCurrent
             adoptedContext = key
             reading = ++adoptions
             adopting = librespot
@@ -2656,9 +2663,10 @@ class PlaybackService : MediaLibraryService() {
         }
             .onFailure { android.util.Log.w(TAG, "handed a queue we cannot read: $it") }
             .getOrDefault(emptyList())
+        if (adoptedContext == key) adoptedContext = null
 
         val index = tracks.indexOfFirst { it.uri == here.uri }
-        if (tracks.isEmpty()) return
+        if (tracks.isEmpty()) { unreadableContext = key; return }
         accountLifecycle.runCurrent(ticket) {
             if (librespot !== engine || reading < adopted) return@runCurrent
             // A long context takes seconds to read, and an answer about a track the
@@ -2711,6 +2719,7 @@ class PlaybackService : MediaLibraryService() {
         var here: org.json.JSONObject? = null
         var awaited = false
         var reading = 0L
+        var key = ""
         accountLifecycle.runCurrent(ticket) {
             val engine = librespot ?: return@runCurrent
             here = withContext(Dispatchers.IO) {
@@ -2720,7 +2729,7 @@ class PlaybackService : MediaLibraryService() {
             }
             // A song that did not load, and is being asked for again: whatever came of it before (C-6).
             awaited = engine.awaitedOutside == uri
-            val key = "${here?.optString("contextUri").orEmpty()}|$uri"
+            key = "${here?.optString("contextUri").orEmpty()}|$uri"
             if (adoptedContext == key && !awaited) return@runCurrent
             adoptedContext = key
             reading = ++adoptions
@@ -2766,6 +2775,7 @@ class PlaybackService : MediaLibraryService() {
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the context")
         }
 
+        if (adoptedContext == key) adoptedContext = null
         val index = tracks.indexOfFirst { it.uri == uri }
         if (index < 0) return
         accountLifecycle.runCurrent(ticket) {
