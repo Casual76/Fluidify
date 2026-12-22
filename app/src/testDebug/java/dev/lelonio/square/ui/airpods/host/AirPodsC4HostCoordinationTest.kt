@@ -43,6 +43,24 @@ class AirPodsC4HostCoordinationTest {
         }
     }
 
+    /** B-9: the earbuds ship with it on. Nothing to ask them, no answer to miss, no notice. */
+    @Test fun aDetectionThatIsAlreadyOnIsOnlySavedOnThePhone() {
+        HostProtocolFixture().use { f ->
+            f.start()
+            val property = CommandProperty.EAR_DETECTION_CONFIG
+            f.receive("04 00 04 00 09 00 0a 01 00 00 00", property, PropertyValue.Number(1))
+            val writes = f.transport.commandWrites.size
+            f.write(property, PropertyValue.Number(1))
+            val saved = f.owner.store.snapshot().getOrThrow().pairs.getValue(HostProtocolFixture.PAIR).host
+            assertTrue(saved.earPause && saved.earResume && saved.automationsEnabled && saved.fluidifyBackgroundEnabled)
+            assertEquals(writes, f.transport.commandWrites.size)
+            assertNull(f.host.state.value.mainToggleIssue)
+            assertFalse(f.host.state.value.domain.desired[property]?.wasRequestedIn(f.owner.state.value.generation) == true)
+            f.write(property, PropertyValue.Number(2)); f.sent(property)
+            assertEquals("off is asked for", writes + 1, f.transport.commandWrites.size)
+        }
+    }
+
     @Test fun conversationCoordinates28While26And20LeaveAllLocalPoliciesUntouched() {
         HostProtocolFixture().use { f ->
             f.start()

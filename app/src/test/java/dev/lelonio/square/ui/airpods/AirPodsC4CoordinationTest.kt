@@ -99,6 +99,24 @@ class AirPodsC4CoordinationTest {
         assertTrue(pair.host.conversationDuck)
     }
 
+    @Test fun aValueAlreadyReadIsNotSentAgainUnlessAWriteIsInDoubt() {
+        val property = CommandProperty.EAR_DETECTION_CONFIG
+        val on = PropertyValue.Number(1)
+        fun state(read: Int?, status: dev.lelonio.square.airpods.protocol.DesiredStatus?, sequence: Long = 3) =
+            dev.lelonio.square.airpods.AirPodsState(generation = 7, stage = dev.lelonio.square.airpods.AacpStage.SUBSCRIBED,
+                properties = listOfNotNull(read?.let { property to
+                    dev.lelonio.square.airpods.Received<PropertyValue>(PropertyValue.Number(it), 0, 7) }).toMap(),
+                desired = listOfNotNull(status?.let { property to
+                    dev.lelonio.square.airpods.protocol.DesiredProperty(on, sequence, 7, it, 0) }).toMap())
+        val status = dev.lelonio.square.airpods.protocol.DesiredStatus.values()
+        assertTrue(state(1, null).alreadyReads(property, on))
+        assertFalse(state(2, null).alreadyReads(property, on)); assertFalse(state(null, null).alreadyReads(property, on))
+        for (s in status) {
+            assertEquals("$s", s == dev.lelonio.square.airpods.protocol.DesiredStatus.CONFIRMED, state(1, s).alreadyReads(property, on))
+            assertTrue("a choice of an earlier session, $s", state(1, s, sequence = 0).alreadyReads(property, on))
+        }
+    }
+
     @Test fun offSavesBeforeSend() = runTest {
         var pair = mainToggleSettings(PairSettings(), CommandProperty.EAR_DETECTION_CONFIG, true)
         val problem = coordinateMainToggle(CommandProperty.EAR_DETECTION_CONFIG, false,

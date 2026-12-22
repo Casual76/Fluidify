@@ -465,6 +465,7 @@ internal class AirPodsHost(private val context: Context, val owner: AirPodsAndro
                     action.generation != o.state.value.generation ||
                     !s.mainToggleAllowed(action.property, enabled)) AirPodsMainToggleFailure.UNAVAILABLE
                 else coordinateMainToggle(action.property, enabled,
+                    alreadyThere = o.state.value.alreadyReads(action.property, action.value),
                     saveLocal = { update ->
                         if (closed || !ingressCurrent()) false else o.configure { pair ->
                             // configure runs on IO: selection/consent can change after host admission.

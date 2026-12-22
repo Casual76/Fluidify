@@ -3,7 +3,9 @@
 // pinned 89356c08cea3db0b6b54792d9329d09a87cc85fa. Local authority remains Fluidify's.
 package dev.lelonio.square.ui.airpods
 
+import dev.lelonio.square.airpods.AirPodsState
 import dev.lelonio.square.airpods.CommandProperty
+import dev.lelonio.square.airpods.protocol.DesiredStatus
 import dev.lelonio.square.airpods.protocol.PropertyValue
 import dev.lelonio.square.airpods.runtime.storage.PairSettings
 
@@ -60,18 +62,26 @@ internal fun AirPodsUiState.mainToggleAllowed(property: CommandProperty, enabled
     return toggles.all { allowed("local.$it.${if (enabled) "enable" else "disable"}") }
 }
 
+/** The earbuds have said in this session that they are already there, and no write of ours is in
+ * doubt: there is nothing to ask them, and no confirmation to wait for in vain. */
+internal fun AirPodsState.alreadyReads(property: CommandProperty, value: PropertyValue): Boolean =
+    propertyObserved(property)?.value == value &&
+        desired[property]?.let { !it.wasRequestedIn(generation) || it.status == DesiredStatus.CONFIRMED } != false
+
 /** Save first: a storage failure must never dispatch a device-only half operation.
  * If device admission fails after saving, keep the explicit local intent and report the partial
  * result. No compensating write, retry or fabricated RX: the runtime still requires observations.
+ * With [alreadyThere] the choice is only saved on the phone.
  * A true return from send means admitted to the repository, never confirmed by the AirPods.
  */
 internal suspend fun coordinateMainToggle(
     property: CommandProperty,
     enabled: Boolean,
+    alreadyThere: Boolean = false,
     saveLocal: suspend ((PairSettings) -> PairSettings) -> Boolean,
     send: (PropertyValue.Number) -> Boolean,
 ): AirPodsMainToggleFailure? {
     require(property in coordinatedMainProperties)
     if (!saveLocal { mainToggleSettings(it, property, enabled) }) return AirPodsMainToggleFailure.LOCAL_SAVE_FAILED
-    return if (send(PropertyValue.Number(if (enabled) 1 else 2))) null else AirPodsMainToggleFailure.DEVICE_NOT_SENT
+    return if (alreadyThere || send(PropertyValue.Number(if (enabled) 1 else 2))) null else AirPodsMainToggleFailure.DEVICE_NOT_SENT
 }
