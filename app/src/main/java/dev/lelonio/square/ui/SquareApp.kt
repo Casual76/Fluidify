@@ -1107,8 +1107,10 @@ fun SquareApp(
                         onQueue = page?.onQueue,
                         onAddAll = page?.onAddAll,
                         onLibrary = { keep ->
+                            // Before the scope: the account is the one that was looking at the menu.
+                            val change = viewModel.libraryChange(item)
                             scope.launch {
-                                changeLibrary(context, notifications, item.uri, item.name, keep, viewModel::setInLibrary)
+                                changeLibrary(context, notifications, item.uri, item.name, keep, change)
                             }
                         },
                         onShare = { context.shareLink(dev.lelonio.square.ui.library.openLinkOf(item.uri)) },
@@ -1608,9 +1610,9 @@ fun SquareApp(
                                 canEdit = viewModel.canEditPlaylists,
                                 onCreatePlaylist = { menus.askName(NamingRequest(null)) },
                                 playlistActions = { playlist -> collectionActions(playlist, null) },
-                                artists = followedArtists,
+                                artists = followedArtists.orEmpty(),
                                 artistActions = itemActions,
-                                albums = savedAlbums,
+                                albums = savedAlbums.orEmpty(),
                                 downloaded = downloadMembership.keys,
                                 downloadedSongs = downloadedSongsShelf,
                                 downloadedCollections = downloadLibraryCollections,

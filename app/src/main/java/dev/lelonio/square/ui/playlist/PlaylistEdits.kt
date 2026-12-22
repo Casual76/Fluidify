@@ -71,8 +71,12 @@ internal class PlaylistEdits(
         val created: CatalogPlaylist? = null,
         val name: String? = null,
         val deleted: Boolean = false,
+        /** Where [created] stands: a playlist put back by «Undo» returns to its place. */
+        val at: Int = 0,
     )
     private val changes = mutableMapOf<String, Change>()
+    /** What was let go and where it stood, for «Undo». */
+    private val letGo = mutableMapOf<String, Pair<CatalogPlaylist, Int>>()
 
     init {
         scope.launch { accounts.access.collect { syncAccount() } }
@@ -83,6 +87,7 @@ internal class PlaylistEdits(
         if (current === session) return
         session = current
         changes.clear()
+        letGo.clear()
         latest.clear()
         revision++
         destinationChanged()
@@ -106,7 +111,7 @@ internal class PlaylistEdits(
                 change.deleted -> result.filterNot { it.uri == uri }
                 else -> {
                     val withCreated = if (change.created != null && result.none { it.uri == uri }) {
-                        listOf(change.created) + result
+                        result.with(change.created, change.at)
                     } else result
                     withCreated.map { if (it.uri == uri && change.name != null) it.copy(name = change.name) else it }
                 }
@@ -160,13 +165,56 @@ internal class PlaylistEdits(
         valid = uri.startsWith("spotify:playlist:"),
         action = { it.delete(uri) },
     ) {
-        changes[uri] = Change(++revision, name = changes[uri]?.name, deleted = true)
-        updateLibrary { rows -> rows.filterNot { it.uri == uri } }
+        takeOut(uri)
         if (detail.value.uri == uri) {
             stopDetailRead(uri)
             detail.value = detail.value.copy(saved = false, loading = false, loadingMore = false)
         }
     }
+
+    /**
+     * Keeps somebody else's playlist in the library, or lets it go: only its row moves, and a library read
+     * that began before does not undo it (CA-2). Returns the row as it now stands, null when it is gone.
+     *
+     * Throws what [write] threw: whoever asked says so, with an «Undo» or without. FIFO with every other
+     * write to this playlist, so an «Undo» never overtakes the removal it undoes.
+     */
+    suspend fun keep(row: CatalogPlaylist, keep: Boolean, access: AccountLocalDataCoordinator.Access,
+        write: suspend () -> Unit): CatalogPlaylist? {
+        syncAccount()
+        val uri = row.uri
+        return locks.getOrPut(uri) { Mutex() }.withLock {
+            accounts.requireOnline(access)
+            write()
+            accounts.use(access) { if (keep) putIn(row) else { takeOut(uri); null } }
+        }
+    }
+
+    /** What the rootlist says of a playlist that was kept from a tile, which knew only its name. */
+    fun know(row: CatalogPlaylist) {
+        val change = changes[row.uri]?.takeIf { !it.deleted } ?: return
+        val named = row.copy(name = change.name ?: row.name, artworkUrl = row.artworkUrl ?: change.created?.artworkUrl)
+        changes[row.uri] = change.copy(created = change.created?.let { named })
+        updateLibrary { rows -> rows.map { if (it.uri == row.uri) named else it } }
+    }
+
+    private fun takeOut(uri: String) {
+        val rows = (library.value as? MainViewModel.UiState.Ready)?.playlists.orEmpty()
+        val at = rows.indexOfFirst { it.uri == uri }
+        if (at >= 0) letGo[uri] = rows[at] to at
+        changes[uri] = Change(++revision, name = changes[uri]?.name, deleted = true)
+        updateLibrary { it.filterNot { row -> row.uri == uri } }
+    }
+
+    private fun putIn(row: CatalogPlaylist): CatalogPlaylist {
+        val (known, at) = letGo.remove(row.uri) ?: (row to 0)
+        changes[row.uri] = Change(++revision, created = known, name = changes[row.uri]?.name, at = at)
+        updateLibrary { it.with(known, at) }
+        return (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == row.uri } ?: known
+    }
+
+    private fun List<CatalogPlaylist>.with(row: CatalogPlaylist, at: Int): List<CatalogPlaylist> =
+        if (any { it.uri == row.uri }) this else toMutableList().apply { add(at.coerceAtMost(size), row) }
 
     fun removalAction(page: MainViewModel.PlaylistState, track: CatalogTrack, index: Int): () -> Job {
         val generation = detailGeneration

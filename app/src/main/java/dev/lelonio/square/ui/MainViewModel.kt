@@ -1411,8 +1411,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun invalidateWebPersonalData() {
         savedAlbumsJob?.cancel()
         followedArtistsJob?.cancel()
-        _savedAlbums.value = emptyList()
-        _followedArtists.value = emptyList()
+        keptAlbums.clear()
+        keptArtists.clear()
         feedRequests.invalidate()
     }
 
@@ -2062,8 +2062,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _devices.value = DevicesState()
         _homeShelves.value = emptyList()
         _inPlaylists.value = emptySet()
-        _savedAlbums.value = emptyList()
-        _followedArtists.value = emptyList()
+        keptAlbums.clear()
+        keptArtists.clear()
         _liked.value = emptySet()
         likedListTrusted = false
         likedAsked.clear()
@@ -2413,8 +2413,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return dev.lelonio.square.ui.components.CollectionStanding(
             saved = when (dev.lelonio.square.ui.components.CollectionKind.of(uri)) {
                 dev.lelonio.square.ui.components.CollectionKind.PLAYLIST -> rows?.let { row != null }
-                dev.lelonio.square.ui.components.CollectionKind.ALBUM -> _savedAlbums.value.any { it.uri == uri }
-                dev.lelonio.square.ui.components.CollectionKind.ARTIST -> _followedArtists.value.any { it.uri == uri }
+                dev.lelonio.square.ui.components.CollectionKind.ALBUM -> keptAlbums.holds(uri)
+                dev.lelonio.square.ui.components.CollectionKind.ARTIST -> keptArtists.holds(uri)
                 else -> null
             },
             mine = when {
@@ -2428,30 +2428,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Keeps a playlist, an album or an artist, or lets it go, from wherever it is shown; true once Spotify
-     * has taken it. The open page follows, if it is this one.
+     * Keeps a playlist, an album or an artist, or lets it go, from wherever it is shown; see [LibraryKeeping].
      *
      * In the model's scope: the menu that asked is gone by the time the answer comes.
      */
-    internal suspend fun setInLibrary(uri: String, keep: Boolean): Boolean = viewModelScope.async {
-        val access = container.accountLocalData.captureOnline() ?: return@async false
-        try {
-            libraryWrites(access).set(uri, keep)
-            container.accountLocalData.use(access) {
-                val artist = kindOf(uri) == DetailKind.ARTIST
-                _playlist.update { page ->
-                    if (page.uri != uri) page else if (artist) page.copy(following = keep) else page.copy(saved = keep)
-                }
-                if (artist) loadFollowedArtists() else refresh()
-            }
-            true
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            android.util.Log.e(TAG, "library change failed: ${chain(failure)}", failure)
-            false
-        }
-    }.await()
+    internal fun libraryChange(item: CatalogPlaylist): suspend (keep: Boolean) -> Boolean {
+        val change = libraryKeeping.changeOf(item.copy(name = item.name.ifBlank { string(R.string.unnamed) }))
+        return { keep -> viewModelScope.async { change(keep) }.await() }
+    }
+
+    /** By lazy: the first load can be under way before the lists it writes to are initialized. */
+    private val libraryKeeping by lazy {
+        dev.lelonio.square.ui.playlist.LibraryKeeping(
+            scope = viewModelScope, accounts = container.accountLocalData,
+            playlists = playlistEdits, albums = keptAlbums, artists = keptArtists,
+            page = { _playlist },
+            write = { access, uri, keep -> libraryWrites(access).set(uri, keep) },
+            rowOf = { uri -> playlists().firstOrNull { it.uri == uri } },
+            logFailure = { android.util.Log.e(TAG, "library change failed: ${chain(it)}", it) },
+        )
+    }
 
     /**
      * A station built from one track, as the official client's radio button does.
@@ -2621,7 +2617,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the plus is there even when nobody else will say.
         return keptInSpotify(uri) ?: when {
             uri.startsWith("spotify:album:") ->
-                _savedAlbums.value.takeIf { it.isNotEmpty() }?.any { it.uri == uri }
+                keptAlbums.holds(uri)
             else -> (_state.value as? UiState.Ready)?.playlists?.takeIf { it.isNotEmpty() }?.any { it.uri == uri }
         }
     }
@@ -2643,17 +2639,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.accountLocalData.use(access) { target.value = page.copy(saved = !was) }
         // C3: an album through the gateway's library, a playlist through the
         // rootlist, as Spotify's own clients keep them; me/library after.
-        runCatching { libraryWrites(access).set(uri, keep = !was) }
-            .onSuccess {
-                // The library is what this button is about, so it is the library
-                // that has to show the answer.
-                container.accountLocalData.use(access) { refresh() }
-            }
+        // The library is what this button is about, so its row moves with it.
+        runCatching { libraryKeeping.set(access, CatalogPlaylist(uri, page.name, page.artworkUrl), keep = !was) }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.use(access) {
                     android.util.Log.e(TAG, "keeping failed: ${chain(it)}", it)
-                    target.value = target.value.copy(saved = was)
+                    if (target.value.uri == uri) target.value = target.value.copy(saved = was)
                     sayFailed()
                 }
             }
@@ -2978,7 +2970,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         // Downloads that are no longer saved/followed still belong to this phone.
         val knownCollectionUris = ((_state.value as? UiState.Ready)?.playlists.orEmpty().map { it.uri } +
-            savedAlbums.value.map { it.uri } + followedArtists.value.map { it.uri }).toSet()
+            savedAlbums.value.orEmpty().map { it.uri } + followedArtists.value.orEmpty().map { it.uri }).toSet()
         if (!forceOnline && dev.lelonio.square.ui.library.i09ShouldOpenStoredCollection(
                 playlist.uri, container.downloads.owners.value.keys, knownCollectionUris,
                 artistWebApiReady = artistReaderReady())) {
@@ -4371,8 +4363,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Through Spotify's own library first (C2), so it reaches the account
         // with or without an application of the listener's own; see
         // SpotifyLibraryWrites for the roads after it.
-        runCatching { libraryWrites(access).set("spotify:artist:$id", keep = !was) }
-            .onSuccess { container.accountLocalData.use(access) { loadFollowedArtists() } }
+        runCatching { libraryKeeping.set(access, CatalogPlaylist("spotify:artist:$id", page.name, page.artworkUrl), keep = !was) }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.use(access) {
@@ -4460,12 +4451,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun followsSpotify(kind: String, id: String): Boolean? {
         val uri = "spotify:$kind:$id"
         return keptInSpotify(uri)
-            ?: if (kind == "artist" && _followedArtists.value.isNotEmpty()) {
-                _followedArtists.value.any { it.uri == uri }
-            } else null
+            ?: if (kind == "artist") keptArtists.holds(uri) else null
     }
 
-    private val _savedAlbums = MutableStateFlow<List<CatalogPlaylist>>(emptyList())
+    private val keptAlbums = dev.lelonio.square.ui.playlist.KeptItems<CatalogPlaylist>({ it.uri })
 
     /**
      * The albums the account has saved, for the library's own shelf of them.
@@ -4473,18 +4462,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Kept apart from [UiState.Ready.playlists] rather than mixed into it: the
      * rootlist is playlists and nothing else, and a screen that filters by kind
      * needs to be able to say which is which without reading URIs.
+     *
+     * Null until they have been read.
      */
-    val savedAlbums: StateFlow<List<CatalogPlaylist>> = _savedAlbums.asStateFlow()
+    val savedAlbums: StateFlow<List<CatalogPlaylist>?> get() = keptAlbums.items
 
     private var savedAlbumsJob: Job? = null
 
     fun loadSavedAlbums(): Job? {
         savedAlbumsJob?.cancel()
+        val version = keptAlbums.readVersion()
         // The library as the web player reads it first (C3): it answers anyone
         // signed in, with or without an application of the listener's own.
         val gatewayJob = libraryFromGateway(
             read = { container.gateway.savedAlbums() },
-            publish = { _savedAlbums.value = it },
+            publish = { keptAlbums.publish(it, version) },
             fallback = ::loadSavedAlbumsFromWebApi,
         )
         if (gatewayJob != null) return gatewayJob.also { savedAlbumsJob = it }
@@ -4536,10 +4528,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens)
             ?: return null
         return viewModelScope.launch {
-        if (!container.webApi.isReady) {
-            _savedAlbums.value = emptyList()
-            return@launch
-        }
+        if (!container.webApi.isReady) return@launch
+        val version = keptAlbums.readVersion()
         runCatching {
             val gathered = mutableListOf<CatalogPlaylist>()
             var offset = 0
@@ -4562,7 +4552,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             gathered
         }
-            .onSuccess { value -> proof.publish { _savedAlbums.value = value } }
+            .onSuccess { value -> proof.publish { keptAlbums.publish(value, version) } }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 android.util.Log.w(TAG, "saved albums unavailable: ${describe(it)}")
@@ -4570,19 +4560,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.also { savedAlbumsJob = it }
     }
 
-    private val _followedArtists = MutableStateFlow<List<SearchItem>>(emptyList())
+    private val keptArtists = dev.lelonio.square.ui.playlist.KeptItems<SearchItem>(
+        { it.uri }, ordered = { rows -> rows.sortedBy { it.title.lowercase() } })
 
-    /** The artists this account follows, for the library. */
-    val followedArtists: StateFlow<List<SearchItem>> = _followedArtists.asStateFlow()
+    /** The artists this account follows, for the library; null until they have been read. */
+    val followedArtists: StateFlow<List<SearchItem>?> get() = keptArtists.items
 
     private var followedArtistsJob: Job? = null
 
     fun loadFollowedArtists(): Job? {
         followedArtistsJob?.cancel()
+        val version = keptArtists.readVersion()
         // The library as the web player reads it first (C2, Square `314ec10a`).
         val gatewayJob = libraryFromGateway(
             read = { container.gateway.followedArtists()?.sortedBy { it.title.lowercase() } },
-            publish = { _followedArtists.value = it },
+            publish = { keptArtists.publish(it, version) },
             fallback = ::loadFollowedArtistsFromWebApi,
         )
         if (gatewayJob != null) return gatewayJob.also { followedArtistsJob = it }
@@ -4594,10 +4586,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens)
             ?: return null
         return viewModelScope.launch {
-        if (!container.webApi.isReady) {
-            _followedArtists.value = emptyList()
-            return@launch
-        }
+        if (!container.webApi.isReady) return@launch
+        val version = keptArtists.readVersion()
         runCatching {
             val gathered = mutableListOf<SearchItem>()
             var after: String? = null
@@ -4620,7 +4610,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             gathered.sortedBy { it.title.lowercase() }
         }
-            .onSuccess { value -> proof.publish { _followedArtists.value = value } }
+            .onSuccess { value -> proof.publish { keptArtists.publish(value, version) } }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 proof.ensureCurrent()
@@ -4778,8 +4768,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!answered) {
             savedAlbumsJob?.cancel()
             followedArtistsJob?.cancel()
-            _savedAlbums.value = emptyList()
-            _followedArtists.value = emptyList()
+            keptAlbums.clear()
+            keptArtists.clear()
         }
         _webApi.value = _webApi.value.copy(connected = container.webApi.isReady,
             connecting = false, error = webApiIdentityMessage())

@@ -32,11 +32,11 @@ internal suspend fun changeLibrary(
     uri: String,
     name: String,
     keep: Boolean,
-    change: suspend (uri: String, keep: Boolean) -> Boolean,
+    change: suspend (keep: Boolean) -> Boolean,
 ) {
     val group = "library-change:$uri"
     val failed = { AppNotices.notification(context.getString(R.string.action_failed), FluidNotificationTone.Warning, group) }
-    if (!change(uri, keep)) {
+    if (!change(keep)) {
         notifications.show(failed())
         return
     }
@@ -48,7 +48,7 @@ internal suspend fun changeLibrary(
         return
     }
     val said = context.getString(if (artist) R.string.artist_no_longer_followed else R.string.library_no_longer_in, title)
-    if (notifications.offerUndo(context, said, group) && !change(uri, true)) notifications.show(failed())
+    if (notifications.offerUndo(context, said, group) && !change(true)) notifications.show(failed())
 }
 
 /** A notice with «Undo», five seconds long; true when it was taken. */
