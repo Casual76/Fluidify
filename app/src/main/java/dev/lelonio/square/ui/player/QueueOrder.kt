@@ -18,7 +18,8 @@ import dev.antigravity.fluidengine.ui.fluid.fluidMoved
  *
  * And the queue goes on changing meanwhile: a song ends, another is added or taken out from a PC. The held
  * row then keeps its neighbours, not its number ([follow]); if it is the one that went, there is nothing
- * left to hold.
+ * left to hold. Nor is there if it is the one that has started playing (B-1): put down where the finger was,
+ * under the songs that were after it, it took them all behind the music and the queue ended with it.
  */
 @Stable
 internal class QueueOrder {
@@ -32,12 +33,17 @@ internal class QueueOrder {
     /** How many rows at the top nothing can pass: one, the song that is playing. */
     var fixed: Int = 0
 
+    /** How many times a row has passed another. */
+    var moves: Int = 0
+        private set
+
     /** A row is in the hand, or has been put down and the queue has not said so yet. */
     val pending: Boolean get() = local != null
 
     /** What to draw for a queue made of [rows]. Only ever rows that are in it, and all of them. */
     fun shown(rows: List<String>): List<String> {
         val order = local ?: return rows
+        if (playing(rows)) return rows
         if (order.size == rows.size && order.toHashSet() == rows.toHashSet()) return order
         return reconciled(order, rows) ?: rows
     }
@@ -45,10 +51,11 @@ internal class QueueOrder {
     /** The held row passed another: from and to are places among [shown]. */
     fun move(rows: List<String>, from: Int, to: Int) {
         val now = shown(rows)
-        if (from !in now.indices || to !in now.indices) return
+        if (from !in fixed..now.lastIndex || to !in fixed..now.lastIndex) return
         held = now[from]
         base = rows
         local = now.fluidMoved(from, to)
+        moves++
     }
 
     /** [rows] is the queue now. */
@@ -69,10 +76,12 @@ internal class QueueOrder {
     fun drop(rows: List<String>): Pair<Int, Int>? {
         val row = held
         held = null
-        val order = shown(rows)
         val from = rows.indexOf(row)
+        // What was on screen, before the row stops being the held one.
+        val order = local?.takeIf { it.size == rows.size && it.toHashSet() == rows.toHashSet() }
+            ?: local?.let { reconciled(it, rows, row) } ?: rows
         val to = order.indexOf(row)
-        if (row == null || from < 0 || to < 0 || from == to) {
+        if (row == null || from < fixed || to < 0 || from == to) {
             local = null
             return null
         }
@@ -90,13 +99,25 @@ internal class QueueOrder {
         if (held == null) local = null
     }
 
-    /** [rows] with the held row after the neighbour it has in [order]; null when it is gone. */
-    private fun reconciled(order: List<String>, rows: List<String>): List<String>? {
-        val row = held ?: return null
-        if (row !in rows) return null
+    /** The held row is the one playing by now, or one above it. */
+    private fun playing(rows: List<String>): Boolean = held?.let { rows.indexOf(it) in 0 until fixed } == true
+
+    /**
+     * [rows] with the [row] in the hand after the neighbour it has in [order], or before the one under it when
+     * those above are gone. Null when the row itself is gone, or is playing; and when none of its neighbours is
+     * there any more (B-16): that is another queue, and where the row stood in the old one says nothing of it.
+     */
+    private fun reconciled(order: List<String>, rows: List<String>, row: String? = held): List<String>? {
+        if (row == null || rows.indexOf(row) < fixed) return null
         val others = rows - row
-        val before = order.subList(0, order.indexOf(row).coerceAtLeast(0)).lastOrNull { it in others }
-        val at = if (before == null) 0 else others.indexOf(before) + 1
+        val place = order.indexOf(row).coerceAtLeast(0)
+        val before = order.subList(0, place).lastOrNull { it in others }
+        val after = order.drop(place + 1).firstOrNull { it in others }
+        val at = when {
+            before != null -> others.indexOf(before) + 1
+            after != null -> others.indexOf(after)
+            else -> return null
+        }
         return others.toMutableList().apply { add(at.coerceAtLeast(minOf(fixed, others.size)), row) }
     }
 }

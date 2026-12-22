@@ -88,6 +88,51 @@ class QueueOrderTest {
         assertNull(order.drop(after))
     }
 
+    /** B-1: the song in the hand is the next one, and the one playing ends. */
+    @Test fun theHeldRowThatStartsPlayingIsLetGo() {
+        for (steps in 1..2) {
+            val order = order()
+            val before = rows("now", "a", "b", "c")
+            repeat(steps) { order.move(before, 1 + it, 2 + it) }
+            val after = rows("a", "b", "c")
+            assertEquals("on screen at once, before the effect", after, order.shown(after))
+            order.follow(after)
+            assertEquals(after, order.shown(after))
+            // The finger is still down and passes another row.
+            order.move(after, 0, 1)
+            assertEquals(after, order.shown(after))
+            assertNull("what plays is not moved", order.drop(after))
+            assertFalse(order.pending)
+        }
+        // And let go before the list has heard that the song had changed.
+        val order = order()
+        order.move(rows("now", "a", "b", "c"), 1, 2)
+        assertNull(order.drop(rows("a", "b", "c")))
+    }
+
+    /** B-16: another queue altogether, which happens to have the song in the hand. */
+    @Test fun aRowWithNoneOfItsNeighboursLeftIsLetGo() {
+        val order = order()
+        order.move(rows("now", "a", "b", "c"), 1, 3)
+        val after = rows("x", "y", "z", "a", "w")
+        assertEquals(after, order.shown(after))
+        order.follow(after)
+        assertNull(order.drop(after))
+    }
+
+    /** Of the old QueueDragTest: a song added ahead of the row in the hand does not pull it back. */
+    @Test fun aSongQueuedAheadDoesNotPullTheRowBack() {
+        val order = order()
+        val before = rows("now", "a", "b", "c", "d")
+        order.move(before, 1, 2)
+        order.move(before, 2, 3)
+        val after = rows("now", "new", "a", "b", "c", "d")
+        order.follow(after)
+        assertEquals(rows("now", "new", "b", "c", "a", "d"), order.shown(after))
+        val move = requireNotNull(order.drop(after))
+        assertEquals(rows("now", "new", "b", "c", "a", "d"), after.after(move))
+    }
+
     /** N3 of the Soloist check: the same queue in another list (a name, a cover filled in) is not an answer. */
     @Test fun theSameQueueMadeAgainIsNotAnAnswer() {
         val order = order()

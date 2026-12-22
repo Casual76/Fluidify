@@ -312,6 +312,11 @@ class PlaybackCoherenceTest {
         DisplayedPlaybackQueue(p.player).move(4, 2)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(0, 1, 4, 2, 3).map { tracks[it].uri }, p.queue.items.map { it.uri })
+        // Neither the song that is playing, nor anything into its place (B-1).
+        DisplayedPlaybackQueue(p.player).move(1, 3)
+        DisplayedPlaybackQueue(p.player).move(3, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(0, 1, 4, 2, 3).map { tracks[it].uri }, p.queue.items.map { it.uri })
         DisplayedPlaybackQueue(p.player).remove(3)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(0, 1, 4, 3).map { tracks[it].uri }, p.queue.items.map { it.uri })

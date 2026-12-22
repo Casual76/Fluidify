@@ -105,8 +105,10 @@ internal class DisplayedPlaybackQueue(
         videoOwner?.changed?.invoke()
     }
 
+    /** Neither the song that is playing nor its place: a move there would take the next songs behind the music. */
     fun move(from: Int, to: Int) {
-        if (!isCurrent() || entries.none { it.index == from } || entries.none { it.index == to }) return
+        if (!isCurrent() || entries.none { it.index == from && !it.isCurrent } ||
+            entries.none { it.index == to && !it.isCurrent }) return
         owner?.moveMediaItem(from, to)
         videoOwner?.changed?.invoke()
     }
