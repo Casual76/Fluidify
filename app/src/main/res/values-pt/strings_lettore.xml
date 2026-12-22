@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">Curtir</string>
+    <string name="lettore_choose_playlists">Escolher playlists</string>
+    <string name="lettore_like_failed">Curtida não salva. Tente de novo.</string>
+    <string name="lettore_video">Vídeo</string>
+    <string name="lettore_video_controls">mostrar ou ocultar os controles</string>
+    <string name="lettore_video_close">Sair da tela cheia</string>
+    <string name="lettore_jam_end_message">Ela termina para todos que estão ouvindo.</string>
+</resources>

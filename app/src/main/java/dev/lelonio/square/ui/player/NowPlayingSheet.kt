@@ -206,8 +206,12 @@ fun NowPlayingSheet(
         // journey on its own would leave nothing for the commit to do.
         PredictiveBackHandler(enabled = contentLive && backEnabled) { events ->
             try {
+                // From where the window is, which is not always all the way up: a back
+                // made while it was still opening threw it to the top first, in one
+                // frame, and only then followed the finger (G2-20).
+                val from = progress.value
                 events.collect { event ->
-                    progress.snapTo(1f - BACK_PREVIEW * event.progress.coerceIn(0f, 1f))
+                    progress.snapTo((from - BACK_PREVIEW * event.progress.coerceIn(0f, 1f)).coerceAtLeast(0f))
                 }
                 scope.launch { progress.animateTo(0f, PlayerMorphSpec) }
             } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {

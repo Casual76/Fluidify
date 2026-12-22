@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">Mi piace</string>
+    <string name="lettore_choose_playlists">Scegli le playlist</string>
+    <string name="lettore_like_failed">«Mi piace» non salvato. Riprova.</string>
+    <string name="lettore_video">Video</string>
+    <string name="lettore_video_controls">mostrare o nascondere i comandi</string>
+    <string name="lettore_video_close">Esci dallo schermo intero</string>
+    <string name="lettore_jam_end_message">Finisce per tutti quelli che ascoltano.</string>
+</resources>

@@ -106,6 +106,8 @@ fun PlaylistPicker(
      * keeps in the player's panel, where the panel itself scrolls and has no height to give.
      */
     fillHeight: Boolean = false,
+    /** False in the player, whose own bar has this name over the panel already (G2-39). */
+    titled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     // L5: only the sheet for a whole album or playlist shows the batch.
@@ -114,7 +116,7 @@ fun PlaylistPicker(
     var query by remember(state.open, state.trackUri) { mutableStateOf("") }
     val shown = remember(state.playlists, query) { i09FilterCollectionsByName(state.playlists, query) }
     Column(modifier.padding(vertical = 18.dp)) {
-        Text(
+        if (titled) Text(
             stringResource(R.string.add_to_playlist),
             style = MaterialTheme.typography.titleLarge,
             color = GlassInk,

@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +46,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * The Spotify Connect device list.
@@ -259,16 +259,24 @@ private fun DeviceRow(
 /**
  * The active device's volume.
  *
- * Held locally while the finger is down and only then sent. The cluster
- * answers a beat after each change, and letting every one of those answers
- * write back into the slider is what makes it stutter under the thumb; the
- * device's own value is picked up again the moment the gesture ends.
+ * Held locally while the finger is down, sent once when it lifts, and kept where it was left until the
+ * device says so. The cluster answers a beat after each change: the slider used to go back to the old level
+ * in the meantime, and then jump to the one asked for; and every point it passed through was a request of
+ * its own over the network (G2-33). An answer that never comes puts it back to what the device last said.
  */
 @Composable
-private fun DeviceVolume(raw: Int, onSetVolume: (Int) -> Unit) {
-    var dragging by remember { mutableStateOf(false) }
-    var held by remember { mutableFloatStateOf(0f) }
-    val fraction = if (dragging) held else raw / MAX_VOLUME.toFloat()
+internal fun DeviceVolume(raw: Int, onSetVolume: (Int) -> Unit) {
+    /** Under the finger. */
+    var held by remember { mutableStateOf<Float?>(null) }
+    /** Asked for, and not answered yet. */
+    var asked by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(raw) { asked = null }
+    LaunchedEffect(asked) {
+        if (asked == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(VOLUME_ANSWER_MS)
+        asked = null
+    }
+    val fraction = held ?: ((asked ?: raw) / MAX_VOLUME.toFloat())
 
     Row(
         Modifier
@@ -285,12 +293,17 @@ private fun DeviceVolume(raw: Int, onSetVolume: (Int) -> Unit) {
         Spacer(Modifier.width(10.dp))
         FluidSlider(
             value = fraction.coerceIn(0f, 1f),
-            onValueChange = {
-                dragging = true
-                held = it
-                onSetVolume((it * MAX_VOLUME).toInt())
+            onValueChange = { held = it },
+            onValueChangeFinished = {
+                held?.let { level ->
+                    val wanted = (level * MAX_VOLUME).toInt()
+                    if (wanted != raw) {
+                        asked = wanted
+                        onSetVolume(wanted)
+                    }
+                }
+                held = null
             },
-            onValueChangeFinished = { dragging = false },
             modifier = Modifier.weight(1f),
             contentDescription = stringResource(R.string.volume),
         )
@@ -303,6 +316,9 @@ private fun DeviceVolume(raw: Int, onSetVolume: (Int) -> Unit) {
         )
     }
 }
+
+/** How long a level waits for the device to confirm it. */
+private const val VOLUME_ANSWER_MS = 5_000L
 
 /** librespot's volume scale, which is the one the cluster speaks. */
 private const val MAX_VOLUME = 65_535

@@ -18,6 +18,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.theme.PictureTone
+import dev.lelonio.square.ui.theme.pictureToneOf
 
 /**
  * The track's Canvas: a few seconds of video, looping behind the player.
@@ -67,8 +69,17 @@ fun CanvasSurface(
      * for a tall one is a cropped picture with two empty bands.
      */
     onAspectRatio: (Float) -> Unit = {},
+    /**
+     * How bright and how dark the clip gets, as far as it has been seen; see [PictureTone].
+     *
+     * For the glass standing on it. Looked at a handful of times while it goes round for the first time,
+     * which is all of a Canvas, and then never again: what is told only ever widens, so the glass over a
+     * flickering clip does not flicker with it.
+     */
+    onTone: (PictureTone) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val surface = remember(url) { arrayOfNulls<PlayerView>(1) }
 
     // Whether this clip has ever put a picture on screen. Until it has, the
     // player is allowed to run whatever the music is doing: a decoder asked to
@@ -143,6 +154,25 @@ fun CanvasSurface(
         onDispose { sourceOwner.set(false); exoPlayer.release() }
     }
 
+    val tone = rememberUpdatedState(onTone)
+    LaunchedEffect(exoPlayer, shown) {
+        if (!shown) return@LaunchedEffect
+        var seen: PictureTone? = null
+        repeat(TONE_LOOKS) {
+            val texture = surface[0]?.videoSurfaceView as? android.view.TextureView
+            // Sixteen dots a side: enough for a patch, and nothing to read back from the graphics chip.
+            val frame = runCatching { texture?.takeIf { it.isAvailable }?.getBitmap(16, 16) }.getOrNull()
+            if (frame != null) {
+                val now = pictureToneOf(frame)
+                frame.recycle()
+                val whole = seen?.and(now) ?: now
+                if (whole != seen) tone.value(whole)
+                seen = whole
+            }
+            kotlinx.coroutines.delay(TONE_LOOK_MS)
+        }
+    }
+
     AndroidView(
         factory = { ctx ->
             // Cropping to fill and the transparent shutter come from the layout;
@@ -151,6 +181,7 @@ fun CanvasSurface(
             val view = android.view.LayoutInflater.from(ctx)
                 .inflate(R.layout.canvas_surface, null) as PlayerView
             view.player = exoPlayer
+            surface[0] = view
             view
         },
         // Nothing here changes with recomposition; the player is swapped by
@@ -159,3 +190,7 @@ fun CanvasSurface(
         modifier = modifier,
     )
 }
+
+/** How many times a clip is looked at, and how often: once around, since a Canvas is three to eight seconds. */
+private const val TONE_LOOKS = 9
+private const val TONE_LOOK_MS = 900L

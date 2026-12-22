@@ -1,0 +1,626 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.ui.player
+
+import android.app.Application
+import android.content.Context
+import android.os.Looper
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
+import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
+import dev.lelonio.square.R
+import dev.lelonio.square.data.LyricLine
+import dev.lelonio.square.data.Lyrics
+import dev.lelonio.square.playback.AudioLightFrame
+import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.theme.SquareTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+/** The player, from the graphic review of 21/12 (LETTORE-21-12.md); each test names its item. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "w1400dp-h1000dp-mdpi")
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class Lettore2112PlayerTest {
+    @get:Rule val compose = createComposeRule()
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    /** Nothing in it and nothing playing: enough to hang a picture off. */
+    private class StillPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(Player.Commands.Builder().add(Player.COMMAND_SET_VIDEO_SURFACE).build())
+            .build()
+        override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> = Futures.immediateVoidFuture()
+        override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> = Futures.immediateVoidFuture()
+    }
+
+    @Composable private fun Host(
+        width: Int, height: Int, font: Float = 1f, motion: Float = 1f, dark: Boolean = true,
+        content: @Composable () -> Unit,
+    ) {
+        SquareTheme(darkTheme = dark, amoled = false, systemBars = false) {
+            val ground = rememberGlassBackdrop()
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalGlassBackdrop provides ground,
+                LocalDensity provides Density(density.density, font),
+                LocalFluidMotionPolicy provides FluidMotionPolicy(motion),
+                LocalAudioLightPreview provides remember { mutableStateOf<AudioLightFrame?>(null) },
+            ) {
+                Box(Modifier.requiredSize(width.dp, height.dp).testTag("host")) { content() }
+            }
+        }
+    }
+
+    private val song = PlaybackState(
+        hasItem = true, mediaId = "spotify:track:one", title = "Notturno sul lago", artist = "Aurora Viola",
+        durationMs = 214_000, hasNext = true, hasPrevious = true,
+    )
+
+    @Composable private fun Screen(
+        state: PlaybackState = song,
+        lyrics: Lyrics? = null,
+        videoPlayer: Player? = null,
+        airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
+        liked: Boolean = false,
+        onLike: (() -> Unit)? = null,
+        onAdd: () -> Unit = {},
+    ) {
+        PlayerScreen(
+            state = state, positionMs = remember { mutableLongStateOf(82_000) },
+            onCollapse = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {},
+            onToggleShuffle = {}, onCycleRepeat = {},
+            queue = listOf(QueueEntry(0, "local:one", "Coda persistente", "Artista locale", null, false, true)),
+            lyrics = lyrics, lyricsLoading = false, credits = null, creditsLoading = false,
+            onWantCredits = {}, onWantArtist = { _, _ -> }, onPlayQueueItem = {},
+            onRemoveQueueItem = {}, onMoveQueueItem = { _, _ -> }, canvas = null,
+            devices = MainViewModel.DevicesState(), onOpenDevices = {}, onCloseDevices = {},
+            onMorphDrag = {}, onMorphRelease = {}, playerOpen = { true },
+            ground = requireNotNull(LocalGlassBackdrop.current),
+            artist = null, artistLoading = false, onRefreshDevices = {}, onSelectDevice = {},
+            onSetDeviceVolume = { _, _ -> }, onAddToPlaylist = onAdd, onLike = onLike, inLikedSongs = liked,
+            addToPlaylist = MainViewModel.AddToPlaylistState(), onPickPlaylist = {},
+            videoOn = videoPlayer != null, videoPlayer = videoPlayer, videoMode = videoPlayer != null,
+            airPods = airPods,
+        )
+    }
+
+    /** Time by hand, with every write in it seen: a state written by an effect wakes nobody until the looper runs. */
+    private fun pass(ms: Long) = repeat((ms / 100).toInt()) { compose.mainClock.advanceTimeBy(100); compose.waitForIdle() }
+
+    private fun named(id: Int) = compose.onNodeWithContentDescription(context.getString(id))
+    private fun SemanticsNodeInteraction.box() = fetchSemanticsNode().boundsInRoot
+
+    // ------------------------------------------------------------------ G2-10
+
+    @Test fun theSungLineComesAndGoesInARoomOfItsOwn() {
+        val position = mutableLongStateOf(0L)
+        val lyrics = Lyrics(
+            listOf(LyricLine(5_000L, "Una luce"), LyricLine(9_000L, ""), LyricLine(12_000L, "attraversa il lago")),
+            synced = true,
+        )
+        compose.setContent {
+            Host(360, 780) {
+                Column {
+                    Box(Modifier.weight(1f).fillMaxWidth().testTag("cover"))
+                    SungLineCapsule(lyrics, position, isPlaying = false, wanted = true, onPicture = { false }, onOpenLyrics = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        val rest = compose.onNodeWithTag("cover").box().height
+        compose.mainClock.autoAdvance = false
+        for (at in listOf(6_000L, 10_000L, 13_000L, 0L)) {
+            compose.runOnIdle { position.longValue = at }
+            compose.waitForIdle()
+            repeat(40) {
+                compose.mainClock.advanceTimeByFrame()
+                val now = compose.onNodeWithTag("cover").box().height
+                assertTrue("cover from $rest to $now at $at ms", abs(now - rest) <= 1f)
+            }
+        }
+    }
+
+    @Test fun lyricsArrivingMakeRoomALittleAtATime() {
+        var lyrics by mutableStateOf<Lyrics?>(null)
+        compose.setContent {
+            Host(360, 780) {
+                Column {
+                    Box(Modifier.weight(1f).fillMaxWidth().testTag("cover"))
+                    SungLineCapsule(lyrics, remember { mutableLongStateOf(6_000L) }, isPlaying = false, wanted = true,
+                        onPicture = { false }, onOpenLyrics = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { lyrics = Lyrics(listOf(LyricLine(5_000L, "Una luce")), synced = true) }
+        compose.waitForIdle()
+        var last = compose.onNodeWithTag("cover").box().height
+        val before = last
+        repeat(120) {
+            compose.mainClock.advanceTimeByFrame()
+            val now = compose.onNodeWithTag("cover").box().height
+            assertTrue("$last -> $now in one frame", abs(now - last) <= 8f)
+            last = now
+        }
+        assertTrue("room made: $before -> $last", before - last > 40f)
+    }
+
+    // ------------------------------------------------------------------ G2-13, G2-14, G2-15, G2-16
+
+    @Test fun aPhoneOnItsSideKeepsPlayWhole() {
+        assertEquals(PlayerArrangement.Short, playerArrangement(780.dp, 336.dp, 1f))
+        assertEquals("large letters too", PlayerArrangement.Short, playerArrangement(780.dp, 336.dp, 2f))
+        assertEquals(PlayerArrangement.Stacked, playerArrangement(360.dp, 780.dp, 1f))
+        assertEquals(PlayerArrangement.Beside, playerArrangement(840.dp, 600.dp, 1f))
+        compose.setContent { Host(720, 360, motion = 0f) { Screen() } }
+        compose.waitForIdle()
+        val cover = compose.onNodeWithTag("player-cover").box()
+        val play = named(R.string.play).box()
+        val actions = compose.onNodeWithTag("tablet-player-actions").box()
+        assertTrue("play $play", play.bottom <= 360f && play.height >= 75f)
+        assertTrue("actions $actions", actions.bottom <= 360f && actions.height >= 47f)
+        assertTrue("cover $cover beside $play", cover.right < play.left && cover.height > 150f)
+        // The queue takes the cover's place, and the controls do not move.
+        named(R.string.queue).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        val row = compose.onNodeWithText("Coda persistente").assertIsDisplayed().box()
+        assertTrue("queue $row on the cover's side", row.right < play.left)
+        assertEquals(play, named(R.string.play).box())
+    }
+
+    @Test fun openingTheQueueOnATabletMovesTheControlsAndDoesNotThrowThem() {
+        compose.setContent { Host(1280, 800) { Screen() } }
+        compose.waitForIdle()
+        val centred = compose.onNodeWithTag("tablet-player-controls").box().top
+        compose.mainClock.autoAdvance = false
+        for (open in listOf(true, false)) {
+            named(R.string.queue).performClick()
+            var last = compose.onNodeWithTag("tablet-player-controls").box().top
+            val start = last
+            var most = 0f
+            repeat(90) {
+                compose.mainClock.advanceTimeByFrame()
+                val now = compose.onNodeWithTag("tablet-player-controls").box().top
+                most = maxOf(most, abs(now - last))
+                last = now
+            }
+            val travel = abs(last - start)
+            assertTrue("open=$open: from $start to $last", travel > 60f)
+            assertTrue("open=$open: $most points of $travel in one frame", most < travel * 0.35f)
+        }
+        assertEquals(centred, compose.onNodeWithTag("tablet-player-controls").box().top, 1f)
+    }
+
+    @Test fun aClosingPanelFadesInItsOwnColumn() {
+        compose.setContent { Host(1280, 800) { Screen() } }
+        named(R.string.queue).performClick()
+        compose.waitForIdle()
+        val column = compose.onNodeWithText("Coda persistente").box().left
+        compose.mainClock.autoAdvance = false
+        named(R.string.queue).performClick()
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(column, compose.onNodeWithText("Coda persistente").box().left, 1f)
+        }
+    }
+
+    @Test fun theRailIsWholeOnASmallTabletWithTheQueueOpen() {
+        val lyrics = Lyrics(listOf(LyricLine(0L, "Una luce attraversa il lago")), synced = true)
+        compose.setContent { Host(840, 600, motion = 0f) { Screen(lyrics = lyrics) } }
+        named(R.string.queue).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        val rail = compose.onNodeWithTag("tablet-player-actions").box()
+        val row = compose.onNodeWithText("Coda persistente").box()
+        assertTrue("rail $rail", rail.height >= 47f)
+        assertTrue("rail $rail over the queue $row", rail.bottom < row.top)
+    }
+
+    @Test fun aVideoSendsTheCoverAwayOnATablet() {
+        val video = mutableStateOf(false)
+        val player = StillPlayer()
+        compose.setContent { Host(1280, 800, motion = 0f) { Screen(videoPlayer = player.takeIf { video.value }) } }
+        compose.onNodeWithTag("player-cover").assertIsDisplayed()
+        compose.runOnIdle { video.value = true }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.waitForIdle()
+        compose.onNodeWithTag("player-cover").assertDoesNotExist()
+        // And a panel opened beside it does not bring the cover back over the film.
+        named(R.string.queue).performClick()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithTag("player-cover").assertDoesNotExist()
+        compose.runOnIdle { video.value = false }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithTag("player-cover").assertIsDisplayed()
+    }
+
+    // ------------------------------------------------------------------ G2-37, G2-38
+
+    @Test fun aTitleOnItsWayOutKeepsItsOwnArtist() {
+        var state by mutableStateOf(song.copy(explicit = true))
+        compose.setContent { Host(400, 800) { Screen(state) } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            state = song.copy(mediaId = "spotify:track:two", title = "Marea", artist = "Luma",
+                artists = listOf(dev.lelonio.square.data.CatalogArtist("Luma", "spotify:artist:luma")))
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(64)
+        compose.onNodeWithText("Marea").assertExists()
+        compose.onNodeWithText("Notturno sul lago").assertExists()
+        compose.onNodeWithText("Aurora Viola", useUnmergedTree = true).assertExists()
+        assertEquals(1, compose.onAllNodes(hasText("Luma"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test fun theArtistsLineSaysWhereItLeadsOnAPhoneToo() {
+        val artist = dev.lelonio.square.data.CatalogArtist("Aurora Viola", "spotify:artist:aurora")
+        compose.setContent { Host(400, 800) { Screen(song.copy(artists = listOf(artist))) } }
+        val line = compose.onNodeWithText("Aurora Viola").fetchSemanticsNode().config
+        assertEquals(context.getString(R.string.go_to_artist), line[SemanticsActions.OnClick].label)
+        assertEquals(listOf("Aurora Viola"), line[SemanticsActions.CustomActions].map { it.label })
+    }
+
+    @Test fun anOpenPanelKeepsItsNameWithTheEarbudsOn() {
+        val binding = dev.lelonio.square.ui.airpods.AirPodsUiBinding(
+            mutableStateOf(dev.lelonio.square.ui.airpods.uiFixture()), {}, {})
+        compose.setContent { Host(400, 800, motion = 0f) { Screen(airPods = binding) } }
+        compose.onNodeWithTag("airpods-capsule-body", useUnmergedTree = true).assertExists()
+        named(R.string.queue).performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText(context.getString(R.string.queued)).assertIsDisplayed()
+        compose.onNodeWithTag("airpods-capsule-body", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    // ------------------------------------------------------------------ G2-24
+
+    private fun heart(liked: Boolean, likes: MutableList<String>, picks: MutableList<String>, tablet: Boolean) {
+        val size = if (tablet) 1280 to 800 else 400 to 800
+        compose.setContent {
+            Host(size.first, size.second, motion = 0f) {
+                Screen(liked = liked, onLike = { likes += "like" }, onAdd = { picks += "playlists" })
+            }
+        }
+    }
+
+    private fun aPressLikes(tablet: Boolean) {
+        val likes = mutableListOf<String>()
+        val picks = mutableListOf<String>()
+        heart(liked = false, likes, picks, tablet)
+        val heart = named(R.string.lettore_like)
+        val words = heart.fetchSemanticsNode().config
+        assertEquals(context.getString(R.string.lettore_choose_playlists), words[SemanticsActions.OnLongClick].label)
+        heart.performClick()
+        compose.runOnIdle { assertEquals(listOf("like"), likes); assertTrue(picks.isEmpty()) }
+        // Held, it opens the playlists whatever the song.
+        heart.performTouchInput { longClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertEquals(listOf("like"), likes); assertEquals(listOf("playlists"), picks) }
+    }
+
+    private fun aPressOnALikedSongOpensThePlaylists(tablet: Boolean) {
+        val likes = mutableListOf<String>()
+        val picks = mutableListOf<String>()
+        heart(liked = true, likes, picks, tablet)
+        val heart = named(R.string.liked_songs)
+        assertEquals(context.getString(R.string.lettore_choose_playlists),
+            heart.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        heart.performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertTrue(likes.isEmpty()); assertEquals(listOf("playlists"), picks) }
+    }
+
+    @Test fun onAPhoneAPressLikesAndAHoldChooses() = aPressLikes(tablet = false)
+    @Test fun onATabletAPressLikesAndAHoldChooses() = aPressLikes(tablet = true)
+    @Test fun onAPhoneAPressOnALikedSongOpensThePlaylists() = aPressOnALikedSongOpensThePlaylists(tablet = false)
+    @Test fun onATabletAPressOnALikedSongOpensThePlaylists() = aPressOnALikedSongOpensThePlaylists(tablet = true)
+
+    // ------------------------------------------------------------------ G2-41, G2-42
+
+    private fun tab(name: String) = compose.onNode(
+        (hasText(name) or hasContentDescription(name)) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and
+            hasAnyAncestor(hasTestTag("player-panel-tabs")),
+    )
+
+    @Test fun noTabIsLitOverAQueueAndTheCoverComesBackWithOnePress() {
+        val panel = mutableStateOf(PlayerPanel.LYRICS)
+        compose.setContent {
+            Host(400, 800, motion = 0f) {
+                PlayerPanelSection(panel.value, { panel.value = it }, emptyList(), null, false,
+                    remember { mutableStateOf(0L) }, {}, {})
+            }
+        }
+        val names = listOf(R.string.cover, R.string.lyrics, R.string.info_panel).map(context::getString)
+        tab(names[1]).assertIsSelected()
+        for (other in listOf(PlayerPanel.QUEUE, PlayerPanel.DEVICES, PlayerPanel.ADD_TO_PLAYLIST)) {
+            compose.runOnIdle { panel.value = other }
+            compose.mainClock.advanceTimeBy(600)
+            names.forEach { tab(it).assertIsNotSelected() }
+        }
+        tab(names[0]).performClick()
+        compose.mainClock.advanceTimeBy(600)
+        compose.runOnIdle { assertEquals(PlayerPanel.NONE, panel.value) }
+        tab(names[0]).assertIsSelected()
+    }
+
+    /** Whole on every phone: a tab is as wide on the screen as it was laid out, and the words stay for as long as they can. */
+    @Test fun theThreeTabsFitEveryPhone() {
+        val font = mutableStateOf(1f)
+        val width = mutableStateOf(320)
+        val panel = mutableStateOf(PlayerPanel.NONE)
+        compose.setContent {
+            Host(width.value, 640, font = font.value, motion = 0f) {
+                PlayerPanelSection(panel.value, {}, emptyList(), null, false, remember { mutableStateOf(0L) }, {}, {})
+            }
+        }
+        val names = listOf(R.string.cover, R.string.lyrics, R.string.info_panel).map(context::getString)
+        for (open in listOf(PlayerPanel.NONE, PlayerPanel.QUEUE)) for (room in listOf(320, 360, 412)) for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            compose.runOnIdle { font.value = scale; width.value = room; panel.value = open }
+            compose.mainClock.advanceTimeBy(600)
+            compose.waitForIdle()
+            for (name in names) {
+                val node = tab(name).fetchSemanticsNode()
+                assertEquals("$name at $room points and $scale", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
+                assertTrue("$name at $room points and $scale: ${node.size}", node.size.width >= 40)
+            }
+        }
+        compose.runOnIdle { font.value = 1f; width.value = 320; panel.value = PlayerPanel.NONE }
+        for (name in names) compose.onNodeWithText(name).assertIsDisplayed()
+    }
+
+    // ------------------------------------------------------------------ G2-8, G2-9, G2-28
+
+    private fun film(closed: () -> Unit = {}, dark: Boolean = true) {
+        val player = StillPlayer()
+        compose.setContent {
+            Host(844, 390, dark = dark) {
+                FullScreenVideo(player, null, song.copy(isPlaying = true, wantsPlay = true),
+                    remember { mutableLongStateOf(82_000) }, {}, {}, {}, {}, {}, {}, onClose = closed)
+            }
+        }
+    }
+
+    @Test fun aFilmIsWholeOnALongPhone() {
+        film()
+        val picture = compose.onNodeWithTag("fullscreen-picture").box()
+        assertTrue("$picture", picture.height <= 390f && picture.width <= 844f)
+        assertEquals("its own shape", 16f / 9f, picture.width / picture.height, 0.01f)
+        assertEquals("as large as it goes", 390f, picture.height, 1f)
+    }
+
+    @Test fun aFilmCanBeLeft() {
+        var closed = 0
+        film(closed = { closed++ })
+        named(R.string.lettore_video_close).performClick()
+        compose.runOnIdle { assertEquals(1, closed) }
+        val picture = named(R.string.lettore_video).fetchSemanticsNode().config
+        assertEquals(context.getString(R.string.lettore_video_controls), picture[SemanticsActions.OnClick].label)
+    }
+
+    @Test fun theControlsStayWhileTalkBackReadsThem() {
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        shadowOf(manager).setTouchExplorationEnabled(true)
+        try {
+            film()
+            compose.mainClock.autoAdvance = false
+            compose.mainClock.advanceTimeBy(20_000)
+            named(R.string.lettore_video_close).assertExists()
+        } finally {
+            shadowOf(manager).setTouchExplorationEnabled(false)
+        }
+    }
+
+    @Test fun andLeaveThePictureToEverybodyElse() {
+        film()
+        named(R.string.lettore_video_close).assertExists()
+        compose.mainClock.autoAdvance = false
+        pass(8_000)
+        named(R.string.lettore_video_close).assertDoesNotExist()
+        // A press on the picture brings them back.
+        named(R.string.lettore_video).performClick()
+        pass(500)
+        named(R.string.lettore_video_close).assertExists()
+    }
+
+    // ------------------------------------------------------------------ G2-21, G2-22
+
+    private fun queue(size: Int) = (0 until size).map {
+        QueueEntry(it, "song-$it", "Brano $it", "Artista", null, queued = false, isCurrent = it == 0, durationMs = 185_000L,
+            explicit = it == 1)
+    }
+
+    @Test fun aRowIsLiftedByItsHandleAndTheQueueHearsOfOneMove() {
+        val rows = mutableStateOf(queue(6))
+        val moves = mutableListOf<Pair<Int, Int>>()
+        compose.setContent {
+            Host(400, 800, motion = 0f) {
+                QueueList(rows.value, {}, {}, onMove = { from, to ->
+                    moves += from to to
+                    val next = rows.value.toMutableList().apply { add(to, removeAt(from)) }
+                    rows.value = next.mapIndexed { index, entry -> entry.copy(index = index) }
+                })
+            }
+        }
+        val grips = compose.onAllNodes(hasContentDescription(context.getString(R.string.reorder)), useUnmergedTree = true)
+        assertEquals("none on the song that is playing", 5, grips.fetchSemanticsNodes().size)
+        val first = grips[0].box().center
+        val step = grips[1].box().center.y - first.y
+        compose.onRoot().performTouchInput { down(first); moveBy(Offset(0f, step * 2.2f), delayMillis = 60) }
+        compose.waitForIdle()
+        compose.runOnIdle { assertTrue("nothing asked with the row in the hand: $moves", moves.isEmpty()) }
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(1, moves.size)
+            assertEquals(1, moves.single().first)
+            assertTrue("past at least one row: $moves", moves.single().second > 1)
+        }
+        // Above the song that is playing there is no place to go.
+        compose.onRoot().performTouchInput { down(first); moveBy(Offset(0f, -step * 3f), delayMillis = 60); up() }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals("Brano 0", rows.value.first().title) }
+    }
+
+    @Test fun theQueuesRowSaysWhatThePlaylistsDoes() {
+        compose.setContent { Host(400, 800, motion = 0f) { QueueList(queue(3), {}, {}, playing = true) } }
+        // Length, the explicit mark, and the song that is playing told in words as well.
+        val second = compose.onNode(hasText("Brano 1") and hasClickAction()).fetchSemanticsNode().config
+        assertTrue(second[SemanticsProperties.Text].toString(), second[SemanticsProperties.Text].any { it.text == "Artista · 3:05" })
+        assertTrue(second[SemanticsProperties.ContentDescription].contains(context.getString(R.string.explicit_content)))
+        val playing = compose.onNode(hasText("Brano 0") and hasClickAction()).fetchSemanticsNode().config
+        assertTrue(playing[SemanticsProperties.StateDescription].startsWith(context.getString(R.string.now_playing)))
+        assertFalse(second[SemanticsProperties.StateDescription].startsWith(context.getString(R.string.now_playing)))
+    }
+
+    // ------------------------------------------------------------------ G2-33
+
+    @Test fun theVolumeIsAskedOnceAndStaysWhereItWasLeft() {
+        val raw = mutableStateOf(26_214) // 40%
+        val asked = mutableListOf<Int>()
+        compose.setContent { Host(360, 200, motion = 0f) { DeviceVolume(raw.value) { asked += it } } }
+        val slider = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        fun shown() = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        val box = slider.box()
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput {
+            down(Offset(box.left + box.width * 0.4f, box.center.y))
+            repeat(6) { moveBy(Offset(box.width * 0.05f, 0f), delayMillis = 16) }
+        }
+        pass(1_500) // TalkBack hears the value when the finger rests
+        assertTrue("nothing over the network with the finger down: $asked", asked.isEmpty())
+        val left = shown()
+        assertTrue("the slider followed the finger: $left", left > 0.5f)
+        compose.onRoot().performTouchInput { up() }
+        pass(1_500)
+        assertEquals(1, asked.size)
+        assertEquals("still there, before the device has answered", left, shown(), 0.03f)
+        compose.runOnIdle { raw.value = asked.single() }
+        pass(1_500)
+        assertEquals(left, shown(), 0.03f)
+        // Asked for something the device never does: back to what it says.
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.1f) }
+        pass(1_500)
+        assertEquals(0.1f, shown(), 0.03f)
+        pass(8_000)
+        assertEquals(left, shown(), 0.03f)
+    }
+
+    // ------------------------------------------------------------------ G2-46
+
+    @Test fun theTabletsQueueGoesHomeWithTheSongAndNotWithTheClock() {
+        val rows = mutableStateOf(queue(40))
+        compose.setContent {
+            Host(600, 850, motion = 0f) {
+                PanelExtension(null, false, remember { mutableLongStateOf(0L) }, false, {}, rows.value, {}, {}, { _, _ -> })
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(12)
+        compose.mainClock.advanceTimeBy(30_000)
+        compose.waitForIdle()
+        assertTrue("left alone", compose.onAllNodes(hasText("Brano 0")).fetchSemanticsNodes().isEmpty())
+        compose.runOnIdle { rows.value = rows.value.drop(1).mapIndexed { i, row -> row.copy(index = i, isCurrent = i == 0) } }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNode(hasText("Brano 1") and hasClickAction()).assertIsDisplayed()
+    }
+
+    // ------------------------------------------------------------------ G2-23, G2-40, G2-47, G2-52
+
+    @Test fun theBeamsOfTheAuraComeBackToWhereTheyStarted() {
+        for (beam in 0..1) assertEquals("beam $beam", beamOffset(beam, 0f), beamOffset(beam, (2 * Math.PI).toFloat()), 0.001f)
+    }
+
+    @Test fun followersAreCountedInTheReadersLanguage() {
+        assertEquals("1,2M", compactCount(1_234_000, java.util.Locale.ITALIAN))
+        assertEquals("1.2M", compactCount(1_234_000, java.util.Locale.ENGLISH))
+        assertEquals("48K", compactCount(48_020, java.util.Locale.ITALIAN))
+        assertEquals("912", compactCount(912, java.util.Locale.ITALIAN))
+    }
+
+    @Test fun aSongPlayingElsewhereNeverGoesPastItsEnd() {
+        val remote = dev.lelonio.square.data.RemotePlayback(
+            deviceId = "pc", deviceName = "PC", uri = "spotify:track:one", title = "Marea", artist = "Luma", album = "",
+            coverUri = "", contextUri = "", positionMs = 9_000, durationMs = 10_000, playing = true, shuffle = false,
+            repeatContext = false, repeatTrack = false,
+        )
+        lateinit var position: androidx.compose.runtime.State<Long>
+        compose.mainClock.autoAdvance = false
+        compose.setContent { position = rememberRemotePositionMs(remote) }
+        compose.mainClock.advanceTimeBy(500)
+        assertTrue("${position.value}", position.value in 9_000L..10_000L)
+        compose.mainClock.advanceTimeBy(5_000)
+        assertEquals(10_000L, position.value)
+    }
+
+    @Test fun thePillSaysExplicitAsTheListsDo() {
+        compose.setContent {
+            Host(360, 80, motion = 0f) {
+                FloatingMiniPlayer(song.copy(explicit = true), remember { mutableLongStateOf(0) }, onClick = {},
+                    onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {})
+            }
+        }
+        assertEquals(1, compose.onAllNodes(hasContentDescription(context.getString(R.string.explicit_content)),
+            useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+}

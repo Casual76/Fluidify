@@ -414,7 +414,14 @@ fun SquareApp(
     val homeShelves by viewModel.homeShelves.collectAsStateWithLifecycle()
     val remote = elsewhere?.takeIf { elsewhereActive }
     val remoteLabel = stringResource(R.string.playing_on, remote?.deviceName.orEmpty())
-    val playback = remote?.asPlaybackState(remoteLabel) ?: local
+    // The other device says which song it is playing and not how the song is rated: the player lost its
+    // «E» as soon as the music went elsewhere (G2-40). The catalogue knows, and is asked once a song.
+    val remoteExplicit by androidx.compose.runtime.produceState(false, remote?.uri) {
+        value = false
+        val uri = remote?.uri?.takeIf { it.startsWith("spotify:track:") } ?: return@produceState
+        value = viewModel.resolveTrack(uri)?.explicit == true
+    }
+    val playback = remote?.asPlaybackState(remoteLabel)?.copy(explicit = remoteExplicit) ?: local
 
     // Commands to another device are HTTP requests, so none of them may run on
     // the main thread; the screen redraws when the cluster update comes back.
@@ -489,6 +496,29 @@ fun SquareApp(
         playback.copy(hasNext = displayedQueue.hasNext, hasPrevious = displayedQueue.hasPrevious)
     } else {
         playback
+    }
+
+    // The two skips, once, for every surface that has them (G2-12). The pill and the tablet's panel
+    // had a pair of their own that did not know about a video: with one playing and the player shut,
+    // Next was out and Previous could only start it over, while in the player both worked.
+    val onNextAction: () -> Unit = {
+        viewModel.cancelRadio()
+        when {
+            remote != null -> onRemote(RemoteConnect::next)
+            // Skipping is about the song: a video has
+            // nowhere of its own to go, and the queue
+            // is held by the engine parked behind it.
+            spotifyVideoOn -> dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = true)
+            else -> player?.seekToNextMediaItem()
+        }
+    }
+    val onPreviousAction: () -> Unit = {
+        viewModel.cancelRadio()
+        when {
+            remote != null -> onRemote(RemoteConnect::previous)
+            spotifyVideoOn -> dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = false)
+            else -> player?.seekToPreviousOrRestart()
+        }
     }
 
     // Asked once per track: almost no song has a video, and the answer is two
@@ -877,30 +907,25 @@ fun SquareApp(
     val landscapePhone = configuration.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
         configuration.screenHeightDp < 500
-    if (landscapePhone && spotifyVideoOn && player != null) {
-        SquareTheme(seed = accent) {
+    // Closed from its own button or with Back: this film stays in the player until the phone is
+    // held upright again, or another film begins.
+    var fullScreenLeft by androidx.compose.runtime.saveable.rememberSaveable(spotifyVideoGeneration) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(landscapePhone) { if (!landscapePhone) fullScreenLeft = false }
+    if (landscapePhone && spotifyVideoOn && player != null && !fullScreenLeft) {
+        // A film stands on black whatever the phone is set to, so this is a dark page: with the
+        // light theme the buttons were near-black on dark grey, and the times on black (G2-8).
+        SquareTheme(seed = accent, darkTheme = true, amoled = false) {
             dev.lelonio.square.ui.player.FullScreenVideo(
+                onClose = { fullScreenLeft = true },
                 player = player,
                 attachKey = spotifyVideoGeneration,
                 state = playerState,
                 positionMs = positionMs,
                 onTogglePlay = { player.togglePlay() },
-                onNext = {
-                    viewModel.cancelRadio()
-                    if (spotifyVideoOn) {
-                        dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = true)
-                    } else {
-                        player.seekToNextMediaItem()
-                    }
-                },
-                onPrevious = {
-                    viewModel.cancelRadio()
-                    if (spotifyVideoOn) {
-                        dev.lelonio.square.backend.spotify.SpotifyVideoMode.skip(forward = false)
-                    } else {
-                        player.seekToPreviousOrRestart()
-                    }
-                },
+                onNext = onNextAction,
+                onPrevious = onPreviousAction,
                 onSeek = { player.seekTo(it) },
                 onToggleShuffle = { player.shuffleModeEnabled = !player.shuffleModeEnabled },
                 onCycleRepeat = {
@@ -2147,7 +2172,7 @@ fun SquareApp(
                           ) {
                           dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent) {
                             FloatingMiniPlayer(
-                                state = playback,
+                                state = playerState,
                                 positionMs = positionMs,
                                 playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                 // The vertical drag has moved out to the box
@@ -2176,16 +2201,8 @@ fun SquareApp(
                                         player?.togglePlay()
                                     }
                                 },
-                                onNext = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::next)
-                                    else player?.seekToNextMediaItem()
-                                },
-                                onPrevious = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousOrRestart()
-                                },
+                                onNext = onNextAction,
+                                onPrevious = onPreviousAction,
                                 onSeek = { positionMillis -> player?.seekTo(positionMillis) },
                             )
                           }
@@ -2549,7 +2566,7 @@ fun SquareApp(
                     ) {
                         dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent) {
                             dev.lelonio.square.ui.player.NowPlayingPanel(
-                                state = playback,
+                                state = playerState,
                                 positionMs = positionMs,
                                 playingOn = remote?.deviceName?.takeIf { it.isNotEmpty() },
                                 interactive = !pillHidden,
@@ -2625,16 +2642,8 @@ fun SquareApp(
                                         player?.togglePlay()
                                     }
                                 },
-                                onNext = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::next)
-                                    else player?.seekToNextMediaItem()
-                                },
-                                onPrevious = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::previous)
-                                    else player?.seekToPreviousOrRestart()
-                                },
+                                onNext = onNextAction,
+                                onPrevious = onPreviousAction,
                             )
                         }
                     }
@@ -2849,29 +2858,8 @@ fun SquareApp(
                                         player?.togglePlay()
                                     }
                                 },
-                                onNext = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::next)
-                                    // Skipping is about the song: a video has
-                                    // nowhere of its own to go, and the queue
-                                    // is held by the engine parked behind it.
-                                    else if (spotifyVideoOn) {
-                                        dev.lelonio.square.backend.spotify
-                                            .SpotifyVideoMode.skip(forward = true)
-                                    } else {
-                                        player?.seekToNextMediaItem()
-                                    }
-                                },
-                                onPrevious = {
-                                    viewModel.cancelRadio()
-                                    if (remote != null) onRemote(RemoteConnect::previous)
-                                    else if (spotifyVideoOn) {
-                                        dev.lelonio.square.backend.spotify
-                                            .SpotifyVideoMode.skip(forward = false)
-                                    } else {
-                                        player?.seekToPreviousOrRestart()
-                                    }
-                                },
+                                onNext = onNextAction,
+                                onPrevious = onPreviousAction,
                                 onSeek = onSeekAction,
                                 onToggleShuffle = onToggleShuffleAction,
                                 onCycleRepeat = onCycleRepeatAction,

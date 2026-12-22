@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">Beğen</string>
+    <string name="lettore_choose_playlists">Çalma listelerini seç</string>
+    <string name="lettore_like_failed">Beğeni kaydedilmedi. Yeniden dene.</string>
+    <string name="lettore_video">Video</string>
+    <string name="lettore_video_controls">denetimleri göster veya gizle</string>
+    <string name="lettore_video_close">Tam ekrandan çık</string>
+    <string name="lettore_jam_end_message">Dinleyen herkes için biter.</string>
+</resources>

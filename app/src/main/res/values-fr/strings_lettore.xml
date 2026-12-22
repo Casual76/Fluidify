@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">J’aime</string>
+    <string name="lettore_choose_playlists">Choisir les playlists</string>
+    <string name="lettore_like_failed">«J’aime» non enregistré. Réessayez.</string>
+    <string name="lettore_video">Vidéo</string>
+    <string name="lettore_video_controls">afficher ou masquer les commandes</string>
+    <string name="lettore_video_close">Quitter le plein écran</string>
+    <string name="lettore_jam_end_message">Elle se termine pour tout le monde.</string>
+</resources>

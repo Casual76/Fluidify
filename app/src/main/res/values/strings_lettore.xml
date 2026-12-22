@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The player, the widget and the notifications, from the review of 21/12 (LETTORE-21-12.md). -->
+    <string name="lettore_like">Like</string>
+    <string name="lettore_choose_playlists">Choose playlists</string>
+    <string name="lettore_like_failed">Like not saved. Try again.</string>
+    <string name="lettore_video">Video</string>
+    <string name="lettore_video_controls">show or hide the controls</string>
+    <string name="lettore_video_close">Leave full screen</string>
+    <string name="lettore_jam_end_message">It ends for everyone listening.</string>
+</resources>

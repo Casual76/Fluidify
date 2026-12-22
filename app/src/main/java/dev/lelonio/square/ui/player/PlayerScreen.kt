@@ -16,7 +16,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -57,8 +55,6 @@ import com.adamglin.phosphoricons.regular.TextAlignLeft
 import com.adamglin.phosphoricons.regular.Info
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
@@ -87,7 +83,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
@@ -114,7 +109,6 @@ import dev.lelonio.square.backend.spotify.panelAt
 import androidx.core.graphics.scale
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
-import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
@@ -143,6 +137,15 @@ import com.adamglin.phosphoricons.regular.Repeat
 import com.adamglin.phosphoricons.regular.RepeatOnce
 import com.adamglin.phosphoricons.regular.Shuffle
 import kotlin.math.abs
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.onLongClick
+import dev.lelonio.square.ui.components.BufferingRing
+import dev.lelonio.square.ui.components.LensAwake
 
 /**
  * How much of the swipe the clip takes, when it stands in for the cover.
@@ -159,6 +162,9 @@ private const val CANVAS_SWIPE_FOLLOW = 0.35f
  * this is a paused picture, not a closed one.
  */
 private const val PAUSED_DIM = 0.55f
+
+/** The veil over a playing Canvas where there is least of it: across the middle. */
+private const val CLIP_VEIL_THINNEST = 0.18f
 
 /**
  * The player, as a liquid-glass prototype.
@@ -187,9 +193,8 @@ private const val CLIP_FADE_MS = 460
  */
 private const val STAGE_SETTLE_NS = 520_000_000L
 
-private enum class Stage {
-    COVER, LYRICS, INFO, QUEUE, DEVICES, ADD_TO_PLAYLIST, CANVAS, VIDEO
-}
+/** What stands where the cover stands, when it is not the cover. */
+private enum class Stage { COVER, CANVAS, VIDEO }
 
 @UnstableApi
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -263,6 +268,11 @@ fun PlayerScreen(
      * of one thing.
      */
     onAddToPlaylist: () -> Unit,
+    /**
+     * Puts the track in Liked Songs, at once (G2-24). Null where it cannot be
+     * put there (a file of the phone): the heart then only opens the playlists.
+     */
+    onLike: (() -> Unit)? = null,
     /**
      * Opens an artist, a playlist or an album by uri, with a name to show while
      * it loads. The player closes itself first; see the two callers.
@@ -422,6 +432,10 @@ fun PlayerScreen(
     // the cover stays until this turns true and the clip fades in over it.
     // Reset per track: the next one starts from nothing again.
     var canvasReady by remember(canvas?.url) { mutableStateOf(false) }
+    // How bright the clip is, for the glass that stands on it (FY-67): seen on its own frames for a film,
+    // and for a still read as every cover's is.
+    var clipTone by remember(canvas?.url) { mutableStateOf<dev.lelonio.square.ui.theme.PictureTone?>(null) }
+    val stillTone by dev.lelonio.square.ui.theme.rememberArtworkTone(canvas?.takeIf { !it.isVideo }?.url)
     // `playerOpen` is handed over as it is: it reads the morph's open fraction, and read here it
     // recomposed this whole screen on every frame of opening and dragging the player.
     val audioLight = rememberAudioLight(state.isPlaying && !state.isBuffering && motionPolicy.allowDecorativeMotion, visible = playerOpen)
@@ -583,7 +597,7 @@ fun PlayerScreen(
             // Held at zero until the first frame, then faded up. Without this
             // the clip's own surface appears the instant it decodes, which next
             // to a cover crossfading out reads as two separate events.
-            val clipAlpha by animateFloatAsState(
+            val clipAlpha = animateFloatAsState(
                 targetValue = if (canvasReady) 1f else 0f,
                 animationSpec = FluidMotion.crossFade(420),
                 label = "clipAlpha",
@@ -595,7 +609,9 @@ fun PlayerScreen(
                 label = "canvas",
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = if (canvas?.isVideo == true) clipAlpha else 1f },
+                    // A still comes up like a clip does: it is decoded like one, and
+                    // without this it was simply there from one frame to the next.
+                    .graphicsLayer { alpha = if (canvas != null) clipAlpha.value else 1f },
             ) { clip ->
                 when {
                     clip == null -> Unit
@@ -613,6 +629,7 @@ fun PlayerScreen(
                         url = clip.url,
                         isPlaying = state.isPlaying,
                         onFirstFrame = { canvasReady = true },
+                        onTone = { clipTone = it },
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -699,12 +716,15 @@ fun PlayerScreen(
                     Modifier
                         .fillMaxSize()
                         .drawWithContent {
-                            val shade = veil.value
+                            // As much of it as there is of the picture. Whole from its
+                            // first frame, the veil fell on a clip that was still
+                            // coming up, and the screen went dark with a jolt (G2-19).
+                            val shade = veil.value * clipAlpha.value
                             drawRect(
                                 brush = Brush.verticalGradient(
                                     listOf(
                                         Color.Black.copy(alpha = 0.28f * shade),
-                                        Color.Black.copy(alpha = 0.18f * shade),
+                                        Color.Black.copy(alpha = CLIP_VEIL_THINNEST * shade),
                                         Color.Black.copy(alpha = 0.52f * shade),
                                     ),
                                 ),
@@ -773,6 +793,11 @@ fun PlayerScreen(
             // omitted that floor. An opaque Canvas naturally covers ground.
             // Both recordings exclude the player's chrome.
             dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides playerGlass,
+            // The picture as the glass finds it: under the thinnest part of the clip's own veil.
+            dev.lelonio.square.ui.theme.LocalPictureBehind provides
+                (if (canvas?.isVideo == true) clipTone else stillTone)
+                    ?.takeIf { canvas != null && canvasReady }
+                    ?.under(Color.Black.copy(alpha = CLIP_VEIL_THINNEST)),
         ) {
             PlayerCollapseDrag(
                 onDrag = onMorphDrag,
@@ -780,13 +805,23 @@ fun PlayerScreen(
                 open = playerOpen,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
-                val twoPane = playerUsesTwoPanes(
+                BoxWithConstraints(
+                    Modifier.fillMaxSize()
+                        // The bars and the camera: on its side a phone has the hole at one end
+                        // of the row, right where the cover or Play stand (G2-52).
+                        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+                ) {
+                val arrangement = playerArrangement(
                     maxWidth, maxHeight, androidx.compose.ui.platform.LocalDensity.current.fontScale,
                 )
+                // Beside the cover there is a column for the controls; on a tablet the panels open in
+                // it too, and on a phone on its side they take the cover's place, as they do upright.
+                val sideControls = arrangement != PlayerArrangement.Stacked
+                val twoPane = arrangement == PlayerArrangement.Beside
+                val short = arrangement == PlayerArrangement.Short
                 Column(
                     Modifier.align(Alignment.Center)
-                        .then(Modifier.widthIn(max = if (twoPane) 1240.dp else 600.dp))
+                        .then(Modifier.widthIn(max = if (sideControls) 1240.dp else 600.dp))
                         .fillMaxSize().padding(horizontal = 20.dp),
                 ) {
                     // Leaving, not vanishing.
@@ -844,9 +879,13 @@ fun PlayerScreen(
                         }
                     }
 
-                        val coverShowing = panel == PlayerPanel.NONE &&
-                            !(videoOn && videoPlayer != null && LocalGlassEnabled.current) &&
-                            (canvas == null || !canvasReady)
+                        val videoShown = videoOn && videoPlayer != null && LocalGlassEnabled.current
+                        // On a tablet the cover has a side of its own and keeps it, beside a panel and
+                        // over a Canvas alike; only a video, which stands in that same place, sends it
+                        // away. A square behind a picture wider than it is tall stuck out of it above
+                        // and below (G2-16).
+                        val coverShowing = !videoShown && (twoPane ||
+                            (panel == PlayerPanel.NONE && (canvas == null || !canvasReady)))
                         // One at a time, from one clock.
                         //
                         // Faded together, the cover and the panel are both half
@@ -887,12 +926,17 @@ fun PlayerScreen(
                         // — is there any cover left to draw — stays up here,
                         // and derived so it fires twice a change rather than
                         // sixty times a second.
-                        val coverPresent by remember(phase, twoPane) {
-                            derivedStateOf { twoPane || phase.value < 0.5f }
+                        val coverPresent by remember(phase) {
+                            derivedStateOf { phase.value < 0.5f }
+                        }
+                        // The second half of the clock, for whatever takes the cover's place.
+                        val arriving: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = {
+                            alpha = ((phase.value - 0.5f) * 2f).coerceIn(0f, 1f)
                         }
 
                         AdaptivePlayerLayout(
                             twoPane = twoPane,
+                            short = short,
                             panelOpen = panel != PlayerPanel.NONE,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             media = {
@@ -900,13 +944,7 @@ fun PlayerScreen(
                             if (coverPresent) {
                                 Box(
                                     Modifier.fillMaxSize()
-                                        .graphicsLayer {
-                                            alpha = if (twoPane) {
-                                                1f
-                                            } else {
-                                                (1f - phase.value * 2f).coerceIn(0f, 1f)
-                                            }
-                                        },
+                                        .graphicsLayer { alpha = (1f - phase.value * 2f).coerceIn(0f, 1f) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Cover(
@@ -929,58 +967,33 @@ fun PlayerScreen(
 
                             }
                             },
-                            detail = {
+                            stage = {
                         AnimatedContent(
-                            targetState = when (panel) {
-                                PlayerPanel.LYRICS -> Stage.LYRICS
-                                PlayerPanel.INFO -> Stage.INFO
-                                PlayerPanel.QUEUE -> Stage.QUEUE
-                                PlayerPanel.DEVICES -> Stage.DEVICES
-                                PlayerPanel.ADD_TO_PLAYLIST -> Stage.ADD_TO_PLAYLIST
-                                PlayerPanel.NONE -> when {
-                                    // Not while the player is travelling: a
-                                    // TextureView inside a layer being scaled
-                                    // and faded loses its surface for the length
-                                    // of the animation and leaves a black
-                                    // rectangle sliding down the screen. The
-                                    // cover stands in for those few hundred
-                                    // milliseconds — the same trick the Canvas
-                                    // above uses, and for the same reason.
-                                    videoOn && videoPlayer != null &&
-                                        LocalGlassEnabled.current -> Stage.VIDEO
-                                    canvas == null || !canvasReady -> Stage.COVER
-                                    else -> Stage.CANVAS
-                                }
+                            targetState = when {
+                                // One place for the two of them, except on a tablet: the panel has it.
+                                !twoPane && panel != PlayerPanel.NONE -> Stage.COVER
+                                // Not while the player is travelling: a
+                                // TextureView inside a layer being scaled
+                                // and faded loses its surface for the length
+                                // of the animation and leaves a black
+                                // rectangle sliding down the screen. The
+                                // cover stands in for those few hundred
+                                // milliseconds — the same trick the Canvas
+                                // above uses, and for the same reason.
+                                videoShown -> Stage.VIDEO
+                                canvas == null || !canvasReady -> Stage.COVER
+                                else -> Stage.CANVAS
                             },
-                            // Spelled out rather than left to Crossfade.
-                            //
-                            // Crossfade dropped the cover the instant a panel
-                            // opened — the log had it leaving the composition in
-                            // the same millisecond the lyrics arrived, while the
-                            // panels dissolved into each other perfectly. Said
-                            // this way, both halves of the change are named and
-                            // both are given the same time.
-                            // Between one panel and another, where no cover
-                            // is involved, this is the whole animation. Going to
-                            // or from the cover it is held at nothing until its
-                            // turn; see the second half of the clock below.
                             transitionSpec = {
                                 fadeIn(FluidMotion.fadeIn(STAGE_FADE_MS)) togetherWith
                                     fadeOut(FluidMotion.fadeOut(STAGE_FADE_MS)) using null
                             },
                             label = "stage",
-                            modifier = Modifier.fillMaxSize()
-                                .graphicsLayer {
-                                    alpha = if (twoPane) {
-                                        1f
-                                    } else {
-                                        ((phase.value - 0.5f) * 2f).coerceIn(0f, 1f)
-                                    }
-                                },
+                            modifier = Modifier.fillMaxSize().graphicsLayer(arriving),
                         ) { stage ->
                             when (stage) {
-                                // Empty: the cover above this AnimatedContent
-                                // is what fills the slot when no panel is open.
+                                // Empty: the cover under this AnimatedContent
+                                // is what fills the slot.
                                 Stage.COVER -> Box(Modifier.fillMaxSize())
 
                                 Stage.VIDEO -> Box(
@@ -998,64 +1011,6 @@ fun PlayerScreen(
                                             protectedContent = videoMode,
                                         ) { ambient = it }
                                     }
-                                }
-
-                                Stage.LYRICS -> LyricsStage(
-                                    lyrics = lyrics,
-                                    loading = lyricsLoading,
-                                    positionMs = positionMs,
-                                    isPlaying = state.isPlaying,
-                                    onSeek = onSeek,
-                                    expandSignal = karaokeExpand,
-                                    controlsAbove = twoPane,
-                                )
-
-                                // Effects and the queue share the lyrics' space
-                                // rather than opening a sheet under the
-                                // controls. A panel that pushed the transport
-                                // around every time it opened was the reason
-                                // this screen never sat still.
-                                Stage.INFO -> InfoPanel(
-                                    artist = artist,
-                                    artistLoading = artistLoading,
-                                    credits = credits,
-                                    creditsLoading = creditsLoading,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                Stage.QUEUE -> Box(Modifier.fillMaxSize()) {
-                                    QueueList(
-                                        queue = queue,
-                                        onPlay = onPlayQueueItem,
-                                        onRemove = onRemoveQueueItem,
-                                        onMove = onMoveQueueItem,
-                                        listState = queueScroll,
-                                    )
-                                }
-
-                                Stage.DEVICES -> Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(devicesScroll),
-                                ) {
-                                    DeviceList(
-                                        state = devices,
-                                        onSelect = onSelectDevice,
-                                        onRefresh = onRefreshDevices,
-                                        onSetVolume = onSetDeviceVolume,
-                                        onContinueOnWatch = onContinueOnWatch,
-                                    )
-                                }
-
-                                Stage.ADD_TO_PLAYLIST -> Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(playlistsScroll),
-                                ) {
-                                    PlaylistPicker(
-                                        state = addToPlaylist,
-                                        onSelect = onPickPlaylist,
-                                    )
                                 }
 
                                 // The clip is the picture, and it is drawn
@@ -1084,9 +1039,100 @@ fun PlayerScreen(
                             }
                         }
                             },
+                            detail = {
+                        AnimatedContent(
+                            targetState = panel,
+                            // Spelled out rather than left to Crossfade.
+                            //
+                            // Crossfade dropped the cover the instant a panel
+                            // opened — the log had it leaving the composition in
+                            // the same millisecond the lyrics arrived, while the
+                            // panels dissolved into each other perfectly. Said
+                            // this way, both halves of the change are named and
+                            // both are given the same time.
+                            // Between one panel and another, where no cover
+                            // is involved, this is the whole animation. Going to
+                            // or from the cover it is held at nothing until its
+                            // turn; see the second half of the clock below.
+                            transitionSpec = {
+                                fadeIn(FluidMotion.fadeIn(STAGE_FADE_MS)) togetherWith
+                                    fadeOut(FluidMotion.fadeOut(STAGE_FADE_MS)) using null
+                            },
+                            label = "panel",
+                            modifier = Modifier.fillMaxSize()
+                                // In its own column on a tablet, with nobody to wait for.
+                                .then(if (twoPane) Modifier else Modifier.graphicsLayer(arriving)),
+                        ) { shown ->
+                            when (shown) {
+                                PlayerPanel.NONE -> Box(Modifier.fillMaxSize())
+
+                                PlayerPanel.LYRICS -> LyricsStage(
+                                    lyrics = lyrics,
+                                    loading = lyricsLoading,
+                                    positionMs = positionMs,
+                                    isPlaying = state.isPlaying,
+                                    onSeek = onSeek,
+                                    expandSignal = karaokeExpand,
+                                    controlsAbove = twoPane,
+                                )
+
+                                // Effects and the queue share the lyrics' space
+                                // rather than opening a sheet under the
+                                // controls. A panel that pushed the transport
+                                // around every time it opened was the reason
+                                // this screen never sat still.
+                                PlayerPanel.INFO -> InfoPanel(
+                                    artist = artist,
+                                    artistLoading = artistLoading,
+                                    credits = credits,
+                                    creditsLoading = creditsLoading,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                PlayerPanel.QUEUE -> Box(Modifier.fillMaxSize()) {
+                                    QueueList(
+                                        queue = queue,
+                                        playing = state.isPlaying,
+                                        onPlay = onPlayQueueItem,
+                                        onRemove = onRemoveQueueItem,
+                                        onMove = onMoveQueueItem,
+                                        listState = queueScroll,
+                                    )
+                                }
+
+                                PlayerPanel.DEVICES -> Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(devicesScroll),
+                                ) {
+                                    DeviceList(
+                                        state = devices,
+                                        onSelect = onSelectDevice,
+                                        onRefresh = onRefreshDevices,
+                                        onSetVolume = onSetDeviceVolume,
+                                        onContinueOnWatch = onContinueOnWatch,
+                                    )
+                                }
+
+                                PlayerPanel.ADD_TO_PLAYLIST -> Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(playlistsScroll),
+                                ) {
+                                    PlaylistPicker(
+                                        state = addToPlaylist,
+                                        onSelect = onPickPlaylist,
+                                        // The bar above already says it.
+                                        titled = false,
+                                    )
+                                }
+                            }
+                        }
+                            },
                             controls = {
-                        if (twoPane) {
+                        if (sideControls) {
                             TabletPlayerControls(
+                                compact = short,
                                 state = state, positionMs = positionMs, panel = panel,
                                 onSelectPanel = { panel = it }, controlsScroll = controlsScroll,
                                 lyrics = lyrics, immersive = immersive, onPicture = { canvas != null },
@@ -1096,7 +1142,7 @@ fun PlayerScreen(
                                 onSeek = onSeek, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat,
                                 onRadio = onRadio, playlistEditAvailable = playlistEditAvailable,
                                 inLikedSongs = inLikedSongs, alreadySaved = alreadySaved,
-                                onAddToPlaylist = onAddToPlaylist,
+                                onAddToPlaylist = onAddToPlaylist, onLike = onLike,
                                 videoAvailable = videoFileId != null, videoMode = videoMode, onToggleVideo = onToggleVideo,
                             )
                         } else {
@@ -1177,10 +1223,17 @@ fun PlayerScreen(
                             lyrics = lyrics,
                             positionMs = positionMs,
                             isPlaying = state.isPlaying,
-                            // Nothing to add while the whole lyric is on the
-                            // stage above: the line this would show is the one
-                            // already lit in the middle of the screen.
-                            wanted = panel != PlayerPanel.LYRICS,
+                            // Only while the record is what one is looking at
+                            // (B-07, and G2-15 on a tablet). Over the lyrics it
+                            // repeats the line lit in the middle of the screen;
+                            // over the queue, the devices or the playlists it is
+                            // one more pane between a list and the controls, and
+                            // it took a phone a row and a half of the list one
+                            // had just opened. Whether it fits is not asked: a
+                            // line that is there on one phone and not on another,
+                            // or that goes when the letters grow, is a rule
+                            // nobody can learn.
+                            wanted = panel == PlayerPanel.NONE,
                             // The same question the title's own capsule asks,
                             // asked the same way; see GlassSurface.
                             onPicture = { canvas != null },
@@ -1202,7 +1255,15 @@ fun PlayerScreen(
                             // player opened at start-up and never arrived when it
                             // was expanded from the side panel.
                             onPicture = { canvas != null },
-                            shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
+                            // A capsule while it is one line tall. With letters half as large
+                            // again it holds four, its ends turn into two half-moons and the
+                            // title began outside the glass (G2-17): from there up it is a
+                            // pane, with the corners the sheets have.
+                            shape = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
+                                ContinuousCornerShape(dev.antigravity.fluidengine.ui.fluid.FluidRadius.Sheet)
+                            } else {
+                                dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
 
@@ -1256,6 +1317,7 @@ fun PlayerScreen(
                                     playlistOpen = panel == PlayerPanel.ADD_TO_PLAYLIST,
                                     inLikedSongs = inLikedSongs,
                                     alreadySaved = alreadySaved,
+                                    onLike = onLike,
                                     onTogglePlaylist = {
                                         panel = if (panel == PlayerPanel.ADD_TO_PLAYLIST) {
                                             PlayerPanel.NONE
@@ -1352,43 +1414,66 @@ private fun TabletPlayerControls(
     videoAvailable: Boolean,
     videoMode: Boolean,
     onToggleVideo: () -> Unit,
+    onLike: (() -> Unit)? = null,
+    /** A phone on its side: the same column in three hundred points of height, Play included. */
+    compact: Boolean = false,
 ) {
+    val air = if (compact) 4.dp else 8.dp
     // The finite scroll viewport keeps every action reachable on a short window.
     // No additional surface around title or sung line.
-    Column(Modifier.fillMaxWidth().verticalScroll(controlsScroll).padding(vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(controlsScroll).padding(vertical = if (compact) 0.dp else 12.dp)) {
         PlayerPane(
             onPicture = onPicture,
             shape = ContinuousCornerShape(dev.antigravity.fluidengine.ui.fluid.FluidRadius.Card),
             modifier = Modifier.fillMaxWidth().testTag("tablet-player-controls"),
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum)
+            Column(Modifier.padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 16.dp)) {
+                TitleBlock(state, Modifier.fillMaxWidth(), onOpenArtist, tablet = true, onOpenAlbum = onOpenAlbum,
+                    compact = compact)
 
                 // A quiet, tappable annotation within the same material. The full
                 // lyric view has its own entry in the rail and needs no duplicate.
-                if (lyrics?.synced == true && panel != PlayerPanel.LYRICS) {
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .plainClickable { onSelectPanel(PlayerPanel.LYRICS) },
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        SungLineLabel(lyrics, positionMs, state.isPlaying)
+                //
+                // Only while nothing is open (G2-15): with a panel under them the
+                // controls have half the height, and the line of the song cost the
+                // rail its own, which was cut across the middle of its icons. Folded
+                // on the way the slab travels, so the two are one movement.
+                if (!compact) {
+                    val sungRoom = animateFloatAsState(
+                        targetValue = if (lyrics?.synced == true && panel == PlayerPanel.NONE) 1f else 0f,
+                        animationSpec = FluidMotion.tuned(FluidMotion.DampingChrome, FluidMotion.ResponseSmooth),
+                        label = "sung-room",
+                    )
+                    val sungShown by remember(sungRoom) { derivedStateOf { sungRoom.value > 0.001f } }
+                    if (sungShown) {
+                        Box(
+                            Modifier.fillMaxWidth().foldHeight { sungRoom.value }.heightIn(min = 48.dp)
+                                .plainClickable { onSelectPanel(PlayerPanel.LYRICS) },
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            SungLineLabel(lyrics, positionMs, state.isPlaying)
+                        }
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-                PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable)
+                Spacer(Modifier.height(air))
+                // One margin for the whole column (G2-43). The engine's bar and the icons
+                // each bring some air of their own, for a thumb and for a finger; given
+                // back here, the bar and the outer glyphs of both rows line up with the title.
+                PlaybackScrubber(positionMs, state.durationMs, onSeek, Modifier.outdent(ScrubberAir),
+                    resetKey = state.mediaId, enabled = state.transportAvailable)
                 AnimatedVisibility(
                     visible = !immersive,
                     enter = expandVertically(FluidMotion.intSize()) + fadeIn(FluidMotion.fadeIn(CHROME_IN_MS)),
                     exit = shrinkVertically(FluidMotion.intSize()) + fadeOut(FluidMotion.fadeOut(CHROME_FADE_MS)),
                 ) {
                     Column {
-                        Spacer(Modifier.height(8.dp))
-                        Controls(state, onTogglePlay, onNext, onPrevious, onToggleShuffle, onCycleRepeat)
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(air))
+                        Controls(state, onTogglePlay, onNext, onPrevious, onToggleShuffle, onCycleRepeat,
+                            modifier = Modifier.outdent(GlyphAir), edgeToEdge = true)
+                        Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
                         Row(
-                            Modifier.fillMaxWidth().testTag("tablet-player-actions"),
+                            Modifier.outdent(GlyphAir).fillMaxWidth().testTag("tablet-player-actions"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1405,22 +1490,20 @@ private fun TabletPlayerControls(
                                 TabletPlayerAction(PhosphorIcons.Regular.Broadcast, stringResource(R.string.radio), onClick = onRadio)
                             }
                             if (playlistEditAvailable) {
-                                TabletPlayerAction(
-                                    when {
-                                        inLikedSongs -> PhosphorIcons.Fill.Heart
-                                        alreadySaved -> PhosphorIcons.Regular.Check
-                                        else -> PhosphorIcons.Regular.Heart
+                                val heart = heartAction(
+                                    liked = inLikedSongs, saved = alreadySaved,
+                                    pickerOpen = panel == PlayerPanel.ADD_TO_PLAYLIST,
+                                    onLike = onLike,
+                                    onPicker = {
+                                        if (panel == PlayerPanel.ADD_TO_PLAYLIST) onSelectPanel(PlayerPanel.NONE)
+                                        else { onAddToPlaylist(); onSelectPanel(PlayerPanel.ADD_TO_PLAYLIST) }
                                     },
-                                    stringResource(when {
-                                        inLikedSongs -> R.string.liked_songs
-                                        alreadySaved -> R.string.in_a_playlist
-                                        else -> R.string.add_to_playlist
-                                    }),
+                                )
+                                TabletPlayerAction(
+                                    heart.icon, heart.name,
                                     panel == PlayerPanel.ADD_TO_PLAYLIST || inLikedSongs || alreadySaved,
-                                ) {
-                                    if (panel == PlayerPanel.ADD_TO_PLAYLIST) onSelectPanel(PlayerPanel.NONE)
-                                    else { onAddToPlaylist(); onSelectPanel(PlayerPanel.ADD_TO_PLAYLIST) }
-                                }
+                                    modifier = heart.words, onLongClick = heart.onHold, onClick = heart.onTap,
+                                )
                             }
                             if (videoAvailable) {
                                 TabletPlayerAction(
@@ -1443,21 +1526,104 @@ private fun TabletPlayerAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     active: Boolean? = null,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.size(48.dp).semantics {
+        modifier.size(48.dp).semantics {
             if (active != null) selected = active
             role = Role.Button
         }
-            .fluidPressable(onClick = onClick)
+            .fluidPressable(onClick = onClick, onLongClick = onLongClick)
             .clip(ContinuousCornerShape(dev.antigravity.fluidengine.ui.fluid.FluidRadius.Card))
-            .background(if (active == true) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+            // The film by name, on a pane that is glass already; the scheme's container is a solid tint.
+            .background(if (active == true) dev.lelonio.square.ui.theme.glassFilm(0.10f) else Color.Transparent),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = if (active == true) dev.lelonio.square.ui.actionAccent() else GlassInk,
             modifier = Modifier.size(22.dp))
     }
+}
+
+/** The air the engine's bar keeps at each end for its thumb, and an icon inside its target. */
+private val ScrubberAir = 10.dp
+private val GlyphAir = 13.dp
+
+/** Wider than the room it is given by [by] on each side, and in its middle: the margin a child adds, taken back. */
+private fun Modifier.outdent(by: Dp): Modifier = layout { measurable, constraints ->
+    val extra = by.roundToPx()
+    if (!constraints.hasBoundedWidth) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val width = constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = width + extra * 2))
+    layout(width, placeable.height) { placeable.place((width - placeable.width) / 2, 0) }
+}
+
+/**
+ * What the heart does, on a phone and on a tablet alike (G2-24, as Alessio decided it).
+ *
+ * A press on a song that is not in Liked Songs puts it there, and the heart fills under the finger. A press
+ * on one that is already there opens the playlists, which is also where it can be taken out: one press too
+ * many must not undo what the first one did. And a long press opens the playlists whatever the song.
+ */
+internal class HeartAction(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    /** The control's name for TalkBack. */
+    val name: String,
+    /** What each of the two presses does, said by TalkBack after the name. */
+    val words: Modifier,
+    val onTap: () -> Unit,
+    val onHold: (() -> Unit)?,
+)
+
+@Composable
+internal fun heartAction(
+    liked: Boolean,
+    /** In one of the account's playlists, as far as the app has read. */
+    saved: Boolean,
+    pickerOpen: Boolean,
+    /** Null where the song cannot be liked: then the heart only opens the playlists, as the menus' «+» does. */
+    onLike: (() -> Unit)?,
+    onPicker: () -> Unit,
+): HeartAction {
+    val choose = stringResource(R.string.lettore_choose_playlists)
+    val close = stringResource(R.string.close)
+    val alsoSaved = stringResource(R.string.in_a_playlist)
+    if (onLike == null) {
+        return HeartAction(
+            icon = when {
+                liked -> PhosphorIcons.Fill.Heart
+                saved -> PhosphorIcons.Regular.Check
+                else -> PhosphorIcons.Regular.Heart
+            },
+            name = stringResource(
+                when {
+                    liked -> R.string.liked_songs
+                    saved -> R.string.in_a_playlist
+                    else -> R.string.add_to_playlist
+                },
+            ),
+            words = Modifier, onTap = onPicker, onHold = null,
+        )
+    }
+    // With the playlists open the press closes them again, as every button that opened a panel does.
+    val likes = !liked && !pickerOpen
+    return HeartAction(
+        icon = if (liked) PhosphorIcons.Fill.Heart else PhosphorIcons.Regular.Heart,
+        name = stringResource(if (liked) R.string.liked_songs else R.string.lettore_like),
+        words = Modifier.semantics {
+            // Not a switch, whatever the lit disc under it: the second press does not put it out.
+            role = Role.Button
+            if (saved && !liked) stateDescription = alsoSaved
+            if (!likes) onClick(label = if (pickerOpen) close else choose, action = null)
+            onLongClick(label = choose, action = null)
+        },
+        onTap = if (likes) onLike else onPicker,
+        onHold = { if (!pickerOpen) onPicker() },
+    )
 }
 
 /**
@@ -1774,7 +1940,9 @@ internal fun TopBar(
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
     badge: @Composable () -> Unit,
 ) {
-    val showAirPods = airPods?.playerVisible == true
+    // On the cover only. With a panel open this place says which one it is, and the earbuds' capsule
+    // took it away: a queue, a list of devices and a list of playlists with no name over them (G2-38).
+    val showAirPods = airPods?.playerVisible == true && panel == PlayerPanel.NONE
     val reduced = dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
@@ -1979,24 +2147,32 @@ private fun TitleBlock(
     tablet: Boolean = false,
     /** L1: the title leads to the record; null leaves it plain text. */
     onOpenAlbum: (() -> Unit)? = null,
+    /** One line and a size down, where the window is not three hundred points tall. */
+    compact: Boolean = false,
 ) {
     val goToAlbum = stringResource(R.string.go_to_album)
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
     // Slid rather than swapped on a track change: this capsule is the only place
     // the track is named now that the big cover is gone, so the change has to be
     // visible without watching for it.
+    //
+    // All the lines of one song travel together: the artists and the rating used to be read from the
+    // song playing now, and the title on its way out was already signed by the next one (G2-37).
     AnimatedContent(
-        targetState = state.title to state.artist,
+        targetState = TitleLines(state.title, state.artist, state.artistUri, state.artists, state.explicit),
+        // The credits arrive a moment after the title: the same song said better, not another song.
+        contentKey = { it.title to it.artist },
         transitionSpec = {
             (slideInVertically(FluidMotion.intOffset()) { it / 2 } + fadeIn(FluidMotion.fadeIn(220)))
                 .togetherWith(slideOutVertically(FluidMotion.intOffset()) { -it / 2 } + fadeOut(FluidMotion.fadeOut(170)))
         },
         label = "title",
         modifier = modifier,
-    ) { (title, artist) ->
+    ) { lines ->
         Column {
             Text(
-                text = title,
-                style = if (tablet) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                text = lines.title,
+                style = if (tablet && !compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
                 modifier = (if (tablet) Modifier.semantics { heading() } else Modifier).then(
                     onOpenAlbum?.let { open ->
                         // A plain tap, like the artist line under it: no
@@ -2011,23 +2187,33 @@ private fun TitleBlock(
                         )
                     } ?: Modifier,
                 ),
-                maxLines = if (tablet || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
+                maxLines = if (large || (tablet && !compact)) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             // L7 (Square 8a2cb31b): the rating beside the names rather than
             // on a line of its own, where it would read as a warning.
-            if (state.explicit) {
+            if (lines.explicit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     dev.lelonio.square.ui.components.ExplicitMark(color = GlassInkDim)
                     Spacer(Modifier.width(6.dp))
-                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(state, artist, onOpenArtist, tablet) }
+                    Box(Modifier.weight(1f, fill = false)) { ArtistLine(lines, onOpenArtist, tablet && !compact) }
                 }
             } else {
-                ArtistLine(state, artist, onOpenArtist, tablet)
+                ArtistLine(lines, onOpenArtist, tablet && !compact)
             }
         }
     }
 }
+
+/** What the player says about one song, held together while it comes and goes. */
+@androidx.compose.runtime.Immutable
+private data class TitleLines(
+    val title: String,
+    val artist: String,
+    val artistUri: String?,
+    val artists: List<dev.lelonio.square.data.CatalogArtist>,
+    val explicit: Boolean,
+)
 
 /**
  * The line under the title: who made this, and a way to each of them.
@@ -2043,17 +2229,19 @@ private fun TitleBlock(
  */
 @Composable
 private fun ArtistLine(
-    state: PlaybackState,
-    artist: String,
+    lines: TitleLines,
     onOpenArtist: (uri: String, name: String) -> Unit,
-    tablet: Boolean = false,
+    /** As tall as a finger, where the column has the room. */
+    roomy: Boolean = false,
 ) {
-    val credits = state.artists
+    val artist = lines.artist
+    val credits = lines.artists
     // The names as written, so the spans below line up with what is drawn.
     val label = if (credits.isEmpty()) artist else credits.joinToString(", ") { it.name }
 
     var layout by remember(label) { mutableStateOf<TextLayoutResult?>(null) }
-    val openable = credits.any { it.uri != null } || state.artistUri != null
+    val openable = credits.any { it.uri != null } || lines.artistUri != null
+    val goToArtist = stringResource(R.string.go_to_artist)
 
     Text(
         text = label,
@@ -2062,10 +2250,11 @@ private fun ArtistLine(
         maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout = it },
-        modifier = (if (tablet && openable) Modifier.heightIn(min = 48.dp).semantics {
-            onClick {
+        // The line a finger can press has the same words for TalkBack on a phone and on a tablet (G2-44).
+        modifier = (if (openable) Modifier.then(if (roomy) Modifier.heightIn(min = 48.dp) else Modifier).semantics {
+            onClick(label = goToArtist) {
                 val credit = credits.firstOrNull { it.uri != null }
-                val uri = credit?.uri ?: state.artistUri
+                val uri = credit?.uri ?: lines.artistUri
                 if (uri != null) onOpenArtist(uri, credit?.name ?: artist)
                 uri != null
             }
@@ -2091,7 +2280,7 @@ private fun ArtistLine(
                     }
                     // Anywhere else on the line, and any track that named only
                     // one artist, goes to the first.
-                    val uri = hit?.uri ?: state.artistUri ?: return@detectTapGestures
+                    val uri = hit?.uri ?: lines.artistUri ?: return@detectTapGestures
                     onOpenArtist(uri, hit?.name ?: artist)
                 }
             }
@@ -2179,6 +2368,9 @@ internal fun Controls(
     isInteractive: Boolean = true,
     /** Whether shuffle and repeat can be pressed: false while they are still folded away. */
     togglesEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    /** The two toggles at the two ends of the row, for a row that has to line up with another. */
+    edgeToEdge: Boolean = false,
 ) {
     // Three discs of the same material, the middle one larger. The reference
     // gives the transport its own row of circles rather than icons on a bar,
@@ -2235,7 +2427,7 @@ internal fun Controls(
             // ring belongs *around* the icon rather than beside it.
             Box(contentAlignment = Alignment.Center) {
                 if (state.waitingForPlay) {
-                    FluidSpinner(modifier = Modifier.grow(BufferRingSmall, BufferRing, amount), size = BufferRing, color = LocalContentColor.current.copy(alpha = 0.5f))
+                    BufferingRing(Modifier.grow(BufferRingSmall, BufferRing, amount))
                 }
                 Crossfade(
                     state.wantsPlay,
@@ -2291,7 +2483,7 @@ internal fun Controls(
     // tap that goes nowhere.
     androidx.compose.ui.layout.Layout(
         contents = listOf(shuffle, repeat, previous, play, next),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) { (shuffles, repeats, previouses, plays, nexts), constraints ->
         val a = amount().coerceIn(0f, 1f)
         val disc = lerpPx(SkipDiscSmall.toPx(), SkipDisc.toPx(), a).roundToInt()
@@ -2313,8 +2505,8 @@ internal fun Controls(
         val next0 = play0 + playSide + gap
         // The player's: five, spread with the same air between and around.
         val spread = shuffleP.width + disc + playSide + disc + repeatP.width
-        val air = ((width - spread) / 6f).coerceAtLeast(0f)
-        val shuffle1 = air
+        val air = ((width - spread) / (if (edgeToEdge) 4f else 6f)).coerceAtLeast(0f)
+        val shuffle1 = if (edgeToEdge) 0f else air
         val previous1 = shuffle1 + shuffleP.width + air
         val play1 = previous1 + disc + air
         val next1 = play1 + playSide + air
@@ -2356,8 +2548,10 @@ private val SkipGlyph = 30.dp
 private val SkipGlyphSmall = 22.dp
 private val PlayGlyph = 34.dp
 private val PlayGlyphSmall = 26.dp
-private val BufferRing = 52.dp
-private val BufferRingSmall = 40.dp
+
+/** Just inside the rim of the disc, and clear of the corners of the pause sign (B-12). */
+private val BufferRing = 66.dp
+private val BufferRingSmall = 50.dp
 
 /**
  * The air between the panel's three discs. Spaced rather than spread: 48 + 16 +
@@ -2447,6 +2641,8 @@ internal fun TrackActionsGroup(
     playlistOpen: Boolean,
     inLikedSongs: Boolean,
     alreadySaved: Boolean,
+    /** Puts the track in Liked Songs; null where it cannot be, and the heart is the playlists' button. */
+    onLike: (() -> Unit)? = null,
     onTogglePlaylist: () -> Unit,
 ) {
     dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroup(
@@ -2469,20 +2665,16 @@ internal fun TrackActionsGroup(
             selected = queueOpen,
         )
         if (playlistEditAvailable) {
+            val heart = heartAction(
+                liked = inLikedSongs, saved = alreadySaved, pickerOpen = playlistOpen,
+                onLike = onLike, onPicker = onTogglePlaylist,
+            )
             dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonGroupItem(
-                icon = when {
-                    inLikedSongs -> PhosphorIcons.Fill.Heart
-                    alreadySaved -> PhosphorIcons.Regular.Check
-                    else -> PhosphorIcons.Regular.Heart
-                },
-                contentDescription = stringResource(
-                    when {
-                        inLikedSongs -> R.string.liked_songs
-                        alreadySaved -> R.string.in_a_playlist
-                        else -> R.string.add_to_playlist
-                    },
-                ),
-                onClick = onTogglePlaylist,
+                icon = heart.icon,
+                contentDescription = heart.name,
+                modifier = heart.words,
+                onClick = heart.onTap,
+                onLongClick = heart.onHold,
                 selected = playlistOpen || inLikedSongs,
                 // Already somewhere: the accent says so even with the panel closed, as before.
                 tint = if (inLikedSongs || alreadySaved) panelTint(true) else Color.Unspecified,
@@ -2580,11 +2772,11 @@ internal val GlassInkDim: Color
  *
  * One value, shared, because the surfaces looked like different materials when
  * each picked its own: the tab bar came out noticeably paler than the mini
- * player and the search button beside it. It is the scheme's own `surface` now,
- * which is that one value for the whole app rather than for this file.
+ * player and the search button beside it. The app's own film by name, not the
+ * scheme's `surface`: that one is a solid colour (see `solidSurface`).
  */
 internal val GlassFilm: Color
-    @Composable get() = MaterialTheme.colorScheme.surface
+    @Composable get() = dev.lelonio.square.ui.theme.glassFilm(0.10f)
 
 /**
  * The lyrics, centre stage.
@@ -2744,13 +2936,15 @@ private fun InfoPanel(
         ) {
             val artistLabel = stringResource(R.string.artist)
             val creditsLabel = stringResource(R.string.credits)
-            dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
-                options = InfoPage.entries,
-                selected = page,
-                onSelect = { page = it },
-                size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
-                label = { if (it == InfoPage.ARTIST) artistLabel else creditsLabel },
-            )
+            LensAwake {
+                dev.antigravity.fluidengine.ui.fluid.FluidGlassTabs(
+                    options = InfoPage.entries,
+                    selected = page,
+                    onSelect = { page = it },
+                    size = dev.antigravity.fluidengine.ui.fluid.FluidGlassTabsSize.Large,
+                    label = { if (it == InfoPage.ARTIST) artistLabel else creditsLabel },
+                )
+            }
         }
 
         // Where the panel ends, it ends by fading.

@@ -72,6 +72,9 @@ import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.SelfPaintedPage
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
+import com.adamglin.phosphoricons.regular.Devices
+import dev.lelonio.square.ui.theme.PictureTone
+import dev.lelonio.square.ui.theme.rememberArtworkTone
 
 /**
  * What is playing, kept on screen beside the page.
@@ -268,6 +271,9 @@ fun NowPlayingPanel(
     // `canvasVisible`, and turned at the same moment: when there is a picture,
     // not when one is expected.
     val onPicture = clip != null && canvasReady
+    // And how bright it is, for the glass standing on it; see PlayerScreen.
+    var clipTone by remember(clip?.url) { mutableStateOf<PictureTone?>(null) }
+    val stillTone by rememberArtworkTone(clip?.takeIf { !it.isVideo }?.url)
 
     // The side is the column's, not the panel's.
     //
@@ -278,7 +284,7 @@ fun NowPlayingPanel(
     // other pane over it. So each column slot is wrapped on its own, and the
     // extension and the button at the corner are left on the app's side.
     val side: @Composable (@Composable () -> Unit) -> Unit = { content ->
-        PanelSide(onPicture, content)
+        PanelSide(onPicture, if (clip?.isVideo == true) clipTone else stillTone, content)
     }
 
     PanelGlass(page = page, controls = controlGlass, inert = backdrop == null) {
@@ -342,6 +348,7 @@ fun NowPlayingPanel(
                             scrim = pictureShare,
                             stage = stage,
                             onFirstFrame = { canvasReady = true },
+                            onTone = { clipTone = it },
                             onAspectRatio = {
                                 clipRatio = it
                                 reportRatio.value(it)
@@ -367,6 +374,10 @@ fun NowPlayingPanel(
                             // in the column, and none once it has gone out to
                             // the extension's corner; see PanelFrame.
                             .startInset {
+                                // Only for a button that is there: a window too narrow for the
+                                // extension has none, and the words stood forty-eight points
+                                // to the right of everything under them (G2-36).
+                                if (!geo.value.hasWide) return@startInset 0f
                                 val ext = geo.value.extPx(reach.value)
                                 (headerRoomPx - ext).coerceAtLeast(0f) * reach01()
                             }
@@ -380,10 +391,21 @@ fun NowPlayingPanel(
                             .padding(start = PanelGutter, end = PanelGutter, top = HeaderTop, bottom = HeaderBottom),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // Elsewhere is said as the pill says it: the devices' glyph and the
+                        // cover's colour (G2-23). In grey and alone, the name of a speaker read
+                        // like the name of a playlist.
+                        if (playingOn != null) {
+                            Icon(
+                                PhosphorIcons.Regular.Devices,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 6.dp).size(16.dp),
+                            )
+                        }
                         Text(
                             text = playingOn ?: stringResource(R.string.now_playing),
                             style = MaterialTheme.typography.labelLarge,
-                            color = InkDim,
+                            color = if (playingOn != null) MaterialTheme.colorScheme.primary else InkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -498,14 +520,24 @@ fun NowPlayingPanel(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Text(
-                                    text = state.artist,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = InkDim,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                                )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (state.explicit) {
+                                        dev.lelonio.square.ui.components.ExplicitMark(
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            color = InkDim,
+                                        )
+                                    }
+                                    Text(
+                                        text = state.artist,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = InkDim,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
 
@@ -573,6 +605,7 @@ private fun PanelPicture(
     scrim: () -> Float,
     stage: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
     onFirstFrame: () -> Unit,
+    onTone: (PictureTone) -> Unit,
     onAspectRatio: (Float) -> Unit,
     onStillReady: (Float) -> Unit,
 ) {
@@ -601,6 +634,7 @@ private fun PanelPicture(
                 isPlaying = state.isPlaying,
                 onFirstFrame = onFirstFrame,
                 onAspectRatio = onAspectRatio,
+                onTone = onTone,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = clipAlpha },
@@ -945,12 +979,12 @@ private fun PanelGlass(
  * third of an alpha that is right on a bar and invisible on a video.
  */
 @Composable
-private fun PanelSide(onPicture: Boolean, content: @Composable () -> Unit) {
+private fun PanelSide(onPicture: Boolean, tone: PictureTone?, content: @Composable () -> Unit) {
     if (!onPicture) {
         content()
         return
     }
-    SelfPaintedPage(ground = CanvasGround, content = content)
+    SelfPaintedPage(ground = CanvasGround, picture = tone, content = content)
 }
 
 /**

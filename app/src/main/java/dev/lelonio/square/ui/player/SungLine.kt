@@ -1,7 +1,6 @@
 package dev.lelonio.square.ui.player
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,6 +24,18 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.lelonio.square.data.Lyrics
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.Ink
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.Dp
+import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 
 /**
  * The line being sung, on the player rather than in the lyrics.
@@ -43,6 +54,10 @@ import dev.lelonio.square.ui.theme.Ink
 /** How long a line takes to hand over to the next one. */
 private const val LINE_IN_MS = 260
 private const val LINE_OUT_MS = 190
+
+/** The glass above and below the words of the capsule, and the gap under the ones of the panel. */
+private val VerseAir = 11.dp
+private val LabelAir = 6.dp
 
 /** And how long the line itself takes to arrive on the player, or leave it. */
 private const val LINE_ENTER_MS = 320
@@ -83,8 +98,12 @@ private fun SungLineText(
     line: String?,
     style: TextStyle,
     color: Color,
+    /** The glass left under the text, by whoever places it. */
+    air: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val reduced = LocalFluidMotionPolicy.current.reducedMotion
+    val room = remember { mutableIntStateOf(Int.MAX_VALUE) }
     // The last thing there was to say, kept for the length of the removal.
     //
     // What is drawn here goes on being drawn while the container animates it
@@ -113,6 +132,7 @@ private fun SungLineText(
                 // surface in the app that changes size.
                 .using(
                     SizeTransform(clip = false) { _, _ ->
+                        if (reduced) return@SizeTransform snap()
                         // The engine's own, typed: a generic spring over IntSize
                         // carries Float's visibility threshold and goes on
                         // ticking for fractions of a pixel after the movement is
@@ -129,12 +149,23 @@ private fun SungLineText(
         // to its contents, the box would animate between the width of one line
         // and the width of the next, and a line changing shape while it travels
         // reads as a wobble. Its *height* is its own, which is the point above.
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { room.intValue = it.height },
     ) { shown ->
         Text(
             text = shown,
             style = style,
             color = color,
+            // Lit by the room there is for it (B-13).
+            //
+            // A line of three rows arrives at its full height while the glass is still as tall as the
+            // one row it held, and for a few frames its last row stood outside, on the picture. The
+            // glass goes first: the words come up as it reaches them, and the ones that are leaving are
+            // gone before it closes over them. The air under the text is the measure, because letters
+            // that hang into it are still on the glass.
+            modifier = Modifier.graphicsLayer {
+                val over = size.height - room.intValue
+                alpha = if (over <= 0f) 1f else (1f - over / air.toPx()).coerceIn(0f, 1f)
+            },
             // Wrapped rather than cut off. A lyric is a sentence, and half of
             // one with a full stop made of dots says less than nothing — the
             // line is here to be read, and on a phone, or in the panel, plenty
@@ -166,7 +197,7 @@ internal fun SungLineCapsule(
     lyrics: Lyrics?,
     positionMs: State<Long>,
     isPlaying: Boolean,
-    /** False while the whole lyric is already the thing on screen. */
+    /** False while a panel is open: the whole lyric, or a list that needs the room. */
     wanted: Boolean,
     /** Whether the capsule stands on a clip; see GlassSurface. */
     onPicture: () -> Boolean,
@@ -175,40 +206,83 @@ internal fun SungLineCapsule(
 ) {
     val sung by rememberSungLine(lyrics, positionMs, isPlaying)
 
-    // Fade at the measured height. Expanding through a clip bisects glyphs.
-    AnimatedVisibility(
-        visible = wanted && sung != null,
-        enter = fadeIn(FluidMotion.fadeIn(LINE_ENTER_MS)),
-        exit = fadeOut(FluidMotion.fadeOut(LINE_EXIT_MS)),
-        modifier = modifier,
+    // The room is the song's, and not the line's (G2-10).
+    //
+    // The capsule used to come and go with the words: at the first verse and at every pause of the text
+    // fifty-six points appeared under the cover, or went, in a single frame, and the cover jumped. A song
+    // with timed lyrics now keeps the place for the whole of it; what comes and goes is only the capsule, in
+    // a fade, holding the size of the last thing it said. The place itself opens and closes on a spring, with
+    // nothing cut by its edge: when the lyrics arrive, and when the whole of them is on the stage instead.
+    val timed = wanted && lyrics?.synced == true
+    val room = rememberShare(timed)
+    val present by remember(room) { derivedStateOf { room.value > 0f } }
+    if (!timed && !present) return
+    val lit = rememberLit(timed && sung != null)
+    PlayerPane(
+        onPicture = onPicture,
+        // A capsule while it holds one row, and the corners of a sheet from there up (B-07, as
+        // G2-17 for the title): with three rows, or with large letters, the ends of a capsule
+        // are two half-moons and the first letters of the verse stood on the curve.
+        shape = ContinuousCornerShape(FluidRadius.Sheet),
+        // The gap to the title lives inside the room, so it
+        // closes with the capsule instead of leaving a hole where one was.
+        modifier = modifier
+            .roomFor { room.value }
+            .padding(bottom = 10.dp)
+            .fillMaxWidth()
+            .graphicsLayer { alpha = lit.value * room.value.coerceIn(0f, 1f) }
+            // Between two verses there is nothing to press and nothing to read.
+            .then(if (sung != null) Modifier.fluidPressable(onClick = onOpenLyrics, pressedScale = 0.98f)
+                else Modifier.clearAndSetSemantics {}),
     ) {
-        PlayerPane(
-            onPicture = onPicture,
-            shape = dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape,
-            // The gap to the title lives inside the visibility block, so it
-            // closes with the capsule instead of leaving a hole where one was.
+        SungLineText(
+            line = sung,
+            // Under the title in size and over it in nothing else: this is
+            // the song talking, so it carries weight, and it is still not
+            // the name of the thing being played.
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = GlassInk,
+            air = VerseAir,
+            // Lined up with the title below it, which is what makes the two
+            // read as one block rather than as two floating capsules.
             modifier = Modifier
-                .padding(bottom = 10.dp)
                 .fillMaxWidth()
-                .fluidPressable(onClick = onOpenLyrics, pressedScale = 0.98f),
-        ) {
-            SungLineText(
-                line = sung,
-                // Under the title in size and over it in nothing else: this is
-                // the song talking, so it carries weight, and it is still not
-                // the name of the thing being played.
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = GlassInk,
-                // Lined up with the title below it, which is what makes the two
-                // read as one block rather than as two floating capsules.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 11.dp),
-            )
-        }
+                .padding(horizontal = 22.dp, vertical = VerseAir),
+        )
     }
+}
+
+/** 0 to 1 and back, on the spring every surface of the player changes size with. */
+@Composable
+private fun rememberShare(open: Boolean): State<Float> {
+    val reduced = LocalFluidMotionPolicy.current.reducedMotion
+    return animateFloatAsState(
+        targetValue = if (open) 1f else 0f,
+        animationSpec = if (reduced) snap() else FluidMotion.tuned(FluidMotion.DampingChrome, FluidMotion.ResponseSmooth),
+        label = "sung-line-room",
+    )
+}
+
+@Composable
+private fun rememberLit(on: Boolean): State<Float> {
+    val reduced = LocalFluidMotionPolicy.current.reducedMotion
+    return animateFloatAsState(
+        targetValue = if (on) 1f else 0f,
+        animationSpec = when {
+            reduced -> snap()
+            on -> FluidMotion.fadeIn(LINE_ENTER_MS)
+            else -> FluidMotion.fadeOut(LINE_EXIT_MS)
+        },
+        label = "sung-line-lit",
+    )
+}
+
+/** As tall as [share] of its content, which is drawn whole: nothing is cut on the way in or out. */
+private fun Modifier.roomFor(share: () -> Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height * share().coerceIn(0f, 1f)).roundToInt()) { placeable.place(0, 0) }
 }
 
 /**
@@ -226,22 +300,24 @@ internal fun SungLineLabel(
     modifier: Modifier = Modifier,
 ) {
     val sung by rememberSungLine(lyrics, positionMs, isPlaying)
-
-    AnimatedVisibility(
-        visible = sung != null,
-        enter = fadeIn(FluidMotion.fadeIn(LINE_ENTER_MS)),
-        exit = fadeOut(FluidMotion.fadeOut(LINE_EXIT_MS)),
-        modifier = modifier,
-    ) {
-        SungLineText(
-            line = sung,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = Ink,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 6.dp),
-        )
-    }
+    // A place of its own for as long as the song has timed words, like the capsule's: see there.
+    val timed = lyrics?.synced == true
+    val room = rememberShare(timed)
+    val present by remember(room) { derivedStateOf { room.value > 0f } }
+    if (!timed && !present) return
+    val lit = rememberLit(timed && sung != null)
+    SungLineText(
+        line = sung,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = Ink,
+        air = LabelAir,
+        modifier = modifier
+            .roomFor { room.value }
+            .fillMaxWidth()
+            .graphicsLayer { alpha = lit.value * room.value.coerceIn(0f, 1f) }
+            .then(if (sung == null) Modifier.clearAndSetSemantics {} else Modifier)
+            .padding(bottom = LabelAir),
+    )
 }

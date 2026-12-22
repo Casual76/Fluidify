@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lettore_like">पसंद करें</string>
+    <string name="lettore_choose_playlists">प्लेलिस्ट चुनें</string>
+    <string name="lettore_like_failed">पसंद सेव नहीं हुई। फिर कोशिश करें।</string>
+    <string name="lettore_video">वीडियो</string>
+    <string name="lettore_video_controls">कंट्रोल दिखाएँ या छिपाएँ</string>
+    <string name="lettore_video_close">फ़ुल स्क्रीन से बाहर जाएँ</string>
+    <string name="lettore_jam_end_message">यह सभी सुनने वालों के लिए खत्म होगा।</string>
+</resources>
