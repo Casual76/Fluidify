@@ -22,7 +22,7 @@
     <string name="queue_removed">Quitada de la cola: %1$s</string>
     <string name="search_history_cleared">Búsquedas recientes borradas.</string>
     <string name="log_out_question">¿Cerrar sesión?</string>
-    <string name="log_out_keeps">Tus descargas se quedan en este teléfono. Se borran las playlists fijadas y lo escuchado hace poco.</string>
+    <string name="log_out_keeps">Las descargas y el historial se quedan. Se borran las playlists fijadas, el orden de las playlists y lo último escuchado de Inicio. También se cierran la clave personal y el reloj.</string>
     <string name="download_removal_watch">¿Quitar “%1$s” del reloj? Para escucharla allí sin el teléfono tendrás que descargarla de nuevo.</string>
     <string name="disconnect_key_question">¿Desconectar tu clave?</string>
     <string name="disconnect_key_keeps">Puede que los álbumes guardados, los artistas que sigues y las escuchas importadas dejen de actualizarse. La música sigue y puedes volver a conectarla.</string>

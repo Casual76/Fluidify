@@ -22,7 +22,7 @@
     <string name="queue_removed">Removida da fila: %1$s</string>
     <string name="search_history_cleared">Buscas recentes apagadas.</string>
     <string name="log_out_question">Sair da conta?</string>
-    <string name="log_out_keeps">Seus downloads ficam neste telefone. As playlists fixadas e o que você ouviu há pouco são apagados.</string>
+    <string name="log_out_keeps">Os downloads e o histórico ficam. São apagadas as playlists fixadas, a ordem das playlists e as últimas reproduções do Início. A chave pessoal e o relógio também saem.</string>
     <string name="download_removal_watch">Remover “%1$s” do relógio? Para ouvir lá sem o telefone, será preciso baixar de novo.</string>
     <string name="disconnect_key_question">Desconectar sua chave?</string>
     <string name="disconnect_key_keeps">Álbuns salvos, artistas seguidos e reproduções importadas podem parar de atualizar. A música continua e você pode conectar de novo.</string>

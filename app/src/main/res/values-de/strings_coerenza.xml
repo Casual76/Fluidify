@@ -22,7 +22,7 @@
     <string name="queue_removed">Aus der Warteschlange entfernt: %1$s</string>
     <string name="search_history_cleared">Letzte Suchen gelöscht.</string>
     <string name="log_out_question">Abmelden?</string>
-    <string name="log_out_keeps">Deine Downloads bleiben auf diesem Telefon. Angepinnte Playlists und zuletzt Gehörtes werden gelöscht.</string>
+    <string name="log_out_keeps">Downloads und Hörverlauf bleiben. Angepinnte Playlists, ihre Reihenfolge und zuletzt Gehörtes auf der Startseite werden gelöscht. Auch dein persönlicher Schlüssel und die Uhr werden abgemeldet.</string>
     <string name="download_removal_watch">„%1$s“ von der Uhr entfernen? Um es dort ohne Telefon zu hören, musst du es erneut herunterladen.</string>
     <string name="disconnect_key_question">Schlüssel trennen?</string>
     <string name="disconnect_key_keeps">Gespeicherte Alben, gefolgte Künstler und importierte Wiedergaben werden evtl. nicht mehr aktualisiert. Die Musik läuft weiter, und du kannst ihn wieder verbinden.</string>

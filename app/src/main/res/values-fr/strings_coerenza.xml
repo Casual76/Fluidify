@@ -22,7 +22,7 @@
     <string name="queue_removed">Retiré de la file : %1$s</string>
     <string name="search_history_cleared">Recherches récentes effacées.</string>
     <string name="log_out_question">Se déconnecter ?</string>
-    <string name="log_out_keeps">Tes téléchargements restent sur ce téléphone. Les playlists épinglées et les écoutes récentes sont effacées.</string>
+    <string name="log_out_keeps">Les téléchargements et l’historique restent. Les playlists épinglées, l’ordre des playlists et les dernières écoutes de l’accueil sont effacés. La clé personnelle et la montre sont aussi déconnectées.</string>
     <string name="download_removal_watch">Retirer « %1$s » de la montre ? Pour l’écouter sans le téléphone, il faudra la télécharger de nouveau.</string>
     <string name="disconnect_key_question">Déconnecter ta clé ?</string>
     <string name="disconnect_key_keeps">Les albums enregistrés, les artistes suivis et les écoutes importées pourraient ne plus se mettre à jour. La musique continue et tu peux la reconnecter.</string>

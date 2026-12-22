@@ -22,7 +22,7 @@
     <string name="queue_removed">Sıradan çıkarıldı: %1$s</string>
     <string name="search_history_cleared">Son aramalar silindi.</string>
     <string name="log_out_question">Çıkış yapılsın mı?</string>
-    <string name="log_out_keeps">İndirmelerin bu telefonda kalır. Sabitlenen çalma listeleri ve son dinlenenler silinir.</string>
+    <string name="log_out_keeps">İndirmeler ve dinleme geçmişi kalır. Sabitlenen çalma listeleri, listelerin sırası ve Ana sayfadaki son dinlenenler silinir. Kişisel anahtarın ve saatin oturumu da kapanır.</string>
     <string name="download_removal_watch">“%1$s” saatten kaldırılsın mı? Telefonsuz dinlemek için yeniden indirmen gerekir.</string>
     <string name="disconnect_key_question">Anahtarın bağlantısı kesilsin mi?</string>
     <string name="disconnect_key_keeps">Kayıtlı albümler, takip edilen sanatçılar ve içe aktarılan dinlemeler güncellenmeyebilir. Müzik çalmaya devam eder ve yeniden bağlayabilirsin.</string>

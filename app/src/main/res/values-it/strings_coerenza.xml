@@ -22,7 +22,7 @@
     <string name="queue_removed">Tolto dalla coda: %1$s</string>
     <string name="search_history_cleared">Ricerche recenti cancellate.</string>
     <string name="log_out_question">Uscire?</string>
-    <string name="log_out_keeps">I download restano su questo telefono. Playlist fissate e ascolti recenti si cancellano.</string>
+    <string name="log_out_keeps">I download e la cronologia restano. Si cancellano playlist fissate, ordine delle playlist e ultimi ascolti della Home. Escono anche la chiave personale e l’orologio.</string>
     <string name="download_removal_watch">Togliere “%1$s” dall’orologio? Per ascoltarla lì senza telefono servirà scaricarla di nuovo.</string>
     <string name="disconnect_key_question">Scollegare la chiave?</string>
     <string name="disconnect_key_keeps">Album salvati, artisti seguiti e ascolti importati potrebbero non aggiornarsi più. La musica continua e puoi ricollegarla.</string>

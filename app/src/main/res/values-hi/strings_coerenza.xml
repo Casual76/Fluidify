@@ -22,7 +22,7 @@
     <string name="queue_removed">कतार से हटाया गया: %1$s</string>
     <string name="search_history_cleared">हाल की खोजें हटा दी गईं।</string>
     <string name="log_out_question">लॉग आउट करें?</string>
-    <string name="log_out_keeps">आपके डाउनलोड इस फ़ोन पर रहेंगे। पिन की गई प्लेलिस्ट और हाल में सुना हुआ हट जाएगा।</string>
+    <string name="log_out_keeps">डाउनलोड और सुनने का इतिहास रहेंगे। पिन की गई प्लेलिस्ट, प्लेलिस्ट का क्रम और होम पर हाल में सुना हुआ हट जाएगा। आपकी निजी कुंजी और घड़ी भी साइन आउट होंगी।</string>
     <string name="download_removal_watch">“%1$s” को घड़ी से हटाएँ? फ़ोन के बिना वहाँ सुनने के लिए इसे फिर डाउनलोड करना होगा।</string>
     <string name="disconnect_key_question">अपनी कुंजी डिस्कनेक्ट करें?</string>
     <string name="disconnect_key_keeps">सहेजे गए एल्बम, फ़ॉलो किए गए कलाकार और आयात किए गए प्ले शायद अपडेट न हों। संगीत चलता रहेगा, और आप इसे फिर जोड़ सकते हैं।</string>
