@@ -205,17 +205,18 @@ class DownloadService : android.app.Service() {
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .addAction(0, getString(android.R.string.cancel), stop)
+            .addAction(0, words.getString(R.string.cancel), stop)
             .build()
     }
 
     private fun createChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        // Every time and not only the first: a channel that is there keeps what the listener chose for it and takes
+        // the new name, which is how it follows the app's language (B-11).
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                getString(R.string.downloads),
+                words.getString(R.string.downloads),
                 // Low: this is a progress bar, not news. It should be findable
                 // in the shade and never interrupt anything.
                 NotificationManager.IMPORTANCE_LOW,

@@ -31,7 +31,7 @@ class SpotifyLoginKeepAlive : Service() {
         val words = (application as? dev.lelonio.square.SquareApplication)?.language?.wrap(this) ?: this
         val promoted = runCatching {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, getString(R.string.spotify_login_in_progress), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, words.getString(R.string.spotify_login_in_progress), NotificationManager.IMPORTANCE_LOW),
             )
             val notification = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
