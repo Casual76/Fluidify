@@ -32,11 +32,6 @@ class LibrespotPlayer(
     looper: Looper,
     private val queue: PlayQueue,
     /**
-     * Applies tempo and pitch to the output. Passed in rather than reached for
-     * because the audio device belongs to the service, not to this adapter.
-     */
-    private val onSpeedAndPitch: (speed: Float, pitch: Float) -> Unit,
-    /**
      * Fades the output down, runs the load, and lets it come back up.
      *
      * Track changes go through here so a skip dissolves instead of cutting.
@@ -47,21 +42,6 @@ class LibrespotPlayer(
      */
     private val fadeOutThen: (() -> Unit) -> Unit,
     private val fadeIn: () -> Unit,
-    /**
-     * Told when playback starts and stops.
-     *
-     * The output needs this because the reverb sits on the global mix; see
-     * AudioOutput.setPlaybackActive.
-     */
-    private val onPlaybackActive: (Boolean) -> Unit,
-    /**
-     * Holds the reverb down while the music is ducked.
-     *
-     * Separate from the volume below because it has to be: the room is an
-     * effect on the output mix, and its send is fed before the level this
-     * player sets. See AudioOutput.duckReverb.
-     */
-    private val onDuckReverb: (Float) -> Unit,
     /** Command seam for native-free producer integration fixtures; default is the actual JNI API. */
     private val loadQueueCommand: (List<String>, Int, Boolean, Int, String, Boolean, String?) -> Unit =
         { uris, index, play, position, contextUri, asContext, nonce ->
@@ -100,6 +80,22 @@ class LibrespotPlayer(
     /** Soloist's Connect id while it is this phone's player (S5), null when it is not. Seam for the tests. */
     private val soloistDevice: () -> String? = { dev.lelonio.square.data.RemoteConnect.soloistDevice },
 ) : SimpleBasePlayer(looper), NativeEvents {
+
+    /**
+     * The shape the watch still builds it with. The three that are not passed on served the phone's speed,
+     * pitch and reverb, which are gone (F-4); the watch always handed in empty ones. To be dropped with the
+     * next change to its service.
+     */
+    constructor(
+        context: android.content.Context,
+        looper: Looper,
+        queue: PlayQueue,
+        @Suppress("UNUSED_PARAMETER") onSpeedAndPitch: (Float, Float) -> Unit,
+        fadeOutThen: (() -> Unit) -> Unit,
+        fadeIn: () -> Unit,
+        @Suppress("UNUSED_PARAMETER") onPlaybackActive: (Boolean) -> Unit,
+        @Suppress("UNUSED_PARAMETER") onDuckReverb: (Float) -> Unit,
+    ) : this(context, looper, queue, fadeOutThen, fadeIn)
 
     /** Revokes a deferred load when the queue is replaced, cleared or stopped. */
     private var queueLoadGeneration = 0L
@@ -278,7 +274,6 @@ class LibrespotPlayer(
         onPause = {
             setPlaybackIntent(false)
             engine("pause", pauseCommand)
-            onPlaybackActive(false)
             onFocusPause?.invoke()
         },
         onResume = {
@@ -299,7 +294,6 @@ class LibrespotPlayer(
                     else if (engineQueueStale) pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
                     else engine("play", playCommand)
                 }
-                onPlaybackActive(true)
             }
         },
         onDuck = ::applyDuck,
@@ -330,7 +324,6 @@ class LibrespotPlayer(
      */
     private var shuffleEnabled = false
 
-    private var playbackParameters = androidx.media3.common.PlaybackParameters.DEFAULT
 
     /** See [playlistSnapshot]; null means "rebuild on next read". */
     private var cachedPlaylist: List<MediaItemData>? = null
@@ -766,7 +759,6 @@ class LibrespotPlayer(
             .setContentPositionMs(positionMs)
             .setRepeatMode(repeatMode)
             .setShuffleModeEnabled(shuffleEnabled)
-            .setPlaybackParameters(playbackParameters)
 
         if (items.isNotEmpty()) {
             builder.setPlaylist(playlistSnapshot())
@@ -1096,33 +1088,6 @@ class LibrespotPlayer(
             .also { cachedPlaylist = it }
 
     /**
-     * Puts a saved tempo and pitch back without routing through the output
-     * again — the service has already applied them there.
-     */
-    fun restorePlaybackParameters(speed: Float, pitch: Float) {
-        playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
-        invalidateState()
-    }
-
-    /**
-     * Tempo and pitch changes.
-     *
-     * Note the engine keeps reporting position in *decoded* time, so at a speed
-     * other than 1.0 the reported position and the wall clock drift apart. Left
-     * as it is deliberately: the alternative is scaling every position the engine
-     * sends, which would put the seek bar and the engine's own idea of the track
-     * out of step and break seeking.
-     */
-    override fun handleSetPlaybackParameters(
-        playbackParameters: androidx.media3.common.PlaybackParameters,
-    ): ListenableFuture<*> {
-        this.playbackParameters = playbackParameters
-        onSpeedAndPitch(playbackParameters.speed, playbackParameters.pitch)
-        AudioEffects.rememberSpeedAndPitch(playbackParameters.speed, playbackParameters.pitch)
-        return Futures.immediateVoidFuture()
-    }
-
-    /**
      * A command to the engine, whose failure is not the app's death.
      *
      * These run inside Media3's own call stack — a controller pressing play in
@@ -1443,7 +1408,6 @@ class LibrespotPlayer(
             skipInFlight = false
             handler.removeCallbacks(skipGaveUp)
         }
-        onPlaybackActive(false)
         focus.abandonFocus()
         if (playbackState == Player.STATE_BUFFERING) playbackState = Player.STATE_IDLE
         invalidateState()
@@ -1817,11 +1781,9 @@ class LibrespotPlayer(
             // answers, and it goes over playing.
             if (awaitingEngine || waitsForQueueLoad) {
                 playbackState = Player.STATE_BUFFERING
-                onPlaybackActive(true)
                 invalidateState()
                 return Futures.immediateVoidFuture()
             }
-            onPlaybackActive(true)
             // A skip made while paused goes out now; see playHeldSkip.
             if (playHeldSkip()) return Futures.immediateVoidFuture()
             // A player with nothing loaded cannot be played, only given the
@@ -1867,7 +1829,6 @@ class LibrespotPlayer(
                     airPodsPendingPause = origin to (currentMediaItem?.mediaId ?: "")
                 }
             }
-            onPlaybackActive(false)
             focus.abandonFocus()
         }
         // Do not update local state here: the engine confirms via onEvent, and
@@ -1900,7 +1861,6 @@ class LibrespotPlayer(
         // network, and a button that goes back to "play" while it is in flight
         // reads as a tap that did nothing.
         standby = account.copy(playing = true)
-        onPlaybackActive(true)
         invalidateState()
 
         offThread {
@@ -1923,7 +1883,6 @@ class LibrespotPlayer(
      * verbatim and restored rather than recomputed.
      */
     private fun applyDuck(ducked: Boolean) {
-        onDuckReverb(if (ducked) DUCK_FACTOR.toFloat() else 1f)
         if (ducked) {
             if (volumeBeforeDuck != null) return
             val current = runCatching { NativeBridge.volume }.getOrNull() ?: return
@@ -2559,7 +2518,6 @@ class LibrespotPlayer(
                 wantPlay = false
                 playWhenReady = false
                 focus.abandonFocus()
-                onPlaybackActive(false)
                 playbackState = Player.STATE_ENDED
                 invalidateState()
             }
@@ -2823,7 +2781,6 @@ class LibrespotPlayer(
                 // Here as well as in handleSetPlayWhenReady: a pause can arrive
                 // from the notification, from a headset button or from another
                 // Connect device, and only this path sees all of them.
-                onPlaybackActive(true)
             }
             "paused" -> {
                 playbackState = Player.STATE_READY
@@ -2836,7 +2793,6 @@ class LibrespotPlayer(
                 handler.removeCallbacks(stallWatch)
                 // A held skip's position is the screen's, not the old track's.
                 if (!skipInFlight && !deferredSkip) positionMs = eventPositionMs
-                onPlaybackActive(false)
             }
             "position" -> {
                 // Progress arrived, so the stream is keeping up: the watch is
@@ -2857,7 +2813,6 @@ class LibrespotPlayer(
                 playWhenReady = false
                 wantPlay = false
                 focus.abandonFocus()
-                onPlaybackActive(false)
             }
             // Shuffle as the account holds it, which is not always as this phone
             // left it: another client can set it on this device, and a handover
@@ -3149,9 +3104,6 @@ class LibrespotPlayer(
                 Player.COMMAND_GET_METADATA,
                 Player.COMMAND_SET_SHUFFLE_MODE,
                 Player.COMMAND_SET_REPEAT_MODE,
-                // Speed and pitch are done by the platform's time stretcher in
-                // AudioOutput, not by the engine, so this is genuinely supported.
-                Player.COMMAND_SET_SPEED_AND_PITCH,
                 Player.COMMAND_RELEASE,
             )
             .build()

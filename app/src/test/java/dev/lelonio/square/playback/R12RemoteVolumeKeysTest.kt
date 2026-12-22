@@ -44,8 +44,7 @@ class R12RemoteVolumeKeysTest {
     @Before fun build() {
         SpotifyNetworkPolicy.setManual(false)
         player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), PlayQueue(),
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> },
             refreshRemoteState = {}, airPodsPauseCommand = {}, airPodsPlayCommand = {},
             playCommand = {}, pauseCommand = {},

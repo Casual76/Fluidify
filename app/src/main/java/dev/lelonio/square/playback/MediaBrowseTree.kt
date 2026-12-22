@@ -243,7 +243,9 @@ class MediaBrowseTree private constructor(
 
         return connection
             .setAvailableSessionCommands(commands)
-            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            // Not the speed: nothing in the app could put it back (F-4).
+            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(androidx.media3.common.Player.COMMAND_SET_SPEED_AND_PITCH).build())
             .setMediaButtonPreferences(
                 layoutFor(
                     session.player,

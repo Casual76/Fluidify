@@ -180,8 +180,8 @@ class I06MediaBrowseIngressTest {
             Harness(this, fixture).use { h ->
                 val player = LibrespotPlayer(org.robolectric.RuntimeEnvironment.getApplication(),
                     Looper.getMainLooper(), PlayQueue(),
-                    onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-                    onPlaybackActive = {}, onDuckReverb = {}, refreshRemoteState = {},
+                    fadeOutThen = { it() }, fadeIn = {},
+                    refreshRemoteState = {},
                     remoteQueueCommand = { device, body -> sent += device to body },
                 ).apply { shutdownEngineOnRelease = false }
                 val session = MediaLibrarySession.Builder(h.context,

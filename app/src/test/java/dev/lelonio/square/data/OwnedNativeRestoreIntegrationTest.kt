@@ -45,8 +45,7 @@ class OwnedNativeRestoreIntegrationTest {
         val history = ListeningRepository(context, db).apply { connect(HistoryAccount("owned")) }
         val players = mutableListOf<LibrespotPlayer>()
         fun producer(loads: MutableList<Load>) = LibrespotPlayer(context, Looper.getMainLooper(), PlayQueue(),
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { uris, index, _, position, _, _, nonce ->
                 assertEquals(listOf(track.uri), uris); loads += Load(nonce, index, position)
             }, refreshRemoteState = {}).also { it.shutdownEngineOnRelease = false; players += it }

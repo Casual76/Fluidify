@@ -107,10 +107,8 @@ import dev.lelonio.square.data.AppThemeMode
 import dev.lelonio.square.data.AppLanguages
 import dev.lelonio.square.data.CrossfadeSteps
 import dev.lelonio.square.data.CrossfadeStore
-import dev.lelonio.square.data.EffectQualityStore
 import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.ui.player.SoloistPlayerEffects
-import dev.lelonio.square.data.EffectQuality
 import dev.lelonio.square.data.Quality
 import dev.lelonio.square.data.QualityStore
 import dev.lelonio.square.ui.MainViewModel
@@ -488,10 +486,6 @@ fun SettingsScreen(
             }
         }
 
-        if (open == SettingsPage.Playback) item("effect-quality") {
-            EffectQualitySection(app.effectQuality)
-        }
-
         // First under App, and deliberately above the glass: this is the one
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
@@ -821,26 +815,6 @@ private fun CanvasSection() {
             checked = enabled,
             onCheckedChange = store::setCanvasEnabled,
         )
-    }
-}
-
-@Composable
-internal fun EffectQualitySection(store: EffectQualityStore) {
-    val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
-    if (!SoloistPlayerEffects.available(soloistFront)) return
-    val chosen by store.quality.collectAsStateWithLifecycle()
-
-    Section(
-        title = stringResource(R.string.effect_quality),
-        footnote = stringResource(chosen.note),
-    ) {
-        EffectQuality.entries.forEachIndexed { index, quality ->
-            if (index > 0) FluidListDivider()
-            ChoiceRow(
-                label = stringResource(quality.label),
-                selected = quality == chosen,
-            ) { store.set(quality) }
-        }
     }
 }
 
@@ -1203,7 +1177,7 @@ private fun DownloadsSection() {
 /**
  * The third-party code this app ships, and under what.
  *
- * Not a nicety: Bungee is MPL-2.0 and librespot is MIT, and both licences
+ * Not a nicety: librespot is MIT and Symphonia MPL-2.0, and both licences
  * require the notice to travel with the binary. The glass (AndroidLiquidGlass)
  * and the buttons and pages (LibrePods, GPL-3.0) come with the engine, and the
  * engine's own section below lists them. Collapsed by
@@ -1363,7 +1337,6 @@ internal fun SpotifyPermissionsSection() {
 private val LICENCES = listOf(
     "LibrePods (AirPods UI and images)" to "GPL-3.0-or-later",
     "librespot" to "MIT",
-    "Bungee" to "MPL-2.0",
     // The audio decoders of the Rust core (librespot-playback) and a queue it uses; sources in LICENSES/Rust-Core-MPL.md.
     "Symphonia, priority-queue" to "MPL-2.0",
     "Phosphor Icons" to "MIT",

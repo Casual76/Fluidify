@@ -170,9 +170,6 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         // exist by then and either can announce a default that would be saved
         // over what the listener had set.
         dev.lelonio.square.playback.AudioEffects.load(this)
-        // The speed/pitch/reverb panel is gone; anything it left behind would
-        // now be permanent and unreachable. See neutraliseOnce.
-        dev.lelonio.square.playback.AudioEffects.neutraliseOnce()
 
         // Where the extras live, and which tracks are worth keeping them for.
         // Attached here rather than in the service: Catalog reaches for it on
@@ -422,11 +419,6 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     /** The phone half of the watch remote; idle unless a watch runs the companion. */
     val wearBridge: dev.lelonio.square.wear.PhoneWearBridge by lazy {
         dev.lelonio.square.wear.PhoneWearBridge(this)
-    }
-
-    /** Which stretcher works out speed and pitch. */
-    val effectQuality: dev.lelonio.square.data.EffectQualityStore by lazy {
-        dev.lelonio.square.data.EffectQualityStore(this)
     }
 
     /** What the glass is made of, and how much of it the phone has to pay for. */

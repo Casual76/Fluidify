@@ -29,7 +29,7 @@ class ManualOfflineMediaConsumersTest {
     @After fun reset() { SpotifyNetworkPolicy.setManual(false) }
     private val image = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRxoAAAAASUVORK5CYII=")
     private fun player(q: PlayQueue) = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), q,
-        onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+        fadeOutThen = { it() }, fadeIn = {},
         loadQueueCommand = { _, _, _, _, _, _, _ -> }, refreshRemoteState = {}, airPodsPauseCommand = {}, airPodsPlayCommand = {})
         .also { it.shutdownEngineOnRelease = false }
     private fun state(p: LibrespotPlayer) = LibrespotPlayer::class.java.getDeclaredMethod("getState").apply { isAccessible = true }.invoke(p)

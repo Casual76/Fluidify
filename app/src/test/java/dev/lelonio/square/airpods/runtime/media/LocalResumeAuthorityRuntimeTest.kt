@@ -76,8 +76,8 @@ class LocalResumeAuthorityRuntimeTest {
         var pauses = 0
         var plays = 0
         val player = LibrespotPlayer(app, Looper.getMainLooper(), PlayQueue(),
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {}, loadQueueCommand = { _, _, _, _, _, _, _ -> },
+            fadeOutThen = { it() }, fadeIn = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> },
             refreshRemoteState = {}, airPodsPauseCommand = { pauses++ },
             airPodsPlayCommand = { plays++ }).apply { shutdownEngineOnRelease = false }
         var route = AirPodsOutputRoute(1, listOf(AirPodsRoutedDevice(7, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, pair.value)), true)

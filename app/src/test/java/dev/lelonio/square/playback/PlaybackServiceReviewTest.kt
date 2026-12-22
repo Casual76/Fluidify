@@ -98,8 +98,7 @@ class PlaybackServiceReviewTest {
         )))
         ReflectionHelpers.setField(app.spotifyBackend, "queue", queue)
         local = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, index, play, at, _, _, _ ->
                 handback += "load $index $play $at"
                 check(play || connectOwner == null) { "another device has playback" }
@@ -1244,8 +1243,7 @@ class PlaybackServiceReviewTest {
     private fun restartWithoutSoloist(): Pair<PlayQueue, LibrespotPlayer> {
         val queue = PlayQueue()
         val player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> }, playCommand = {}, pauseCommand = {},
             refreshRemoteState = {}, queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
             elsewhereCommand = { false }, elsewhereDevice = { null }, takeOverCommand = {},

@@ -67,7 +67,6 @@ class I04PlaybackIntentRegressionTest {
         val queue = PlayQueue()
         val fades = mutableListOf<() -> Unit>()
         val loads = mutableListOf<Load>()
-        val active = mutableListOf<Boolean>()
         var playCommands = 0
         var pauseCommands = 0
         var fadeIns = 0
@@ -75,8 +74,7 @@ class I04PlaybackIntentRegressionTest {
         var adopted = false
         var nativeSnapshot = "{}"
         val player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { fades += it }, fadeIn = { fadeIns++ },
-            onPlaybackActive = { active += it }, onDuckReverb = {},
+            fadeOutThen = { fades += it }, fadeIn = { fadeIns++ },
             loadQueueCommand = { uris, index, playing, position, _, _, _ ->
                 loads += Load(uris.toList(), index, playing, position)
                 nativePlaying = playing
@@ -105,7 +103,7 @@ class I04PlaybackIntentRegressionTest {
         fun start() {
             player.play()
             emit("playing")
-            loads.clear(); active.clear(); fadeIns = 0
+            loads.clear(); fadeIns = 0
         }
         fun select(index: Int) {
             player.setMediaItems(tracks.map { MediaItem.Builder().setMediaId(it.uri).build() }, index, 0)
@@ -171,7 +169,6 @@ class I04PlaybackIntentRegressionTest {
         assertTrue(r.loads.isEmpty()); assertTrue(r.fades.isEmpty())
         assertEquals(Player.STATE_ENDED, r.player.playbackState)
         assertFalse(r.player.playWhenReady)
-        assertEquals(false, r.active.last())
     }
 
     @Test fun offlineOrdinaryAdvanceStillLoadsTheNextTrack() {

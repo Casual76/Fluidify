@@ -30,8 +30,8 @@ class ManualOfflineReviewPlayerTest {
     @After fun reset() { SpotifyNetworkPolicy.setManual(false) }
 
     private fun player(queue: PlayQueue) = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
-        onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-        onPlaybackActive = {}, onDuckReverb = {}, loadQueueCommand = { _, _, _, _, _, _, _ -> },
+        fadeOutThen = { it() }, fadeIn = {},
+        loadQueueCommand = { _, _, _, _, _, _, _ -> },
         refreshRemoteState = {}, airPodsPauseCommand = {}, airPodsPlayCommand = {})
         .also { it.shutdownEngineOnRelease = false }
 

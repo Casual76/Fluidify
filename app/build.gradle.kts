@@ -35,7 +35,7 @@ val nativeAbis = listOf("arm64-v8a", "x86_64")
  */
 val shippedAbis = listOf("arm64-v8a")
 
-/** NDK for AGP (Bungee's CMake build); keep in step with :core's Cargo build. */
+/** NDK for AGP (the AirPods bridge's CMake build); keep in step with :core's Cargo build. */
 val ndkVersionForCargo = "28.2.13676358"
 
 /**
@@ -227,7 +227,7 @@ android {
         sourceSets[testBuild].manifest.srcFile("src/soloistProbe/AndroidManifest.xml")
     }
 
-    // Bungee and its JNI wrapper. The Rust core is not built here — :core
+    // The small JNI bridge of the AirPods. The Rust core is not built here — :core
     // cross-compiles it and its jniLibs reach this APK through the dependency.
     externalNativeBuild {
         cmake {
@@ -361,56 +361,6 @@ dependencies {
 
     coreLibraryDesugaring(libs.desugaring)
 }
-
-/** Pinned so a build is not at the mercy of upstream's next commit. */
-val bungeeTag = "v2.4.24"
-
-/**
- * Clones Bungee, the time-stretching library behind the speed and pitch
- * controls.
- *
- * Fetched rather than vendored: Bungee is MPL-2.0, and keeping the licensed
- * sources exactly as upstream published them — pinned to a tag, never edited —
- * keeps the obligation simple. The build only compiles them; the patched copy
- * of librespot under native/vendor is vendored precisely because it *is*
- * modified, and that difference is the reason for treating the two differently.
- */
-val fetchBungee by tasks.registering {
-    group = "build"
-    description = "Clones the Bungee time-stretch library if it is not present"
-
-    // Everything is resolved here rather than inside the action: a task action
-    // that touches the build script gets captured with it, which the
-    // configuration cache refuses to serialize.
-    val target = rootProject.file("native-dsp/bungee")
-    val marker = target.resolve("bungee/Bungee.h")
-    val tag = bungeeTag
-    outputs.dir(target)
-
-    doLast {
-        if (marker.exists()) return@doLast
-        target.deleteRecursively()
-        target.parentFile.mkdirs()
-
-        val process = ProcessBuilder(
-            "git", "clone",
-            "--depth", "1",
-            "--branch", tag,
-            "--recurse-submodules", "--shallow-submodules",
-            "https://github.com/bungee-audio-stretch/bungee.git",
-            target.absolutePath,
-        ).inheritIO().start()
-
-        check(process.waitFor() == 0) { "could not clone Bungee $tag into $target" }
-    }
-}
-
-
-
-// CMake reads Bungee's sources at configure time, so the clone has to have
-// happened before any of the native build tasks run.
-tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }
-    .configureEach { dependsOn(fetchBungee) }
 
 // Native libraries are built by :core now. A leftover app/src/main/jniLibs from before the move is
 // ignored by git but not by AGP, which merges it, warns about duplicates and may prefer the stale
