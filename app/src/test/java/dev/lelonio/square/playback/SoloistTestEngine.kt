@@ -19,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -81,6 +82,11 @@ internal class SoloistTestEngine(private val home: File, metered: Boolean = fals
         texts.last()("""{"type":"auth_state","logged_in":true,"is_active":true}""")
         scope.runCurrent()
     }
+
+    /** Whether anybody follows Soloist's words yet: one said before that is lost, and nothing happens for it. */
+    val followed: Boolean
+        get() = (SoloistEngine::class.java.getDeclaredField("_events").apply { isAccessible = true }.get(engine)
+            as MutableSharedFlow<*>).subscriptionCount.value > 0
 
     /** What Soloist says on its own channel. */
     fun says(json: String) {

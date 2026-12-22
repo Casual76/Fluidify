@@ -43,6 +43,7 @@ class SoloistVolumeBridgeTest {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, max - 2, 0)
         bridge = SoloistVolumeBridge(context, phone.engine, SoloistAudio(context))
         bridge.start()
+        waitFor("the bridge listens to Soloist") { phone.followed }
         waitFor("Soloist is told where the phone is") { told(max - 2) }
         pass(6)
         phone.sent.clear()
