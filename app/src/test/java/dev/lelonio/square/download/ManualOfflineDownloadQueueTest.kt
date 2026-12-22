@@ -176,4 +176,29 @@ class ManualOfflineDownloadQueueTest {
             scope.cancel()
         }
     }
+
+    /** R-12 (21/12): Spotify's servers not answering says nothing of the song. */
+    @Test fun aBadNetworkIsNotTheSongsFault() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val access = fixture.connect()
+        val settings = DownloadSettingsStore(context, fixture.accounts)
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler),
+            { f, s -> f.parentFile?.mkdirs(); f.writeText(s) }, fixture.accounts)
+        store.addSingle(access, track)
+        var requests = 0
+        val queue = DownloadQueue(context, store, settings, backgroundScope,
+            { _, _ -> requests++; error("CDN request failed: connection reset") }, {}, { true }, { DownloadQueue.Link.UNMETERED },
+            extrasOverride = { _, _ -> }, transferDispatcher = StandardTestDispatcher(testScheduler))
+        // The waits between the tries are of the real clock: each failure is made to be an old one.
+        val failures = org.robolectric.util.ReflectionHelpers
+            .getField<kotlinx.coroutines.flow.MutableStateFlow<Map<String, DownloadStore.Failure>>>(store, "_failures")
+        fun waitedLongEnough() { failures.value = failures.value.mapValues { it.value.copy(at = 0) } }
+        try {
+            repeat(8) { waitedLongEnough(); queue.wake(); advanceTimeBy(60_000L); runCurrent() }
+            waitedLongEnough()
+            assertEquals("still waiting, not given up", listOf(track.uri), store.pending())
+            assertTrue("$requests requests", requests >= 8)
+        } finally { queue.stop() }
+    }
 }

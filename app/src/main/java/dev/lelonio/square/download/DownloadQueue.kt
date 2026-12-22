@@ -341,7 +341,7 @@ class DownloadQueue internal constructor(
             store.clearProgress(access, trackUri)
             return Outcome.NOT_NOW
         }
-        store.onFailed(access, trackUri, reason.ifEmpty { "download failed" })
+        store.onFailed(access, trackUri, reason.ifEmpty { "download failed" }, networks = reason.isNetwork())
         return Outcome.FAILED
     }
 
@@ -406,6 +406,14 @@ class DownloadQueue internal constructor(
             contains("engine is reconnecting") ||
             contains("cancelled") ||
             isThrottled()
+
+    /**
+     * Whether the way to Spotify failed, rather than the song (R-12): the
+     * request, the answer cut short, the server's own trouble. A refusal of the
+     * song itself (not on this account, no file, not found) is not among these.
+     */
+    private fun String.isNetwork(): Boolean =
+        NETWORK_FAILURES.any { it in this } && !NOT_THERE.containsMatchIn(this)
 
     /**
      * Whether Spotify is refusing to hand out keys.
@@ -587,5 +595,12 @@ class DownloadQueue internal constructor(
 
         /** So a queue asleep on a long backoff still notices a new playlist. */
         const val MAX_SLEEP_MS = 30_000L
+
+        /** The engine's own words, in downloads.rs. */
+        val NETWORK_FAILURES = listOf(
+            "CDN request failed", "CDN body failed", "the CDN did not answer in time", "metadata failed", "no CDN url",
+            "could not find the file", "the download stopped short", "CDN answered 5", "CDN answered 408", "CDN answered 429",
+        )
+        val NOT_THERE = Regex("\\b(404|410)\\b|not ?found", RegexOption.IGNORE_CASE)
     }
 }

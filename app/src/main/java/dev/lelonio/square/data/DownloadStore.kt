@@ -690,7 +690,14 @@ class DownloadStore internal constructor(
         }
     }
 
-    suspend fun onFailed(access: AccountLocalDataCoordinator.Access, trackUri: String, reason: String) {
+    /**
+     * [networks]: the way to Spotify failed, not the song (R-12, 21/12). It is
+     * tried again ever less often, as any other, but never given up on: a
+     * playlist downloaded on a bad network was left with songs «not downloaded»
+     * until somebody pressed «retry».
+     */
+    suspend fun onFailed(access: AccountLocalDataCoordinator.Access, trackUri: String, reason: String,
+        networks: Boolean = false) {
         mutate(access) {
             if (!isWanted(trackUri)) return@mutate
             val current = _index.value
@@ -700,7 +707,9 @@ class DownloadStore internal constructor(
                     failures = current.failures + (
                         trackUri to Failure(
                             reason = reason,
-                            attempts = (before?.attempts ?: 0) + 1,
+                            attempts = ((before?.attempts ?: 0) + 1).let {
+                                if (networks) minOf(it, MAX_ATTEMPTS - 1) else it
+                            },
                             at = System.currentTimeMillis(),
                         )
                         ),
