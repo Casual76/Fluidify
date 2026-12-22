@@ -5466,8 +5466,8 @@ class PlaybackServiceReviewTest {
         /** The music has gone to another device. */
         fun letsGo() {
             asked = null
-            state = "empty"
-            says("stopped")
+            // One that holds nothing has nothing to say (player.rs, handle_player_stop).
+            if (state != "empty") { state = "empty"; says("stopped") }
         }
 
         /** NativeBridge.playingHere. */
@@ -6229,7 +6229,7 @@ class PlaybackServiceReviewTest {
                             4 -> network(android = true, brings = false)
                             5, 6, 7 -> if (call == null && !pcHasIt) wants(false)
                             8, 9, 10 -> if (call == null && !pcHasIt) wants(true)
-                            11 -> if (call == null && !pcHasIt && sessionPlayer.hasNextMediaItem()) { note("Next"); sessionPlayer.seekToNextMediaItem() }
+                            11 -> if (call == null && !pcHasIt && sessionPlayer.hasNextMediaItem()) { note("Next"); taken = null; sessionPlayer.seekToNextMediaItem() }
                             12 -> if (call == null && wanted && !pcsWish) {
                                 note("a call")
                                 call = focusListener.also { it.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
