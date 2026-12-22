@@ -7,7 +7,9 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -57,6 +60,7 @@ import dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
+import dev.lelonio.square.captureForPixels
 import dev.lelonio.square.data.LyricLine
 import dev.lelonio.square.data.Lyrics
 import dev.lelonio.square.playback.AudioLightFrame
@@ -752,6 +756,84 @@ class Lettore2112PlayerTest {
         for (number in 1..3) row(number).performClick()
         compose.waitForIdle()
         assertEquals(listOf(1, 3), played)
+    }
+
+    // ------------------------------------------------------------------ dopo l'unione: l'attesa
+
+    private fun waits(missing: dev.lelonio.square.playback.NetworkWait.Missing?) {
+        compose.runOnIdle { dev.lelonio.square.playback.NetworkWait.set(missing) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+    }
+
+    /** B-20: between the two times that stand still, and never over them; under them where the letters are too large. */
+    @Test fun theScrubberSaysWhatTheMusicWaitsFor() {
+        val font = mutableStateOf(1f)
+        compose.setContent { Host(330, 200, font.value, motion = 0f) {
+            Box(Modifier.fillMaxWidth().height(200.dp).background(Color(0xFF101010))) {
+                PlaybackScrubber(remember { mutableLongStateOf(82_000) }, 214_000, {}, Modifier.testTag("bar"))
+            }
+        } }
+        compose.waitForIdle()
+        fun picture(name: String): android.graphics.Bitmap {
+            val path = "build/lettore-2112/attesa-$name.png"
+            java.io.File(path).parentFile?.mkdirs()
+            compose.onNodeWithTag("host").captureForPixels(path)
+            return android.graphics.BitmapFactory.decodeFile(path)
+        }
+        try {
+            for (size in listOf(1f, 1.3f, 2f)) {
+                compose.runOnIdle { font.value = size }
+                compose.waitForIdle()
+                val bar = compose.onNodeWithTag("bar").box()
+                val rest = picture("$size-senza")
+                // The columns with something of the two times in them, on the line under the bar.
+                val line = (bar.bottom - 9f * size).toInt() until bar.bottom.toInt()
+                val times = (0 until rest.width).filter { x -> line.any { y -> androidx.core.graphics.ColorUtils.calculateLuminance(rest.getPixel(x, y)) > 0.1 } }
+                assertTrue("the two times are there: $times", times.size > 20)
+                for ((missing, id) in listOf(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK to R.string.rete_in_attesa,
+                    dev.lelonio.square.playback.NetworkWait.Missing.SONG to R.string.rete_brano_riprovo)) {
+                    waits(missing)
+                    val words = compose.onNodeWithText(context.getString(id))
+                    words.assertIsDisplayed()
+                    assertTrue("TalkBack is told by itself", words.fetchSemanticsNode().config.contains(SemanticsProperties.LiveRegion))
+                    val place = words.box()
+                    val waiting = picture("$size-$missing")
+                    if (place.top >= bar.bottom - 0.5f) assertTrue("room for all of it: $place", place.left >= 0f && place.right <= 330f)
+                    else {
+                        val clear = times.filter { it < bar.center.x }.max() + 6 to times.filter { it > bar.center.x }.min() - 6
+                        assertTrue("$size $missing: $place between $clear", place.left >= clear.first && place.right <= clear.second)
+                    }
+                    for (y in 0 until bar.bottom.toInt()) for (x in times)
+                        assertEquals("$size $missing: over the times or the bar at $x,$y", rest.getPixel(x, y), waiting.getPixel(x, y))
+                    assertEquals("the bar has not moved", bar, compose.onNodeWithTag("bar").box())
+                    if (size == 1f) assertTrue("no line of its own with letters as they are: $place", place.bottom <= bar.bottom + 0.5f)
+                }
+                waits(null)
+                compose.onNodeWithText(context.getString(R.string.rete_brano_riprovo)).assertDoesNotExist()
+            }
+        } finally { dev.lelonio.square.playback.NetworkWait.set(null) }
+    }
+
+    /** B-20: in the bar at the bottom, in the place of the artist; the name of another device comes first. */
+    @Test fun theSmallPlayerSaysWhatTheMusicWaitsFor() {
+        val on = mutableStateOf<String?>(null)
+        compose.setContent { Host(360, 200, motion = 0f) {
+            FloatingMiniPlayer(state = song, positionMs = remember { mutableLongStateOf(82_000) }, playingOn = on.value,
+                onClick = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {})
+        } }
+        compose.waitForIdle()
+        try {
+            compose.onNodeWithText("Aurora Viola", substring = true, useUnmergedTree = true).assertIsDisplayed()
+            waits(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK)
+            compose.onNodeWithText(context.getString(R.string.rete_in_attesa), useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Aurora Viola", useUnmergedTree = true).assertDoesNotExist()
+            compose.runOnIdle { on.value = "PC" }
+            compose.waitForIdle()
+            compose.onNodeWithText("PC", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.rete_in_attesa), useUnmergedTree = true).assertDoesNotExist()
+        } finally { dev.lelonio.square.playback.NetworkWait.set(null) }
     }
 
     // ------------------------------------------------------------------ G2-33

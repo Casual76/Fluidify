@@ -400,6 +400,7 @@ fun NowPlayingPanel(
                         // Elsewhere is said as the pill says it: the devices' glyph and the
                         // cover's colour (G2-23). In grey and alone, the name of a speaker read
                         // like the name of a playlist.
+                        val wait = waitWords()
                         if (playingOn != null) {
                             Icon(
                                 PhosphorIcons.Regular.Devices,
@@ -409,12 +410,13 @@ fun NowPlayingPanel(
                             )
                         }
                         Text(
-                            text = playingOn ?: stringResource(R.string.now_playing),
+                            text = playingOn ?: wait ?: stringResource(R.string.now_playing),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (playingOn != null) MaterialTheme.colorScheme.primary else InkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f)
+                                .then(if (interactive && playingOn == null && wait != null) Modifier.saidByItself() else Modifier),
                         )
                         Icon(
                             PhosphorIcons.Regular.CaretUp,

@@ -10,6 +10,7 @@
 package dev.lelonio.square.widget.media
 
 import android.graphics.Bitmap
+import dev.lelonio.square.playback.NetworkWait
 
 enum class MediaPlaybackAvailability {
   PermissionRequired,
@@ -46,6 +47,8 @@ data class MediaPlaybackSnapshot(
   val isFromCache: Boolean = false,
   val isBuffering: Boolean = false,
   val positionKnown: Boolean = true,
+  /** What the music is waited for, while it is: said in the place of «loading» (B-20). */
+  val waitingFor: NetworkWait.Missing? = null,
 ) {
   /** The song is going, and with it whatever counts its seconds. Not while it is being fetched. */
   val clockRuns: Boolean get() = isPlaying && !isBuffering && playbackSpeed > 0f

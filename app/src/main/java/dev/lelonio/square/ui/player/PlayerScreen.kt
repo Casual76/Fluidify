@@ -1445,7 +1445,8 @@ fun PlayerScreen(
 
                         Spacer(Modifier.height(18.dp))
 
-                        PlaybackScrubber(positionMs, state.durationMs, onSeek, places.here { places.foot = it }, resetKey = state.mediaId, enabled = state.transportAvailable)
+                        PlaybackScrubber(positionMs, state.durationMs, onSeek, resetKey = state.mediaId, enabled = state.transportAvailable,
+                            place = places.here { places.foot = it })
 
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !immersive,

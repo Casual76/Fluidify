@@ -21,6 +21,7 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.PlaybackStore
 import dev.lelonio.square.data.SavedPlayback
+import dev.lelonio.square.playback.NetworkWait
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -180,6 +181,33 @@ class Lettore2112WidgetTest {
         assertFalse("the song is over and its clock goes on", told.clockRuns)
         assertEquals(60_000L, told.positionMs)
         assertEquals("01:00 / 01:00", inflate(told).findViewById<TextView>(R.id.media_widget_time).text.toString())
+    }
+
+    /** B-20: what the music waits for, in the card's own line, or in the artist's where the card has none. */
+    @Test fun theCardSaysWhatTheMusicWaitsFor() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        fun card(missing: NetworkWait.Missing?, w: Int, h: Int): View {
+            NetworkWait.set(missing)
+            try {
+                NowPlayingWidgetBridge.push(app, player(61_000, 182_000, androidx.media3.common.Player.STATE_BUFFERING))
+            } finally { NetworkWait.set(null) }
+            return inflate(told.copy(artwork = cover(Color.rgb(40, 60, 120))), w, h)
+        }
+        fun View.words(id: Int) = findViewById<TextView>(id).takeIf { it.isShown }?.text?.toString()
+        for ((missing, words) in listOf(NetworkWait.Missing.NETWORK to R.string.rete_in_attesa,
+            NetworkWait.Missing.SONG to R.string.rete_brano_riprovo)) {
+            val large = card(missing, 344, 360).also { draw(it, "wait-large-$missing") }
+            assertEquals(context.getString(words), large.words(R.id.media_widget_status))
+            assertEquals("Luma", large.words(R.id.media_widget_artist))
+            val status = large.findViewById<TextView>(R.id.media_widget_status)
+            assertEquals("whole", 0, status.layout.getEllipsisCount(0))
+            // The card most phones have: a cover, two lines and the buttons.
+            val small = card(missing, 344, 176).also { draw(it, "wait-small-$missing") }
+            assertEquals(context.getString(words), small.words(R.id.media_widget_artist))
+            assertEquals("Marea", small.words(R.id.media_widget_title))
+        }
+        assertEquals(context.getString(R.string.widget_v2_loading), card(null, 344, 360).words(R.id.media_widget_status))
+        assertEquals("Luma", card(null, 344, 176).words(R.id.media_widget_artist))
     }
 
     /** G2-31. */

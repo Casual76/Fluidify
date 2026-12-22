@@ -46,6 +46,13 @@ object NetworkWait {
     }
 }
 
+/** What is said of it while it lasts: the same words in the notification, the player, the small one and the widget. */
+internal val NetworkWait.Missing.words: Int
+    get() = when (this) {
+        NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_in_attesa
+        NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_riprovo
+    }
+
 /**
  * What to do about a Soloist that should be heard and is not (R-5, R-6).
  *

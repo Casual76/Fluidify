@@ -161,7 +161,7 @@ object NowPlayingWidgetBridge {
         val told = last ?: return
         if (told.availability != MediaPlaybackAvailability.Active) return
         val now = if (player.mediaItemCount > 0) read(context, player) else told.at(android.os.SystemClock.elapsedRealtime())
-        render(context, now.copy(isPlaying = false, isBuffering = false, playbackSpeed = 0f,
+        render(context, now.copy(isPlaying = false, isBuffering = false, playbackSpeed = 0f, waitingFor = null,
             artwork = told.artwork.takeIf { told.artworkUri == now.artworkUri }))
     }
 
@@ -204,6 +204,9 @@ object NowPlayingWidgetBridge {
             lastPositionUpdateTimeMs = android.os.SystemClock.elapsedRealtime(),
             // What the clock on the card runs at: nothing while the song is being fetched.
             playbackSpeed = if (player.isPlaying) player.playbackParameters.speed else 0f,
+            waitingFor = if (hasItem && player.playWhenReady && !player.isPlaying) {
+                dev.lelonio.square.playback.NetworkWait.missing.value
+            } else null,
         )
     }
 

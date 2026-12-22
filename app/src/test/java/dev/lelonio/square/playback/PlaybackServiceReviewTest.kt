@@ -3215,6 +3215,30 @@ class PlaybackServiceReviewTest {
         assertCardAt("still, where it was left", 30_000)
     }
 
+    /** B-20: nothing in the player changes when a wait begins, turns into another and ends; the card changes all the same. */
+    @Test fun theCardHearsOfTheWaitAsItBeginsAndAsItEnds() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")
+        observeSoloist()
+        choose()
+        local.play()
+        main.idle()
+        val before = card
+        try {
+            NetworkWait.set(NetworkWait.Missing.NETWORK)
+            main.idle()
+            val waiting = card
+            assertTrue("the wait began and nobody drew the card again", waiting !== before)
+            assertTrue("$waiting", "NETWORK" in waiting.toString())
+            NetworkWait.set(NetworkWait.Missing.SONG)
+            main.idle()
+            assertTrue("$card", "SONG" in card.toString())
+        } finally {
+            NetworkWait.set(null)
+        }
+        main.idle()
+        assertFalse("$card", "SONG" in card.toString())
+    }
+
     private fun videoInFront(playing: Boolean = true): androidx.media3.exoplayer.ExoPlayer {
         val kind = PlaybackService::class.java.declaredClasses.first { it.simpleName == "PlayerKind" }
             .enumConstants!!.first { it.toString() == "VIDEO" }

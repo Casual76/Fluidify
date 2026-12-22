@@ -112,7 +112,7 @@ class PlaybackService : MediaLibraryService() {
             player.mediaMetadata.artworkUri, player.playWhenReady, player.isPlaying, player.playbackState,
             player.hasNextMediaItem(), PreviousSong.available(player), player.duration, player.playbackParameters.speed,
             player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
-            player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+            player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM), NetworkWait.missing.value)
         if (!anyway && key == widgetKey) return
         widgetKey = key
         runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) }
@@ -1695,25 +1695,28 @@ class PlaybackService : MediaLibraryService() {
     /** The one line about the wait, for the notification and the locked screen: the wait's, or how it ended. */
     private fun waitWords(missing: NetworkWait.Missing?): String? {
         val ended = gaveUp?.missing
-        val words = when (ended ?: missing) {
-            null -> return null
-            NetworkWait.Missing.NETWORK ->
-                if (ended != null) dev.lelonio.square.R.string.rete_non_tornata else dev.lelonio.square.R.string.rete_in_attesa
-            NetworkWait.Missing.SONG ->
-                if (ended != null) dev.lelonio.square.R.string.rete_brano_non_caricato else dev.lelonio.square.R.string.rete_brano_riprovo
+        val words = when (ended) {
+            null -> missing?.words ?: return null
+            NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_non_tornata
+            NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_non_caricato
         }
         return container.language.wrap(this).getString(words)
     }
 
     /**
-     * What the notification says changes with nothing changing in the player: a
+     * What the notification and the widget say changes with nothing changing in the player: a
      * setting of the watch, the wait for the network. Media3 draws it again for
      * its own reasons only; `onUpdateNotification`, called from here, was a
      * mark and no more (A-4, 22/12).
      */
     private fun redrawNotificationWhenItsWordsChange() {
         scope.launch { container.wearBridge.notificationRefresh.collect { triggerNotificationUpdate() } }
-        scope.launch { NetworkWait.missing.drop(1).collect { triggerNotificationUpdate() } }
+        scope.launch {
+            NetworkWait.missing.drop(1).collect {
+                triggerNotificationUpdate()
+                pushWidget()
+            }
+        }
     }
 
     private fun stayAwake(ms: Long) {

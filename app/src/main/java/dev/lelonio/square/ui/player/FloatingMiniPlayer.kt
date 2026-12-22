@@ -292,6 +292,7 @@ fun FloatingMiniPlayer(
                 // One size in both shapes: folded, the name of the artist was set at ten
                 // points, which is a size for a stamp (G2-52).
                 val secondLine = MaterialTheme.typography.bodySmall
+                val wait = waitWords()
                 if (playingOn != null) {
                     // The device instead of the artist, in the accent, which is
                     // the shape every client uses for this and the reason it is
@@ -315,6 +316,16 @@ fun FloatingMiniPlayer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                } else if (wait != null) {
+                    // In the artist's place, for as long as there is no music of theirs to hear (B-20).
+                    Text(
+                        text = wait,
+                        style = secondLine,
+                        color = contentColor.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (interactive) Modifier.saidByItself() else Modifier,
+                    )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (state.explicit) {

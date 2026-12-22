@@ -53,6 +53,8 @@ import dev.lelonio.square.ui.theme.FluidifyDefaultBrand
 import dev.lelonio.square.ui.theme.artworkAccentPreset
 import dev.lelonio.square.ui.MainActivity
 import dev.lelonio.square.R
+import dev.lelonio.square.playback.NetworkWait
+import dev.lelonio.square.playback.words
 
 import kotlin.math.abs
 import kotlin.math.max
@@ -79,6 +81,24 @@ private fun widgetCornerDp(context: Context): Float =
 /** Background render bounds used for launcher-size-specific bitmaps. */
 private const val BackgroundMinSidePx = 220
 private const val BackgroundMaxSidePx = 384
+
+/** The card's one word about the music: what it is waiting for, where there is something to wait for (B-20). */
+private fun statusWords(snapshot: MediaPlaybackSnapshot): Int = when {
+  snapshot.availability != MediaPlaybackAvailability.Active -> R.string.widget_v2_empty
+  snapshot.waitingFor != null -> snapshot.waitingFor.words
+  snapshot.isBuffering -> R.string.widget_v2_loading
+  snapshot.isPlaying -> R.string.widget_v2_playing
+  else -> R.string.widget_v2_paused
+}
+
+/** The time stands still during a wait, and the wait's words need its room: the bar goes on saying where the song is. */
+private fun showsTime(snapshot: MediaPlaybackSnapshot): Boolean = snapshot.waitingFor == null &&
+  snapshot.availability == MediaPlaybackAvailability.Active && snapshot.durationMs > 0L && snapshot.positionKnown
+
+/** The song as a card of this size tells it: with no line for its state, a wait is said in the artist's (B-20). */
+private fun MediaPlaybackSnapshot.on(layout: MediaWidgetLayoutSpec, context: Context): MediaPlaybackSnapshot =
+  if (waitingFor == null || layout.showMeta || availability != MediaPlaybackAvailability.Active) this
+  else copy(artist = context.getString(waitingFor.words))
 
 /**
  * A button that has just been pressed, drawn before the player has answered.
@@ -211,6 +231,7 @@ object MediaWidgetUpdater {
       settings = settings,
       fontScale = context.resources.configuration.fontScale,
     )
+    @Suppress("NAME_SHADOWING") val snapshot = snapshot.on(layout, context)
     val style = MediaWidgetStyle.from(context, snapshot, settings, layout)
     return buildRemoteViews(
       context = context,
@@ -256,6 +277,7 @@ object MediaWidgetUpdater {
           ?.distinct()?.take(4)
       } else null
       fun render(layout: MediaWidgetLayoutSpec): RemoteViews {
+        @Suppress("NAME_SHADOWING") val snapshot = snapshot.on(layout, context)
         val style = MediaWidgetStyle.from(context, snapshot, settings, layout)
         val plan = visualPlanFor(widgetId, snapshot, style, animateChanges = false)
         return buildRemoteViews(context, snapshot, settings, style, layout, plan, interaction, widgetId)
@@ -378,7 +400,7 @@ object MediaWidgetUpdater {
     views.setTextViewText(R.id.media_widget_source, snapshot.sourceLabel)
     views.setTextViewText(R.id.media_widget_title, snapshot.title.ifBlank { context.getString(R.string.widget_v2_empty) })
     views.setTextViewText(R.id.media_widget_artist, snapshot.artist)
-    views.setTextViewText(R.id.media_widget_status, context.getString(if (snapshot.availability != MediaPlaybackAvailability.Active) R.string.widget_v2_empty else if (snapshot.isBuffering) R.string.widget_v2_loading else if (snapshot.isPlaying) R.string.widget_v2_playing else R.string.widget_v2_paused))
+    views.setTextViewText(R.id.media_widget_status, context.getString(statusWords(snapshot)))
     views.setTextColor(R.id.media_widget_source, style.sourceTextColor)
     views.setTextColor(R.id.media_widget_title, style.primaryTextColor)
     views.setTextColor(R.id.media_widget_artist, style.secondaryTextColor)
@@ -707,7 +729,7 @@ object MediaWidgetUpdater {
     snapshot: MediaPlaybackSnapshot,
     layout: MediaWidgetLayoutSpec,
   ) {
-    val showTime = layout.showMeta && snapshot.durationMs > 0L && snapshot.positionKnown && snapshot.availability == MediaPlaybackAvailability.Active
+    val showTime = layout.showMeta && showsTime(snapshot)
     views.setViewVisibility(R.id.media_widget_time, if (showTime) View.VISIBLE else View.GONE)
     if (!showTime) return
     // The system's own clock (G2-6): it counts in the launcher, a second at a time, with nobody writing to
@@ -1215,7 +1237,7 @@ private data class MediaWidgetStyle(
       val visualSettings = settings.copy(fallbackAccent = paletteSettings)
       val key = "${artwork?.generationId}:${artwork?.hashCode()}:${visualSettings}:$layout:${context.resources.configuration}:" +
         "${snapshot.availability}:${snapshot.canPlayPause}:${snapshot.canSkipPrevious}:${snapshot.canSkipNext}:" +
-        "$textKey:${snapshot.isPlaying}:${snapshot.isBuffering}:$glassControls:$timeWidthKey:photo-v4.2:$systemContrast"
+        "$textKey:${snapshot.isPlaying}:${snapshot.isBuffering}:${snapshot.waitingFor}:$glassControls:$timeWidthKey:photo-v4.2:$systemContrast"
       synchronized(cache) { cache.get(key)?.let { return it } }
       val foregroundIdentity = if (photo) "photo-v4.2:${artwork?.generationId}:${artwork?.hashCode()}:$visualSettings:$layout:" +
         "${context.resources.configuration}:$textKey:${snapshot.availability}:$systemContrast" else null
@@ -1834,7 +1856,7 @@ private data class MediaWidgetStyle(
                                         val decisionMetaHeightDp: Float = 0f)
 
     private fun sceneTimeLabel(snapshot: MediaPlaybackSnapshot): String? =
-      if (snapshot.availability == MediaPlaybackAvailability.Active && snapshot.durationMs > 0L && snapshot.positionKnown)
+      if (showsTime(snapshot))
         "${snapshot.positionMs.coerceIn(0L, snapshot.durationMs).clockLabel()} / ${snapshot.durationMs.clockLabel()}" else null
 
     private fun sceneTextPaint(context: Context, sp: Float, family: String, bold: Boolean = false,
@@ -1903,10 +1925,10 @@ private data class MediaWidgetStyle(
             forcedWidth = width).copy(clockEnvelope = true)
         }
       }
-      val status = context.getString(if (snapshot.availability != MediaPlaybackAvailability.Active) R.string.widget_v2_empty
-        else if (snapshot.isBuffering) R.string.widget_v2_loading else if (snapshot.isPlaying) R.string.widget_v2_playing else R.string.widget_v2_paused)
+      val status = context.getString(statusWords(snapshot))
       val canonicalMeta = if (!stableClock) 0f else listOf(R.string.widget_v2_empty, R.string.widget_v2_loading,
-        R.string.widget_v2_playing, R.string.widget_v2_paused).maxOf {
+        R.string.widget_v2_playing, R.string.widget_v2_paused, NetworkWait.Missing.NETWORK.words,
+        NetworkWait.Missing.SONG.words).maxOf {
         run(context.getString(it), layout.metaSp, "sans-serif-medium", tracking = -0.02f).heightDp
       }
       return SceneTextMetrics(stack, run(status, layout.metaSp, "sans-serif-medium", tracking = -0.02f,
