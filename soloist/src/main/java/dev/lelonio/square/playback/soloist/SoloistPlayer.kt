@@ -1888,7 +1888,10 @@ class SoloistPlayer(
             if (index != current) return@mapIndexed item
             val song = item.mediaItem.mediaMetadata
             item.buildUpon().setMediaMetadata(song.buildUpon()
-                .setDisplayTitle(listOfNotNull(line, song.title).joinToString(" · ")).build()).build()
+                .setDisplayTitle(listOfNotNull(line, song.title).joinToString(" · "))
+                // Whoever draws the short description of the session (a car, the system's controls) takes the line under
+                // the title from here once there is a display title, and lost the artist (A2-14).
+                .setSubtitle(song.subtitle ?: song.artist).build()).build()
         }
     }
 

@@ -2526,6 +2526,7 @@ class PlaybackServiceReviewTest {
             pass(5, sounding = false)
             assertWaiting()
         }
+        assertEquals("the artist is still there", "Artist", front.mediaMetadata.subtitle?.toString())
         networkIs(mobile)
         pass(20, sounding = false)
         assertSame(handoverDiagnostics(), local, front)
@@ -2600,6 +2601,7 @@ class PlaybackServiceReviewTest {
         pass(30, sounding = false)
         assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
         assertTrue("$shownTitle", shownTitle!!.startsWith(theLine(dev.lelonio.square.R.string.rete_brano_riprovo)))
+        assertEquals("the artist is still there", "Artist", front.mediaMetadata.subtitle?.toString())
         main.idleFor(Duration.ofMinutes(61))
         assertFalse(front.playWhenReady)
         assertNull(NetworkWait.missing.value)
