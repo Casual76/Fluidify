@@ -377,7 +377,10 @@ internal fun groupFill(darkTheme: Boolean, amoled: Boolean): Color =
         if (darkTheme) (if (amoled) Color.Black else DarkPageTone) else LightPageTone,
     )
 
-/** What a thing of the app's page can stand on: the page first, a sheet or a card, a group. */
+/**
+ * What a thing of the app's page can stand on: the page first, a sheet or a card, a group. And with a cover
+ * under it the page is not that floor but the cover through its veil: see [coverPages] (A-6).
+ */
 internal fun appGrounds(darkTheme: Boolean, amoled: Boolean): List<Color> = listOf(
     schemeBackground(darkTheme, amoled),
     solidSurface(darkTheme, amoled),
@@ -390,16 +393,31 @@ internal fun appGrounds(darkTheme: Boolean, amoled: Boolean): List<Color> = list
  * At the engine's own weights, seventeen per cent by day and twenty-eight by night, and more only if that
  * is not enough to be told from every one of [grounds]: the shape is all a secondary button has to say it is
  * a button, and it says it on the page, on a sheet and in a group alike.
+ *
+ * And on the [page], which is not one colour but all those between the ends of the cover (A-6): a tint in the middle
+ * of them is told from both ends and is the very colour of some patch between. So there it has to be past the last.
  */
-internal fun tintedFill(accent: Color, darkTheme: Boolean, grounds: List<Color>): Color {
+internal fun tintedFill(accent: Color, darkTheme: Boolean, grounds: List<Color>, page: List<Color> = emptyList()): Color {
     val base = grounds.first()
-    var weight = if (darkTheme) 0.28f else 0.17f
-    var fill = accent.copy(alpha = weight).compositeOver(base)
-    while (weight < 0.5f && grounds.any { dev.lelonio.square.ui.Oklch.contrast(fill, it) < TintedFillContrast }) {
-        weight += 0.02f
-        fill = accent.copy(alpha = weight).compositeOver(base)
+    val low = page.minOfOrNull(dev.lelonio.square.ui.Oklch::luminance)
+    val high = page.maxOfOrNull(dev.lelonio.square.ui.Oklch::luminance)
+    fun apart(tint: Color): Float {
+        val solid = grounds.minOf { dev.lelonio.square.ui.Oklch.contrast(tint, it) }
+        if (low == null || high == null) return solid
+        val own = dev.lelonio.square.ui.Oklch.luminance(tint)
+        return minOf(solid, maxOf((own + 0.05f) / (high + 0.05f), (low + 0.05f) / (own + 0.05f)))
     }
-    return fill
+    var weight = if (darkTheme) 0.28f else 0.17f
+    var best = accent.copy(alpha = weight).compositeOver(base)
+    var most = apart(best)
+    // The lightest tint that does, or the best there is.
+    while (most < TintedFillContrast && weight < 0.9f) {
+        weight += 0.02f
+        val fill = accent.copy(alpha = weight).compositeOver(base)
+        val now = apart(fill)
+        if (now > most) { most = now; best = fill }
+    }
+    return best
 }
 
 /** The least a tint stands off what it is laid on. Not a contrast for reading: a shape to be seen. */

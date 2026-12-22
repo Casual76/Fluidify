@@ -48,9 +48,10 @@ class ReadableColorTest {
     /** G3b-05, over every cover: the tint of a secondary button is told from what it lies on, and read. */
     @Test fun theSecondaryButtonsTintIsSeenAndRead() {
         for (side in sides) for (cover in covers) {
-            val accent = readableColor(cover, accentGrounds(cover, side.dark, side.amoled, film(side.dark)))
-            val grounds = appGrounds(side.dark, side.amoled)
-            val fill = tintedFill(accent, side.dark, grounds)
+            val accent = accents(cover, side).word
+            val page = coverPages(PictureTone(cover, cover), side.dark, side.amoled)
+            val grounds = appGrounds(side.dark, side.amoled) + page
+            val fill = tintedFill(accent, side.dark, appGrounds(side.dark, side.amoled), page)
             val shape = grounds.minOf { Oklch.contrast(fill, it) }
             assertTrue("${side.name}, $cover: forma $shape", shape >= 1.15f)
             val word = Oklch.contrast(readableColor(if (side.dark) DarkInk else LightInk, listOf(fill)), fill)
