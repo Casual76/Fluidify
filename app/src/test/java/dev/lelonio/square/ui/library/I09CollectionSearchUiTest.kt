@@ -49,6 +49,32 @@ class I09CollectionSearchUiTest {
         }
     }
     private fun search(tag: String) = compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag(tag)))
+    /** CA-7: the notice asked for a key over albums that were all there. */
+    @Test fun theKeyIsAskedForOnlyWhenTheListCouldNotBeHad() {
+        app.libraryView.grid = false
+        val missing = mutableStateOf(false)
+        val key = mutableStateOf(false)
+        compose.setContent { Host {
+            LibraryScreen(MainViewModel.UiState.Ready("Synthetic", rows),
+                PaddingValues(top = 24.dp, bottom = 80.dp), rememberGlassBackdrop(),
+                onLogIn = {}, onRetry = {}, onOpenPlaylist = {}, playlistOrder = emptyList(),
+                albums = if (missing.value) emptyList() else listOf(CatalogPlaylist("spotify:album:a", "Saved album")),
+                webApiConnected = key.value, albumsMissing = missing.value)
+        } }
+        val notice = context.getString(R.string.library_needs_app)
+        compose.onNodeWithText(context.getString(R.string.albums)).performScrollTo().performClick()
+        compose.onNodeWithText("Saved album").assertExists()
+        compose.onNodeWithText(notice).assertDoesNotExist()
+        compose.runOnIdle { missing.value = true }
+        compose.onNodeWithText(notice).assertExists()
+        // The artists are another list, and that one was read.
+        compose.onNodeWithText(context.getString(R.string.artists)).performScrollTo().performClick()
+        compose.onNodeWithText(notice).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.albums)).performScrollTo().performClick()
+        compose.runOnIdle { key.value = true }
+        compose.onNodeWithText(notice).assertDoesNotExist()
+    }
+
     private fun mountLibrary(grid: Boolean, empty: Boolean = false) {
         app.libraryView.grid = grid
         app.libraryView.order = "name"

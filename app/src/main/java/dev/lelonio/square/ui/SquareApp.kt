@@ -471,6 +471,8 @@ fun SquareApp(
     // Liked Songs, the friends and the player's lists are collected where they are drawn (P3).
     val followedArtists by viewModel.followedArtists.collectAsStateWithLifecycle()
     val savedAlbums by viewModel.savedAlbums.collectAsStateWithLifecycle()
+    val followedArtistsMissing by viewModel.followedArtistsMissing.collectAsStateWithLifecycle()
+    val savedAlbumsMissing by viewModel.savedAlbumsMissing.collectAsStateWithLifecycle()
     val videoFileId by viewModel.videoFileId.collectAsStateWithLifecycle()
     val spotifyVideoOn by dev.lelonio.square.backend.spotify.SpotifyVideoMode.enabled
         .collectAsStateWithLifecycle()
@@ -1620,6 +1622,8 @@ fun SquareApp(
                                 downloadedSongs = downloadedSongsShelf,
                                 downloadedCollections = downloadLibraryCollections,
                                 webApiConnected = webApi.connected,
+                                artistsMissing = followedArtistsMissing,
+                                albumsMissing = savedAlbumsMissing,
                                 onConnectWebApi = connectWebApi,
                                 onOpenArtist = { artist ->
                                     openPlaylist(

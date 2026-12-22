@@ -197,14 +197,11 @@ fun LibraryScreen(
     albums: List<CatalogPlaylist> = emptyList(),
     /** Which pages are kept offline, for the Downloads chip. */
     downloaded: Set<String> = emptySet(),
-    /**
-     * False when the account's own Spotify application is not connected.
-     *
-     * Two of the five chips are empty without it — followed artists and saved
-     * albums both come from the Web API — and empty with nothing said is
-     * indistinguishable from an account that follows nobody.
-     */
+    /** False when the listener's own key is not connected: the second road to the two lists below. */
     webApiConnected: Boolean = true,
+    /** Asked for and not had: only then would a key help. The account's own sign-in reads them first (CA-7). */
+    artistsMissing: Boolean = false,
+    albumsMissing: Boolean = false,
     onConnectWebApi: () -> Unit = {},
     /**
      * The shelf of songs downloaded on their own, or null when there are none.
@@ -471,6 +468,14 @@ fun LibraryScreen(
                         // heavy enough that it does not read as stopping.
                         .glassBackdropSource(bodyGlass, frozen = { scrolling }),
                 ) { shownFilter ->
+                // Only where it is the answer to what is on screen: a list that is there, or is still
+                // being read, has no need of a key, and a standing warning that does not apply is how
+                // people learn to stop reading them.
+                val needsKey = !webApiConnected && !state.offline && when (shownFilter) {
+                    Filter.ARTISTS -> artistsMissing
+                    Filter.ALBUMS -> albumsMissing
+                    else -> false
+                }
                 // `downloaded` and `downloadedSongs` belong in here as much
                 // as in the outer one: without them the Downloads chip went on
                 // showing the list it had when it was opened, and a download
@@ -529,9 +534,8 @@ fun LibraryScreen(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
                                 onRetry = onRetry,
-                                webApiConnected = webApiConnected,
+                                needsKey = needsKey,
                                 onConnectWebApi = onConnectWebApi,
-                                filter = shownFilter,
                             )
                         }
 
@@ -600,9 +604,8 @@ fun LibraryScreen(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
                                 onRetry = onRetry,
-                                webApiConnected = webApiConnected,
+                                needsKey = needsKey,
                                 onConnectWebApi = onConnectWebApi,
-                                filter = shownFilter,
                             )
                         }
 
@@ -1007,17 +1010,9 @@ private fun LibraryNotices(
     offline: Boolean,
     manualOffline: Boolean,
     onRetry: () -> Unit,
-    webApiConnected: Boolean,
+    needsKey: Boolean,
     onConnectWebApi: () -> Unit,
-    filter: Filter,
 ) {
-    // Only where it is the answer to what is on screen. Under Playlists a
-    // missing application changes nothing, and a standing warning that does not
-    // apply is how people learn to stop reading them.
-    val needsApp = !webApiConnected &&
-        !offline &&
-        (filter == Filter.ARTISTS || filter == Filter.ALBUMS)
-
     Column(Modifier.fillMaxWidth()) {
         if (offline) {
             Notice(
@@ -1027,7 +1022,7 @@ private fun LibraryNotices(
                 onAction = onRetry,
             )
         }
-        if (needsApp) {
+        if (needsKey) {
             Notice(
                 icon = PhosphorIcons.Regular.Plugs,
                 text = stringResource(R.string.library_needs_app),

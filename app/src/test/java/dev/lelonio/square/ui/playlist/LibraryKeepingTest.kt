@@ -200,6 +200,20 @@ class LibraryKeepingTest {
         assertNull(h.albums.holds(album.uri))
     }
 
+    /** CA-7: the notice that asks for a key goes by this, and not by the key alone. */
+    @Test fun aListIsMissingOnlyWhenItWasAskedForAndNothingIsThere() = runTest {
+        val albums = harness().albums
+        assertFalse("still being read", albums.missing.value)
+        albums.unanswered()
+        assertTrue(albums.missing.value)
+        albums.publish(emptyList(), albums.readVersion())
+        assertFalse("none is an answer", albums.missing.value)
+        albums.unanswered()
+        assertFalse("what was read before is still there", albums.missing.value)
+        albums.clear()
+        assertFalse(albums.missing.value)
+    }
+
     @Test fun withoutAConnectionNothingIsAskedAndTheAnswerIsNo() = runTest {
         val h = harness()
         val change = h.keeping.changeOf(b)

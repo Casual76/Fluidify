@@ -4470,6 +4470,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Null until they have been read.
      */
     val savedAlbums: StateFlow<List<CatalogPlaylist>?> get() = keptAlbums.items
+    val savedAlbumsMissing: StateFlow<Boolean> get() = keptAlbums.missing
 
     private var savedAlbumsJob: Job? = null
 
@@ -4482,6 +4483,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             read = { container.gateway.savedAlbums() },
             publish = { keptAlbums.publish(it, version) },
             fallback = ::loadSavedAlbumsFromWebApi,
+            unanswered = keptAlbums::unanswered,
         )
         if (gatewayJob != null) return gatewayJob.also { savedAlbumsJob = it }
         return loadSavedAlbumsFromWebApi()
@@ -4501,6 +4503,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         read: suspend () -> List<T>?,
         publish: (List<T>) -> Unit,
         fallback: () -> Job?,
+        unanswered: () -> Unit,
     ): Job? {
         val access = container.accountLocalData.captureOnline() ?: return null
         val network = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return null
@@ -4511,7 +4514,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .getOrNull()
             if (found == null) {
                 if (!container.accountLocalData.isOnlineCurrent(access)) return@launch
-                val web = fallback() ?: return@launch
+                val web = fallback() ?: run {
+                    runCatching { container.accountLocalData.use(access) { unanswered() } }
+                    return@launch
+                }
                 try {
                     web.join()
                 } finally {
@@ -4569,6 +4575,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The artists this account follows, for the library; null until they have been read. */
     val followedArtists: StateFlow<List<SearchItem>?> get() = keptArtists.items
+    val followedArtistsMissing: StateFlow<Boolean> get() = keptArtists.missing
 
     private var followedArtistsJob: Job? = null
 
@@ -4580,6 +4587,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             read = { container.gateway.followedArtists()?.sortedBy { it.title.lowercase() } },
             publish = { keptArtists.publish(it, version) },
             fallback = ::loadFollowedArtistsFromWebApi,
+            unanswered = keptArtists::unanswered,
         )
         if (gatewayJob != null) return gatewayJob.also { followedArtistsJob = it }
         return loadFollowedArtistsFromWebApi()

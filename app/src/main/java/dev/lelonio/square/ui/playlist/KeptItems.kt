@@ -23,6 +23,10 @@ internal class KeptItems<T : Any>(
 
     private val mutable = MutableStateFlow<List<T>?>(null)
     val items = mutable.asStateFlow()
+
+    private val mutableMissing = MutableStateFlow(false)
+    /** Asked for and not had, by any road, with nothing read before to show: not while it is still being read. */
+    val missing = mutableMissing.asStateFlow()
     private var revision = 0L
     private val changes = mutableMapOf<String, Change<T>>()
     /** What was let go and where it stood, for «Undo». */
@@ -33,7 +37,11 @@ internal class KeptItems<T : Any>(
 
     @Synchronized fun readVersion(): Long = revision
 
+    /** Nobody would say. A list read before stays, and then nothing is missing. */
+    @Synchronized fun unanswered() { mutableMissing.value = mutable.value == null }
+
     @Synchronized fun publish(read: List<T>, startedAt: Long) {
+        mutableMissing.value = false
         mutable.value = changes.entries.fold(read) { rows, (uri, change) ->
             when {
                 change.revision <= startedAt -> rows
@@ -65,6 +73,7 @@ internal class KeptItems<T : Any>(
         letGo.clear()
         revision++
         mutable.value = null
+        mutableMissing.value = false
     }
 
     private fun List<T>.with(item: T, at: Int): List<T> =
