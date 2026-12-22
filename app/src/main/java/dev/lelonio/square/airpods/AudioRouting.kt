@@ -59,28 +59,50 @@ internal sealed interface RoutingSignal {
 }
 
 /** Decides, for one session, whether the audio left this phone. Android never tells an app the
- * phone's own Bluetooth address, so it is learnt only from certain evidence: a list with exactly
- * one connected device, which is the one receiving it. A list without that device proves the
- * lesson wrong, and nothing more is learnt in that session. Without certainty about both, who we
- * are and that the source is another device of the list, a named source proves nothing.
- * Nothing here is saved, traced or shown. */
+ * phone's own Bluetooth address, so it takes two pieces of evidence: a list with exactly one
+ * connected device, which should be the one receiving it, and then a source that names that device
+ * while our own music plays. The list alone is not enough: the first one may have left before our
+ * link was counted, and name only the other device.
+ * Two things prove the lesson wrong, and nothing more is learnt in that session: a list without
+ * that device, or the person pressing Play after a pause made for a source, and the same source
+ * being named again. Without certainty about both, who we are and that the source is another device
+ * of the list, a named source proves nothing. Nothing here is saved, traced or shown. */
 internal class AudioRoutingTracker {
     private var self: HostAddress? = null
+    private var confirmed = false
     private var contradicted = false
     private var connected = emptySet<HostAddress>()
+    private var taker: HostAddress? = null
+    private var disputed: HostAddress? = null
 
     /** True: the audio is on another device. False: it is on this phone. Null: no proof either way. */
-    fun moved(signal: RoutingSignal): Boolean? = when (signal) {
+    fun moved(signal: RoutingSignal, ourMusicPlays: Boolean = false): Boolean? = when (signal) {
         is RoutingSignal.Hosts -> {
             connected = signal.all
             val known = self
-            if (known != null && signal.all.none(known::names)) contradicted = true
-            self = if (contradicted) null else known ?: signal.all.singleOrNull()
+            if (known != null && signal.all.none(known::names)) distrust()
+            else if (!contradicted) self = known ?: signal.all.singleOrNull()
             null
         }
-        is RoutingSignal.Source -> self?.let { us ->
-            if (us.names(signal.host)) false else true.takeIf { connected.any(signal.host::names) }
-        }
-        RoutingSignal.OwnershipTaken -> true
+        is RoutingSignal.Source -> named(signal.host, ourMusicPlays)
+        RoutingSignal.OwnershipTaken -> { taker = null; true }
     }
+
+    private fun named(host: HostAddress, ourMusicPlays: Boolean): Boolean? {
+        val us = self ?: return null
+        if (us.names(host)) {
+            if (ourMusicPlays) { confirmed = true; disputed = null }
+            return false.takeIf { confirmed }
+        }
+        if (disputed?.names(host) == true) distrust()
+        if (!confirmed || connected.none(host::names)) return null
+        taker = host
+        return true
+    }
+
+    /** The person started the music here again after a loss. If a source caused it, that device
+     * named once more, with ours never named in between, is this very phone. */
+    fun takenBack() { disputed = taker; taker = null }
+
+    private fun distrust() { contradicted = true; confirmed = false; self = null }
 }

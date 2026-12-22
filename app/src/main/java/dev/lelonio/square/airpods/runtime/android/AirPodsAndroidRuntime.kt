@@ -96,7 +96,10 @@ class AirPodsAndroidController internal constructor(
     private val repository = AirPodsRepository(processScope, AirPodsClock { SystemClock.elapsedRealtime() }, observer = observer,
         valueStore = if (testPermit != null || scratchStore != null || persistenceOverride != null) AirPodsPairValueStore()
         else AirPodsPairValueStore(SharedPreferencesPairValuePersistence(
-            context.getSharedPreferences("airpods_pair_values_v1", Context.MODE_PRIVATE))))
+            context.getSharedPreferences("airpods_pair_values_v1", Context.MODE_PRIVATE)))).also {
+        it.ourMusicPlays = ::ourMusicPlays
+    }
+    private fun ourMusicPlays() = media?.playing?.value == true
     override val headSamples = repository.headSamples
     val state: StateFlow<AirPodsState> = repository.state
     internal suspend fun cachedPairValues(pair: PairAddress) = repository.cachedPairValues(pair)

@@ -165,6 +165,8 @@ class AirPodsRepository(
     private var provisional = false
     // One session's knowledge of who is who. Never in state, cache, diagnostics or a log.
     private var routing = AudioRoutingTracker()
+    /** Whether this phone's music plays on the pair now. Any thread, no waiting. */
+    @Volatile internal var ourMusicPlays: () -> Boolean = { false }
 
     /** Only the owner that verified this live generation may publish its observations. */
     internal fun confirmPair(pair: PairAddress, generation: Long) = synchronized(lock) {
@@ -719,7 +721,7 @@ class AirPodsRepository(
         return synchronized(lock) {
             if (!isCurrent(g)) return null
             val away = mutable.value.audioMovedElsewhere != null
-            when (routing.moved(event.signal)) {
+            when (routing.moved(event.signal, ourMusicPlays())) {
                 true -> if (away) null else AacpEvent.AudioMovedToOtherDevice(
                     if (event.signal is RoutingSignal.Source) 0x0e else 0x11)
                 false -> if (away) AacpEvent.AudioBackOnThisDevice else null
@@ -729,7 +731,10 @@ class AirPodsRepository(
     }
     /** The owner saw this phone start playing again on the pair after the audio had moved. */
     internal fun audioTakenBack(generation: Long) = synchronized(lock) {
-        if (isCurrent(generation)) mutable.value = mutable.value.copy(audioMovedElsewhere = null)
+        if (isCurrent(generation)) {
+            routing.takenBack()
+            mutable.value = mutable.value.copy(audioMovedElsewhere = null)
+        }
     }
     internal fun receive(g: Long, event: AacpEvent, ingressAt: Long = clock.nowMs()) =
         receive(g, event, ingressAt, rxOrdinal.incrementAndGet())

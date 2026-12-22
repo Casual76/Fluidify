@@ -21,6 +21,10 @@ class AudioRoutingRepositoryTest {
     }
     private class Session(val repository: AirPodsRepository, val socket: Transport) {
         private var ears = 0
+        @Volatile var ourMusic = true
+        init { repository.ourMusicPlays = { ourMusic } }
+        /** The person presses Play here after the pause. */
+        fun play() = repository.audioTakenBack(repository.state.value.generation)
         /** Delivers [frames] and returns once the reader has consumed them all. */
         suspend fun receive(vararg frames: ByteArray): Boolean {
             frames.forEach(socket::deliver)
@@ -74,9 +78,39 @@ class AudioRoutingRepositoryTest {
     }
     @Test fun aSourceOnAnotherHostIsALossOnceThisPhoneIsKnown() = session { s ->
         assertFalse(s.receive(hosts(phone), hosts(phone, other)))
+        assertFalse("a list alone does not say who we are", s.receive(source(other)))
+        s.ourMusic = false
+        assertFalse("nor does a source while our music is silent", s.receive(source(phone), source(other)))
+        s.ourMusic = true
+        assertFalse(s.receive(source(phone)))
         assertFalse("no playback anywhere", s.receive(source(other, kind = 0)))
         assertTrue(s.receive(source(other)))
         assertFalse("the source came back", s.receive(source(phone)))
+    }
+    /** B-4: the first list left before our link was counted, and later ones name both. */
+    @Test fun aFirstListWithOnlyTheOtherDeviceNeverMakesOurOwnMusicALoss() {
+        for (otherPlaysFirst in listOf(false, true)) session { s ->
+            assertFalse(s.receive(hosts(other), hosts(other, phone)))
+            if (otherPlaysFirst) { s.ourMusic = false; s.receive(source(other)); s.ourMusic = true }
+            repeat(3) { assertFalse("otherPlaysFirst=$otherPlaysFirst", s.receive(source(phone))) }
+        }
+    }
+    /** The other device named while our music still played: the lesson is wrong, one Play corrects it. */
+    @Test fun theSameSourceAfterAPlayEndsEveryCertainty() = session { s ->
+        assertFalse(s.receive(hosts(other), hosts(other, phone), source(other)))
+        assertTrue("wrong, once", s.receive(source(phone)))
+        s.play()
+        repeat(3) { assertFalse(s.receive(source(phone))) }
+        assertFalse("for the whole session", s.receive(hosts(phone), source(phone), hosts(phone, other), source(other)))
+        assertTrue("the explicit message still counts", s.receive(response(other, "audioRoutingSetOwnershipToFalse")))
+    }
+    @Test fun anotherDeviceThatReallyTakesTheAudioTwiceIsBelievedTwice() = session { s ->
+        assertFalse(s.receive(hosts(phone), hosts(phone, other), source(phone)))
+        repeat(2) {
+            assertTrue(s.receive(source(other)))
+            s.play()
+            assertFalse("our own music, named again", s.receive(source(phone)))
+        }
     }
     @Test fun aListWithoutTheDeviceBelievedToBeThisPhoneEndsEveryCertainty() {
         // The first list left before our own link was counted: it named only the other device.
@@ -100,11 +134,12 @@ class AudioRoutingRepositoryTest {
     @Test fun aLossAndItsReturnInOnePacketEndWithTheAudioHere() = session { s ->
         // A fixed frame between them is how the decoder splits a coalesced packet.
         val ear = byteArrayOf(4, 0, 4, 0, 6, 0, 1, 1)
-        assertFalse(s.receive(hosts(phone), hosts(phone, other)))
+        assertFalse(s.receive(hosts(phone), hosts(phone, other), source(phone)))
+        assertTrue(s.receive(source(phone) + ear + source(other)))
         assertFalse(s.receive(source(other) + ear + source(phone)))
     }
     @Test fun aSourceThatNoListNamesProvesNothing() = session { s ->
-        assertFalse(s.receive(hosts(phone), source(other)))
+        assertFalse(s.receive(hosts(phone), source(phone), source(other)))
         assertFalse(s.receive(hosts(phone, other), source(third)))
     }
     @Test fun aResponseThatTakesOwnershipIsALossWithoutKnowingAnyAddress() = session { s ->
