@@ -42,6 +42,13 @@ Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'un
 - Telefono: pomello scuro dell'interruttore su piste chiare (G3b-08); colore della sfumatura in `FluidWelcome` = colore del foglio (G3b-19); riga «Licenze» a 48 dp e in grassetto (G3b-17); titolo del Wrapped su due righe al 200% (B-14).
 - ST-07 (R40): la sfumatura della testata deve partire dall'altezza vera del titolo; con titolo su due righe o testo al 200% il contrasto scende fino a 1,0:1 (B-01).
 
+Dal ramo «lettore» (capitolo 10 del suo rapporto): `FluidGlassTabs` senza nessuna scelta accesa; la lente che non segue la scelta fra due schede larghe uguali (`initialized` dev'essere uno stato, `FluidGlassTabs.kt:877`); `FluidReorderState` con partenza e arrivo; azioni di TalkBack ai capi della lista riordinabile; `FluidMarkdown` legge `surfaceVariant` trasparente come pieno (aggiunta alla FY-89); indicatore ad anello.
+
+## Domande per Alessio, da fare di giorno
+
+- Canvas quasi bianco col tema scuro: nome della playlist e minuti, fuori dal vetro, si leggono male (2,0–2,5:1). Scurire un po' anche il filmato, o lasciarlo com'è?
+- L'attesa della rete dura un'ora: va bene?
+
 ## Da guardare sul Tab S9 con la nuova `.e4`
 
 Fila dei filtri in Libreria dopo averne scelto uno; titoli in alto senza fondo in Home e Libreria appena scorse; barra piegata al 200%; fila delle lingue nell'accoglienza; Impostazioni al 200% scorse; widget, notifiche e lettore video, mai disegnati nelle prove.
