@@ -15,7 +15,7 @@
     <string name="action_failed_retry">Das hat nicht geklappt. Versuche es erneut.</string>
     <string name="download_list_incomplete">Die Liste ist noch nicht ganz geladen. Versuche es gleich noch einmal.</string>
     <string name="link_failed">Der Link ließ sich nicht öffnen. Prüfe die Verbindung.</string>
-    <string name="track_not_on_phone">Nicht heruntergeladen. Geh online, um es abzuspielen.</string>
+    <string name="track_not_on_phone">Dieser Song ist nicht heruntergeladen.</string>
     <string name="jam_not_ready">Soloist ist noch nicht bereit. Versuche es gleich noch einmal.</string>
     <string name="add_friend_error">Hinzufügen nicht möglich. Prüfe die Verbindung und versuche es erneut.</string>
     <!-- Annulla e conferme -->

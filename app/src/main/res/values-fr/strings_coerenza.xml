@@ -15,7 +15,7 @@
     <string name="action_failed_retry">Échec. Réessaie.</string>
     <string name="download_list_incomplete">La liste n’est pas encore complète. Réessaie dans un instant.</string>
     <string name="link_failed">Impossible d’ouvrir ce lien. Vérifie la connexion.</string>
-    <string name="track_not_on_phone">Non téléchargé. Repasse en ligne pour l’écouter.</string>
+    <string name="track_not_on_phone">Ce titre n’est pas téléchargé.</string>
     <string name="jam_not_ready">Soloist n’est pas encore prêt. Réessaie dans un instant.</string>
     <string name="add_friend_error">Ajout impossible. Vérifie la connexion et réessaie.</string>
     <!-- Annulla e conferme -->

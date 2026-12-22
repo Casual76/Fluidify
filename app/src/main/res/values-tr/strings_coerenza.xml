@@ -15,7 +15,7 @@
     <string name="action_failed_retry">Olmadı. Yeniden dene.</string>
     <string name="download_list_incomplete">Liste henüz tam yüklenmedi. Birazdan yeniden dene.</string>
     <string name="link_failed">Bağlantı açılamadı. İnternetini kontrol et.</string>
-    <string name="track_not_on_phone">İndirilmemiş. Çalmak için çevrimiçi ol.</string>
+    <string name="track_not_on_phone">Bu şarkı indirilmemiş.</string>
     <string name="jam_not_ready">Soloist henüz hazır değil. Birazdan yeniden dene.</string>
     <string name="add_friend_error">Eklenemedi. Bağlantını kontrol edip yeniden dene.</string>
     <!-- Annulla e conferme -->

@@ -15,7 +15,7 @@
     <string name="action_failed_retry">That didn’t work. Try again.</string>
     <string name="download_list_incomplete">The list hasn’t finished loading. Try again in a moment.</string>
     <string name="link_failed">Couldn’t open this link. Check your connection.</string>
-    <string name="track_not_on_phone">Not downloaded. Go back online to play it.</string>
+    <string name="track_not_on_phone">This song isn’t downloaded.</string>
     <string name="jam_not_ready">Soloist isn’t ready yet. Try again in a moment.</string>
     <string name="add_friend_error">Couldn’t add them. Check your connection and try again.</string>
     <!-- Annulla e conferme -->

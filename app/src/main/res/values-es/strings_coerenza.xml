@@ -15,7 +15,7 @@
     <string name="action_failed_retry">No ha funcionado. Inténtalo de nuevo.</string>
     <string name="download_list_incomplete">La lista aún no se ha cargado del todo. Inténtalo en un momento.</string>
     <string name="link_failed">No se ha podido abrir el enlace. Comprueba la conexión.</string>
-    <string name="track_not_on_phone">No está descargada. Conéctate para reproducirla.</string>
+    <string name="track_not_on_phone">Esta canción no está descargada.</string>
     <string name="jam_not_ready">Soloist aún no está listo. Inténtalo en un momento.</string>
     <string name="add_friend_error">No se ha podido añadir. Comprueba la conexión e inténtalo de nuevo.</string>
     <!-- Annulla e conferme -->

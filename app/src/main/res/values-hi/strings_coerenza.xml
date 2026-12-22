@@ -15,7 +15,7 @@
     <string name="action_failed_retry">यह नहीं हो पाया। फिर कोशिश करें।</string>
     <string name="download_list_incomplete">सूची अभी पूरी लोड नहीं हुई है। थोड़ी देर में फिर कोशिश करें।</string>
     <string name="link_failed">यह लिंक नहीं खुला। कनेक्शन जाँचें।</string>
-    <string name="track_not_on_phone">डाउनलोड नहीं है। चलाने के लिए ऑनलाइन आएँ।</string>
+    <string name="track_not_on_phone">यह गाना डाउनलोड नहीं है।</string>
     <string name="jam_not_ready">Soloist अभी तैयार नहीं है। थोड़ी देर में फिर कोशिश करें।</string>
     <string name="add_friend_error">जोड़ नहीं पाए। कनेक्शन जाँचें और फिर कोशिश करें।</string>
     <!-- Annulla e conferme -->
