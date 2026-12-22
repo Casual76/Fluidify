@@ -60,7 +60,7 @@ Frasi da correggere in otto lingue, perché il codice le smentisce: `onboarding_
 
 ## Domande per Alessio, da fare di giorno
 
-Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, in sospeso, C. Resta la 3, copertina bianca nello scuro: si guarda l'immagine rifatta su Home o Cerca, poi si decide.
+Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, A, C.
 
 - L'attesa della rete dura un'ora: va bene?
 

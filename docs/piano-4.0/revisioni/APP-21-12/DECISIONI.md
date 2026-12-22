@@ -26,7 +26,7 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Ordine delle Impostazioni | **Account, Riproduzione, Soloist, AirPods, App, Orologio, Informazioni** |
 | Colore delle parole (immagine 1) | **A**, più leggibile. Alessio il 22/12: «per le immagini vanno bene i tuoi consigli» |
 | Sfondo del lettore, copertine in tinta unita (immagine 2) | **C**: vivo attorno alla copertina, scuro solo dove stanno le parole; si scurisce tutto quando si apre un pannello |
-| Pagina con copertina bianca nello scuro (immagine 3) | **In sospeso, resta A.** Il consiglio B era dato su un'immagine sbagliata: si decide su quella rifatta con Home o Cerca |
+| Pagina con copertina bianca nello scuro (immagine 3) | **A**, com'è adesso (parole piccole a 4,6). Decisa dall'orchestratore il 22/12 sull'immagine rifatta: B scende a 3,4 e guadagna poco. Alessio può cambiarla |
 | Canvas quasi bianco (immagine 4) | **C**: scuro solo sopra e sotto |
 
 ## Che cosa succede davvero uscendo di casa (parole di Alessio)
