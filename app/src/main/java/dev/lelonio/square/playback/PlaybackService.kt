@@ -1471,6 +1471,9 @@ class PlaybackService : MediaLibraryService() {
             // The last moment with music, or without a network: what the account said before it is old.
             var gapAt = android.os.SystemClock.elapsedRealtime()
             var lastAt = 0L
+            // The stop being asked about, and when the asking began.
+            var stop: Long? = null
+            var stopAskedAt = 0L
             var command = commandRevision
             while (player === front) {
                 // The phone may have slept through the end of the wait: looked at before anything resumes.
@@ -1485,8 +1488,11 @@ class PlaybackService : MediaLibraryService() {
                 else if (heard != written) soloistSawNoNetwork = false
                 if (heard != written || !network) gapAt = android.os.SystemClock.elapsedRealtime()
                 written = heard
+                if (stop != front.stopInDoubt) stopAskedAt = android.os.SystemClock.elapsedRealtime()
+                stop = front.stopInDoubt
+                stop?.let { settleStop(front, since = it, askedAt = stopAskedAt) }
                 // A PC may have the music by now: then it stays there, and this phone shows it.
-                if (network && front.waitsToResume && accountSaidSince(gapAt)) {
+                if (network && front.waitsToResume && front.stopInDoubt == null && accountSaidSince(gapAt)) {
                     if (soloistLink.anotherDevicePlays(front.localDevice)) leaveSilentSoloist(front, forCopy = false)
                     else front.resumeStarved()
                 }
@@ -1500,20 +1506,40 @@ class PlaybackService : MediaLibraryService() {
                 }
                 lastAt = at
                 command = commandRevision
-                val step = silence.update(SoloistSilence.Facts(
+                val found = silence.update(SoloistSilence.Facts(
                     wanted = front.playbackRequested && !front.awaitingFocusResume,
                     written = heard, network = network, copy = copy, copyPreferred = wantsCopy,
                     starting = front.awaitingPlayback,
                 ))
+                // A pause of somebody's is not to be answered with a copy: it is settled in a moment.
+                val step = if (front.stopInDoubt != null) SoloistSilence.Step.NOTHING else found
                 if (step == SoloistSilence.Step.LEAVE || step == SoloistSilence.Step.WAIT && !network) front.goToAwaitedSong()
                 front.waitingForNetwork = step == SoloistSilence.Step.WAIT
                 // The copy needs nobody's leave: it is this phone's, and the engine does not put it over a PC.
                 leavingUnanswered = step == SoloistSilence.Step.LEAVE && !copy && !accountSaidSince(gapAt)
                 noteWaiting()
                 if (step == SoloistSilence.Step.LEAVE && !leavingUnanswered) leaveSilentSoloist(front, forCopy = copy)
-                val closely = front.playbackRequested && (!network || wantsCopy || step != SoloistSilence.Step.NOTHING)
+                val closely = front.playbackRequested &&
+                    (!network || wantsCopy || step != SoloistSilence.Step.NOTHING || front.waitsToResume)
                 delay(if (closely) SOLOIST_WATCH_MS else SOLOIST_WATCH_IDLE_MS)
             }
+        }
+    }
+
+    /**
+     * Soloist stopped after a silence, with a network there (A2-6): who stopped
+     * it? An account that answers within [SOMEBODYS_STOP_MS] is one that can be
+     * reached, and so could whoever pressed pause on a PC while a song was
+     * loading. No answer, or a network that has been away since the last music,
+     * is the gap.
+     */
+    private fun settleStop(front: SoloistPlayer, since: Long, askedAt: Long) {
+        if (soloistSawNoNetwork) return front.stopWasTheGap()
+        val said = accountSaidSince(since)
+        val took = (if (said) accountSaidAt else android.os.SystemClock.elapsedRealtime()) - askedAt
+        when {
+            took >= SOMEBODYS_STOP_MS -> front.stopWasTheGap()
+            said -> front.believeStop()
         }
     }
 
@@ -1564,7 +1590,7 @@ class PlaybackService : MediaLibraryService() {
             else -> false
         }
         val waits = wanted && when (front) {
-            is SoloistPlayer -> front.waitingForNetwork || front.waitsToResume || leavingUnanswered
+            is SoloistPlayer -> front.waitingForNetwork || front.waitsToResume && front.stopInDoubt == null || leavingUnanswered
             is LibrespotPlayer -> front.waitingForSong ||
                 !networkWorks && front.playbackState == Player.STATE_BUFFERING
             else -> false
@@ -3538,6 +3564,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** After the account has not said who has the music, how long before it is asked again. */
         private const val ACCOUNT_AGAIN_MS = 1_000L
+
+        /** An account that answers this soon is there, and a stop of Soloist's is somebody's. */
+        private const val SOMEBODYS_STOP_MS = 2_000L
 
         /** A song back within this of its start, from further on, has started over. */
         private const val SONG_AGAIN_MS = 3_000L

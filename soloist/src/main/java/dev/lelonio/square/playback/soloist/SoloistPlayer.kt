@@ -377,6 +377,37 @@ class SoloistPlayer(
      */
     var starved = false
         private set
+
+    /** A stop nobody asked for from here, said with a network there: see [stopInDoubt]. */
+    private class Stop(val event: SoloistEvent, val at: Long)
+    private var stop: Stop? = null
+
+    /** That one, once it is known to be somebody's: taken as Soloist said it. */
+    private var believed: SoloistEvent? = null
+
+    /**
+     * When Soloist stopped by itself after a silence, with a network there: the
+     * end of what it had, on a Wi-Fi that brings nothing any more, or a pause
+     * pressed on a PC while a song was loading. The account's answer tells: an
+     * account that answers at once is reached, and so is Soloist ([believeStop]);
+     * with no answer it is the gap ([stopWasTheGap]). Null when it is settled.
+     */
+    val stopInDoubt: Long? get() = stop?.at
+
+    /** That stop was somebody's, on another device (A2-6). */
+    fun believeStop() {
+        val event = stop?.event ?: return
+        engine.queueNote("the stop was somebody's: the account answers")
+        stop = null
+        believed = event
+        follow(event)
+    }
+
+    /** It was the end of the music: [starved] stands. */
+    fun stopWasTheGap() {
+        stop = null
+    }
+
     /** What a wait for the network was moved away from ([goToAwaitedSong]), for a Soloist that goes on by itself after all. */
     private class Left(
         val uri: String?,
@@ -970,6 +1001,7 @@ class SoloistPlayer(
         askedAt = null
         steps.clear()
         lastStep = null
+        stop = null
         left = null
         resume = null
         blockedAt = null
@@ -1402,6 +1434,12 @@ class SoloistPlayer(
         }
         if (!stopped) {
             starved = false
+            stop = null
+            return false
+        }
+        if (event === believed) {
+            believed = null
+            starved = false
             return false
         }
         // Android goes on believing for a while in a Wi-Fi left behind, which brings nothing any more (A-3, 22/12).
@@ -1415,6 +1453,8 @@ class SoloistPlayer(
         // The last song of the list has ended: there is nothing to wait for.
         if (heardOut && nextUri == null && !goesRound) return false
         if (!starved) engine.queueNote("no more music, status kept: said=${statusOf(event)} network=${networkPresent()} quiet_ms=$quiet")
+        if (!networkPresent()) stop = null
+        else if (!starved && unasked) stop = Stop(event, SystemClock.elapsedRealtime())
         starved = true
         position = position?.let { held(it, moving = false) }
         return true
@@ -1922,6 +1962,7 @@ class SoloistPlayer(
         val interrupted = starting
         retireStart()
         starved = false
+        stop = null
         lastStep = null
         awaitingAudibleEcho = false
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId
@@ -2208,6 +2249,7 @@ class SoloistPlayer(
             return Futures.immediateVoidFuture()
         }
         resume = null
+        stop = null // whoever's it was, this Play is after it
         awaitingPause = false
         engine.cancelPendingPause()
         lastTransport = true
@@ -2513,6 +2555,7 @@ class SoloistPlayer(
         seekWhenBack = null
         failed = false
         starved = false
+        stop = null
         left = null
         lastStep = null
         plan = null

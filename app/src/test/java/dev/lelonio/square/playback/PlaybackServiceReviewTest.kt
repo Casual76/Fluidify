@@ -91,7 +91,14 @@ class PlaybackServiceReviewTest {
     /** Whether the account answers when asked who has the music, and how many times it was asked. */
     private var accountAnswers = true
     private var accountAsked = 0
-    private suspend fun account(): Boolean { accountAsked++; return accountAnswers }
+
+    /** How long it takes over it. */
+    private var accountTakesMs = 0L
+    private suspend fun account(): Boolean {
+        accountAsked++
+        if (accountTakesMs > 0) kotlinx.coroutines.delay(accountTakesMs)
+        return accountAnswers
+    }
     private val handback = mutableListOf<String>()
     private var loads = 0
     private var lastLoad: Pair<Int, Boolean>? = null
@@ -2574,6 +2581,78 @@ class PlaybackServiceReviewTest {
         assertTrue("$handback", handback.none { "true" in it })
         sessionPlayer.play()
         pass(1, sounding = false)
+    }
+
+    /** A2-6: a pause pressed on a PC while a song was loading. The account answers at once: it is somebody's. */
+    @Test fun aPauseFromAPcWhileASongLoadsIsAPause() = leavingHome(setOf(1)) {
+        pass(5, sounding = true)
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        pass(10, sounding = false)
+        assertTrue(handoverDiagnostics(), front is SoloistPlayer)
+        assertFalse(front.playWhenReady)
+        networkIs(nothing)
+        pass(5, sounding = false)
+        networkIs(mobile)
+        pass(30, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(NetworkWait.missing.value)
+        assertTrue("$handback", handback.none { "true" in it })
+        assertNull(requests.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    /** A2-6: and played again from there, it is followed. */
+    @Test fun aSongPausedFromAPcWhileItLoadedIsPlayedFromThereToo() = leavingHome {
+        pass(5, sounding = true)
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        pass(5, sounding = false)
+        assertFalse(front.playWhenReady)
+        saysPlaying(1, 65_000)
+        assertTrue(front.playWhenReady)
+        pass(5, sounding = true)
+        assertTrue(front is SoloistPlayer && front.isPlaying)
+    }
+
+    /** And a Play pressed here before the account has answered is after that pause. */
+    @Test fun aPlayPressedHereRightAfterThePcsPauseStands() = leavingHome {
+        pass(5, sounding = true)
+        accountTakesMs = 1_000
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        sessionPlayer.play()
+        main.idle()
+        saysPlaying(1, 65_000)
+        pass(5, sounding = true)
+        assertTrue(front.isPlaying)
+    }
+
+    /** The other half: an account that takes its time is a network that hardly works, and nobody has paused. */
+    @Test fun aStopTheAccountIsSlowToAnswerForIsTheGap() = leavingHome {
+        pass(5, sounding = true)
+        accountTakesMs = 4_000
+        saysPlaying(1, 65_000, "buffering")
+        pass(1, sounding = false)
+        saysPlaying(1, 65_000, "paused")
+        pass(30, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 65000", handback.last())
+    }
+
+    /** And so is one with the network gone since the last music, however soon the account answers. */
+    @Test fun aStopAfterTheNetworkWasAwayIsTheGap() = leavingHome {
+        pass(5, sounding = true)
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        networkIs(mobile)
+        saysPlaying(1, 70_000, "paused")
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals("load 1 true 70000", handback.last())
     }
 
     /** A2-10: four seconds before its end a song is not over: it waits, and is heard to the end. */
