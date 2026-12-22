@@ -281,7 +281,7 @@ class I06MediaBrowseIngressTest {
             assertEquals("spotify:track:current", h.player.currentMediaItem!!.mediaId)
             assertEquals(7_000L, h.player.currentPosition); assertFalse(h.player.playWhenReady)
             assertEquals(0, h.preparations); assertEquals(0, h.plays)
-            assertEquals(h.context.getString(dev.lelonio.square.R.string.wf_i06_queue_source_mismatch),
+            assertEquals(h.context.getString(dev.lelonio.square.R.string.rete_coda_spotify_davanti),
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         }
     }
