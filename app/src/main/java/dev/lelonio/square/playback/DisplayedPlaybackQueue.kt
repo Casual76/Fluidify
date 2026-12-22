@@ -120,6 +120,17 @@ internal class DisplayedPlaybackQueue(
     }
 }
 
+/**
+ * Whether a song can be taken out of the queue on screen now, or moved: the answer [DisplayedPlaybackQueue.remove] and
+ * [DisplayedPlaybackQueue.move] will give, for whoever draws the two buttons. Behind a video the queue is the app's own.
+ */
+@Composable
+internal fun queueTakesEdits(): Boolean {
+    val video by VideoPlaybackQueue.owner.collectAsStateWithLifecycle()
+    val refused by SoloistFront.editsRefused.collectAsStateWithLifecycle(remember { SoloistFront.refusesEdits() })
+    return video != null || !refused
+}
+
 /** Observe the same player the captured actions address, even while the session hosts a video. */
 @Composable
 internal fun rememberDisplayedPlaybackQueue(sessionPlayer: Player?): DisplayedPlaybackQueue {

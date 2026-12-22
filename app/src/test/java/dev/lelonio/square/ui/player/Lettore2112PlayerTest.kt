@@ -758,7 +758,78 @@ class Lettore2112PlayerTest {
         assertEquals(listOf(1, 3), played)
     }
 
-    // ------------------------------------------------------------------ dopo l'unione: l'attesa
+    // ------------------------------------------------------------------ dopo l'unione: la coda ferma, l'attesa
+
+    /** Soloist in front, with or without its channel, as the player hears of it. */
+    private fun soloist(reconnecting: Boolean, test: (say: (Boolean) -> Unit) -> Unit) {
+        context.applicationInfo.nativeLibraryDir = context.cacheDir.resolve("fixture-native").absolutePath
+        val engine = dev.lelonio.square.playback.soloist.Soloist.get(context).engine
+        val status = org.robolectric.util.ReflectionHelpers.getField<
+            kotlinx.coroutines.flow.MutableStateFlow<dev.lelonio.square.playback.soloist.SoloistStatus>>(engine, "_status")
+        val before = status.value
+        dev.lelonio.square.playback.SoloistFront.active.value = true
+        status.value = before.copy(reconnecting = reconnecting)
+        try { test { status.value = before.copy(reconnecting = it) } } finally {
+            status.value = before
+            dev.lelonio.square.playback.SoloistFront.active.value = false
+        }
+    }
+
+    /** While Soloist is reconnecting no song can be taken out or moved (R-7): seen, said, and never sent. */
+    @Test fun aQueueThatCannotBeChangedLooksItAndSaysIt() = soloist(reconnecting = false) { say ->
+        val removed = mutableListOf<Int>()
+        val moved = mutableListOf<Pair<Int, Int>>()
+        val played = mutableListOf<Int>()
+        compose.setContent { Host(400, 800, motion = 0f) {
+            Box(Modifier.background(Color(0xFF101010))) {
+                QueueList(queue(5), { played += it }, { removed += it }, onMove = { a, b -> moved += a to b })
+            }
+        } }
+        compose.waitForIdle()
+        val why = context.getString(R.string.soloist_controls_reconnecting)
+        val outs = compose.onAllNodes(hasContentDescription(context.getString(R.string.remove_from_queue)))
+        val grips = compose.onAllNodes(hasContentDescription(context.getString(R.string.reorder)))
+        fun ink(node: SemanticsNodeInteraction): Float {
+            val box = node.box()
+            val file = java.io.File("build/lettore-2112/coda-ferma.png").apply { parentFile?.mkdirs() }
+            compose.onRoot().captureForPixels(file.path)
+            val picture = android.graphics.BitmapFactory.decodeFile(file.path)
+            val lights = (box.left.toInt() + 12 until box.right.toInt() - 12).flatMap { x ->
+                (box.top.toInt() + 12 until box.bottom.toInt() - 12).map { y ->
+                    androidx.core.graphics.ColorUtils.calculateLuminance(picture.getPixel(x, y)).toFloat() } }
+            return lights.max() - lights.min()
+        }
+        fun row(number: Int) = compose.onNode(hasText("Brano $number") and hasClickAction())
+        fun actions(number: Int) = row(number).fetchSemanticsNode().config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }.map { it.label }
+        val live = ink(outs[1]) to ink(grips[1])
+        assertEquals(2, actions(2).size)
+
+        compose.runOnIdle { say(true) }
+        compose.waitForIdle()
+        for (node in listOf(outs[1], grips[1])) {
+            val config = node.fetchSemanticsNode().config
+            assertTrue("$config", config.contains(SemanticsProperties.Disabled))
+            assertEquals(why, config[SemanticsProperties.StateDescription])
+        }
+        assertEquals("nothing to move with", emptyList<String>(), actions(2))
+        val off = ink(outs[1]) to ink(grips[1])
+        assertTrue("off is seen: $live and $off", off.first < live.first * 0.6f && off.second < live.second * 0.6f)
+        compose.onRoot().performTouchInput { down(outs[1].box().center); up() }
+        val from = grips[1].box().center
+        compose.onRoot().performTouchInput { down(from); moveBy(Offset(0f, 160f), delayMillis = 60); up() }
+        compose.waitForIdle()
+        assertEquals("not taken out", emptyList<Int>(), removed)
+        assertEquals("not moved", emptyList<Pair<Int, Int>>(), moved)
+        row(3).performClick()
+        assertEquals("choosing goes on as before", listOf(3), played)
+
+        compose.runOnIdle { say(false) }
+        compose.waitForIdle()
+        assertEquals(2, actions(2).size)
+        outs[1].performClick()
+        assertEquals(listOf(2), removed)
+    }
 
     private fun waits(missing: dev.lelonio.square.playback.NetworkWait.Missing?) {
         compose.runOnIdle { dev.lelonio.square.playback.NetworkWait.set(missing) }

@@ -224,6 +224,7 @@ internal fun PanelExtensionStill(
     positionMs: State<Long>,
     queue: List<QueueEntry>,
 ) {
+    val takesEdits = dev.lelonio.square.playback.queueTakesEdits()
     ExtensionColumn {
         LyricsStill(
             lyrics = lyrics,
@@ -246,6 +247,7 @@ internal fun PanelExtensionStill(
             queue.take(StillQueueRows).forEach { entry ->
                 QueueRow(
                     entry = entry,
+                    takesEdits = takesEdits,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = ExtensionInset, vertical = 2.dp),
                 )
             }

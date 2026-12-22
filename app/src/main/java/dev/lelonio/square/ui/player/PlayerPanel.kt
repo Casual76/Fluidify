@@ -62,6 +62,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.core.animateFloatAsState
+import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import dev.antigravity.fluidengine.ui.fluid.fluidReorderable
@@ -488,6 +494,8 @@ internal fun QueueList(
     onReorderingChange: (Boolean) -> Unit = {},
     /** The music is going: the playing row's wave. */
     playing: Boolean = false,
+    /** Whether a song can be taken out or moved now: not while Soloist is reconnecting (R-7). */
+    takesEdits: Boolean = dev.lelonio.square.playback.queueTakesEdits(),
     /** The room at the sides, for a list standing in a pane with no margins of its own. */
     inset: androidx.compose.ui.unit.Dp = 0.dp,
     /** The menu of a song, on the long press of its row; none until it is given one. */
@@ -519,6 +527,7 @@ internal fun QueueList(
     val currentQueue by rememberUpdatedState(queue)
     val currentKeys by rememberUpdatedState(keys)
     val moveQueueItem by rememberUpdatedState(onMove)
+    val editable by rememberUpdatedState(takesEdits)
 
     // What is on screen while a row is in the hand, and until the queue answers; see [QueueOrder].
     val order = remember { QueueOrder() }
@@ -544,7 +553,8 @@ internal fun QueueList(
         onDragEnd = {
             order.drop(currentKeys)?.let { (from, to) ->
                 val rows = currentQueue
-                moveQueueItem(rows[from].index, rows[to].index)
+                // Soloist went away with the row in the hand: nobody will answer, and the row goes back at once.
+                if (editable) moveQueueItem(rows[from].index, rows[to].index) else order.forget()
             }
         },
         canMoveTo = { it >= order.fixed },
@@ -583,8 +593,8 @@ internal fun QueueList(
             itemsIndexed(shown, key = { _, key -> key }) { at, key ->
                 val entry = byKey[key] ?: return@itemsIndexed
                 val movable = !entry.isCurrent
-                val up = movable && at > order.fixed
-                val down = movable && at < shown.lastIndex
+                val up = takesEdits && movable && at > order.fixed
+                val down = takesEdits && movable && at < shown.lastIndex
                 val download = downloads(entry.uri)
                 QueueRow(
                     entry = entry,
@@ -609,7 +619,7 @@ internal fun QueueList(
                             fluidReorderable(
                                 state = reorder,
                                 key = key,
-                                enabled = movable,
+                                enabled = movable && takesEdits,
                                 shape = dev.lelonio.square.ui.components.TrackRowDefaults.Shape,
                                 strings = words,
                                 // The row is a button and its hold is the song's menu: only the handle lifts.
@@ -618,8 +628,15 @@ internal fun QueueList(
                         ),
                     onPlay = { onPlay(entry.index) },
                     onRemove = { onRemove(entry.index) },
+                    takesEdits = takesEdits,
                     actions = actions(entry),
-                    handle = { QueueHandle(Modifier.fluidReorderHandle(reorder, key, strings = words)) },
+                    handle = {
+                        QueueHandle(
+                            if (takesEdits) Modifier.fluidReorderHandle(reorder, key, strings = words)
+                            else Modifier.outOfUse(handleLabel),
+                            takesEdits,
+                        )
+                    },
                 )
             }
         }
@@ -647,9 +664,11 @@ internal fun QueueRow(
     onPlay: (() -> Unit)? = null,
     /** Takes the track out; null on a still. Absent for the one playing either way. */
     onRemove: (() -> Unit)? = null,
+    /** False while neither that nor a move can be asked for: both look it, and say why. */
+    takesEdits: Boolean = true,
     actions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = emptyList(),
     /** The grip at the end, with whatever the list has hung on it. */
-    handle: @Composable () -> Unit = { QueueHandle() },
+    handle: @Composable () -> Unit = { QueueHandle(takesEdits = takesEdits) },
 ) {
     val waiting: @Composable RowScope.((() -> Unit)?) -> Unit = { _ ->
         Box(
@@ -657,10 +676,10 @@ internal fun QueueRow(
                 .size(QueueTouchTarget)
                 .clip(FluidCapsuleShape)
                 .then(
-                    if (onRemove != null) {
-                        Modifier.fluidPressable(onClick = onRemove, pressedScale = 0.86f)
-                    } else {
-                        Modifier
+                    when {
+                        onRemove == null -> Modifier
+                        takesEdits -> Modifier.fluidPressable(onClick = onRemove, pressedScale = 0.86f)
+                        else -> Modifier.outOfUse()
                     },
                 ),
             contentAlignment = Alignment.Center,
@@ -668,7 +687,7 @@ internal fun QueueRow(
             Icon(
                 PhosphorIcons.Regular.X,
                 contentDescription = stringResource(R.string.remove_from_queue),
-                tint = GlassInkDim,
+                tint = editInk(takesEdits),
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -730,7 +749,7 @@ private fun QueueMark(icon: androidx.compose.ui.graphics.vector.ImageVector, nam
  * whether it is being closed.
  */
 @Composable
-internal fun QueueHandle(modifier: Modifier = Modifier) {
+internal fun QueueHandle(modifier: Modifier = Modifier, takesEdits: Boolean = true) {
     Box(
         modifier.size(QueueTouchTarget),
         contentAlignment = Alignment.Center,
@@ -739,11 +758,39 @@ internal fun QueueHandle(modifier: Modifier = Modifier) {
             PhosphorIcons.Regular.DotsSixVertical,
             // Named by the engine's handle; in the still there is nobody to hear it.
             contentDescription = null,
-            tint = GlassInkDim,
+            tint = editInk(takesEdits),
             modifier = Modifier.size(QueueHandleGlyph),
         )
     }
 }
+
+/** The ink of the two things at the end of a row, and of the same two while they cannot be used. */
+@Composable
+private fun editInk(takesEdits: Boolean): Color {
+    val ink = GlassInkDim
+    val share by animateFloatAsState(if (takesEdits) 1f else OutOfUse, FluidMotion.crossFade(200), label = "queue-edits")
+    return ink.copy(alpha = ink.alpha * share)
+}
+
+/**
+ * A button of a row that cannot be used now. TalkBack finds it where it was, off, with the reason the player gives over
+ * the cover as well; and a finger on it is not a finger on the row, which would play the song.
+ */
+@Composable
+private fun Modifier.outOfUse(name: String? = null): Modifier {
+    val why = stringResource(R.string.soloist_controls_reconnecting)
+    return this
+        .semantics(mergeDescendants = true) {
+            if (name != null) contentDescription = name
+            role = androidx.compose.ui.semantics.Role.Button
+            stateDescription = why
+            disabled()
+        }
+        .pointerInput(Unit) { detectTapGestures { } }
+}
+
+/** How much is left of the ink of something out of use, as everywhere in the app. */
+private const val OutOfUse = 0.38f
 
 /** From the row's edge to its cover, and to whatever has to line up with it. */
 private val QueueRowInset = 12.dp
