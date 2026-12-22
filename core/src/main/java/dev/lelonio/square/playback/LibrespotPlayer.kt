@@ -327,8 +327,11 @@ class LibrespotPlayer(
         },
     )
 
-    /** Volume before ducking, so it can be put back exactly. */
-    private var volumeBeforeDuck: Int? = null
+    /** The level of the engine's samples, for a notification and for the sleep timer: each lets go of its own. */
+    val level = EngineLevel(
+        read = { runCatching { NativeBridge.volume }.getOrNull() },
+        write = { level -> engine("volume") { NativeBridge.volume = level } },
+    )
 
     /** Mirrors what the engine last told us. Only touched on the app looper. */
     private var playbackState: @Player.State Int = Player.STATE_IDLE
@@ -522,7 +525,7 @@ class LibrespotPlayer(
 
     /** Observation only; does not acquire focus or touch the native engine. */
     fun observeAirPodsFocus(changed: () -> Unit): java.io.Closeable = focus.observeAirPodsFocus(changed)
-    val airPodsForeignDuckActive: Boolean get() = volumeBeforeDuck != null || focus.foreignAttenuationActive
+    val airPodsForeignDuckActive: Boolean get() = level.duck != 1f || focus.foreignAttenuationActive
     val airPodsAutomationLocal: Boolean get() = remote == null && standby == null && !released
     private val airPodsRxSequence = java.util.concurrent.atomic.AtomicLong()
     // Focus can arrive before the handler for a native pause already received.
@@ -2116,23 +2119,11 @@ class LibrespotPlayer(
         }
     }
 
-    /**
-     * Lower the volume for a transient interruption instead of pausing.
-     *
-     * librespot's volume is a raw 0..65535 value, so the previous one is kept
-     * verbatim and restored rather than recomputed.
-     */
+    /** Lower the volume for a transient interruption instead of pausing; see [EngineLevel]. */
     private fun applyDuck(ducked: Boolean) {
-        onDuckReverb(if (ducked) DUCK_FACTOR.toFloat() else 1f)
-        if (ducked) {
-            if (volumeBeforeDuck != null) return
-            val current = runCatching { NativeBridge.volume }.getOrNull() ?: return
-            volumeBeforeDuck = current
-            engine("duck") { NativeBridge.volume = (current * DUCK_FACTOR).toInt() }
-        } else {
-            volumeBeforeDuck?.let { level -> engine("unduck") { NativeBridge.volume = level } }
-            volumeBeforeDuck = null
-        }
+        val factor = if (ducked) DUCK_FACTOR else 1f
+        onDuckReverb(factor)
+        level.duck = factor
     }
 
     override fun handleSeek(
@@ -3437,7 +3428,7 @@ class LibrespotPlayer(
         const val RETRY_MAX_MS = 5 * 60_000L
 
         /** Ducked volume, as a fraction of the current one. */
-        const val DUCK_FACTOR = 0.3
+        const val DUCK_FACTOR = 0.3f
 
         /** [COMMANDS], and the other device's volume (R12). */
         val REMOTE_COMMANDS: Player.Commands by lazy {

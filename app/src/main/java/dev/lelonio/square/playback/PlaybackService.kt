@@ -393,17 +393,15 @@ class PlaybackService : MediaLibraryService() {
      * Spotify's engine down to silence over [durationMs], then paused, then put
      * back to the level it was at.
      *
-     * Through the engine's own volume, which is the one this player has: the
-     * same one the ducking for a notification uses. Given up, with the level put
+     * Through the engine's own volume, which is the one this player has; the
+     * ducking for a notification has a level of its own ([EngineLevel]). Given up, with the level put
      * back, if the song changes or stops playing on the way down, since the fade
      * was for a song that is no longer the one being heard.
      *
      * @return true when it got to the end and paused.
      */
     private suspend fun fadeEngineOutAndPause(durationMs: Long, mediaId: String?): Boolean {
-        val level = withContext(Dispatchers.IO) {
-            runCatching { dev.lelonio.square.nativecore.NativeBridge.volume }.getOrNull()
-        }
+        val level = librespot?.level
         if (level == null || durationMs <= 0) {
             pauseApplicationPlayer()
             return true
@@ -412,20 +410,13 @@ class PlaybackService : MediaLibraryService() {
         try {
             for (step in 1..steps) {
                 if (!player.isPlaying || player.currentMediaItem?.mediaId != mediaId) return false
-                val gain = 1f - step.toFloat() / steps
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        dev.lelonio.square.nativecore.NativeBridge.volume = (level * gain).toInt()
-                    }
-                }
+                withContext(Dispatchers.IO) { level.fade = 1f - step.toFloat() / steps }
                 kotlinx.coroutines.delay(durationMs / steps)
             }
             pauseApplicationPlayer()
             return true
         } finally {
-            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                runCatching { dev.lelonio.square.nativecore.NativeBridge.volume = level }
-            }
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { level.fade = 1f }
         }
     }
 
