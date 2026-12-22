@@ -311,7 +311,9 @@ class LibrespotPlayer(
                 // the end of a call played the old track for a moment.
                 if (!waitsForQueueLoad && !awaitingEngine && !playHeldSkip()) {
                     if (engineEmpty) loadIntoEmptyEngine()
-                    else if (engineQueueStale || loadFailed) pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+                    // Waiting before the call, waiting after it: the account is asked first here too.
+                    else if (loadFailed) loadAgain()
+                    else if (engineQueueStale) pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
                     else engine("play", playCommand)
                 }
                 onPlaybackActive(true)

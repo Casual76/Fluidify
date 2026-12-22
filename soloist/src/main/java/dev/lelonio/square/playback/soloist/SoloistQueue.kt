@@ -125,6 +125,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     val playWhenReady: Boolean get() = wanted ?: playing
 
     val hasPending: Boolean get() = pending != null
+
+    /** Where the list held for the next Play starts. */
+    internal val heldAt: Long? get() = pending
     internal val waitingForPlay get() = pending != null && !resend
     internal val appIndex get() = listIndex
     internal val appItem get() = list?.getOrNull(listIndex)

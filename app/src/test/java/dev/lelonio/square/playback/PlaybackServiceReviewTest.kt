@@ -2075,6 +2075,74 @@ class PlaybackServiceReviewTest {
         assertTrue("$handback", handback.none { "true" in it })
     }
 
+    /** A-2: the call is over and the network is still away, for longer than any deadline. The wait goes on. */
+    @Test fun aCallThatEndsInTheGapDoesNotEndTheWait() = interruptedInTheGap("buffering")
+    @Test fun anAlarmThatEndsInTheGapDoesNotEndTheWait() = interruptedInTheGap("idle")
+
+    private fun interruptedInTheGap(said: String) = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        assertWaiting()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        saysPlaying(1, 70_000, "paused")
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        saysPlaying(1, 70_000, said)
+        pass(90, sounding = false)
+        assertWaiting()
+        networkIs(mobile)
+        pass(20, sounding = false)
+        assertSame(handoverDiagnostics(), local, front)
+        assertEquals(listOf("load 1 true 70000"), handback)
+    }
+
+    /** A-2: and a pause after the call is a pause. */
+    @Test fun aPauseAfterACallInTheGapIsAPause() = leavingHome {
+        networkIs(nothing)
+        saysPlaying(1, 70_000, "buffering")
+        pass(3, sounding = false)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idle()
+        pass(5, sounding = false)
+        sessionPlayer.pause()
+        main.idle()
+        networkIs(mobile)
+        pass(60, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    /** A-2 with librespot: the song that did not load is asked for after the call, once the account has been asked. */
+    @Test fun aCallWhileLibrespotWaitsDoesNotEndTheWait() {
+        failToLoad()
+        networkHere = false
+        sessionLost = true
+        local.pause()
+        local.play()
+        main.idle()
+        doesNotLoad()
+        handback.clear()
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        assertFalse(local.isLocalPlaybackRequested)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        main.idleFor(Duration.ofMinutes(5))
+        assertTrue(local.isLocalPlaybackRequested)
+        assertEquals("nobody to ask yet", emptyList<String>(), handback)
+        sessionLost = false
+        networkHere = true
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idle()
+        assertEquals(listOf("load 1 true 1000"), handback)
+    }
+
     /** 5. Wi-Fi to mobile data: the song ends in its quality, the next one is librespot's while Soloist starts again. */
     @Test fun leavingTheWifiTheQualityChangesBetweenTwoSongs() = qualityBetweenTwoSongs(wifi, mobile,
         dev.lelonio.square.playback.soloist.SoloistQuality.VERY_HIGH)

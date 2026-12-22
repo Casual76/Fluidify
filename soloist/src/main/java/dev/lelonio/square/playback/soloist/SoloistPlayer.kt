@@ -1381,9 +1381,9 @@ class SoloistPlayer(
     fun resumeStarved(): Boolean {
         if (!starved || !playbackRequested) return false
         if (queue.hasPending) {
-            // The next song, moved to in the gap: Soloist has never been asked for it.
+            // The next song, moved to in the gap, or one chosen just before a call: Soloist has never played it.
             starved = false
-            engine.controlTicket()?.let { playAgain(it, 0L) } ?: playSelection(null)
+            engine.controlTicket()?.let { playAgain(it, queue.heldAt ?: 0L) } ?: playSelection(null)
             invalidateState()
             return true
         }
@@ -1835,6 +1835,7 @@ class SoloistPlayer(
     /** The socket write only queues bytes. Keep the grant silent through
      * reconnects until Soloist confirms the track, playback and seek. */
     private fun beginResume(uri: String, at: Long?, manual: Boolean) {
+        if (!networkPresent()) return waitInstead(at)
         val timeout = if (manual) MANUAL_RESUME_MS else RESUME_MS
         val wanted = Resume(uri, at, SystemClock.elapsedRealtime() + timeout, manual)
         writesBeforePlay = audio?.audioWriteRevision
@@ -1844,6 +1845,7 @@ class SoloistPlayer(
         if (manual) queue.setPlayWhenReady(true)
         main.launch {
             while (resume === wanted && resumePending) {
+                if (!networkPresent()) return@launch waitInstead(at)
                 tryResume()
                 delay(500)
                 if (resume === wanted && resumePending) {
@@ -1861,6 +1863,26 @@ class SoloistPlayer(
                 invalidateState()
             }
         }
+    }
+
+    /**
+     * Music asked back with no network to bring it: the call or the alarm is
+     * over, or somebody pressed play in the gap (A-2, 22/12). The deadlines of
+     * a resume are of a Soloist that does not answer, and its «idle» of a song
+     * it cannot have now: neither says that nobody wants the music. It is the
+     * wait of [starved] from here on, with no deadline here, and ends as that.
+     */
+    private fun waitInstead(at: Long?) {
+        engine.queueNote("asked to resume with no network, waiting for it")
+        resume = null
+        awaitingPause = false
+        engine.cancelPendingPause()
+        blockedAt = null
+        position = at?.let(::still) ?: position?.let { held(it, moving = false) }
+        lastTransport = true
+        queue.wish(true)
+        starved = true
+        invalidateState()
     }
 
     private fun abandonResume() {
