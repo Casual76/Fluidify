@@ -426,6 +426,13 @@ class SoloistPlayer(
     /** The wait for the network was on when a call or an alarm came: it goes on after it (A2-7). */
     private var waitedBefore = false
 
+    /**
+     * Soloist has started over with a list of the app's, and has not said yet that it has a song: it will say that it
+     * has none, and nobody took it. What is wanted of it meanwhile is not lost with the song: the end of a call, or a
+     * Play pressed before the new run is in. It is had as the music of a gap: the account is asked, and the list sent.
+     */
+    private var startedOver = false
+
     /** The last step asked of Soloist's own queue, until Soloist says it is there: its row, and the song. */
     private class Step(val row: Int, val uri: String)
     private var lastStep: Step? = null
@@ -485,6 +492,7 @@ class SoloistPlayer(
                 if (running && !status.running && playbackRequested && !awaitingFocusResume && queue.shownInApp) {
                     handBack("Soloist stopped")
                 }
+                if (running && !status.running && queue.shownInApp) startedOver = true
                 running = status.running
                 if (reconnecting != status.reconnecting) {
                     reconnecting = status.reconnecting
@@ -1320,12 +1328,14 @@ class SoloistPlayer(
         val before = queue.current?.uri
         val indexBefore = queue.appIndex
         val lossesBefore = queue.losses
+        val askedBefore = playbackRequested
         val rowsBefore = queue.upcomingRows
         // A playlist librespot handed over in its order is the device's own, and our Play turned the shuffle off:
         // a device that says it is on, be it in its first word of the song, was told so by somebody. From there
         // on the order is the device's. Settled here, so the queue and the button go by the same rule.
         if (wanted?.shuffle == true && !managed && starting?.request?.internalList != true) handoverOrder = false
         val preserveOrder = handoverOrder || managed || starting?.request?.internalList == true
+        if (event is SoloistEvent.PlaybackState && event.item != null) startedOver = false
         // Where the music was, for a list Soloist turns out to have lost (SoloistQueue.lost).
         val changed = queue.onEvent(event, preserveHandoverOrder = preserveOrder || wanted == null,
             positionMs = heardAt())
@@ -1406,6 +1416,8 @@ class SoloistPlayer(
         // Shown as not playing, so a song Soloist plays afterwards asks for it again
         // (followFocus); left "playing", Soloist played on with no focus at all.
         if (queue.losses != lossesBefore) {
+            val dueAfterTheCall = startedOver && awaitingFocusResume
+            val wantedNow = startedOver && (askedBefore || starved || resume != null)
             clearSelection() // the wait of a gap, and what it left, included
             // Smart Shuffle was of the queue that is gone (SoloistQueue.lost), whatever the word that says so.
             smart = false
@@ -1415,7 +1427,9 @@ class SoloistPlayer(
             blockedAt = null
             audio?.blockForFocusLoss()
             awaitingPause = false
-            focus?.abandon()
+            if (dueAfterTheCall) waitedBefore = true
+            else if (wantedNow) waitInstead(null)
+            else focus?.abandon()
             playingShown = false
         }
         blockedAt?.let { place ->
@@ -2026,7 +2040,7 @@ class SoloistPlayer(
         val uri = queue.current?.uri ?: currentMediaItem?.mediaId ?: run { focus?.abandon(); return }
         // Nothing was in memory before the call, and the network may have come back during it: the wait takes it from
         // here, asks the account, and has the song played as a Play pressed here would (A2-7).
-        if (waitedBefore) {
+        if (waitedBefore || startedOver) {
             waitedBefore = false
             waitInstead(blockedAt?.takeIf { it.uri == uri }?.at)
             return
@@ -2600,6 +2614,7 @@ class SoloistPlayer(
         left = null
         lastStep = null
         waitedBefore = false
+        startedOver = false
         plan = null
         managed = false
         playedContext = null

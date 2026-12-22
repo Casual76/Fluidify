@@ -3011,6 +3011,86 @@ class PlaybackServiceReviewTest {
         assertFalse(front.playWhenReady)
     }
 
+    /** Found by the sequences (22/12): Soloist starts over during a call, and has no song after it. */
+    private fun soloistStartsOverInACall(then: (AudioManager.OnAudioFocusChangeListener) -> Unit) = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused", at = 63_000)
+        // On a Wi-Fi left behind it is out, and Android does not know.
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(1, sounding = false)
+        assertEquals("it does not start over", 2, phone.processes.size)
+        phone.signIn(2)
+        phone.says("""{"type":"playback_state","status":"idle","is_active":true}""")
+        pass(5, sounding = false)
+        handback.clear()
+        requests.clear()
+        then(listener)
+    }
+
+    @Test fun theMusicComesBackAfterACallInWhichSoloistStartedOver() = soloistStartsOverInACall { listener ->
+        assertFalse(front.playWhenReady)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertItPlaysAgain()
+    }
+
+    private fun assertItPlaysAgain() {
+        pass(15, sounding = false)
+        assertTrue("$handback", front.playWhenReady)
+        val request = requests.poll()
+        assertTrue("$request $handback", request?.let { it.uris[it.index] == tracks[1].uri && it.positionMs in 60_000L..66_000L } == true ||
+            handback.any { it.startsWith("load 1 true 6") })
+    }
+
+    /** It started over in a pause, and is not in yet when Play is pressed: that Play is not lost with the song. */
+    private fun playOnASoloistThatStartedOver(call: Boolean) = leavingHome {
+        soloistSays("playing")
+        pass(3, sounding = true)
+        sessionPlayer.pause()
+        main.idle()
+        soloistSays("paused", at = 63_000)
+        phone.says("""{"type":"auth_state","logged_in":false,"is_active":true}""")
+        pass(1, sounding = false)
+        assertEquals("it does not start over", 2, phone.processes.size)
+        handback.clear()
+        requests.clear()
+        sessionPlayer.play()
+        pass(2, sounding = false)
+        val listener = focusListener
+        if (call) listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        pass(2, sounding = false)
+        if (call) listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        phone.signIn(2)
+        phone.says("""{"type":"playback_state","status":"idle","is_active":true}""")
+        assertItPlaysAgain()
+    }
+
+    @Test fun aPlayOnASoloistThatStartedOverIsNotLost() = playOnASoloistThatStartedOver(call = false)
+
+    @Test fun norWithACallRightAfterIt() = playOnASoloistThatStartedOver(call = true)
+
+    /** Whoever took it meanwhile keeps it, and a pause during the call is a pause. */
+    @Test fun norDoesItTakeItFromAPc() = soloistStartsOverInACall { listener ->
+        pcIsNamed(playing = true)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pass(20, sounding = false)
+        assertNull(requests.poll())
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
+    @Test fun norAfterAPauseDuringTheCall() = soloistStartsOverInACall { listener ->
+        sessionPlayer.pause()
+        main.idle()
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pass(20, sounding = false)
+        assertFalse(front.playWhenReady)
+        assertNull(requests.poll())
+        assertTrue("$handback", handback.none { "true" in it })
+    }
+
     private fun callThenNext(pc: Boolean = false, then: (SoloistPlayRequest) -> Unit) = leavingHome {
         soloistSays("playing")
         pass(3, sounding = true)
@@ -4195,6 +4275,8 @@ class PlaybackServiceReviewTest {
         private var pcWantsIt = false
         private var dryAt = -1L
         private var backAt = -1L
+        private var runs = 1
+        private var signsInAt = -1L
         private var read = 0
         private val now get() = step * 200
 
@@ -4299,8 +4381,22 @@ class PlaybackServiceReviewTest {
             }
         }
 
+        /** The app has started it anew: it has no song, and signs in as soon as it can. */
+        private fun isAnew() {
+            runs = phone.processes.size
+            lost = true
+            status = "idle"
+            signedIn = false
+            signsInAt = now + 1_500
+        }
+
         fun lives() {
             step++
+            if (phone.processes.size != runs) isAnew()
+            if (reached && signsInAt in 0..now) {
+                signsInAt = -1
+                if (!signedIn) signs(true)
+            }
             if (backAt in 0..now) {
                 backAt = -1
                 memoryTo = songMs
@@ -4866,6 +4962,10 @@ class PlaybackServiceReviewTest {
     @Test fun sequence73() = sequence(73)
     @Test fun sequence376() = sequence(376)
     @Test fun sequence1031() = sequence(1_031)
+
+    /** And these: Soloist that starts over with nothing playing, in a call or before a Play. */
+    @Test fun sequence28() = sequence(28)
+    @Test fun sequence1153() = sequence(1_153)
 
     @Test fun pcSequence1() = pcSequence(1)
     @Test fun pcSequence2() = pcSequence(2)
