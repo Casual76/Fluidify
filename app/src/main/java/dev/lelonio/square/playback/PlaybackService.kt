@@ -695,8 +695,7 @@ class PlaybackService : MediaLibraryService() {
         // queue belongs to the service, and this has to work with no screen on.
         scope.launch {
             dev.lelonio.square.data.RemoteConnect.here.collect { here ->
-                val ticket = accountLifecycle.generation
-                accountLifecycle.runCurrent(ticket) { adoptRemoteQueue(here) }
+                adoptRemoteQueue(here, accountLifecycle.generation)
             }
         }
 
@@ -706,20 +705,7 @@ class PlaybackService : MediaLibraryService() {
         // controller read the player and nothing else, so without this they
         // showed a stopped app while the account was playing in the next room.
         scope.launch {
-            dev.lelonio.square.data.RemoteConnect.projection.collect { projection ->
-                val ticket = accountLifecycle.generation
-                accountLifecycle.runCurrent(ticket) {
-                    val permit = projection.permit
-                    if (permit == null) { librespot?.showRemote(null); return@runCurrent }
-                    try {
-                        permit.check()
-                        val described = projection.playback?.let { describeRemote(it, permit) }
-                        accountLifecycle.requireCurrent(ticket)
-                        permit.admit { librespot?.showRemote(described, projection.queue) }
-                        if (projection.playback != null) describeRemoteQueue(projection.queue, permit)
-                    } catch (_: SpotifyNetworkPolicy.Offline) { /* A retired projection never resumes. */ }
-                }
-            }
+            dev.lelonio.square.data.RemoteConnect.projection.collect { showElsewhere(it, accountLifecycle.generation) }
         }
 
         // Staying in the account's device list, without being asked.
@@ -1433,8 +1419,18 @@ class PlaybackService : MediaLibraryService() {
     /** Since music was last heard from Soloist with a network there, there has been none for a while. */
     private var soloistSawNoNetwork = false
 
+    /** The network was lost since the last look of [watchSoloist], which may find it there again and think nothing of it. */
+    private var networkBlinked = false
+
     /** Asks the account who has the music now ([AccountWord]). A field for the tests. */
     private var accountAnew: suspend () -> Boolean = { AccountWord.anew() }
+
+    /** A list, and songs by name, as Spotify has them; and what the engine says it plays. Fields for the tests. */
+    private var songsOf: suspend (String) -> List<CatalogTrack> = { uri -> container.activeBackend.tracksOf(uri) }
+    private var songsNamed: suspend (List<String>, SpotifyNetworkPolicy.Permit?) -> List<CatalogTrack> = { uris, permit ->
+        if (permit == null) dev.lelonio.square.data.Catalog.tracks(uris) else dev.lelonio.square.data.Catalog.tracks(uris, permit)
+    }
+    private var engineSays: () -> String = { NativeBridge.playingHere() }
 
     /** When the account last answered that question, and the question on its way. */
     private var accountSaidAt = 0L
@@ -1488,8 +1484,9 @@ class PlaybackService : MediaLibraryService() {
                 val copy = soloistLink.trackKind(uri) == TrackKind.DOWNLOADED
                 val wantsCopy = copy && !soloistLink.canStreamDownload()
                 val heard = soloistLink.audioWriteRevision
-                if (!network) soloistSawNoNetwork = true
+                if (!network || networkBlinked) soloistSawNoNetwork = true
                 else if (heard != written) soloistSawNoNetwork = false
+                networkBlinked = false
                 if (heard != written || !network) gapAt = android.os.SystemClock.elapsedRealtime()
                 written = heard
                 if (uri != song) {
@@ -1592,9 +1589,10 @@ class PlaybackService : MediaLibraryService() {
      * minutes, or the music would not start again before somebody turned the
      * screen on; once for each wait, not for each try, which on a network that
      * lets nothing through kept it awake for good (A-12). And it has an end
-     * ([NetworkWait.LIMIT_MS]).
+     * ([NetworkWait.LIMIT_MS]), past which even music that does come is late.
      */
     private fun noteWaiting() {
+        if (endOverdueWait()) return
         val front = player
         val wanted = when (front) {
             is SoloistPlayer -> front.playbackRequested && !front.awaitingFocusResume
@@ -1611,7 +1609,7 @@ class PlaybackService : MediaLibraryService() {
             is SoloistPlayer -> soloistLink.soloist.audioBridge.quietMs < SoloistSilence.DRY_MS
             else -> front.isPlaying
         }
-        // A call or an alarm holds the music, and not its hour (A2-11).
+        // A call or an alarm holds the music, and not the time of its wait (A2-11).
         val interrupted = when (front) {
             is SoloistPlayer -> front.awaitingFocusResume
             is LibrespotPlayer -> front.awaitingFocusResume
@@ -1642,12 +1640,13 @@ class PlaybackService : MediaLibraryService() {
     private var waitingSince = 0L
     private var waitEnd: Job? = null
 
+    /** The phone may sleep before the end ([WAIT_AWAKE_MS]), and a delay stands still while it does: looked at every
+     * second it is awake, the wait ends, and says how, as soon as somebody turns the screen on. */
     private fun beginWait() {
         waitingSince = android.os.SystemClock.elapsedRealtime()
         stayAwake(WAIT_AWAKE_MS)
         waitEnd = scope.launch {
-            delay(NetworkWait.LIMIT_MS)
-            endOverdueWait()
+            while (!endOverdueWait()) delay(WAIT_LOOK_MS)
         }
     }
 
@@ -1666,6 +1665,7 @@ class PlaybackService : MediaLibraryService() {
         if (!waitIsOver()) return false
         android.util.Log.i(TAG, "no music for ${NetworkWait.LIMIT_MS / 60_000} minutes: it is not waited for any longer")
         val missing = NetworkWait.missing.value ?: missingNow()
+        endWait()
         pauseApplicationPlayer()
         gaveUp = GaveUp(player.currentMediaItem?.mediaId, missing)
         noteWaiting()
@@ -2086,9 +2086,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun bindAccountCallbacks(engine: LibrespotPlayer, ticket: Long) {
-        engine.onUnknownTrack = { uri -> scope.launch {
-            accountLifecycle.runCurrent(ticket) { adoptPlayingTrack(uri) }
-        } }
+        engine.onUnknownTrack = { uri -> scope.launch { adoptPlayingTrack(uri, ticket) } }
         // Parked behind a file or a video, it may still be started from a PC (R-1).
         engine.onEnginePlaying = { uri ->
             phoneVolume.onPlaying()
@@ -2103,7 +2101,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         engine.onWaitingForSong = ::noteWaiting
-        engine.waitIsOver = ::waitIsOver
+        engine.waitIsOver = ::endOverdueWait
         engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
@@ -2131,7 +2129,9 @@ class PlaybackService : MediaLibraryService() {
         ) return
         android.util.Log.i(TAG, "the engine was started from another device: it comes to the front")
         swapPlayerOwned(PlayerKind.SPOTIFY, restore = false)
-        if (queue?.items.orEmpty().none { it.uri == uri }) adoptPlayingTrack(uri)
+        // On its own: it reads, and this holds the account's lock.
+        val ticket = accountLifecycle.generation
+        if (queue?.items.orEmpty().none { it.uri == uri }) scope.launch { adoptPlayingTrack(uri, ticket) }
     }
 
     /** The service owns this even while bound and while Spotify is parked. */
@@ -2466,6 +2466,22 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * What plays on another device, on this one's player. What has to be read
+     * for it is read with the account's lock open, as in [adoptPlayingTrack].
+     */
+    private suspend fun showElsewhere(projection: RemoteConnect.Projection, ticket: Long) {
+        val permit = projection.permit
+        if (permit == null) return accountLifecycle.runCurrent(ticket) { librespot?.showRemote(null) }
+        if (!accountLifecycle.current(ticket)) return
+        try {
+            permit.check()
+            val described = projection.playback?.let { describeRemote(it, permit, ticket) }
+            accountLifecycle.runCurrent(ticket) { permit.admit { librespot?.showRemote(described, projection.queue) } }
+            if (projection.playback != null) describeRemoteQueue(projection.queue, permit, ticket)
+        } catch (_: SpotifyNetworkPolicy.Offline) { /* A retired projection never resumes. */ }
+    }
+
+    /**
      * Fills in what the other device did not say about its track.
      *
      * Whether a client publishes a title and an artist beside the uri is up to
@@ -2475,10 +2491,11 @@ class PlaybackService : MediaLibraryService() {
      */
     private suspend fun describeRemote(
         playback: dev.lelonio.square.data.RemotePlayback,
-        permit: SpotifyNetworkPolicy.Permit = SpotifyNetworkPolicy.capture(),
+        permit: SpotifyNetworkPolicy.Permit,
+        ticket: Long,
     ): dev.lelonio.square.data.RemotePlayback {
         if (playback.title.isNotEmpty() && playback.artist.isNotEmpty()) return playback
-        val track = runCatching { dev.lelonio.square.data.Catalog.tracks(listOf(playback.uri), permit).firstOrNull() }
+        val track = runCatching { songsNamed(listOf(playback.uri), permit).firstOrNull() }
             .onFailure { android.util.Log.w(TAG, "cannot read remote track: ${it.javaClass.simpleName}") }
             .getOrNull() ?: return playback
 
@@ -2491,7 +2508,7 @@ class PlaybackService : MediaLibraryService() {
         // Kept there rather than here: every part of the app reads that state,
         // and the next cluster update rebuilds it from what the other device
         // published, which is what left this out in the first place.
-        permit.admit { dev.lelonio.square.data.RemoteConnect.describe(filled) }
+        if (accountLifecycle.current(ticket)) permit.admit { dev.lelonio.square.data.RemoteConnect.describe(filled) }
         return filled
     }
 
@@ -2518,7 +2535,8 @@ class PlaybackService : MediaLibraryService() {
      * into RemoteConnect, which redraws the queue from it.
      */
     private suspend fun describeRemoteQueue(queue: dev.lelonio.square.data.RemoteQueue,
-        permit: SpotifyNetworkPolicy.Permit = SpotifyNetworkPolicy.capture()) {
+        permit: SpotifyNetworkPolicy.Permit, ticket: Long) {
+        if (!accountLifecycle.current(ticket)) return
         permit.check()
         val missing = queue.items
             .filter { it.title.isEmpty() && it.uri.startsWith("spotify:track:") }
@@ -2528,10 +2546,10 @@ class PlaybackService : MediaLibraryService() {
         if (missing.isEmpty()) return
         describedQueue += missing
         describedQueue.trim()
-        val tracks = runCatching { dev.lelonio.square.data.Catalog.tracks(missing, permit) }
+        val tracks = runCatching { songsNamed(missing, permit) }
             .onFailure { android.util.Log.w(TAG, "cannot read the other device's queue: $it") }
             .getOrDefault(emptyList())
-        if (tracks.isEmpty()) return
+        if (tracks.isEmpty() || !accountLifecycle.current(ticket)) return
         permit.check()
         permit.admit { dev.lelonio.square.data.RemoteConnect.describeQueue(
             tracks.map { track ->
@@ -2556,42 +2574,53 @@ class PlaybackService : MediaLibraryService() {
      * Only when this side does not already know the track: playing from Square
      * puts it in the queue first, and re-resolving the context then would throw
      * away the order the listener is looking at.
+     *
+     * Read with the account's lock open: see [adoptPlayingTrack].
      */
-    private suspend fun adoptRemoteQueue(here: dev.lelonio.square.data.RemotePlayback?) {
-        val engine = librespot ?: return
+    private suspend fun adoptRemoteQueue(here: dev.lelonio.square.data.RemotePlayback?, ticket: Long) {
         if (here == null || here.uri.isEmpty()) return
-        if (queue?.items.orEmpty().any { it.uri == here.uri }) return
-
-        val key = "${here.contextUri}|${here.uri}"
-        if (adoptedContext == key) return
-        adoptedContext = key
+        var adopting: LibrespotPlayer? = null
+        accountLifecycle.runCurrent(ticket) {
+            if (queue?.items.orEmpty().any { it.uri == here.uri }) return@runCurrent
+            val key = "${here.contextUri}|${here.uri}"
+            if (librespot == null || adoptedContext == key) return@runCurrent
+            adoptedContext = key
+            adopting = librespot
+        }
+        val engine = adopting ?: return
 
         val tracks = runCatching {
-            container.activeBackend.tracksOf(here.realContext ?: here.uri)
+            songsOf(here.realContext ?: here.uri)
         }
             .onFailure { android.util.Log.w(TAG, "handed a queue we cannot read: $it") }
             .getOrDefault(emptyList())
 
         val index = tracks.indexOfFirst { it.uri == here.uri }
         if (tracks.isEmpty()) return
-        // A long context takes seconds to read, and an answer about a track the
-        // engine has already left behind would drag the screen back to it; see
-        // adoptPlayingTrack.
-        val playing = engineUri()
-        if (playing.isNotEmpty() && playing != here.uri) {
-            android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
-            return
-        }
+        accountLifecycle.runCurrent(ticket) {
+            if (librespot !== engine) return@runCurrent
+            // A long context takes seconds to read, and an answer about a track the
+            // engine has already left behind would drag the screen back to it; see
+            // adoptPlayingTrack.
+            val playing = engineUri()
+            if (playing.isNotEmpty() && playing != here.uri) {
+                android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
+                return@runCurrent
+            }
 
-        engine.adopt(
-            tracks = tracks.map(::toQueueTrack),
-            index = index.coerceAtLeast(0),
-            positionMs = here.positionMs,
-            contextUri = here.realContext,
-            contextLabel = "",
-            playing = here.playing,
-        )
+            engine.adopt(
+                tracks = tracks.map(::toQueueTrack),
+                index = index.coerceAtLeast(0),
+                positionMs = here.positionMs,
+                contextUri = here.realContext,
+                contextLabel = "",
+                playing = here.playing,
+            )
+        }
     }
+
+    /** The last song [adoptPlayingTrack] began to read the list of: an older one that comes later is not taken. */
+    private var adoption = 0L
 
     /**
      * Puts the queue behind a track another client started here.
@@ -2602,23 +2631,35 @@ class PlaybackService : MediaLibraryService() {
      * account does not describe a device to that device. The Connect state the
      * engine publishes is the one place the answer exists, so it is asked
      * directly, and what comes back is resolved the same way a handover is.
+     *
+     * The account's lock is held to begin and to take the list, never while it
+     * is read: over a network that brings nothing that is half a minute for
+     * each of three reads, and Soloist, a file, a video and the way out of the
+     * account waited for them (REV-LETTORE-3, 22/12). So whatever may have
+     * changed meanwhile is looked at again: the account, the player, the song.
      */
-    private suspend fun adoptPlayingTrack(uri: String) {
-        val engine = librespot ?: return
-
-        val here = withContext(Dispatchers.IO) {
-            runCatching { org.json.JSONObject(NativeBridge.playingHere()) }
-                .onFailure { android.util.Log.w(TAG, "cannot read what we play: $it") }
-                .getOrNull()
+    private suspend fun adoptPlayingTrack(uri: String, ticket: Long) {
+        var adopting: LibrespotPlayer? = null
+        var here: org.json.JSONObject? = null
+        var awaited = false
+        var reading = 0L
+        accountLifecycle.runCurrent(ticket) {
+            val engine = librespot ?: return@runCurrent
+            here = withContext(Dispatchers.IO) {
+                runCatching { org.json.JSONObject(engineSays()) }
+                    .onFailure { android.util.Log.w(TAG, "cannot read what we play: $it") }
+                    .getOrNull()
+            }
+            // A song that did not load, and is being asked for again: whatever came of it before (C-6).
+            awaited = engine.awaitedOutside == uri
+            val key = "${here?.optString("contextUri").orEmpty()}|$uri"
+            if (adoptedContext == key && !awaited) return@runCurrent
+            adoptedContext = key
+            reading = ++adoption
+            adopting = engine
         }
-        val contextUri = here?.optString("contextUri").orEmpty()
-        val source = dev.lelonio.square.data.playableContext(contextUri)
-
-        // A song that did not load, and is being asked for again: whatever came of it before (C-6).
-        val awaited = engine.awaitedOutside == uri
-        val key = "$contextUri|$uri"
-        if (adoptedContext == key && !awaited) return
-        adoptedContext = key
+        val engine = adopting ?: return
+        val source = dev.lelonio.square.data.playableContext(here?.optString("contextUri").orEmpty())
 
         // The context first, because it is the whole list in its own order: a
         // playlist read this way comes back complete, while what the account
@@ -2627,7 +2668,7 @@ class PlaybackService : MediaLibraryService() {
             emptyList()
         } else {
             withContext(Dispatchers.IO) {
-                runCatching { container.activeBackend.tracksOf(source) }
+                runCatching { songsOf(source) }
                     .onFailure { android.util.Log.w(TAG, "cannot read context: ${it.javaClass.simpleName}") }
                     .getOrDefault(emptyList())
             }
@@ -2644,13 +2685,13 @@ class PlaybackService : MediaLibraryService() {
                 for (i in 0 until (array?.length() ?: 0)) add(array!!.getString(i))
             }
             tracks = withContext(Dispatchers.IO) {
-                runCatching { dev.lelonio.square.data.Catalog.tracks(queued) }
+                runCatching { songsNamed(queued, null) }
                     .onFailure { android.util.Log.w(TAG, "cannot read the engine's queue: $it") }
                     .getOrDefault(emptyList())
             }
             // The engine may have lost its queue with the session. The song is still the one that is awaited.
             if (awaited && tracks.none { it.uri == uri }) tracks = withContext(Dispatchers.IO) {
-                runCatching { dev.lelonio.square.data.Catalog.tracks(listOf(uri)) }.getOrDefault(emptyList())
+                runCatching { songsNamed(listOf(uri), null) }.getOrDefault(emptyList())
             }
             android.util.Log.i(TAG, "adopting ${tracks.size} tracks from the engine itself")
         } else {
@@ -2659,27 +2700,30 @@ class PlaybackService : MediaLibraryService() {
 
         val index = tracks.indexOfFirst { it.uri == uri }
         if (index < 0) return
-        // Resolving a long context takes seconds, and in those seconds the
-        // listener can have moved on: an answer about a track that is no longer
-        // playing would put the screen somewhere the engine has already left.
-        if (if (awaited) engine.awaitedOutside != uri else engineUri() != uri) {
-            android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
-            return
-        }
+        accountLifecycle.runCurrent(ticket) {
+            if (librespot !== engine || reading != adoption) return@runCurrent
+            // Resolving a long context takes seconds, and in those seconds the
+            // listener can have moved on: an answer about a track that is no longer
+            // playing would put the screen somewhere the engine has already left.
+            if (if (awaited) engine.awaitedOutside != uri else engineUri() != uri) {
+                android.util.Log.i(TAG, "track is over by now, leaving the queue alone")
+                return@runCurrent
+            }
 
-        engine.adopt(
-            tracks = tracks.map(::toQueueTrack),
-            index = index,
-            positionMs = 0L,
-            contextUri = source,
-            contextLabel = "",
-            playing = true,
-        )
+            engine.adopt(
+                tracks = tracks.map(::toQueueTrack),
+                index = index,
+                positionMs = 0L,
+                contextUri = source,
+                contextLabel = "",
+                playing = true,
+            )
+        }
     }
 
     /** What the engine says it is playing this instant. */
     private suspend fun engineUri(): String = withContext(Dispatchers.IO) {
-        runCatching { org.json.JSONObject(NativeBridge.playingHere()).optString("trackUri") }
+        runCatching { org.json.JSONObject(engineSays()).optString("trackUri") }
             .getOrDefault("")
     }
 
@@ -3059,6 +3103,7 @@ class PlaybackService : MediaLibraryService() {
         if (networkWorks == works) return
         networkWorks = works
         scope.launch {
+            if (!works) networkBlinked = true
             if (works && !endOverdueWait() && NetworkWait.missing.value != null) stayAwake(BACK_AWAKE_MS)
             if (works) librespot?.retryFailedLoad()
             noteWaiting()
@@ -3616,6 +3661,7 @@ class PlaybackService : MediaLibraryService() {
         /** How long the phone stays awake waiting for a network, and once there is one again. */
         private const val WAIT_AWAKE_MS = 10 * 60_000L
         private const val BACK_AWAKE_MS = 60_000L
+        private const val WAIT_LOOK_MS = 1_000L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null

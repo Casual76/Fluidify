@@ -12,13 +12,13 @@ Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Solois
 |---|---|---|
 | La rete manca, Soloist ha ancora musica in memoria | Dopo 8 s si passava all'integrato, che il brano non l'aveva. Con il brano scaricato si cambiava **subito** | La musica va avanti finché esce suono. La rete da sola non basta più a cambiare lettore |
 | La memoria finisce, il brano è scaricato | — | Dopo 1,2 s di silenzio parte la copia sul telefono, dallo stesso punto. Se Android crede ancora al Wi-Fi, dopo 2,5 s. Resta lì fino alla fine del brano, anche se la rete torna |
-| La memoria finisce, il brano non è scaricato | Silenzio, e niente che riprendesse | Si aspetta, con «In attesa della rete», **al massimo un'ora**. Poi resta il brano con Play da premere |
+| La memoria finisce, il brano non è scaricato | Silenzio, e niente che riprendesse | Si aspetta, con «In attesa della rete», **al massimo 15 minuti**. Poi resta il brano con Play da premere |
 | **Il brano finisce** mentre la rete manca | Silenzio, con il successivo magari già sul telefono | Si passa al successivo da 0: la sua copia se c'è, altrimenti si aspetta lui |
 | La rete torna | Play non bastava | L'app chiede all'account chi ha la musica: se intanto suona un PC, resta al PC. Altrimenti Soloist ha 10 s per riprendere da solo, **6 se si era dichiarato fermo**. Se non ce la fa, lo stesso brano riparte con l'integrato dallo stesso punto, e Soloist si riavvia per il brano dopo |
 | Pausa e Play, una chiamata breve o le AirPods tolte e rimesse, **con musica ancora in memoria** | La musica ripartiva | Riparte subito dallo stesso punto, senza rete. Se in memoria non c'era niente, dopo 2 s si torna ad aspettare |
 | Nel frattempo hai messo in pausa o hai staccato le cuffie | — | Non riparte niente |
-| Nel frattempo è arrivata una chiamata o una sveglia | — | Finita quella si torna ad aspettare la rete. L'ora di attesa non ricomincia |
-| È passata un'ora | — | Resta il brano con Play, e la scritta «La rete non è tornata» finché non lo premi o cambi brano |
+| Nel frattempo è arrivata una chiamata o una sveglia | — | Finita quella si torna ad aspettare la rete. I 15 minuti non ricominciano, e il tempo della chiamata conta |
+| Sono passati 15 minuti | — | Resta il brano con Play, e la scritta «La rete non è tornata» finché non lo premi o cambi brano |
 | La qualità per Wi-Fi e dati è diversa | Soloist teneva la vecchia finché restava davanti | Il brano in corso finisce com'è. Il successivo lo suona l'integrato mentre Soloist si riavvia con la qualità nuova, e quello dopo ancora torna a Soloist. Vale nei due versi e anche con «ripeti uno» |
 
 **Come si riconosce che la musica è finita.** Soloist scrive il suono molte volte al secondo: se per 1,2 s non arriva niente, la memoria è vuota. Non c'è modo di saperlo prima, perché Soloist non dice quanta musica ha da parte: fra la fine e la copia si sente quindi un buco di circa un secondo e mezzo.
@@ -44,7 +44,7 @@ La decisione sta in una classe sola, senza Android: [NetworkWait.kt](../../../ap
 |---|---|---|---|---|
 | **R-1** Due musiche insieme | Un Play dal PC faceva suonare l'integrato sopra il file o il video | L'integrato viene davanti, il file si ferma, notifica e cuffie comandano quello che si sente. L'ultima parola di un brano appena messo da parte non conta (1,5 s) | `PlaybackService.bringEngineForward` | `musicSentFromThePcNeverSoundsOverALocalFile`, `theEchoOfTheSongJustParked…` |
 | **R-2** Scelta dall'orologio persa | Il comando andava al player che c'era | Prima si sceglie il player, poi si carica. «Fatto» solo se il player ha preso la lista. Vale per playlist, radio e «aggiungi alla coda» | `PlaybackSelection.kt`, `MediaBrowseTree.playList/enqueue`, `PhoneWearBridge` | `PlaybackSelectionTest` |
-| **R-3** Caricamento senza fine | Vedi sotto | Il brano riparte dal suo punto al ritorno della sessione o della rete, a Play, e comunque ogni tanto (30 s, poi sempre più di rado fino a 5 min, per un'ora al massimo). Mai dopo una pausa, mai se la musica è passata a un PC: prima lo si chiede all'account | `player.rs`, `LibrespotPlayer.onLoadFailed` | `playAfterAFailedLoad…`, `aSongThatCouldNotLoad…` (2), `aSongPausedWhile…`, Rust `a_song_that_only_did_not_load…` |
+| **R-3** Caricamento senza fine | Vedi sotto | Il brano riparte dal suo punto al ritorno della sessione o della rete, a Play, e comunque ogni tanto (30 s, poi sempre più di rado fino a 5 min, per 15 minuti al massimo). Mai dopo una pausa, mai se la musica è passata a un PC: prima lo si chiede all'account | `player.rs`, `LibrespotPlayer.onLoadFailed` | `playAfterAFailedLoad…`, `aSongThatCouldNotLoad…` (2), `aSongPausedWhile…`, Rust `a_song_that_only_did_not_load…` |
 | **R-5** DNS vecchi | Scritti solo all'avvio di Soloist | Riscritti a ogni cambio di rete, con file nuovo e rinomina; anche quando i DNS arrivano dopo la rete. Se Soloist resta muto con la rete presente si riavvia | `SoloistRuntime.writeResolver`, `SoloistEngine.checkQuality`, `SoloistLink.onNetwork` | `aNetworkChangeRewritesTheNameServers`, `other name servers come as another file…` |
 | **R-6** Galleria | 8 s e via | Vedi la sezione sopra | `NetworkWait.kt`, `PlaybackService.watchSoloist`, `SoloistLink.refresh` | la sequenza, `SoloistSilenceTest` (9) |
 | **R-7** Tocco perso | Comandi non offerti, Android li scartava in silenzio | Brano, lista, riga della coda, Play e pausa restano validi e partono quando il canale torna. File e scaricati vanno subito al loro player. Dopo 8 s senza canale il brano lo suona l'integrato. Dopo 15 s Soloist si riavvia, se non sta suonando | `SoloistPlayer` (`CHOICE_COMMANDS`, `awaitChannel`), `SoloistEngine.watchReconnect` | `aSongChosenWhileReconnecting…` (2), `aPauseWhileReconnecting…`, `aRowOfTheQueue…`, `aChannelThatStaysDown…` |
@@ -108,7 +108,7 @@ La decisione sta in una classe sola, senza Android: [NetworkWait.kt](../../../ap
 | **A-16** Soloist riavviato senza rete | Un tentativo al minuto, a vuoto | Il riavvio aspetta la rete | `SoloistEngine.restartSilent` | `aSoloistGoneSilentStartsOver…` |
 | **A-17** Timer «a fine brano» e lista nuova | Poteva fermare il brano appena scelto | Una scelta azzera il segno | `SoloistPlayer.clearSelection` | `onlyASongThatComesByItself…` |
 
-**Il limite di un'ora** sta in un punto solo, `NetworkWait.LIMIT_MS`, e vale anche se il telefono ha dormito nel frattempo (`afterAnHour…` per i due lettori, `aPhoneThatSlept…`).
+**Il limite di 15 minuti** (scelta di Alessio; prima era un'ora) sta in un punto solo, `NetworkWait.LIMIT_MS`, e vale anche se il telefono ha dormito nel frattempo (`afterAQuarterOfAnHour…` per i due lettori, `aPhoneThatSlept…`). Vedi [Quindici minuti di attesa](#quindici-minuti-di-attesa-2212).
 
 **Togliere e spostare (R-7)** ora non si possono mentre Soloist si ricollega: il comando non parte, così la riga non salta avanti e indietro (`aQueueThatRefusesEdits…`). Media3 ha un comando solo per aggiungere, togliere e spostare: spegnerlo avrebbe spento anche aggiungere. Per questo il blocco sta nella coda dell'app (`DisplayedPlaybackQueue`), e il gesto si può ancora cominciare: disegnarlo spento tocca a `ui/player`, dell'altro ramo, con `SoloistFront.refusesEdits()`.
 
@@ -159,7 +159,7 @@ Le prove del motore Rust a volte cadevano senza motivo: una lasciava un segno su
 |---|---|---|---|---|
 | **A2-1** Pausa e Play senza rete | Silenzio, anche con il brano in memoria | A Soloist si chiede sempre. Si passa all'attesa solo se dopo 2 s non suona, o se ha lasciato andare il brano | `SoloistPlayer.beginResume` | `pauseAndPlayInTheGap…`, `playPressedTwice…`, `aShortCall…`, `theMusicInMemoryIsTakenUp…`, `playInTheGapWithNothing…` |
 | **A2-2** Soloist riprende da solo a fine brano | Musica che suona, schermo fermo sul successivo | L'app toglie l'attesa e lo segue. Se nel frattempo la rete chiede un'altra qualità, un brano che cambia passa all'integrato, come sempre. Le parole di stop si ignorano ancora. Una pausa premuta in quell'attesa arriva anche a Soloist | `SoloistPlayer.goesOnByItself` | `aSoloistThatGoesOn…`, `aSoloistThatGoesBack…`, `aPauseWhileTheNextSong…` |
-| **A2-3** Rete presente che non porta niente | Nessuna scritta e nessun limite | È un'attesa come le altre: «Il brano non si carica, riprovo», e un'ora | `PlaybackService.leavingUnanswered` | `aNetworkThatBringsNothingIsSaid…` |
+| **A2-3** Rete presente che non porta niente | Nessuna scritta e nessun limite | È un'attesa come le altre: «Il brano non si carica, riprovo», e lo stesso limite | `PlaybackService.leavingUnanswered` | `aNetworkThatBringsNothingIsSaid…` |
 | **A2-4** Soloist dice «niente» invece di «in pausa» | Preso per uno stop vero | Trattato allo stesso modo, a metà brano e alla fine | `SoloistPlayer.ranOut` | `anIdleOfItsOwn…`, `anIdleAtTheEnd…` |
 | **A2-5** «Non sono dentro» due volte | La musica in memoria si zittiva | La seconda parola non cambia niente. Pausa e Play arrivano a Soloist, e le sue parole arrivano all'app | `SoloistEngine.onAuth`, `send` | `beingOutSaidTwice…`, `theMusicInMemoryTakes…` |
 | **A2-6** Pausa dal PC durante un caricamento | La musica partiva lo stesso | Decide l'account, entro 2 s (vedi sopra). Un Play premuto qui nel frattempo vince | `SoloistPlayer.stopInDoubt`, `PlaybackService.settleStop` | `aPauseFromAPcWhile…`, `aPlayPressedHere…`, `aStopTheAccountIsSlow…`, `aStopAfterTheNetwork…` |
@@ -167,11 +167,11 @@ Le prove del motore Rust a volte cadevano senza motivo: una lasciava un segno su
 | **A2-8** Account lento, con l'integrato | Altri 30 s di silenzio | La risposta in ritardo vale: si carica appena arriva | `LibrespotPlayer` (`wordAwaited`) | `anAnswerThatComesLate…` (2) |
 | **A2-9** Lista del PC in casuale | Dal successivo si andava nell'ordine della playlist | Gli stessi brani nello stesso ordine, e il casuale resta acceso | `SoloistPlayer.goToAwaitedSong` | `aShuffledListFromAPc…`, `aListFromAPc…` |
 | **A2-10** «Finito» a 5 s dalla fine | Si perdevano quei secondi | Nel buco vale solo a 2 s, e meno per i brani cortissimi | `SoloistPlayer.heardOut` | `aSongSecondsFromItsEnd…` |
-| **A2-11** L'ora ripartiva dopo ogni chiamata | — | Una chiamata ferma la musica, non l'ora | `PlaybackService.noteWaiting` | `aCallDoesNotGive…` |
+| **A2-11** Il tempo dell'attesa ripartiva dopo ogni chiamata | — | Una chiamata ferma la musica, non il tempo dell'attesa | `PlaybackService.noteWaiting` | `aCallDoesNotBeginTheWaitAnew` |
 | **A2-12** Copia che parte mentre Soloist riprende | Il silenzio si contava dal Play | Si conta da quando la ripresa è finita | `SoloistSilence` | `theTimeASongTakes…` |
 | **A2-13** Avanti con la rete lenta | Ripartiva la copia del brano lasciato | Si guarda il brano chiesto. Se la musica va avanti più di 3 s dopo il tocco, Soloist non l'ha preso e non conta più | `SoloistPlayer.stepAwaited` | `aStepSoloistDoesNot…`, `aStepLongForgotten…` |
 | **A2-14** Artista perso durante l'attesa | — | È anche nel sottotitolo | `withStatus` nei due lettori | dentro le prove di A2-1 e A2-3 |
-| **Fine dell'ora** | Play senza spiegazione | «La rete non è tornata», o «Il brano non si è caricato», dove prima c'era la scritta dell'attesa | `PlaybackService.waitWords`, due stringhe nuove in otto lingue | `afterAnHourSoloist…`, `aNetworkThatBringsNothingIsSaid…` |
+| **Fine dell'attesa** | Play senza spiegazione | «La rete non è tornata», o «Il brano non si è caricato», dove prima c'era la scritta dell'attesa | `PlaybackService.waitWords`, due stringhe nuove in otto lingue | `afterAQuarterOfAnHourSoloist…`, `aNetworkThatBringsNothingIsSaid…` |
 
 **`pulse.c` è nel repository** (`soloist/runtime/c/pulse.c`): avevo scritto al coordinatore che i sorgenti di `libsqpulse` non c'erano, ed era sbagliato. Il revisore ha letto lì l'ordine dei comandi: dopo un salto non resta mai muto.
 
@@ -192,12 +192,12 @@ Quelle del revisore, più quattro chieste dopo. «Coperta» vuol dire che una pr
 | A finisce nel buco, B no | Aspetta B, e lo fa partire | `aSongThatEndsInTheGapWaits…` |
 | La stessa, e Soloist riprende da solo | L'app lo segue | `aSoloistThatGoesOn…`, `…GoesBack…` |
 | Wi-Fi morto, brano scaricato | Copia dopo 2,5 s | `onADeadWifi…` |
-| Wi-Fi morto, brano non scaricato | Aspetta, con la scritta e l'ora | `aNetworkThatBringsNothingIsSaid…`, `aStopOfItsOwn…`, `anIdleOfItsOwn…` |
+| Wi-Fi morto, brano non scaricato | Aspetta, con la scritta e lo stesso limite | `aNetworkThatBringsNothingIsSaid…`, `aStopOfItsOwn…`, `anIdleOfItsOwn…` |
 | Attesa: pausa, cuffie staccate, un'altra app che prende l'audio per sempre | Non riparte niente | `aPauseWhileSoloistBuffers…`, `aPauseAfterSoloist…` (2), `theHeadsetPulledOut…`, `anotherAppsMusic…` |
 | Attesa: più interruzioni di fila, poi la rete | Riprende | `oneInterruptionAfterAnother…` |
 | Attesa: la rete torna durante la chiamata | Riprende dopo la chiamata | `aNetworkBackDuringTheCall…` |
 | Attesa, e la musica passa al PC | Resta al PC | `aSoloistThatWaited…`, `aSongThatWaited…` |
-| Attesa oltre un'ora, anche dormendo | Resta Play, con la frase | `afterAnHour…`, `aPhoneThatSlept…` |
+| Attesa oltre 15 minuti, anche dormendo | Resta Play, con la frase | `afterAQuarterOfAnHour…`, `aPhoneThatSlept…`, `aPhoneWoken…` |
 | Ripeti uno, Wi-Fi verso dati e ritorno | Al giro dopo torna Soloist | `aSongOnRepeatGoesBack…` |
 | Video: PC verso Soloist, rete persa, fine | Si torna al brano, una modalità sola accesa | `musicSentToSoloistOverAVideo…`, `aVideoThatCannotGoOn…`, `theEndOfAVideo…` |
 | Timer e notifica insieme, poi Play | Volume intero | `EngineLevelTest` (la classe da sola: che timer e notifica la usino è letto nel codice) |
@@ -213,7 +213,7 @@ Nel codice delle AirPods, ora unito, un comando della persona si riconosce perch
 | Il brano passa da Soloist all'integrato, o alla copia | `swapPlayerOwned`, che carica il lettore nuovo prima di darlo alla sessione |
 | L'integrato, quando torna la rete o risponde l'account | `LibrespotPlayer.retryFailedLoad` e `loadAgain`, tutto dentro al lettore |
 | Il brano dopo un video che non può andare avanti | `leaveVideoOwned`: `player.play()` o `playWhenReady` sul lettore vero |
-| La pausa a fine ora e quella dei timer | `pauseApplicationPlayer()`, che è già segnata come dell'app |
+| La pausa a fine attesa e quella dei timer | `pauseApplicationPlayer()`, che è già segnata come dell'app |
 
 Nessuna firma usata da `airpods/` è cambiata in questo giro.
 
@@ -257,6 +257,100 @@ Nel progetto ne restano 28 fisse: 45 secondi in tutto. Sette di quelle cadevano 
 2. **L'eco del volume dopo un cambio di uscita** (sequenze 41, 211 e 918, solo a volte). Volume mosso e cuffie infilate nello stesso istante: la conferma del volume di prima sembrava una richiesta, e poteva alzare le cuffie di due passi. Prova: `what was told for the output before…` in `SoloistPcmTest`.
 
 **Che cosa il banco non vede:** un Avanti che Soloist non prende (D-7) e i guasti dell'integrato, che qui obbedisce sempre. Mentre un Avanti chiesto all'account resta appeso su una rete morta, il brano di prima continua a sentirsi: è così anche prima di questo ramo, e il banco non lo conta.
+
+## Quindici minuti di attesa (22/12)
+
+Alessio ha scelto 15 minuti al posto di un'ora. Il numero sta in un punto solo e vale per tutti e due i lettori, anche quando si vorrebbe lasciare Soloist ma l'account non risponde. L'ora delle pause delle AirPods e i dieci minuti dell'orologio sono altre cose, e restano.
+
+| Altro tempo | Regge? | Prova |
+|---|---|---|
+| **Il telefono dorme.** Resta sveglio 10 minuti, l'attesa ne dura 15 | Soloist sì. **L'integrato no**, vedi sotto | `aPhoneThatSlept…` (2), `aPhoneWokenByTheNetwork…` (2), `aPhoneWokenByTheSession…`, `aSongThatComesAfterTheEnd…` |
+| **Chiamata o sveglia in mezzo** (A2-11) | Sì. Se finisce dopo i 15 minuti non riparte niente, anche se la rete è tornata durante la chiamata | `aCallDoesNotBeginTheWaitAnew`, `aCallThatOutlastsTheWait…` (2), `norWithTheNetworkBack…` |
+| **Riprove dell'integrato** (30 s, poi fino a 5 minuti) | Sì. L'ultima viene prima del limite, e una risposta dell'account arrivata dopo non carica niente | `noTryComesAfterTheEnd…`, `anAnswerThatComesAfterTheEnd…` |
+| **Rete presente che non porta niente** | Sì, stesso limite | `aNetworkThatBringsNothingIsSaidAndHasItsEnd` |
+
+**Che cosa non reggeva.** Con l'integrato, il timer della fine sta fermo mentre il telefono dorme. Il difetto c'era già con un'ora; con un'attesa di 15 minuti e il sonno possibile dopo 10 diventava normale. Tre effetti, tutti corretti:
+
+1. Accendendo lo schermo si leggeva ancora «In attesa della rete», anche per minuti. Ora, a telefono sveglio, si guarda l'ora ogni secondo.
+2. Se a svegliarlo era il ritorno della sessione, la musica non ripartiva ma la frase finale non compariva.
+3. Se il brano chiesto prima arrivava dopo il limite, **partiva da solo**, anche ore dopo. Ora si ferma.
+
+Il blocco che tiene sveglio il telefono resta di 10 minuti: fra 10 e 15 può svegliarlo il ritorno della rete, ma se succede e quanto ci mette lo dice solo il telefono (punto 16).
+
+**Due conseguenze da sapere:**
+
+- **Un Avanti a mano durante l'attesa non fa ripartire i 15 minuti.** L'attesa va dall'ultima musica sentita. Premuto al quattordicesimo minuto, il brano nuovo si aspetta un minuto solo, poi serve Play. Con Pausa e Play, invece, si ricomincia da capo. Era così anche con un'ora, ma ora capita più spesso.
+- **Se il limite scade durante una chiamata e intanto la rete è tornata**, la frase è «Il brano non si è caricato».
+
+## Dopo la terza revisione del lettore (22/12)
+
+Da [REV-LETTORE-3](../revisioni/APP-21-12/REV-LETTORE-3.md), tre punti per la riproduzione.
+
+### L-1 · Pausa mentre l'integrato non ha il brano
+
+**Prima:** senza rete, col brano dopo non caricato, il tasto restava su Pausa per sempre. Ogni tocco era un'altra Pausa, e la musica non ripartiva più da lì nemmeno con la rete. **Adesso** il tasto passa a Play subito, la scritta dell'attesa sparisce, e il tocco dopo richiede il brano.
+
+**Perché.** L'app aspettava che il motore confermasse la pausa. Il motore la conferma solo per la musica che ha: di un brano che sta caricando, che non ha potuto caricare o che è finito non dice niente (`player.rs`, `handle_pause`). Ora, in quegli stati, è il lettore a dirlo (`LibrespotPlayer.setPlaybackIntent`). Se invece il motore suona ancora il brano di prima, si aspetta lui, come sempre.
+
+| Quando il motore tace | Prima | Prova |
+|---|---|---|
+| Brano non caricato | Tasto bloccato | `aPauseWhileTheSongCannotLoad…` |
+| Brano che sta ancora provando, e poi non si carica o è rifiutato | Tasto bloccato, e «In attesa della rete» anche in pausa | `aPauseWhileTheSongIsLoading…`, `aSongThatFailsAfterThePause…`, `aSongRefusedAfterThePause…` |
+| Pausa nell'attimo fra due brani | Tasto bloccato | `aPauseBetweenTwoSongs…` |
+| Brano scelto da Spotify a fine lista | Tasto bloccato | `aPauseWhileSpotifysSongIsAwaited…` |
+| Lista nuova in arrivo | Tasto bloccato se poi non si caricava | `aPauseWhileTheQueueIsOnItsWay…` |
+| Brano avviato da un PC, Pausa mentre se ne legge la lista | Arrivata la lista, il tasto tornava su Pausa a musica ferma | `aPauseWhileTheListOfAPcsSongIsRead…` |
+| **Cuffie tolte**, o un'altra app che prende l'audio | Tasto bloccato: passano da un'altra strada, che il revisore non aveva guardato | `headphonesTakenOff…`, `anotherAppsMusic…` |
+| Chiamata durante il caricamento | Il tasto restava su Pausa durante la chiamata | `aCallWhileTheSongIsLoading…` |
+| Ultimo brano dell'account ripreso qui senza rete | Tasto bloccato, e il tempo che andava avanti | `aPauseWhileTheAccountsSongIsTakenHere…` |
+| Motore vuoto | Andava già bene | `aPauseAfterAPlayOnAnEmptyEngine…` |
+| **Orologio** | Stesso lettore, stesso difetto, stessa correzione | `aPauseWhileTheNextSongDoesNotLoad…` in `WatchPlaybackServiceTest` |
+
+**Strada delle AirPods.** Una loro pausa passa solo a musica pronta, e lì il motore risponde: non è cambiata. Cambia una cosa che vedono: durante una pausa o una chiamata a brano non caricato, il lettore ora si dice «in pausa» invece di «non si sa», come già con Soloist.
+
+Resta **L-4**, del ramo dei widget: a brano in pausa e non caricato il widget grande dice «Caricamento».
+
+### L-2 · Le 132 prove cadute insieme
+
+Una prova finiva mentre il servizio aveva in mano il blocco dell'account, che è di tutto il processo. Ora `release()` aspetta che sia libero. Se resta chiuso cade la prova colpevole, non le altre: l'ho verificato con una prova che lo tiene apposta.
+
+### Il blocco dell'account durante le letture di rete
+
+**Prima:** per mostrare la lista di un brano avviato da un PC il servizio leggeva da Spotify tenendo chiuso `accountLifecycle`. Con un Wi-Fi che non porta niente erano fino a 30 secondi per lettura, anche tre di fila: intanto aspettavano Soloist, un file, un video e l'uscita dall'account. **Adesso** il blocco si prende per cominciare e per applicare, mai mentre si legge. Prima di applicare si ricontrolla che account, lettore e brano siano gli stessi, e che non sia cominciata una lettura più nuova.
+
+Vale per i tre punti che leggevano così: lista di un brano avviato da un PC, lista della musica passata a questo telefono, nomi di quello che suona altrove. Due effetti in più: una lista lenta non fa più aspettare quella del brano dopo, e quella letta per un account da cui si è usciti non compare più.
+
+Prove: `aListThatDoesNotCome…`, `aSlowListDoesNotCover…`, `aListReadForAnAccountThatIsGone…`, `aListOfMusicHandedOver…`, `aNameThatDoesNotCome…`, `theListOfAPcsSong…`.
+
+**Resta:** il primo collegamento dopo l'accesso chiede ancora il permesso a Spotify col blocco chiuso (`connectEngineOwned`). Succede solo senza credenziali salvate, e lì non c'è ancora niente da far aspettare.
+
+### Le sequenze a caso, più severe
+
+Il motore finto dell'integrato ora si comporta come quello vero: ridice «carico» a ogni tentativo, poi «non disponibile», e tace quando tace il vero. Ci sono sequenze nuove tutte sull'integrato, con brani di 15 secondi: rete, chiamate, Avanti, cuffie tolte e soprattutto Pausa e Play **dal tasto**, toccato solo quando non dice quello che si vuole. Anche il Soloist finto è più vero: riavviato, non ha più il brano e rientra da solo.
+
+Controlli in più: una pausa si vede sul tasto entro tre secondi e senza la scritta dell'attesa; il tasto non dice «suona» se non suona niente, né il contrario.
+
+| Sequenze | Codice consegnato (`7c5a0a45`) | Codice di adesso |
+|---|---|---|
+| Con Soloist: 1–1200 | **573 cadute**: 487 silenzi, 15 volte il tasto bloccato, 71 interrotte perché a Soloist arrivava un brano di un'altra lista | **0** |
+| Le stesse, 40001–41500 | non provate | **0** |
+| Le stesse, 30001–31500, sul codice di un commit prima | non provate | **2** su 1500, spiegate qui sotto |
+| Con un PC di mezzo: 1–600 | 0 | **0** |
+| Solo integrato: 1–1000, e fino a 3000 sul codice di adesso | **229 cadute** su 1000: 199 volte il tasto bloccato, 30 silenzi | **0** su 3000 |
+
+I numeri del codice consegnato sono così alti perché il banco è più severo di quello di ieri: allora il Soloist riavviato teneva il suo brano e l'integrato obbediva sempre.
+
+**Hanno trovato altri due difetti, veri e corretti**, tutti e due con Soloist:
+
+1. **Soloist si riavvia mentre la musica è ferma.** Succede se cade, o se su un Wi-Fi ormai lontano dice «non sono dentro». Il Soloist nuovo è vuoto, e l'app lo prendeva per una lista tolta da un PC: **dopo una chiamata la musica non tornava, e un Play premuto prima che fosse rientrato si perdeva**. Ora la musica voluta resta voluta: si chiede all'account, e se nessuno ce l'ha riparte dal suo punto (`SoloistPlayer.startedOver`). Prove: `theMusicComesBackAfterACall…`, `aPlayOnASoloistThatStartedOver…`, `norWithACallRightAfterIt`, e al contrario `norDoesItTakeItFromAPc`, `norAfterAPauseDuringTheCall`.
+2. **Rete mancata per meno di un secondo**, fra due sguardi del servizio: se subito dopo Soloist si dichiarava in pausa, l'app ci credeva. Ora conta anche quel buco (`networkBlinked`). Prova: `aNetworkAwayForAMoment…`.
+
+**Che cosa può ancora cadere, raro e lasciato com'è:**
+
+- **Una parola di pausa che non si distingue** (sequenza 30935). Stessa rete, silenzio di meno di 5 secondi, account che risponde subito, e Soloist che si dice in pausa: per l'app è un PC. È il limite già scritto in [Che cosa resta](#che-cosa-resta).
+- **Volume abbassato da un PC nell'istante in cui si infilano le cuffie** (sequenza 30899, una volta su sette). Può risalire di due passi. Ci vogliono due eventi negli stessi millisecondi.
+
+Nel progetto restano 40 sequenze fisse, circa un minuto.
 
 ## Altre voci
 
@@ -320,11 +414,11 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Fine dell'ultimo brano | Si sente intero anche con la dissolvenza | Uguale | Sì |
 | Buco breve | Continua dalla memoria | Uguale, senza limite di tempo | Sì |
 | Pausa e Play, o una chiamata breve, durante il buco con musica in memoria | Riprende dalla memoria | Uguale | Sì |
-| Buco lungo, non scaricato | Aspetta fino a un'ora e riprende da solo, stesso punto | Uguale. Se non ce la fa in 10 s dal ritorno della rete (6 se si era dichiarato fermo), passa all'integrato | Sì |
+| Buco lungo, non scaricato | Aspetta fino a 15 minuti e riprende da solo, stesso punto | Uguale. Se non ce la fa in 10 s dal ritorno della rete (6 se si era dichiarato fermo), passa all'integrato | Sì |
 | Buco lungo, scaricato | Suona la copia | Finita la memoria, la copia dallo stesso punto | Sì |
 | Il brano finisce durante il buco | Tocca al successivo | Uguale | Sì |
-| Chiamata o sveglia durante l'attesa | Si torna ad aspettare, e l'ora non ricomincia | Uguale | Sì |
-| Un'ora di attesa | Resta Play, con «La rete non è tornata» | Uguale | Sì |
+| Chiamata o sveglia durante l'attesa | Si torna ad aspettare, e i 15 minuti non ricominciano | Uguale | Sì |
+| 15 minuti di attesa | Resta Play, con «La rete non è tornata» | Uguale | Sì |
 | Download fermi per la rete, app dietro | Ripartono con la rete, o quando l'app torna davanti | — | — |
 | Rete tornata, ma la musica è passata a un PC | Resta al PC | Resta al PC | Sì |
 | Ripeti uno, con il brano lasciato all'integrato per la rete | — | Al giro dopo torna Soloist | — |
@@ -353,7 +447,7 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 13. **DNS (R-5).** Da Wi-Fi a dati senza vuoto, ascolta fino al terzo brano. Nella diagnostica di Soloist non deve comparire «CURL error: 6». Conta il silenzio fra un brano e l'altro: il secondo lo suona l'integrato, il terzo Soloist a qualità dati. Poi il contrario.
 14. **Ripeti uno** uscendo e rientrando (A-8): al giro dopo il rientro deve tornare Soloist.
 15. **Video (R-10, A-5, A-15).** Passa al video a metà brano, torna: stesso punto, ancora Soloist. Poi video aperto e Play dal PC sul dispositivo di Soloist: niente riquadro nero. Poi modalità aereo durante un video: deve tornare il brano.
-16. **Attesa lunga a schermo spento.** 30 minuti, poi rete: quanto ci mette, e quanta batteria. Poi più di un'ora: non deve ripartire niente, si deve leggere «La rete non è tornata», e Play deve funzionare.
+16. **Attesa lunga a schermo spento.** 12 minuti, poi rete: deve riprendere (dopo 10 il telefono può dormire: quanto ci mette, e quanta batteria). Poi mezz'ora senza rete, con lo schermo spento: accendendolo si deve leggere entro un secondo o due «La rete non è tornata», con la rete non deve ripartire niente, e Play deve funzionare. Una volta con Soloist, una con l'integrato.
 17. **Timer e notifica (A-7).** Timer da 1 minuto con l'integrato, una notifica negli ultimi secondi, poi Play: volume normale. «A fine brano» in una playlist Mix con Soloist (R-14). «Fra 5 minuti» con Soloist: deve sfumare (R-20).
 18. **MP3, PC e orologio (R-1, R-2).** File del telefono, poi Play dal PC: si sente solo Spotify, e la pausa della notifica lo ferma. Playlist dall'orologio con il file in pausa. «Aggiungi alla coda» dall'orologio con il file davanti: deve dire che non è riuscito.
 19. **Widget con Soloist (R-4):** titolo, copertina e Play/Pausa a ogni cambio.
@@ -362,6 +456,7 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Che cosa resta
 
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
+- **Un Avanti a mano durante l'attesa non fa ripartire i 15 minuti:** vedi [Quindici minuti di attesa](#quindici-minuti-di-attesa-2212). Se si preferisce il contrario è una scelta da fare, non un difetto.
 - **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).
 - **D-7, un Avanti che Soloist non prende.** Senza rete, se dopo un silenzio Soloist riprende il brano di prima, lo schermo resta sul successivo. Improbabile, e mai visto.
 - **D-9, il PC e l'integrato con un account lento.** A fine brano l'app sa che un PC suona, ma se l'account non risponde entro 6 s va avanti lo stesso e può togliergli la musica.
@@ -377,6 +472,18 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Corse
 
 Dalla coda condivisa della VM, Java 21. Nessuna prova saltata.
+
+### Quindici minuti di attesa (22/12)
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fy-ri2112-quindici` | Solo i 15 minuti: servizio, silenzio di Soloist, lettori, volume | 510 prove, tutte passate |
+| `fy-ri2112-lettore7` | Tutti i punti: `:app` 1163 (riproduzione, AirPods con la riproduzione, widget), `:core` 70, `:soloist` 318, `:wear` 423 | 1974 prove, 1 caduta: `pauseDuringFadeWins…`. Aveva ragione la prova: se il brano di prima suona ancora, la pausa la conferma il motore. Corretto il codice |
+| `fy-ri2112-lettore8` | Le stesse, sul codice finale | 1974 prove, tutte passate |
+
+**Viste cadere sul codice di prima**, fuori da Gradle: le tre del sonno del telefono (con il solo numero cambiato), dodici di L-1, tre del blocco dell'account, le tre di Soloist che si riavvia, quella della rete mancata per un attimo. **Passavano già:** le altre dodici dell'attesa, `aPauseAfterAPlayOnAnEmptyEngine…`, `norDoesItTakeItFromAPc`, `norAfterAPauseDuringTheCall`, `theListOfAPcsSong…`. **Non viste cadere:** quella dell'orologio, che non ho potuto provare fuori da Gradle; `aListOfMusicHandedOver…` e `aNameThatDoesNotCome…`, che chiamano funzioni nate con la correzione.
+
+Ogni prova nuova è girata almeno 40 volte a macchina carica. Tre cadevano a caso, due mie e una di prima, e le ho corrette. Il motore Rust non è cambiato e non l'ho rifatto.
 
 ### Dopo il controllo finale (22/12)
 
