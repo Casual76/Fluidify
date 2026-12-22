@@ -96,7 +96,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -2406,7 +2405,6 @@ private fun ArtistLine(
     // The names as written, so the spans below line up with what is drawn.
     val label = if (credits.isEmpty()) artist else credits.joinToString(", ") { it.name }
 
-    var layout by remember(label) { mutableStateOf<TextLayoutResult?>(null) }
     val openable = credits.any { it.uri != null } || lines.artistUri != null
     val goToArtist = stringResource(R.string.go_to_artist)
 
@@ -2416,7 +2414,6 @@ private fun ArtistLine(
         slide = slide,
         color = GlassInkDim,
         maxLines = if (!single && androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-        onTextLayout = { layout = it },
         // The line a finger can press has the same words for TalkBack on a phone and on a tablet (G2-44).
         modifier = (if (openable) Modifier.then(if (roomy) Modifier.heightIn(min = 48.dp) else Modifier).semantics {
             onClick(label = goToArtist) {
@@ -2435,7 +2432,7 @@ private fun ArtistLine(
         } else {
             Modifier.pointerInput(credits, label) {
                 detectTapGestures { position ->
-                    val offset = slide.letterAt(position, layout, LineGap.toPx())
+                    val offset = slide.letterAt(position, LineGap.toPx())
                     val hit = offset?.let { at ->
                         var start = 0
                         credits.firstOrNull { credit ->
