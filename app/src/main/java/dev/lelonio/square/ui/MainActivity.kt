@@ -505,6 +505,8 @@ class MainActivity : ComponentActivity() {
         playbackStarted = true
         playbackIntents.start()
         connectController()
+        // Downloads that waited for another network, and may only start from here (C-2).
+        playbackApp.downloadQueue.appInFront()
     }
 
     /** One bounded attempt per start or fresh user tap; no background reconnect loop. */

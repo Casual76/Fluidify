@@ -46,6 +46,12 @@ internal class DisplayedPlaybackQueue(
     private val epoch: Long = PlaybackService.mediaAccountEpoch,
     private val currentEpoch: () -> Long = { PlaybackService.mediaAccountEpoch },
     private val currentVideoOwner: () -> VideoQueueOwner? = { VideoPlaybackQueue.owner.value },
+    /**
+     * Whether what plays cannot take a song out of its queue now, or move it: Soloist while its
+     * channel is down (R-7). The command is not sent then. Sent, the row went away or jumped at
+     * once, by the controller's own guess, and came back with the answer.
+     */
+    private val refusesEdits: () -> Boolean = { SoloistFront.refusesEdits() },
 ) {
     private val owner = videoOwner?.player ?: sessionPlayer
     private val timeline = owner?.currentTimeline ?: Timeline.EMPTY
@@ -96,13 +102,13 @@ internal class DisplayedPlaybackQueue(
     }
 
     fun remove(index: Int) {
-        if (!isCurrent() || entries.none { it.index == index && !it.isCurrent }) return
+        if (!isCurrent() || entries.none { it.index == index && !it.isCurrent } || videoOwner == null && refusesEdits()) return
         owner?.removeMediaItem(index)
         videoOwner?.changed?.invoke()
     }
 
     fun move(from: Int, to: Int) {
-        if (!isCurrent() || entries.none { it.index == from } || entries.none { it.index == to }) return
+        if (!isCurrent() || entries.none { it.index == from } || entries.none { it.index == to } || videoOwner == null && refusesEdits()) return
         owner?.moveMediaItem(from, to)
         videoOwner?.changed?.invoke()
     }

@@ -34,6 +34,9 @@ class ListeningSampler {
         audible = false
     }
     private var event: ListeningEvent? = null
+
+    /** The song being measured. */
+    val uri: String? get() = event?.track?.uri
     private var lastTick: Long? = null
     private var audible = false
 

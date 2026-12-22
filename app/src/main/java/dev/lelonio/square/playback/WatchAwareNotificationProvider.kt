@@ -22,6 +22,8 @@ import com.google.common.collect.ImmutableList
 class WatchAwareNotificationProvider(
     private val inner: MediaNotification.Provider,
     private val localOnly: () -> Boolean,
+    /** A line about the playback itself, or null: «In attesa della rete» ([NetworkWait]). */
+    private val status: () -> CharSequence? = { null },
 ) : MediaNotification.Provider {
 
     override fun createNotification(
@@ -45,6 +47,7 @@ class WatchAwareNotificationProvider(
 
     private fun mark(notification: MediaNotification): MediaNotification {
         if (localOnly()) notification.notification.flags = notification.notification.flags or Notification.FLAG_LOCAL_ONLY
+        status()?.let { notification.notification.extras.putCharSequence(Notification.EXTRA_SUB_TEXT, it) }
         return notification
     }
 }

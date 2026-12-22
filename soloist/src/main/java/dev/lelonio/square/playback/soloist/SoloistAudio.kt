@@ -93,6 +93,12 @@ class SoloistAudio internal constructor(
     private val renderedPackets = java.util.concurrent.atomic.AtomicLong()
     val audioWriteRevision: Long get() = renderedPackets.get()
 
+    /** When the last of them went out. */
+    @Volatile private var renderedAt = android.os.SystemClock.elapsedRealtime()
+
+    /** For how long no music has gone out. */
+    val quietMs: Long get() = android.os.SystemClock.elapsedRealtime() - renderedAt
+
     /**
      * A cheap level of the music (its peak, 0..1), for the lights that follow
      * it: read from what goes out, never changing it. Null: nobody listens and
@@ -129,6 +135,9 @@ class SoloistAudio internal constructor(
 
     /** Lowers (or restores) the music while another app speaks over it (audio focus). */
     fun duck(on: Boolean) = output.duck(on)
+
+    /** Turns the output down on the way to a sleep timer's end (R-20), or back up. Bit-perfect output ignores it. */
+    fun gain(level: Float) = output.gain(level)
 
     // Loss is synchronous on the main thread. The FIFO stays open and paced even
     // without a control socket. A later grant never revives a partially written packet.
@@ -302,7 +311,10 @@ class SoloistAudio internal constructor(
                 val written = output.write(packet.data, packet.length, ::allowed)
                 if (!allowed()) return
                 val playedMs = heard()
-                if (written > 0 && playedMs > beforeWriteMs) renderedPackets.incrementAndGet()
+                if (written > 0 && playedMs > beforeWriteMs) {
+                    renderedAt = android.os.SystemClock.elapsedRealtime()
+                    renderedPackets.incrementAndGet()
+                }
                 val t = now()
                 if (!_state.value.playing || t - toldAt >= 500) {
                     toldAt = t
@@ -461,7 +473,9 @@ class SoloistAudio internal constructor(
  * Keeps Soloist's volume and Android's media volume as one while Soloist runs
  * (see [SoloistVolume]): a PC that turns the phone down moves Android's
  * volume, the phone's keys move Soloist's. Soloist's samples are never scaled.
- * Soloist's side is read from its WebSocket only.
+ * The phone is moved only by somebody turning Soloist now, never by what
+ * Soloist says of itself when asked (C-1), and Soloist is told again when the
+ * output changes, as the account is with librespot (ConnectPhoneVolume).
  */
 class SoloistVolumeBridge(
     private val context: Context,
@@ -469,10 +483,11 @@ class SoloistVolumeBridge(
     private val audio: SoloistAudio,
 ) {
     private val manager = context.applicationContext.getSystemService(AudioManager::class.java)
-    private val volume = SoloistVolume(System::currentTimeMillis)
+    private val volume = SoloistVolume(android.os.SystemClock::elapsedRealtime)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var jobs: List<Job> = emptyList()
     private var observer: ContentObserver? = null
+    private var outputs: AudioOutputs? = null
 
     @Synchronized
     fun start() {
@@ -482,13 +497,7 @@ class SoloistVolumeBridge(
         audio.onStream = { volume.onStream() }
         jobs = listOf(
             scope.launch {
-                engine.events.collect { event ->
-                    when (event) {
-                        is SoloistEvent.VolumeChanged -> onSoloist(event.volume)
-                        is SoloistEvent.PlaybackState -> event.volume?.let(::onSoloist)
-                        else -> Unit
-                    }
-                }
+                engine.events.collect { event -> if (event is SoloistEvent.VolumeChanged) onSoloist(event.volume) }
             },
             // Restore Android's volume after the connection confirms the account.
             scope.launch {
@@ -500,7 +509,12 @@ class SoloistVolumeBridge(
                 }
             },
         )
-        observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        val handler = Handler(Looper.getMainLooper())
+        outputs = AudioOutputs(m, handler) {
+            volume.onOutput()
+            sync()
+        }.also { it.start() }
+        observer = object : ContentObserver(handler) {
             override fun onChange(selfChange: Boolean) {
                 perform(volume.onAndroid(m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
             }
@@ -514,6 +528,8 @@ class SoloistVolumeBridge(
         audio.onStream = null
         observer?.let { context.contentResolver.unregisterContentObserver(it) }
         observer = null
+        outputs?.stop()
+        outputs = null
     }
 
     private fun sync() {
@@ -524,11 +540,19 @@ class SoloistVolumeBridge(
     private fun onSoloist(percent: Int) {
         if (!engine.accountConfirmed()) return
         val m = manager ?: return
-        perform(volume.onSoloist(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)))
+        val max = m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val action = volume.onSoloist(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), max)
+        perform(action)
+        if (action is SoloistVolume.Action.SetAndroid) perform(volume.cut(percent, m.getStreamVolume(AudioManager.STREAM_MUSIC), max))
     }
 
     private fun perform(action: SoloistVolume.Action) {
-        if (!engine.accountConfirmed()) return
+        if (!engine.accountConfirmed()) {
+            // Not told: it is to be, before a word of Soloist's is believed. A PC that turned down what it still showed
+            // would turn the phone up (D-4).
+            if (action is SoloistVolume.Action.SetSoloist) volume.sent(false)
+            return
+        }
         when (action) {
             is SoloistVolume.Action.SetAndroid -> runCatching { manager?.setStreamVolume(AudioManager.STREAM_MUSIC, action.index, 0) }
             is SoloistVolume.Action.SetSoloist -> volume.sent(engine.send(SoloistMessages.setVolume(action.percent)))

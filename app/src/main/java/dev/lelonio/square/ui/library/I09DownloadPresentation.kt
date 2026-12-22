@@ -24,7 +24,5 @@ internal fun i09DownloadFailures(
     completed: Set<String>, online: Boolean,
 ): I09DownloadFailures {
     val missing = ownerTracks.distinct().filterNot { it in completed }.mapNotNull { failures[it] }
-    return I09DownloadFailures(missing.size, online && missing.any {
-        it.attempts < dev.lelonio.square.data.DownloadStore.MAX_ATTEMPTS
-    })
+    return I09DownloadFailures(missing.size, online && missing.any { !it.resting })
 }

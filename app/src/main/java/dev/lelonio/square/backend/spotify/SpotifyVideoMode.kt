@@ -72,6 +72,11 @@ object SpotifyVideoMode {
             val forward: Boolean,
             override val revision: Long = requestRevision.incrementAndGet(),
         ) : Request
+
+        /** The video came to its end: what happens is what happens when the song does (R-9). */
+        data class Ended(
+            override val revision: Long = requestRevision.incrementAndGet(),
+        ) : Request
     }
 
     private val _requests = MutableSharedFlow<Request>(extraBufferCapacity = 4)

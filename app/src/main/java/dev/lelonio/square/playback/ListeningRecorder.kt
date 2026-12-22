@@ -27,12 +27,21 @@ class ListeningRecorder(
     private var restoring: Job? = null
     private val occurrenceChanged: () -> Unit = { sample(true) }
     private var lastSaved = 0L
+    private var lastPosition = 0L
+
+    /**
+     * The song goes on from another player of this app's, from the place it was
+     * at (Soloist to librespot, or to its video, and back): one listen, not two
+     * short ones that count for nothing (R-15). True until the new player is
+     * heard: what it says of itself before that is about its own start.
+     */
+    private var carrying = false
     private val pending = mutableListOf<Job>()
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // Native players publish their authoritative token. Media3 may emit the same
             // boundary as well, and must not close the new occurrence a second time.
-            if (occurrence == null) save(sampler.finish(wallNow(), tickNow()))
+            if (occurrence == null && !carrying) save(sampler.finish(wallNow(), tickNow()))
             sample(true)
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) { sample(true) }
@@ -71,7 +80,9 @@ class ListeningRecorder(
         }
         val player = currentPlayer()
         if (attached !== player) {
-            save(sampler.finish(wallNow(), tickNow()))
+            carrying = attached != null && sampler.uri != null && player.currentMediaItem?.mediaId == sampler.uri &&
+                !isRemote(player) && kotlin.math.abs(player.currentPosition - lastPosition) <= SAME_PLACE_MS
+            if (carrying) sampler.discontinuity(tickNow()) else save(sampler.finish(wallNow(), tickNow()))
             attached?.removeListener(listener)
             occurrence?.removeListener(occurrenceChanged)
             occurrence = occurrenceSource(player)
@@ -81,6 +92,11 @@ class ListeningRecorder(
             player.addListener(listener)
         }
         val source = occurrence
+        if (carrying && player.currentMediaItem?.mediaId != sampler.uri) carrying = false
+        if (carrying && source != null) {
+            occurrenceId = source.id
+            if (source.id == null) return
+        }
         if (source != null && source.id != occurrenceId) {
             restoring?.cancel(); restoring = null
             save(sampler.finish(wallNow(), tickNow()))
@@ -129,6 +145,8 @@ class ListeningRecorder(
         // A Connect echo can precede this song's first local PCM write.
         val listening = allowed && player.isPlaying && player.playbackState == Player.STATE_READY &&
             (player !is SoloistPlayer || player.audibleSince(0L))
+        if (listening) carrying = false
+        lastPosition = player.currentPosition
         val event = sampler.sample(track, listening,
             wallNow(), tick, occurrenceId?.let { "local:$it" })
         if (force || tick - lastSaved >= 5_000 || !allowed) { save(event); lastSaved = tick }
@@ -150,6 +168,8 @@ class ListeningRecorder(
 
     /** Waits for an exact restored-token lookup, without extrapolating elapsed time. */
     suspend fun awaitRestore() { restoring?.join() }
+
+    private companion object { const val SAME_PLACE_MS = 10_000L }
 
     fun close() {
         restoring?.cancel(); restoring = null

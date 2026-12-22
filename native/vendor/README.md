@@ -154,6 +154,15 @@ accounts (librespot#1649), and for those waiting a few minutes is the wrong
 advice. `native/src/engine.rs` hands the report to the app as a `key_refused`
 event (0 over, 1 refused, 2 the account's).
 
+#### 10. `src/spclient.rs` — a song that is not there is an answer
+
+Fluidify (C-7, 22/12). `get_metadata` threw the status of the item away, so a
+song taken out of the catalogue came back as an entry that was expected and
+missing, which is what a bad network gives, and was asked for again and again.
+A 404 in the item's own header is now `SpClientError::NotFound`, and
+`librespot-playback/src/load_failure.rs` counts it among the refusals. What
+Spotify really answers for such a song has not been seen live.
+
 ### Maintenance
 
 Re-apply this patch when bumping `librespot-core`. If the whole file is replaced,
@@ -537,3 +546,62 @@ the item and handles a restart of the first song as a seek. Applying the
 three-second restart rule a second time left the same URI playing and tripped
 `watch_skip`. Incoming Connect `SkipPrev` keeps the original three-second rule.
 See `librespot-connect/src/previous.rs` and its host tests.
+
+### Fluidify · A song that did not load (R-3 and R-16, 21/12)
+
+Two changes for a network that goes away.
+
+The retry of a failed load was never looked at: the player put a new loader in
+place and went to sleep with nobody to wake it, so a song that failed once
+loaded for ever, until the next command. `player.rs` goes around once more.
+
+`PlayerEvent::Unavailable` now says whether the catalogue refused the song
+(`unplayable`) or it only did not load. Spirc goes past the first, as upstream,
+and stays on the second: without a network every song fails, and going past each
+of them emptied the queue in silence and marked it all unavailable for the rest
+of the session. The app asks for the same song again when it may work
+(`LibrespotPlayer.onLoadFailed`). Tested on the real Spirc in
+`native/src/device_tests.rs`.
+
+What a failure says of the song, and what the player does about it, is in
+`librespot-playback/src/load_failure.rs` (22/12): a song refused by the
+catalogue, filtered as explicit, with no length or with no copy that can be
+played is `Unplayable` and is not tried again; a key that was refused or did not
+come has had its repeats in `audio_key.rs` and is not multiplied here; the rest
+is tried four times.
+
+A refused song is marked in the list the queue is filled from as well
+(`ConnectState::mark_unavailable`, C-3, 22/12): on repeat it came back from there
+at every round, and a list nobody can play went round for ever at full speed.
+Nor does Spirc go past a refused song in a pause (`refused_while_paused`): the
+next play does. The pause did not stop that run either.
+
+The tests drive the real Spirc offline through `OfflineCommands` in `spirc.rs`
+(feature `queue-tests`): `drain` runs what the app has sent, `listen` and `hears`
+pass it the player's events, `volume_from_the_account`, `pause_from_the_account`
+and `play_from_the_account` stand for another device, `current_uri`, `next_uri`,
+`playback_options` and `shown_volume` read what the account would be told.
+
+### Fluidify · The last song, and the volume another device asks for (R-21 and R-11, 21/12)
+
+`PlayerEvent::EndOfTrack` says whether it is `early`, a crossfade's length
+before the end. With no track to follow, Spirc leaves an early one unanswered:
+it used to stop the player there and cut the last seconds of the last song. The
+player says it again, not early, when the track has really run out: always,
+however soon that is, since a seek into the last second brings the two within a
+moment of each other (22/12). Whoever listens tells a second end from the end of
+another track by the track and the play request, not by the time. The same
+when the track is followed by itself (repeat one, a list of one on repeat): one
+decoder cannot fade into itself, and every round lost its last seconds
+(`ConnectState::another_track_follows`, 22/12).
+
+`APP_OWNS_VOLUME`, set by the phone's app, keeps the samples at full scale: what
+another device asks for is told to the app, which moves the phone's own volume
+as it does for Soloist, and the app tells Spirc what the phone is at. Without
+it, as on the watch, nothing changes.
+
+`PlayerEvent::VolumeChanged` says whether another device asked for it (`remote`,
+22/12). Spirc also sends it when this device becomes active, with its own
+volume, and the app took that for a request: a phone whose account still said
+87% turned the headphones up to it at the first play. The app's word is taken
+while the device is not the active one too, where every other command is dropped.
