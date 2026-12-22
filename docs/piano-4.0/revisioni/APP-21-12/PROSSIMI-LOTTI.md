@@ -54,7 +54,9 @@ Letto nel codice dall'autore del ramo «coerenza» (`0cd23100`, 22/12), non anco
 
 - **Telefono, solo con la chiave:** importare gli ascolti recenti; nome e foto del profilo; descrizione delle playlist; generi nella pagina di un artista; gli strumenti dell'assistente che leggono o cambiano le playlist.
 - **Telefono, solo riserva** se Spotify non risponde all'accesso normale: album salvati, artisti seguiti, ricerca, Home, elenco e brani delle playlist, pagina artista, seguire e salvare, modificare le playlist.
-- **Orologio:** le sezioni Album e Artisti (chiesto di leggerle dalla sessione normale, come il telefono).
+- **Orologio:** da `b9ec9bb2` Album e Artisti arrivano dalla sessione normale, come sul telefono; la chiave è solo riserva.
+
+Dopo `b9ec9bb2`: `needs_your_app` non è più usata (si toglie in otto lingue); `library_needs_app` esce solo quando Spotify non ha dato l'elenco e la chiave sarebbe un'altra strada, per esempio «Spotify non ha dato l'elenco. Con una chiave personale si può riprovare.»; `connect_app_in_settings` resta solo sull'orologio, nello stesso caso.
 
 Frasi da correggere in otto lingue, perché il codice le smentisce: `onboarding_key_intro`, `library_needs_app`, `web_api_expired_body`, `disconnect_key_keeps`, `needs_your_app`. In più, da REV-COERENZA-A: il doppio «Facoltativo» nella guida; «Sign out?» in inglese; la frase dei «Brani che ti piacciono» detta due volte in «Rimuovi tutti i download»; «telefono»/«dispositivo», «Libreria» maiuscola, virgolette; `soloist_effects_off` e le `effect_quality*` senza più uso.
 
