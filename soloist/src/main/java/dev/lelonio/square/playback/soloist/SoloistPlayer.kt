@@ -2139,8 +2139,9 @@ class SoloistPlayer(
             return
         }
         if (!same) {
-            // It has let the song go, and a Play for it has to go through the account.
-            if (!networkPresent()) return waitInstead(wanted.at)
+            // It has let the song go, and a Play for it has to go through the account. After a call too: with music in
+            // memory before it nobody was waiting, and the network that came during it does not give the song up (D-2).
+            if (!networkPresent() || !wanted.manual && state.item?.uri == wanted.uri) return waitInstead(wanted.at)
             if (wanted.manual) {
                 // A manual Play on an idle/restarted renderer is a new Play.
                 // Do not seek on what could be a different song.

@@ -2791,6 +2791,27 @@ class PlaybackServiceReviewTest {
         assertEquals("load 1 true 70000", handback.last())
     }
 
+    /** D-2: music in memory, a call, the network back during it, and Soloist lets the song go. After the call it plays. */
+    @Test fun aCallOverMusicInMemoryGivesTheSongBack() = leavingHome {
+        soloistSays("playing")
+        networkIs(nothing)
+        pass(5, sounding = true)
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        main.idle()
+        soloistSays("paused", at = 65_000)
+        networkIs(mobile)
+        soloistSays("idle", at = 65_000)
+        pass(10, sounding = false)
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        pumpUntil {
+            main.idleFor(Duration.ofMillis(20))
+            soloistSays("idle", at = 65_000)
+            requests.isNotEmpty()
+        }
+        assertEquals(tracks[1].uri, requests.poll()!!.let { it.uris[it.index] })
+    }
+
     /** A2-7: the network comes back during the call, and Soloist has let the song go. After the call it plays. */
     @Test fun aNetworkBackDuringTheCallGivesTheSongBackAfterIt() = leavingHome {
         networkIs(nothing)
