@@ -88,6 +88,9 @@ class LocalQueueTest {
         /** The engine says the song a skip chose is the one it plays. */
         fun engineMoved() = player.onEvent("playing", current(), 0)
 
+        /** It began to load the song on screen, and nothing has come of it. */
+        fun engineLoads() = player.onEvent("loading", current(), 0)
+
         /** The engine is up, some time after the service. */
         fun engineCame() {
             up = true
@@ -281,6 +284,24 @@ class LocalQueueTest {
         local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
         settle { player.now == "c" }
         assertEquals(list, player.names())
+    }
+
+    /** Woken with no network and never played: the song that did not load keeps its place through the next rest. */
+    @Test fun aSongThatNeverLoadedKeepsItsPlaceThroughASecondRest() {
+        playTheList(at = "a")
+        local.seekTo(62_000)
+        settle { player.position in 62_000L..63_000L }
+        rest()
+        local.setShuffle(true)
+        settle { players.size == 2 && player.shuffle }
+        player.engineLoads()
+        settle()
+        main.idleFor(Duration.ofMinutes(3))
+        settle { !local.isConnected }
+        sessions.last().release(); player.destroy()
+        playAgain()
+        assertEquals("a", player.now)
+        assertEquals(63_000.0, player.position.toDouble(), 1_000.0)
     }
 
     /** Two rests in a row, the second without a Play in between. */
