@@ -63,8 +63,11 @@ class DownloadQueue internal constructor(
     private val extrasOverride: (suspend (String, String) -> Unit)? = null,
     private val transferDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = System::currentTimeMillis,
-    /** The queue has something to do again and nobody running it: through the service, which owns the foreground. */
-    private val restart: () -> Unit = { DownloadService.start(context) },
+    /**
+     * The queue has something to do again and nobody running it: through the service, which owns the foreground.
+     * False when Android does not let it start, as it does not from behind other apps.
+     */
+    private val restart: () -> Boolean = { DownloadService.start(context) },
 ) {
     constructor(context: Context, store: DownloadStore, settings: DownloadSettingsStore) : this(
         context, store, settings, CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -108,6 +111,13 @@ class DownloadQueue internal constructor(
 
     /** The queue has ended with songs that only wait for another network. */
     @Volatile private var restsOnNetwork = false
+
+    /**
+     * That network has come, and the queue has not run on it yet. What failed is forgotten when it does, and not
+     * before: forgotten first, with the start then refused by Android, the songs were neither failed nor being
+     * fetched, with no «Retry» and nobody to try (C-2, 22/12).
+     */
+    @Volatile private var owesNetwork = false
 
     /** The network last seen working; null when there was none. */
     private var workingNetwork: Network? = null
@@ -156,11 +166,24 @@ class DownloadQueue internal constructor(
     /** Another network, or the same one working again: whatever only the old one had failed is tried anew (B-3). */
     internal fun networkChanged() {
         val access = runningAccess ?: store.captureOnlineAccess() ?: return
-        scope.launch {
-            val anew = store.networkChanged(access)
-            changes.value++
-            if (anew && restsOnNetwork && !_status.value.running) restart()
+        if ((restsOnNetwork || owesNetwork) && !_status.value.running) {
+            owesNetwork = true
+            return startOwed()
         }
+        scope.launch {
+            store.networkChanged(access)
+            changes.value++
+        }
+    }
+
+    /** The app is on screen again: from here Android lets the queue start. */
+    fun appInFront() {
+        if (owesNetwork) startOwed()
+    }
+
+    private fun startOwed() {
+        if (_status.value.running) return
+        if (!runCatching(restart).getOrDefault(false)) android.util.Log.i("DownloadQueue", "a network has come, and the queue may not start now")
     }
 
     /**
@@ -179,8 +202,16 @@ class DownloadQueue internal constructor(
 
     fun stop() {
         restsOnNetwork = false
+        owesNetwork = false
+        halt()
+    }
+
+    /** The service was let start and not come to the foreground: nothing may run, and what waits for a network still does. */
+    fun startRefused() = halt()
+
+    private fun halt() {
         pump.stop()
-        if (!_status.value.running) releaseWatch()
+        if (!_status.value.running && !restsOnNetwork) releaseWatch()
         _status.value = Status()
     }
 
@@ -201,8 +232,9 @@ class DownloadQueue internal constructor(
         run.clear()
         restsOnNetwork = false
         noWay = 0
-        if (firstRun) store.networkChanged(access)
+        if (firstRun || owesNetwork) store.networkChanged(access)
         firstRun = false
+        owesNetwork = false
         holdWatch()
         // Progress ticks come off the engine's event channel; see DownloadEvents.
         val ticks = launch {

@@ -185,7 +185,9 @@ class ManualOfflineDownloadQueueTest {
         var restarts = 0
         private val context = accountDataTestContext()
         private val clock = { scope.testScheduler.currentTime }
-        private val again = { restarts++; wake() }
+        /** What Android does with a start asked for from behind other apps. */
+        var refuses: (() -> Boolean)? = null
+        private val again = { restarts++; refuses?.invoke() ?: run { wake(); true } }
         val store = DownloadStore(context, StandardTestDispatcher(scope.testScheduler),
             { f, s -> f.parentFile?.mkdirs(); f.writeText(s) }, fixture.accounts, clock)
         val queue: DownloadQueue = DownloadQueue(context, store, DownloadSettingsStore(context, fixture.accounts), scope.backgroundScope,
@@ -247,6 +249,62 @@ class ManualOfflineDownloadQueueTest {
         assertEquals(1, bench.restarts)
         assertEquals(50, bench.store.files.value.size)
         assertFalse(bench.queue.status.value.running)
+        bench.queue.stop()
+    }
+
+    /** C-2: the network changes with the app behind, and Android does not let the queue start. Nothing is lost by it. */
+    @Test fun aQueueThatMayNotStartKeepsRetryAndStartsWithTheAppInFront() = runTest {
+        for (refusal in listOf<() -> Boolean>({ false }, { throw IllegalStateException("not allowed from the background") })) {
+            var works = false
+            val bench = bench(this, 5) { _, _ -> if (works) sidecar else error(badNetwork) }
+            bench.ask()
+            advanceTimeBy(60 * 60_000L)
+            assertEquals(5, bench.store.givenUp().size)
+            works = true
+            bench.refuses = refusal
+            repeat(2) {
+                bench.queue.networkChanged()
+                advanceTimeBy(60_000L)
+                assertEquals("«Retry» is still there", 5, bench.store.givenUp().size)
+                assertFalse(bench.queue.status.value.running)
+            }
+            assertEquals("asked at each change", 2, bench.restarts)
+            bench.refuses = null
+            bench.queue.appInFront()
+            advanceTimeBy(5 * 60_000L)
+            assertEquals(5, bench.store.files.value.size)
+            // Done: the app may come and go.
+            bench.queue.appInFront()
+            advanceTimeBy(60_000L)
+            assertEquals(3, bench.restarts)
+            bench.queue.stop()
+        }
+    }
+
+    /** C-2: the service starts and is not let into the foreground: the same. */
+    @Test fun aServiceThatMayNotComeToTheForegroundLosesNothing() = runTest {
+        var works = false
+        val bench = bench(this, 3) { _, _ -> if (works) sidecar else error(badNetwork) }
+        bench.ask()
+        advanceTimeBy(60 * 60_000L)
+        works = true
+        bench.refuses = { bench.queue.startRefused(); true }
+        bench.queue.networkChanged()
+        advanceTimeBy(60_000L)
+        assertEquals(3, bench.store.givenUp().size)
+        bench.refuses = null
+        bench.queue.appInFront()
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(3, bench.store.files.value.size)
+        bench.queue.stop()
+    }
+
+    /** Nothing waits for a network: the app coming back in front starts nothing. */
+    @Test fun theAppInFrontStartsNothingByItself() = runTest {
+        val bench = bench(this, 2) { _, _ -> sidecar }
+        bench.queue.appInFront()
+        advanceTimeBy(60_000L)
+        assertEquals(0, bench.restarts)
         bench.queue.stop()
     }
 
