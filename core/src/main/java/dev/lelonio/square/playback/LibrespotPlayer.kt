@@ -2167,9 +2167,10 @@ class LibrespotPlayer(
                 askForOutside()
             } else if (loadFailed && !trackEnded) {
                 loadSameSongAgain()
-            } else if (loadFailed || engineQueueStale || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+            } else if (loadFailed || trackEnded || engineQueueStale || playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
                 // A song heard to its end starts over (see trackEnded): offline,
-                // the end of the queue is ENDED rather than a stop.
+                // the end of the queue is ENDED rather than a stop, and paused
+                // while the account is asked it is neither (E-9).
                 pushQueue(positionMs = if (trackEnded) 0 else positionMs.coerceAtLeast(0).toInt())
             } else {
                 val origin = airPodsOrigin

@@ -3953,6 +3953,24 @@ class PlaybackServiceReviewTest {
         } finally { player.release() }
     }
 
+    /**
+     * E-9 (22/12): the song is over, and whether the next may play is being asked of the account, a PC having the
+     * music. Paused in that moment, a Play starts it over: the engine has nothing left of it to go on with.
+     */
+    @Test fun aPauseAtTheEndOfASongLeavesAPlayThatPlays() = withoutADevice { player, asked ->
+        connectOwner = "pc"
+        accountTakesMs = 1_500
+        player.onEvent("end_of_track", tracks[0].uri, 0L)
+        main.idleFor(Duration.ofMillis(300))
+        player.pause()
+        main.idleFor(Duration.ofSeconds(5))
+        connectOwner = null
+        assertEquals(emptyList<String>(), asked)
+        player.play()
+        main.idle()
+        assertEquals("the button does nothing", listOf("load 0 true 0"), asked)
+    }
+
     /** B-7: the early end and the real one can come close together. They are one song ended, not two. */
     @Test fun twoEndsOfOneSongAreOneStep() = withoutADevice { player, asked ->
         player.onEvent("end_of_track", tracks[0].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
