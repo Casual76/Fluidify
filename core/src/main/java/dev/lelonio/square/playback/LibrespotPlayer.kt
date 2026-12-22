@@ -1577,7 +1577,7 @@ class LibrespotPlayer(
     /** A song already given up on since music was last heard: the next that fails is the network's fault (R-16). */
     private var passedOne = false
 
-    /** Songs in a row the account cannot play at all, with no device to go past them. */
+    /** Songs in a row the account cannot play at all, gone past since music was last heard. */
     private var unplayable = 0
 
     /** Wanted, and waiting for a network to bring it: the screens may say so. */
@@ -1689,8 +1689,18 @@ class LibrespotPlayer(
             ++unplayable >= queue.items.size -> endOfQueue()
             next <= queue.items.lastIndex -> requestSkipTo(next, 0L)
             repeatMode == Player.REPEAT_MODE_ALL -> requestSkipTo(0, 0L)
-            else -> endOfQueue()
+            else -> nothingPlayable()
         }
+    }
+
+    private fun nothingPlayable() {
+        endOfQueue()
+        sayNothingPlayable()
+    }
+
+    private fun sayNothingPlayable() {
+        unplayable = 0
+        (appContext as? CoreHost)?.let { host -> runCatching { host.onNothingPlayable() } }
     }
 
     /** A skip the user has made and the engine has not been told about yet. */
@@ -3185,6 +3195,8 @@ class LibrespotPlayer(
                 // The track it chose stays on screen, though, and the next play
                 // loads it where the listener left it; see engineEmpty, set above.
                 dropDeferredSkip()
+                // The engine has gone past all that was left, and has nothing more to try.
+                if (unplayable > 0 && wantPlay && !musicElsewhere()) sayNothingPlayable()
                 playbackState = Player.STATE_IDLE
                 playWhenReady = false
                 wantPlay = false
@@ -3287,8 +3299,15 @@ class LibrespotPlayer(
                 if (uri.isEmpty() || uri == current) {
                     loadInFlight = false
                     if (eventPositionMs != NativeBridge.SONG_UNPLAYABLE) onLoadFailed()
-                    // With a Connect device on this queue the device goes past it.
-                    else if (!takeOverForQueued() && offline && wantPlay) passUnplayable()
+                    else if (!wantPlay) {
+                        // Nothing moves on in a pause, here nor in the engine: the next play goes past it (C-3).
+                        playbackState = Player.STATE_READY
+                        if (offline) loadFailed = true
+                    } else {
+                        unplayable++
+                        // With a Connect device on this queue the device goes past it.
+                        if (!takeOverForQueued() && offline) passUnplayable()
+                    }
                 }
                 invalidateState()
                 return

@@ -60,7 +60,11 @@ import java.util.concurrent.atomic.AtomicLong
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = PlaybackServiceReviewTest.Host::class)
 class PlaybackServiceReviewTest {
-    class Host : Application(), CoreHost { override val qualityIsAutomatic = false }
+    class Host : Application(), CoreHost {
+        override val qualityIsAutomatic = false
+        var nothingPlayable = 0
+        override fun onNothingPlayable() { nothingPlayable++ }
+    }
 
     private val context get() = RuntimeEnvironment.getApplication()
     private val main get() = shadowOf(Looper.getMainLooper())
@@ -2660,7 +2664,7 @@ class PlaybackServiceReviewTest {
     }
 
     /** A player with no Connect device: the queue is this side's to move. */
-    private fun withoutADevice(test: (LibrespotPlayer, List<String>) -> Unit) {
+    private fun withoutADevice(test: (LibrespotPlayer, MutableList<String>) -> Unit) {
         val asked = mutableListOf<String>()
         val player = LibrespotPlayer(context, Looper.getMainLooper(), PlayQueue(),
             onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
@@ -2759,6 +2763,64 @@ class PlaybackServiceReviewTest {
         main.idle()
         assertFalse(handback.any { "true" in it })
         assertFalse(local.isLocalPlaybackRequested)
+    }
+
+    private val said get() = (context as Host).nothingPlayable
+
+    /** The engine's word that the account cannot have the song on screen. */
+    private fun LibrespotPlayer.isRefused(uri: String = currentMediaItem!!.mediaId) {
+        onEvent("loading", uri, 0L)
+        onEvent("unavailable", uri, dev.lelonio.square.nativecore.NativeBridge.SONG_UNPLAYABLE)
+        main.idle()
+    }
+
+    /** C-3: a whole list the account cannot play, on repeat. It stops, and somebody says why. */
+    @Test fun aListNobodyCanPlayStopsAndSaysSo() = withoutADevice { player, asked ->
+        player.repeatMode = Player.REPEAT_MODE_ALL
+        repeat(3) { player.isRefused() }
+        assertFalse(player.playWhenReady)
+        assertEquals(Player.STATE_ENDED, player.playbackState)
+        assertEquals(1, said)
+        val before = asked.size
+        main.idleFor(Duration.ofMinutes(5))
+        assertEquals("nothing more is asked for", before, asked.size)
+    }
+
+    /** The same with a Connect device, which goes past them by itself: its last word is that it has stopped. */
+    @Test fun aListTheDeviceCannotPlaySaysSo() {
+        bindCallbacks()
+        choose(0, 0L)
+        local.play()
+        main.idle()
+        tracks.forEach { local.isRefused(it.uri) }
+        assertEquals(0, said)
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        assertEquals(1, said)
+        assertFalse(local.playWhenReady)
+        // A song that plays, and then a stop: nothing to say.
+        choose(0, 0L)
+        local.play()
+        main.idle()
+        local.isRefused(tracks[0].uri)
+        local.onEvent("playing", tracks[1].uri, 0L)
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        assertEquals(1, said)
+    }
+
+    /** C-3: a pause among songs that are refused is a pause. */
+    @Test fun aPauseAmongRefusedSongsStops() = withoutADevice { player, asked ->
+        player.pause()
+        main.idle()
+        asked.clear()
+        player.isRefused()
+        assertEquals("it went on in a pause", emptyList<Any>(), asked)
+        assertEquals(Player.STATE_READY, player.playbackState)
+        player.play()
+        main.idle()
+        player.isRefused()
+        assertEquals(1, player.currentMediaItemIndex)
     }
 
     /** What the engine says when it takes a load: whose request it is, and that it sounds. */

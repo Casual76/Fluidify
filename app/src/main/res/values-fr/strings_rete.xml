@@ -6,4 +6,5 @@
     <string name="rete_coda_spotify_davanti">Non ajouté : Spotify est en cours et un fichier du téléphone ne peut pas rejoindre sa file d’attente. Lancez le fichier pour changer.</string>
     <string name="rete_file_non_leggibile">Ignoré : ce fichier ne peut pas être lu</string>
     <string name="rete_motore_non_parte">La lecture ne démarre pas. Fermez Fluidify puis rouvrez-le.</string>
+    <string name="rete_brani_non_disponibili">Ces titres ne sont pas disponibles avec votre compte</string>
 </resources>

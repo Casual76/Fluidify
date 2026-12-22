@@ -90,6 +90,10 @@ struct SpircTask {
     /// LOCAL PATCH: when the queue last moved on, whatever moved it. See
     /// [`SpircTask::advanced_recently`].
     last_advance: Option<Instant>,
+
+    /// LOCAL PATCH: the current track cannot be played, and playback was paused
+    /// when that was known: the next play goes past it.
+    refused_while_paused: bool,
     /// LOCAL PATCH: who to tell about the account's picture of its devices,
     /// whenever a state update brings one back; see [`Spirc::set_cluster_listener`].
     cluster_listener: Arc<std::sync::Mutex<Option<ClusterListener>>>,
@@ -408,6 +412,7 @@ impl Spirc {
             play_request_id: None,
             play_status: SpircPlayStatus::Stopped,
             last_advance: None,
+            refused_while_paused: false,
 
             connection_id_update,
             connect_state_update,
@@ -1354,7 +1359,16 @@ impl SpircTask {
             PlayerEvent::Unavailable { track_id, .. } => {
                 self.handle_unavailable(&track_id)?;
                 if self.connect_state.current_track(|t| &t.uri) == &track_id.to_uri()? {
-                    self.handle_next(None)?
+                    // LOCAL PATCH: nothing moves on in a pause. A pause pressed
+                    // while a list of such songs went by did not stop it.
+                    if matches!(
+                        self.play_status,
+                        SpircPlayStatus::Paused { .. } | SpircPlayStatus::LoadingPause { .. }
+                    ) {
+                        self.refused_while_paused = true;
+                    } else {
+                        self.handle_next(None)?
+                    }
                 }
             }
             _ => return Ok(()),
@@ -2060,6 +2074,15 @@ impl SpircTask {
     }
 
     fn handle_play(&mut self) {
+        // LOCAL PATCH: see `refused_while_paused`.
+        if std::mem::take(&mut self.refused_while_paused) {
+            self.play_status = SpircPlayStatus::LoadingPlay { position_ms: 0 };
+            self.connect_state.set_status(&self.play_status);
+            if let Err(why) = self.handle_next(None) {
+                error!("could not go past a track that cannot be played: {why}");
+            }
+            return;
+        }
         match self.play_status {
             SpircPlayStatus::Paused {
                 position_ms,
@@ -2442,6 +2465,7 @@ impl SpircTask {
         // Publish the selected occurrence before the decoder can emit Playing.
         // URI equality cannot distinguish repeated rows in a queue.
         self.publish_local_state();
+        self.refused_while_paused = false;
         self.player.load_with_restore_nonce(id, start_playing, position_ms, restore_nonce);
 
         self.connect_state
@@ -2577,7 +2601,7 @@ fn offline_spirc(session: Session, player: Arc<Player>, active: bool) -> (Spirc,
         player:player.clone(),mixer:Arc::new(SoftMixer::open(MixerConfig::default()).unwrap()),connect_state,
         active:Arc::new(AtomicBool::new(active)),playing:Arc::new(Mutex::new(PlayingHere::default())),
         established:Arc::new(AtomicBool::new(true)),connect_established:true,
-        play_request_id:None,play_status:SpircPlayStatus::Stopped,last_advance:None,
+        play_request_id:None,play_status:SpircPlayStatus::Stopped,last_advance:None,refused_while_paused:false,
         cluster_listener:Arc::new(Mutex::new(None)),state_timeouts:0,state_retry_after:None,
         connection_id_update:Box::pin(futures_util::stream::pending()),
         connect_state_update:Box::pin(futures_util::stream::pending()),
@@ -2644,6 +2668,16 @@ impl OfflineCommands {
     #[doc(hidden)]
     pub fn volume_from_the_account(&mut self, volume: u16) {
         self.0.set_volume_asked(volume, true);
+    }
+
+    /// Another device, or this phone's own buttons, pausing and playing this one.
+    #[doc(hidden)]
+    pub fn pause_from_the_account(&mut self) {
+        self.0.handle_pause();
+    }
+    #[doc(hidden)]
+    pub fn play_from_the_account(&mut self) {
+        self.0.handle_play();
     }
 
     /// The volume the account shows for this device.

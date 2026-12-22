@@ -419,6 +419,17 @@ impl<'ct> ConnectState {
             Self::mark_as_unavailable_for_match(prev_track, &uri)
         }
 
+        // LOCAL PATCH (Fluidify): in the list the queue is filled from as well.
+        // On repeat it came back from there with every round, and a list nobody
+        // can play went round for ever, ten requests a second (C-3).
+        for ty in [ContextType::Default, ContextType::Autoplay] {
+            if let Ok(context) = self.get_context_mut(ty) {
+                for track in context.tracks.iter_mut() {
+                    Self::mark_as_unavailable_for_match(track, &uri)
+                }
+            }
+        }
+
         self.unavailable_uri.push(uri);
         self.fill_up_next_tracks()?;
         self.update_queue_revision();

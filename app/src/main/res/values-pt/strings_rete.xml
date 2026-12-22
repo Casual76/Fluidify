@@ -6,4 +6,5 @@
     <string name="rete_coda_spotify_davanti">Não adicionado: está tocando o Spotify e um arquivo do telefone não pode entrar na fila dele. Toque o arquivo para trocar.</string>
     <string name="rete_file_non_leggibile">Ignorado: este arquivo não pode ser reproduzido</string>
     <string name="rete_motore_non_parte">A reprodução não consegue começar. Feche o Fluidify e abra de novo.</string>
+    <string name="rete_brani_non_disponibili">Estas músicas não estão disponíveis com a sua conta</string>
 </resources>

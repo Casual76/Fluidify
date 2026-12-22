@@ -6,4 +6,5 @@
     <string name="rete_coda_spotify_davanti">Nicht hinzugefügt: Es läuft Spotify, und eine Datei vom Telefon passt nicht in dessen Warteschlange. Spiele die Datei ab, um zu wechseln.</string>
     <string name="rete_file_non_leggibile">Übersprungen: Diese Datei lässt sich nicht abspielen</string>
     <string name="rete_motore_non_parte">Die Wiedergabe startet nicht. Schließe Fluidify und öffne es erneut.</string>
+    <string name="rete_brani_non_disponibili">Diese Titel sind mit deinem Konto nicht verfügbar</string>
 </resources>

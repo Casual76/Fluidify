@@ -561,6 +561,18 @@ played is `Unplayable` and is not tried again; a key that was refused or did not
 come has had its repeats in `audio_key.rs` and is not multiplied here; the rest
 is tried four times.
 
+A refused song is marked in the list the queue is filled from as well
+(`ConnectState::mark_unavailable`, C-3, 22/12): on repeat it came back from there
+at every round, and a list nobody can play went round for ever at full speed.
+Nor does Spirc go past a refused song in a pause (`refused_while_paused`): the
+next play does. The pause did not stop that run either.
+
+The tests drive the real Spirc offline through `OfflineCommands` in `spirc.rs`
+(feature `queue-tests`): `drain` runs what the app has sent, `listen` and `hears`
+pass it the player's events, `volume_from_the_account`, `pause_from_the_account`
+and `play_from_the_account` stand for another device, `current_uri`, `next_uri`,
+`playback_options` and `shown_volume` read what the account would be told.
+
 ### Fluidify · The last song, and the volume another device asks for (R-21 and R-11, 21/12)
 
 `PlayerEvent::EndOfTrack` says whether it is `early`, a crossfade's length

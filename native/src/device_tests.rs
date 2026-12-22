@@ -138,6 +138,56 @@ fn only_a_song_that_cannot_be_played_is_passed() {
     }
 }
 
+/// Refuses whatever `device` is on, as the player does, until it stays put. How many times.
+fn refuse_all(r: &mut Rig, device: &mut OfflineCommands, at_most: usize) -> usize {
+    for refused in 0..at_most {
+        r.settled();
+        let Some(request) = device.listen().iter().rev().find_map(PlayerEvent::get_play_request_id) else { return refused };
+        let track_id = SpotifyUri::from_uri(&device.current_uri()).unwrap();
+        device.hears(PlayerEvent::Unavailable { play_request_id: request, track_id, unplayable: true });
+    }
+    at_most
+}
+
+/// C-3: a list nobody can play, on repeat, comes to its end. It went round at full speed.
+#[test]
+fn a_repeated_list_nobody_can_play_stops() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    for queue in [vec![URI], vec![URI, OTHER], vec![URI, OTHER, URI]] {
+        let mut r = Rig::new(60_000);
+        let rt = engine::runtime_handle().unwrap();
+        let mut device = device(&rt);
+        engine::set_repeat(true, false).unwrap();
+        engine::load_queue(queue.iter().map(|uri| uri.to_string()).collect(), 0, true, 0, String::new(), false).unwrap();
+        rt.block_on(device.drain());
+        let refused = refuse_all(&mut r, &mut device, 20);
+        engine::set_repeat(false, false).unwrap();
+        assert!(refused <= 3, "still going round after {refused} refusals of {queue:?}");
+    }
+}
+
+/// C-3: a pause stops the run at once, and play goes on past the song it stopped at.
+#[test]
+fn a_pause_holds_while_songs_are_refused() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut device = device(&rt);
+    engine::load_queue(vec![URI.into(), OTHER.into()], 0, true, 0, String::new(), false).unwrap();
+    rt.block_on(device.drain());
+    r.settled();
+    let request = device.listen().iter().rev().find_map(PlayerEvent::get_play_request_id).unwrap();
+    device.pause_from_the_account();
+    device.hears(PlayerEvent::Unavailable {
+        play_request_id: request, track_id: SpotifyUri::from_uri(URI).unwrap(), unplayable: true,
+    });
+    assert_eq!(device.current_uri(), URI, "it went on in a pause");
+    device.play_from_the_account();
+    assert_eq!(device.current_uri(), OTHER);
+    r.settled();
+    assert!(device.listen().iter().any(|e| matches!(e, PlayerEvent::Playing { .. } | PlayerEvent::Loading { .. })));
+}
+
 /// B-5: what the catalogue refuses is refused at once, whatever `Error` it comes in;
 /// what only did not arrive is tried again.
 #[test]
