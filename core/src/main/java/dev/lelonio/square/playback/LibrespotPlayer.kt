@@ -2822,6 +2822,11 @@ class LibrespotPlayer(
         // The end of the last song, said a crossfade early: nothing has to be ready, the song goes on, and its real
         // end will be said too (R-21).
         if (type == "end_of_track" && eventPositionMs == NativeBridge.END_EARLY && nothingFollows) return
+        // Nor is it the end of the song on screen when the queue has gone on from it: with a crossfade the early
+        // word moves it, and the real end of a song sought to its last moments may cross the next load (B-7).
+        if (type == "end_of_track" && uri != queue.items.getOrNull(queue.currentIndex)?.uri &&
+            queue.items.any { it.uri == uri }
+        ) return
         val hadEnded = trackEnded
         // What the engine holds is a fact about the engine, not about what the
         // listener wants, so it is read before the filter below: a stop that

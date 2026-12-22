@@ -50,9 +50,6 @@ use crate::{NUM_CHANNELS, SAMPLE_RATE, SAMPLES_PER_SECOND};
 /// is gone does not hold the queue for a minute.
 const MAX_LOAD_ATTEMPTS: u8 = 3;
 const LOAD_RETRY_BACKOFF: Duration = Duration::from_millis(900);
-/// LOCAL PATCH: a track still playing this long after its end was announced
-/// early is one nothing follows; the shortest crossfade is as long.
-const PLAYED_ON: Duration = Duration::from_millis(900);
 
 const PRELOAD_NEXT_TRACK_BEFORE_END_DURATION_MS: u32 = 30000;
 
@@ -133,8 +130,6 @@ struct PlayerInternal {
     fade_out: Option<FadeOut>,
     /// LOCAL PATCH: the play request whose end has already been announced early.
     early_end: Option<u64>,
-    /// LOCAL PATCH: and when. See `announce_end`.
-    early_end_at: Option<Instant>,
     /// LOCAL PATCH: the play request that has been heard playing before its own
     /// fade window, and so may have its end announced early. See the use of it.
     fade_armed: Option<u64>,
@@ -143,8 +138,9 @@ struct PlayerInternal {
     /// instead of putting the same song back on for ever.
     short_end: Option<(u64, u8)>,
     /// LOCAL PATCH: the play request whose end has already been announced, by
-    /// whichever of the paths announces one. See `announce_end`.
-    ended: Option<u64>,
+    /// whichever of the paths announces one, and whether that was only the
+    /// early announcement. See `announce_end`.
+    ended: Option<(u64, bool)>,
     /// LOCAL PATCH: how many times the track being loaded has been retried, and
     /// from what position, so a retry resumes the same load. See the failure
     /// branch of the loading state in `poll`.
@@ -607,7 +603,6 @@ impl Player {
 
                 fade_out: None,
                 early_end: None,
-                early_end_at: None,
                 fade_armed: None,
                 short_end: None,
                 ended: None,
@@ -2218,7 +2213,6 @@ impl Future for PlayerInternal {
                             "crossfade: {position} ms of {duration} ms played,                              announcing the end of <{track_id:?}>"
                         );
                         self.early_end = Some(play_request_id);
-                        self.early_end_at = Some(Instant::now());
                         self.announce_end(track_id, play_request_id, true);
                     }
                 }
@@ -2900,7 +2894,7 @@ impl PlayerInternal {
         // which is worse than the thing this was fixing.
         if let Some(previous) = self.state.play_request_id() {
             if previous != play_request_id {
-                self.ended = Some(previous);
+                self.ended = Some((previous, false));
             }
         }
 
@@ -3378,19 +3372,22 @@ impl PlayerInternal {
     /// each one, so two announcements are two songs skipped: one heard for an
     /// instant and one not heard at all.
     ///
-    /// Except for the last track of a queue (R-21): its early announcement is
-    /// left unanswered, so that its last seconds are heard, and the track that
-    /// is still the player's own when it runs out is really over. Told from the
-    /// two roads above by the time between them.
+    /// Except after the early announcement, which is not the last word: it is
+    /// left unanswered when nothing follows the track, or the track itself does
+    /// (R-21, B-8), and the track that is still the player's own when it runs
+    /// out is really over. However soon that is: told apart by the time between
+    /// the two, a track sought to its last moments never ended (B-7). When a
+    /// next track did answer, this one has been replaced and says nothing more,
+    /// and an end that crosses that load on its way is about a track the queue
+    /// has left; whoever owns the queue looks at the name.
     fn announce_end(&mut self, track_id: SpotifyUri, play_request_id: u64, early: bool) {
-        let played_on = !early
-            && self.early_end == Some(play_request_id)
-            && self.early_end_at.is_some_and(|at| at.elapsed() >= PLAYED_ON);
-        if self.ended == Some(play_request_id) && !played_on {
-            debug!("<{track_id:?}> has already been announced as finished");
-            return;
+        if let Some((request, only_early)) = self.ended {
+            if request == play_request_id && (early || !only_early) {
+                debug!("<{track_id:?}> has already been announced as finished");
+                return;
+            }
         }
-        self.ended = Some(play_request_id);
+        self.ended = Some((play_request_id, early));
         self.send_event(PlayerEvent::EndOfTrack {
             track_id,
             play_request_id,

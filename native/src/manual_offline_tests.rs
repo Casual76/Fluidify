@@ -180,6 +180,34 @@ async fn the_last_song_with_a_crossfade_is_heard_to_its_end() {
     player.stop(); drop(player); crate::downloads::clear_source();
 }
 
+/// B-7 (22/12): the bar dragged to the last moments of the last song. The early
+/// end is said at once and the real one a moment later: taken for the same end
+/// said twice, the player never stopped.
+#[tokio::test(flavor = "current_thread")]
+async fn the_last_song_ends_even_when_its_end_comes_right_after_the_early_one() {
+    let _serial = SOURCE_TEST.lock().unwrap();
+    let temp = Temp::new(); temp.seed(); temp.bind("A", "namespace-A");
+    let authority = NetworkAuthority::new(Snapshot { revision:1, manual:true });
+    let config = PlayerConfig { crossfade_duration_ms: 1_000, ..config(&authority, Arc::new(AtomicUsize::new(0))) };
+    let (_, player) = crate::local_player::build(config, SessionConfig::default(), None,
+        Box::new(NoOpVolume), move || Box::new(RealTime(Arc::new(AtomicUsize::new(0)))));
+    let mut events = player.get_player_event_channel();
+    player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
+    let mut ends = Vec::new();
+    let heard = tokio::time::timeout(Duration::from_secs(5), async {
+        while ends.last() != Some(&false) {
+            match events.recv().await.unwrap() {
+                PlayerEvent::Playing { .. } => player.seek(900),
+                PlayerEvent::EndOfTrack { early, .. } => ends.push(early),
+                _ => (),
+            }
+        }
+    }).await;
+    assert!(heard.is_ok(), "the song ran out and nobody said so: {ends:?}");
+    assert_eq!(ends, [true, false]);
+    player.stop(); drop(player); crate::downloads::clear_source();
+}
+
 /// R-3, R-16 (21/12): with no session to ask, the song is tried four times by
 /// the player alone (nobody read the answer of the second try), and then it is
 /// not one the account cannot play: whoever owns the queue stays on it.

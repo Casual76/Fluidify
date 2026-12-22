@@ -2636,6 +2636,12 @@ impl OfflineCommands {
         heard
     }
 
+    /// One of the player's events, as if the player had just said it.
+    #[doc(hidden)]
+    pub fn hears(&mut self, event: PlayerEvent) {
+        let _ = self.0.handle_player_event(event);
+    }
+
     /// The account's word that somebody moved this device's volume.
     #[doc(hidden)]
     pub fn volume_from_the_account(&mut self, volume: u16) {

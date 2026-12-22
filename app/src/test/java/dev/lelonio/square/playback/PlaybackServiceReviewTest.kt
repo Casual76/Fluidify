@@ -2147,6 +2147,37 @@ class PlaybackServiceReviewTest {
         } finally { player.release() }
     }
 
+    /** A player with no Connect device: the queue is this side's to move. */
+    private fun withoutADevice(test: (LibrespotPlayer, List<String>) -> Unit) {
+        val asked = mutableListOf<String>()
+        val player = LibrespotPlayer(context, Looper.getMainLooper(), PlayQueue(),
+            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+            loadQueueCommand = { _, index, play, at, _, _, _ -> asked += "load $index $play $at" },
+            playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
+            queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
+            elsewhereDevice = { null }, takeOverCommand = {},
+        ).also { it.shutdownEngineOnRelease = false }
+        try {
+            player.setMediaItems(tracks.map { it.toQueueItem() }, 0, 0L)
+            player.play()
+            main.idle()
+            player.onEvent("playing", tracks[0].uri, 0L)
+            main.idle()
+            asked.clear()
+            test(player, asked)
+        } finally { player.release() }
+    }
+
+    /** B-7: the early end and the real one can come close together. They are one song ended, not two. */
+    @Test fun twoEndsOfOneSongAreOneStep() = withoutADevice { player, asked ->
+        player.onEvent("end_of_track", tracks[0].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+        main.idle()
+        player.onEvent("end_of_track", tracks[0].uri, 0L)
+        main.idle()
+        assertEquals(1, player.currentMediaItemIndex)
+        assertEquals(listOf("load 1 true 0"), asked)
+    }
+
     /** R-23: with no engine a Play is given up, and the queue is still there. */
     @Test fun aPlayWithNoEngineIsGivenUp() {
         local.restore(tracks.map { PlayQueue.Track(it.uri, it.name, it.artist, durationMs = 60_000, artworkUri = null) },
