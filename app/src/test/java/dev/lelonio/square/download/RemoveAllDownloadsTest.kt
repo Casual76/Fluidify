@@ -7,7 +7,10 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadSettingsStore
 import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.accountDataTestContext
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +25,7 @@ import org.robolectric.annotation.Config
  * F-3: with «Keep Liked Songs offline» on, «Remove all downloads» removed them, and the next sync brought
  * every one of them back.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class RemoveAllDownloadsTest {
@@ -49,5 +53,27 @@ class RemoveAllDownloadsTest {
             consent = { settings.downloadLikedSongs.value }))
         store.refreshOwner(underway, listOf(CatalogTrack("spotify:track:a", "Song", "Band")), null)
         assertTrue("the sync already underway put them back", store.owners.value.isEmpty())
+    }
+
+    /** CB-7: switching it off wakes the app's own cleaning, which starts the queue again for whatever is still wanted. */
+    @Test fun nothingIsLeftToDownloadWhenTheSwitchGoesOff() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val access = fixture.connect()
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler), { file, text -> file.writeText(text) }, fixture.accounts)
+        val settings = DownloadSettingsStore(context, fixture.accounts)
+        settings.setDownloadLikedSongs(true)
+        store.setOwner(access, "spotify:playlist:p", listOf(CatalogTrack("spotify:track:b", "Song", "Band")), null)
+        assertEquals(1, store.pending().size)
+        var woken = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            settings.downloadLikedSongs.drop(1).collect { if (store.pending().isNotEmpty()) woken++ }
+        }
+
+        removeAllDownloads(access, store, settings, stopQueue = { assertTrue(store.owners.value.isEmpty()) }, deleteAudio = {})
+
+        assertFalse(settings.downloadLikedSongs.value)
+        assertEquals("the queue was started again while it was being emptied", 0, woken)
+        assertTrue(store.owners.value.isEmpty())
     }
 }

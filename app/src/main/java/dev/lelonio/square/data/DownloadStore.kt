@@ -749,11 +749,21 @@ class DownloadStore internal constructor(
         access: AccountLocalDataCoordinator.Access,
         deleteAudio: (String) -> Unit,
     ) = mutate(access) {
+        forgetOwnersLocked()
+        pruneLocked(access, deleteAudio)
+    }
+
+    /**
+     * Nothing is wanted any more, and the files are still there: for whoever has to stop the queue before
+     * deleting them, and must not have it find more to do meanwhile.
+     */
+    suspend fun forgetOwners(access: AccountLocalDataCoordinator.Access) = mutate(access) { forgetOwnersLocked() }
+
+    private fun forgetOwnersLocked() {
         ownerRefreshFences.clear()
         commit(_index.value.copy(owners = emptyMap(), ownerOccurrences = emptyMap(), labels = emptyMap(),
             legacyOwnerUris = emptyMap(), incompleteOwners = emptySet()))
         _progress.value = emptyMap()
-        pruneLocked(access, deleteAudio)
     }
 
     private fun pruneLocked(access: AccountLocalDataCoordinator.Access, deleteAudio: (String) -> Unit) {
