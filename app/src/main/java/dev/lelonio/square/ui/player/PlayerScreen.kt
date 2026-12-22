@@ -3274,6 +3274,6 @@ private const val CHROME_FADE_MS = 150
  * graded near-white would take them with it — a fifth of the shade is what a
  * white frame needs and what a dark one does not notice.
  */
-private const val IMMERSIVE_VEIL = 0.22f
+internal const val IMMERSIVE_VEIL = 0.22f
 
 private enum class InfoPage { ARTIST, CREDITS }
