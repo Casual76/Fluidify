@@ -88,6 +88,32 @@ internal fun quietLight(light: Boolean, colour: Color): Color {
 }
 
 /**
+ * What the aura paints in [colour], over a page made of these [pages] ([coverPages]).
+ *
+ * The cover's own light where it can be told from the page, which is [quietLight]. And where it cannot, the
+ * other way: a shadow by night, a light by day. A sleeve all of one colour makes a page and a light that are the
+ * same colour once both have been taken to where the small words read, and what moved behind the player was not
+ * there any more (A-5). Away from the words there is all the room there is: a darker patch under white letters
+ * only makes them easier to read, and so does a lighter one under dark letters.
+ *
+ * Unless the page is at that end already, white by day or black by night: then a little towards the words, no
+ * more than it takes to be seen, and never past where they read.
+ */
+internal fun auraLight(light: Boolean, colour: Color, pages: List<Color>): Color {
+    val lamp = quietLight(light, colour)
+    fun seen(it: Color) = pages.isEmpty() || pages.any { page -> Oklch.distance(it, page) >= AuraSeen }
+    if (seen(lamp)) return lamp
+    val own = Oklch.of(lamp)
+    val away = own.copy(l = if (light) own.l + (1f - own.l) * 0.9f else own.l * 0.35f).toSrgbInGamut()
+    if (seen(away)) return away
+    return quietLight(light, own.copy(l = own.l + if (light) -AuraStep else AuraStep).toSrgbInGamut())
+}
+
+/** How far a lamp has to be from the page to be seen moving on it, at the half strength it is painted at. OKLab. */
+internal const val AuraSeen = 0.10f
+private const val AuraStep = 0.16f
+
+/**
  * The least veil under which the page's quiet words are read on the loudest patch of this cover.
  *
  * The app's own veil is right for most covers and is all this ever answers for them: zero, "nothing to

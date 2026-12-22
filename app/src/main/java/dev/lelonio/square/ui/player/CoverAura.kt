@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.math.cos
 import kotlin.math.sin
-import dev.lelonio.square.ui.theme.quietLight
+import dev.lelonio.square.ui.theme.auraLight
 
 /**
  * Light in the cover's own colours, moving, for a track with no Canvas.
@@ -43,6 +43,8 @@ import dev.lelonio.square.ui.theme.quietLight
 @Composable
 fun CoverAura(
     colors: List<Color>,
+    /** The cover they come from, measured: the page they are painted on is made of it. */
+    tone: dev.lelonio.square.ui.theme.PictureTone?,
     /** Stilled with the music: a paused track should not be dancing. */
     playing: Boolean,
     modifier: Modifier = Modifier,
@@ -52,8 +54,14 @@ fun CoverAura(
 
     // Never brighter than the page can carry, nor darker on paper (G2-18). These lamps are over the veil that
     // makes the page readable, and at half their strength a white cover's took the small words back to 2.7:1.
+    // And never the page's own colour either, or there is nothing moving: see [auraLight].
     val light = dev.lelonio.square.ui.theme.LocalLightTheme.current
-    val lamps = remember(colors, light) { colors.map { quietLight(light, it) } }
+    val amoled = dev.lelonio.square.ui.theme.LocalAmoledTheme.current
+    val pages = remember(tone, light, amoled) {
+        // The top and the middle of the page, where the lamps go round.
+        tone?.let { dev.lelonio.square.ui.theme.coverPages(it, !light, amoled).take(4) }.orEmpty()
+    }
+    val lamps = remember(colors, light, pages) { colors.map { auraLight(light, it, pages) } }
 
     // The colours cross over rather than cut.
     //
@@ -88,8 +96,8 @@ fun CoverAura(
 
     // Read here rather than in the draw pass: the accent is the theme's to
     // give, and a draw lambda has no composition to ask.
-    val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
-    val glow = remember(accent, light) { quietLight(light, accent) }
+    val accent = dev.lelonio.square.ui.theme.accentShape
+    val glow = remember(accent, light, pages) { auraLight(light, accent, pages) }
 
     // Hands over to the music's light and takes back from it by fading, not cutting. The music
     // light goes on and off with every pause and play, and the aura used to reappear at full

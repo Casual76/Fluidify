@@ -590,7 +590,12 @@ fun PlayerScreen(
             // from its own frames: drawing the cover's aura over that would
             // paint the song's colours on top of the video's.
             if (canvas == null && !videoOn) {
-                CoverAura(colors = auraColors, playing = state.isPlaying, suppress = { audioLit })
+                CoverAura(
+                    colors = auraColors,
+                    tone = dev.lelonio.square.ui.theme.LocalPageTone.current,
+                    playing = state.isPlaying,
+                    suppress = { audioLit },
+                )
             }
 
 
