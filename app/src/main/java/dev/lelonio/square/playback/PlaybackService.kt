@@ -528,7 +528,7 @@ class PlaybackService : MediaLibraryService() {
         container.wearBridge.attach(session?.player ?: player)
         // A watch setting that changes how the notification is built, applied now.
         scope.launch { container.wearBridge.notificationRefresh.collect { session?.let { onUpdateNotification(it, false) } } }
-        scope.launch { NetworkWait.waiting.drop(1).collect { session?.let { onUpdateNotification(it, false) } } }
+        scope.launch { NetworkWait.missing.drop(1).collect { session?.let { onUpdateNotification(it, false) } } }
 
         // The app's own mark in the shade, instead of Media3's generic note.
         // The provider is built rather than subclassed: the small icon is the
@@ -540,8 +540,11 @@ class PlaybackService : MediaLibraryService() {
                     .apply { setSmallIcon(dev.lelonio.square.R.drawable.ic_notification) },
                 localOnly = { container.wearBridge.phoneMediaLocalOnly },
                 status = {
-                    if (!NetworkWait.waiting.value) null
-                    else container.language.wrap(this).getString(dev.lelonio.square.R.string.rete_in_attesa)
+                    when (NetworkWait.missing.value) {
+                        null -> null
+                        NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_in_attesa
+                        NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_riprovo
+                    }?.let(container.language.wrap(this)::getString)
                 },
             ),
         )
@@ -1551,19 +1554,26 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * «In attesa della rete»: the music is wanted, none comes, and a network is
-     * what is missing. The phone is kept awake for the first minutes of it, or
-     * the music would not start again before somebody turned the screen on.
+     * what is missing. With a network there it says that the song does not load,
+     * which is the truth of it (B-10). The phone is kept awake for the first
+     * minutes, or the music would not start again before somebody turned the
+     * screen on.
      */
     private fun noteWaiting() {
-        val waiting = when (val front = player) {
-            is SoloistPlayer -> front.waitingForNetwork && front.playbackRequested && !front.awaitingFocusResume
+        val front = player
+        val waits = when (front) {
+            is SoloistPlayer -> (front.waitingForNetwork || front.waitsToResume) &&
+                front.playbackRequested && !front.awaitingFocusResume
             is LibrespotPlayer -> front.isLocalPlaybackRequested && (front.waitingForSong ||
                 !networkWorks && front.playbackState == Player.STATE_BUFFERING)
             else -> false
         }
-        if (waiting == NetworkWait.waiting.value) return
-        NetworkWait.set(waiting)
-        stayAwake(if (waiting) WAIT_AWAKE_MS else 0)
+        val works = if (front is SoloistPlayer) soloistLink.networkPresent else networkWorks
+        val missing = if (!waits) null else if (works) NetworkWait.Missing.SONG else NetworkWait.Missing.NETWORK
+        if (missing == NetworkWait.missing.value) return
+        val began = NetworkWait.missing.value == null
+        NetworkWait.set(missing)
+        if (missing == null) stayAwake(0) else if (began) stayAwake(WAIT_AWAKE_MS)
     }
 
     private fun stayAwake(ms: Long) {
@@ -2855,6 +2865,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun watchForNetwork() {
         val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        // Read once: Android tells of a network that comes or goes, not of one that was never there (A-13).
+        networkWorks = manager.activeNetwork?.let(manager::getNetworkCapabilities)
+            ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        noteWaiting()
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(
                 network: android.net.Network,
@@ -2903,7 +2917,7 @@ class PlaybackService : MediaLibraryService() {
         if (networkWorks == works) return
         networkWorks = works
         scope.launch {
-            if (works && NetworkWait.waiting.value) stayAwake(BACK_AWAKE_MS)
+            if (works && NetworkWait.missing.value != null) stayAwake(BACK_AWAKE_MS)
             if (works) librespot?.retryFailedLoad()
             noteWaiting()
         }
@@ -3376,7 +3390,7 @@ class PlaybackService : MediaLibraryService() {
         VideoPlaybackQueue.clear()
         detachAirPodsPlayer()
         stopObservingForSaving()
-        NetworkWait.set(false)
+        NetworkWait.set(null)
         stayAwake(0)
         phoneVolume.close()
         listeningRecorder?.close()

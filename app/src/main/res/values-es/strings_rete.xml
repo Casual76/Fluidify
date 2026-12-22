@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="rete_in_attesa">Esperando la red</string>
+    <string name="rete_brano_riprovo">La canción no carga, reintentando</string>
     <string name="rete_coda_file_davanti">No añadido: suena un archivo del teléfono y una canción de Spotify no puede entrar en su cola. Reproduce la canción para cambiar.</string>
     <string name="rete_coda_spotify_davanti">No añadido: suena Spotify y un archivo del teléfono no puede entrar en su cola. Reproduce el archivo para cambiar.</string>
     <string name="rete_file_non_leggibile">Omitido: este archivo no se puede reproducir</string>

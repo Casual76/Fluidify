@@ -15,10 +15,27 @@ import kotlinx.coroutines.flow.asStateFlow
  * a pause makes it false at once.
  */
 object NetworkWait {
+    /** What keeps the music the listener wants from coming. */
+    enum class Missing {
+        /** The network, by Android's word: «In attesa della rete». */
+        NETWORK,
+
+        /** There is a network, and the song does not come all the same: a key refused, a Wi-Fi that brings nothing (B-10). */
+        SONG,
+    }
+
+    private val _missing = MutableStateFlow<Missing?>(null)
+    val missing: StateFlow<Missing?> = _missing.asStateFlow()
+
     private val _waiting = MutableStateFlow(false)
+
+    /** [missing] is the network. */
     val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
 
-    internal fun set(on: Boolean) { _waiting.value = on }
+    internal fun set(what: Missing?) {
+        _missing.value = what
+        _waiting.value = what == Missing.NETWORK
+    }
 }
 
 /**

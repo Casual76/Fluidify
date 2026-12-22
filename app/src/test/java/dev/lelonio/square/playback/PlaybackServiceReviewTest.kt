@@ -1575,14 +1575,38 @@ class PlaybackServiceReviewTest {
     }
 
     @Test fun aSongThatCouldNotLoadStartsByItselfWhenTheSessionIsBack() {
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
         failToLoad()
         assertTrue(local.playWhenReady)
         assertEquals(Player.STATE_BUFFERING, local.playbackState)
         assertTrue("nobody is told what the song waits for", NetworkWait.waiting.value)
+        networkHere = true
+        ReflectionHelpers.setField(service, "networkWorks", true)
         local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
         main.idle()
         assertEquals(listOf("load 1 true 1000"), handback)
+        assertNull(NetworkWait.missing.value)
+    }
+
+    /** B-10: with a network there, what is missing is the song, and that is what is said. */
+    @Test fun aSongThatDoesNotLoadWithANetworkIsNotWaitingForOne() {
+        failToLoad()
         assertFalse(NetworkWait.waiting.value)
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+        main.idle()
+        assertEquals("the network has gone as well", NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** A-13: opened with no network, the app knows it at once. Android tells of a network lost, not of one never had. */
+    @Test fun anAppOpenedWithNoNetworkKnowsIt() {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(manager).setDefaultNetworkActive(false)
+        shadowOf(manager).setActiveNetworkInfo(null)
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "watchForNetwork")
+        assertFalse(ReflectionHelpers.getField(service, "networkWorks"))
     }
 
     /** Song 1 plays to its end by itself. */
@@ -1731,7 +1755,7 @@ class PlaybackServiceReviewTest {
     @Test fun aSongPausedWhileTheNetworkWasAwayStaysPaused() {
         failToLoad()
         local.pause()
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
         main.idleFor(Duration.ofMinutes(10))
         assertEquals(emptyList<String>(), handback)
@@ -1889,7 +1913,7 @@ class PlaybackServiceReviewTest {
         assertSame(handoverDiagnostics(), local, front)
         assertEquals(listOf("load 1 true 81000"), handback)
         assertTrue(local.isLocalPlaybackRequested)
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         local.onEvent("playing", tracks[1].uri, 81_000L)
         main.idle()
         // Home again before the end: the song stays where it is, and so does its quality.
@@ -1902,11 +1926,11 @@ class PlaybackServiceReviewTest {
         assertEquals(tracks[2].uri, requests.poll(5, TimeUnit.SECONDS)?.let { it.uris[it.index] })
     }
 
-    private fun assertWaiting() {
+    private fun assertWaiting(missing: NetworkWait.Missing = NetworkWait.Missing.NETWORK) {
         assertTrue(handoverDiagnostics(), front is SoloistPlayer)
         assertTrue("the wish for music was lost", front.playWhenReady)
         assertEquals(Player.STATE_BUFFERING, front.playbackState)
-        assertTrue(NetworkWait.waiting.value)
+        assertEquals(missing, NetworkWait.missing.value)
         assertEquals(emptyList<String>(), handback)
     }
 
@@ -1914,17 +1938,17 @@ class PlaybackServiceReviewTest {
     @Test fun leavingHomeForAMomentSoloistGoesOnByItself() = leavingHome {
         networkIs(nothing)
         pass(10, sounding = true)
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         saysPlaying(1, 70_000, "buffering")
         pass(5, sounding = false)
         assertWaiting()
         networkIs(mobile)
         pass(4, sounding = false)
-        assertWaiting()
+        assertWaiting(NetworkWait.Missing.SONG)
         saysPlaying(1, 70_000)
         pass(5, sounding = true)
         assertTrue(front is SoloistPlayer && front.isPlaying)
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         assertEquals(emptyList<String>(), handback)
     }
 
@@ -1946,7 +1970,7 @@ class PlaybackServiceReviewTest {
         local.onEvent("playing", tracks[1].uri, 70_000L)
         pass(5, sounding = false)
         assertSame(local, front)
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         assertNull(requests.poll(200, TimeUnit.MILLISECONDS))
     }
 
@@ -2018,7 +2042,7 @@ class PlaybackServiceReviewTest {
         networkIs(mobile)
         pass(30, sounding = false)
         assertTrue("$handback", handback.none { "true" in it })
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
     }
 
     /** A-6: during the wait the music has gone to a PC. This phone finds the network again, and leaves it there. */
@@ -2056,7 +2080,7 @@ class PlaybackServiceReviewTest {
         assertWaiting()
         sessionPlayer.pause()
         main.idle()
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         networkIs(mobile)
         pass(60, sounding = false)
         assertFalse(front.playWhenReady)
@@ -2073,7 +2097,7 @@ class PlaybackServiceReviewTest {
         val listener = focusListener
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         main.idle()
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         networkIs(mobile)
         pass(20, sounding = false)
         assertFalse(front.playWhenReady)
@@ -2188,7 +2212,7 @@ class PlaybackServiceReviewTest {
         pass(60, sounding = false)
         assertFalse(front.playWhenReady)
         assertFalse(local.isLocalPlaybackRequested)
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         assertTrue("$handback", handback.none { "true" in it })
     }
 
@@ -2237,7 +2261,7 @@ class PlaybackServiceReviewTest {
         saysPlaying(1, 64_000, "buffering")
         pass(8, sounding = false)
         assertTrue(front is SoloistPlayer)
-        assertFalse(NetworkWait.waiting.value)
+        assertNull(NetworkWait.missing.value)
         pass(5, sounding = false)
         assertSame(local, front)
         assertEquals(listOf("load 1 true 64000"), handback)
