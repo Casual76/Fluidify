@@ -48,19 +48,23 @@ class PlaybackCoherenceTest {
     private val tracks = (0 until 500).map {
         CatalogTrack("spotify:track:$it", "Song $it", "Artist", durationMs = 180_000)
     }
-    private data class Producer(val player: LibrespotPlayer, val queue: PlayQueue, val loads: MutableList<Pair<Int, Int>>)
+    private data class Producer(val player: LibrespotPlayer, val queue: PlayQueue, val loads: MutableList<Pair<Int, Int>>,
+        /** What the engine was told, in order: the tap itself, and not the confirmation the test gives after it. */
+        val transport: MutableList<String>)
 
     private fun producer(items: List<CatalogTrack> = tracks.take(5), index: Int = 1): Producer {
         val q = PlayQueue()
         val loads = mutableListOf<Pair<Int, Int>>()
+        val transport = mutableListOf<String>()
         val p = LibrespotPlayer(context, Looper.getMainLooper(), q,
             fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, i, _, pos, _, _, _ -> loads += i to pos },
+            playCommand = { transport += "play" }, pauseCommand = { transport += "pause" },
             refreshRemoteState = {}, airPodsPauseCommand = {}, airPodsPlayCommand = {})
         p.shutdownEngineOnRelease = false
         players += p
         restore(p, SavedPlayback(items, index = index, positionMs = 12_345))
-        return Producer(p, q, loads)
+        return Producer(p, q, loads, transport)
     }
 
     private fun restore(p: LibrespotPlayer, state: SavedPlayback) {
@@ -117,17 +121,21 @@ class PlaybackCoherenceTest {
         p.player.onEvent("playing", tracks[1].uri, 12_345)
         shadowOf(Looper.getMainLooper()).idle()
         playlist(p, current = true)
+        p.transport.clear()
         compose.onAllNodesWithText(context.getString(R.string.pause)).onFirst().performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle {
+            assertEquals("the tap reached the engine", listOf("pause"), p.transport)
             p.player.onEvent("paused", tracks[1].uri, 12_345)
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(p.player.playWhenReady)
             assertEquals(1, p.queue.currentIndex)
             assertEquals(12_345L, p.player.currentPosition)
         }
+        p.transport.clear()
         // JNI is replaced, so confirmations above and below enter the real native-event parser.
         compose.onAllNodesWithText(context.getString(R.string.pause)).onFirst().performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle {
+            assertEquals(listOf("play"), p.transport)
             p.player.onEvent("playing", tracks[1].uri, 12_345)
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(p.player.playWhenReady); assertEquals(1, p.queue.currentIndex)
