@@ -2819,7 +2819,7 @@ fun SquareApp(
                             val artistInfo by viewModel.artistInfo.collectAsStateWithLifecycle()
                             val artistLoading by viewModel.artistLoading.collectAsStateWithLifecycle()
                             val inPlaylists by viewModel.inPlaylists.collectAsStateWithLifecycle()
-                            val likedTracks by viewModel.likedTracks.collectAsStateWithLifecycle()
+                            val likedTracks by viewModel.likedOrLiking.collectAsStateWithLifecycle()
                             // P0: how often the player is handed its parameters again.
                             RecompositionMark(PlayerSlotRecompositionName)
                             PlayerScreen(
@@ -2957,6 +2957,9 @@ fun SquareApp(
                                         asSheet = false,
                                     )
                                 },
+                                onLike = playback.mediaId
+                                    ?.takeIf { it.startsWith("spotify:track:") }
+                                    ?.let { uri -> { viewModel.like(uri) } },
                                 addToPlaylist = addToPlaylist,
                                 onPickPlaylist = viewModel::addToPlaylist,
                                 playlistEditAvailable = true,

@@ -1020,6 +1020,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val pendingLikes = dev.lelonio.square.ui.player.PendingLikes(container.likedTracks.state)
+
+    /** What the player's heart shows (G2-24): what is in Liked Songs, and what has just been put there. */
+    val likedOrLiking: StateFlow<Set<String>> = pendingLikes.shown
+        .stateIn(viewModelScope, SharingStarted.Eagerly, container.likedTracks.known.value)
+
+    /**
+     * Puts [trackUri] in Liked Songs from the player's heart.
+     *
+     * Shown at once, unlike a playlist picked from the list ([addToPlaylist]): a heart is a gesture and not a
+     * choice, and one that fills half a second late reads as one that was not pressed. If the account does not
+     * take it, the heart empties again and the app says why it did.
+     */
+    fun like(trackUri: String) {
+        if (!trackUri.startsWith("spotify:track:")) return
+        val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData)
+        if (lease == null) {
+            sayLikeFailed()
+            return
+        }
+        viewModelScope.launch {
+            try {
+                pendingLikes.put(trackUri) {
+                    withContext(Dispatchers.IO) { lease.dispatch { NativeBridge.setLiked(trackUri, true) } }
+                    currentCoroutineContext().ensureActive()
+                    lease.confirm {
+                        container.likedTracks.recordConfirmed(trackUri, true)
+                        // The playlists may already be open on this very song, from a long press meanwhile.
+                        _addToPlaylist.update { shown ->
+                            if (shown.trackUri == trackUri && shown.busy == null) shown.copy(liked = true) else shown
+                        }
+                        val collection = (_state.value as? UiState.Ready)?.playlists
+                            ?.firstOrNull { it.uri.endsWith(":collection") }
+                        if (collection != null) {
+                            invalidateContext(collection.uri)
+                            if (_playlist.value.uri == collection.uri) openPlaylist(collection)
+                        }
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                android.util.Log.w(TAG, "like failed: ${chain(failure)}", failure)
+                if (lease.accountCurrent()) sayLikeFailed()
+            }
+        }
+    }
+
+    private fun sayLikeFailed() = AppNotices.say(
+        getApplication(), string(R.string.lettore_like_failed),
+        dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error, group = "like",
+    )
+
     private val playlistEntries = PlaylistEntries()
     private val _playlist get() = playlistEntries.activeState
     val playlist: StateFlow<PlaylistState> get() = _playlist.asStateFlow()
