@@ -41,6 +41,7 @@ class NativeListeningOccurrenceTest {
                 "getCurrentMediaItem" -> item
                 "getCurrentMediaItemIndex" -> index
                 "getDuration" -> 60_000L
+                "getCurrentPosition" -> 0L
                 "isPlaying" -> ready
                 "getPlaybackState" -> if (ready) Player.STATE_READY else Player.STATE_BUFFERING
                 "addListener", "removeListener" -> null
@@ -114,6 +115,7 @@ class NativeListeningOccurrenceTest {
                 "getCurrentMediaItem" -> item
                 "getCurrentMediaItemIndex" -> index
                 "getDuration" -> 60_000L
+                "getCurrentPosition" -> 0L
                 "isPlaying" -> playing
                 "getPlaybackState" -> Player.STATE_READY
                 "addListener", "removeListener" -> null

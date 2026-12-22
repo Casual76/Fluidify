@@ -34,6 +34,7 @@ class ListeningOccurrenceRestoreTest {
             "getCurrentMediaItem" -> MediaItem.Builder().setMediaId(track.uri).build()
             "getCurrentMediaItemIndex" -> 0
             "getDuration" -> 60_000L
+            "getCurrentPosition" -> 0L
             "isPlaying" -> true
             "getPlaybackState" -> Player.STATE_READY
             "addListener", "removeListener" -> null
