@@ -1165,7 +1165,10 @@ private fun DownloadsSection() {
     }
 
     val clearTitle = stringResource(R.string.remove_all_downloads)
-    val clearMessage = stringResource(R.string.remove_all_downloads_confirm)
+    val clearMessage = stringResource(R.string.remove_all_downloads_confirm).let { said ->
+        if (!likedSongs) said
+        else said + " " + stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs))
+    }
     val cancelLabel = stringResource(R.string.cancel)
     FluidAlert(
         item = if (confirmingClear) clearAccount else null,
@@ -1180,8 +1183,13 @@ private fun DownloadsSection() {
                     {
                         confirmingClear = false
                         scope.launch {
-                            (context.applicationContext as dev.lelonio.square.SquareApplication).downloadQueue.stopAndJoin()
-                            store.clearAll(access, dev.lelonio.square.nativecore.NativeBridge::removeDownload)
+                            try {
+                                dev.lelonio.square.download.removeAllDownloads(
+                                    access, store, settings, app.downloadQueue::stopAndJoin,
+                                    dev.lelonio.square.nativecore.NativeBridge::removeDownload,
+                                )
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { sayFailed(context) }
                         }
                     },
                     FluidAlertAction.Emphasis.Destructive,
