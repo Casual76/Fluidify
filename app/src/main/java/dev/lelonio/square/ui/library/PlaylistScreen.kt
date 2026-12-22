@@ -1039,7 +1039,11 @@ fun PlaylistScreen(
                         ) { value, _ -> collapsed = value }
                     }
                 },
-                onShare = onShare,
+                // Liked Songs, the downloads, the phone's own files: no page of Spotify's to link to (CA-5).
+                onShare = onShare.takeUnless {
+                    state.uri?.let(dev.lelonio.square.ui.components.CollectionKind::of) ==
+                        dev.lelonio.square.ui.components.CollectionKind.FIXTURE
+                },
                 pageActions = pageActions,
                 searching = searching,
                 onToggleSearch = toggleSearch,
@@ -1075,7 +1079,7 @@ private fun RecordBar(
     open: Boolean,
     onBack: () -> Unit,
     onTapTop: () -> Unit,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?,
     pageActions: (() -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)?,
     searching: Boolean,
     onToggleSearch: () -> Unit,
@@ -1105,7 +1109,7 @@ private fun RecordBar(
     val error = MaterialTheme.colorScheme.error
     PageBarButtons(backdrop = backdrop, onTapTop = onTapTop, onBack = onBack) {
         if (open) {
-            button(PageBarIds.Share, PhosphorIcons.Regular.Export, shareLabel, onClick = onShare)
+            if (onShare != null) button(PageBarIds.Share, PhosphorIcons.Regular.Export, shareLabel, onClick = onShare)
             if (pageActions != null) {
                 action(PageBarIds.More, PhosphorIcons.Regular.DotsThree, moreLabel, menu = pageActions)
             }

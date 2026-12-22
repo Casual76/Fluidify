@@ -4,7 +4,10 @@ package dev.lelonio.square.ui.library
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -50,7 +53,10 @@ class PlaylistAnswersUiTest {
     private var played = 0
     private val held = mutableListOf<String>()
 
-    private fun mount(state: MainViewModel.PlaylistState, offline: Boolean) = compose.setContent {
+    private fun mount(state: MainViewModel.PlaylistState, offline: Boolean) = mount(mutableStateOf(state), offline)
+
+    private fun mount(shown: State<MainViewModel.PlaylistState>, offline: Boolean) = compose.setContent {
+        val state = shown.value
         val backdrop = rememberGlassBackdrop()
         val modal = rememberFluidGlassModalHostState()
         SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
@@ -84,6 +90,21 @@ class PlaylistAnswersUiTest {
         }
         assertEquals("and TalkBack says it before the tap", said,
             compose.onNodeWithText("Far Song").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    }
+
+    /** CA-5: Liked Songs shared «open.spotify.com/user/collection», which opens nothing. */
+    @Test fun onlyAPageOfSpotifysHasALinkToShare() {
+        val shown = mutableStateOf(MainViewModel.PlaylistState())
+        mount(shown, offline = false)
+        val share = RuntimeEnvironment.getApplication().getString(R.string.action_share)
+        for ((uri, links) in listOf("spotify:playlist:a" to 1, "spotify:user:x:collection" to 0,
+            "downloads:tracks" to 0, "local:library" to 0, "spotify:album:a" to 1)) {
+            compose.runOnIdle { shown.value = MainViewModel.PlaylistState(uri = uri, name = "A",
+                tracks = listOf(CatalogTrack("spotify:track:a", "Song", "Band"))) }
+            compose.waitForIdle()
+            assertEquals(uri, links, compose.onAllNodes(hasContentDescription(share)).fetchSemanticsNodes()
+                .count { it.layoutInfo.isPlaced })
+        }
     }
 
     /** The records of an artist's page answer the long press as everywhere else. */
