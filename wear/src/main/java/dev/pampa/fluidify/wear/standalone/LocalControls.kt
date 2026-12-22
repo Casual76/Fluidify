@@ -103,6 +103,11 @@ class LocalControls(
         _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.keyRefusal(accountWide))
     }
 
+    /** A song was waiting for the engine, and there is none to come; see WatchPlaybackService. */
+    fun engineDidNotStart(status: EngineStatus) {
+        _errors.tryEmit(ActivePlayback.engineError(status))
+    }
+
     private var controller: MediaController? = null
     private var connecting = false
 

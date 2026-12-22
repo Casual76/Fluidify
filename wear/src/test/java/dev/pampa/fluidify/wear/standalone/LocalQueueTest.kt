@@ -53,6 +53,9 @@ class LocalQueueTest {
     private class ServicePlayer(context: Context, private val memory: WatchQueueMemory) {
         val queue = PlayQueue()
         val loads = mutableListOf<List<String>>()
+
+        /** The engine starts some time after the service, and until then it takes nothing. */
+        private var up = false
         lateinit var player: LibrespotPlayer
         private var gone = false
 
@@ -60,6 +63,7 @@ class LocalQueueTest {
             player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
                 onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
                 loadQueueCommand = { uris, index, play, position, _, _, _ ->
+                    check(up) { "engine not started" }
                     loads += uris
                     player.onEvent(if (play) "playing" else "paused", uris[index], position.toLong())
                 },
@@ -84,7 +88,10 @@ class LocalQueueTest {
         fun engineMoved() = player.onEvent("playing", current(), 0)
 
         /** The engine is up, some time after the service. */
-        fun engineCame() = player.handOverToEngine()
+        fun engineCame() {
+            up = true
+            player.handOverToEngine()
+        }
 
         fun destroy() {
             if (gone) return
@@ -151,7 +158,9 @@ class LocalQueueTest {
 
     private fun playTheList(at: String) {
         local.playContext("spotify:playlist:p", "spotify:track:$at", label = "Lista")
-        settle { players.isNotEmpty() && player.queue.items.isNotEmpty() && player.playing }
+        settle { players.isNotEmpty() && player.queue.items.isNotEmpty() }
+        player.engineCame()
+        settle { player.playing }
     }
 
     /** Two minutes of pause: the watch lets its player go. */
@@ -301,6 +310,21 @@ class LocalQueueTest {
         player.engineCame()
         settle { player.playing }
         assertEquals("b", player.now)
+        assertEquals(1, player.loads.size)
+    }
+
+    /** A list kept on the watch reaches the player before there is an engine: refused then, it goes over later. */
+    @Test fun aListPickedBeforeTheEngineIsUpPlaysWhenItComes() {
+        playTheList(at = "b")
+        rest()
+        local.playContext("spotify:playlist:p", "spotify:track:d", label = "Lista")
+        settle { players.size == 2 && player.queue.items.isNotEmpty() }
+        settle()
+        assertTrue(player.loads.isEmpty())
+        assertFalse(player.playing)
+        player.engineCame()
+        settle { player.playing }
+        assertEquals("d", player.now)
         assertEquals(1, player.loads.size)
     }
 

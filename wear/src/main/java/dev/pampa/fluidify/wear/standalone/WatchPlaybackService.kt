@@ -96,6 +96,11 @@ class WatchPlaybackService : MediaSessionService() {
                 // Music arriving (a handoff) with nowhere the listener allows it to sound.
                 if (isPlaying && app.standalone.router.best == null) player.pause()
             }
+
+            // Play, on an engine that did not start: asked for again, or the song would load for ever.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) retryLease()
+            }
         })
         // Where the listener said, and again whenever they say somewhere else or the
         // headphones come and go.
@@ -118,12 +123,7 @@ class WatchPlaybackService : MediaSessionService() {
             .build()
         takeLease()
         // A start that failed is tried again when the listener picks the watch again.
-        scope.launch {
-            app.standalone.engine.retries.collect {
-                val current = lease
-                if (current == null || (current.isCompleted && !current.getCompleted())) takeLease()
-            }
-        }
+        scope.launch { app.standalone.engine.retries.collect { retryLease() } }
         handler.postDelayed(idleStop, IDLE_MS)
     }
 
@@ -132,8 +132,19 @@ class WatchPlaybackService : MediaSessionService() {
     private fun takeLease() {
         val taken = app.scope.async { app.standalone.engine.acquire(player, output) }
         lease = taken
-        // A queue put back before there was an engine goes over now, playing if play was pressed.
-        scope.launch { if (taken.await()) player.handOverToEngine() }
+        // A queue put back before there was an engine goes over now, playing if play was pressed; and
+        // so does a list picked meanwhile, which the engine that was not there had refused. With no
+        // engine to come, a play that waited for it is given up and said, and the next one tries again.
+        scope.launch {
+            if (taken.await()) player.handOverToEngine()
+            else if (player.giveUpWaitingForEngine()) app.local.engineDidNotStart(app.standalone.engine.status.value)
+        }
+    }
+
+    /** A new try, when the last one has failed; nothing while one is under way or has worked. */
+    private fun retryLease() {
+        val current = lease
+        if (current == null || (current.isCompleted && !current.getCompleted())) takeLease()
     }
 
     override fun onDestroy() {
