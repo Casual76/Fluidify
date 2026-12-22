@@ -316,6 +316,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
             } else if (v.current != d.lastWrite) yieldVolume()
             else if (newReceipt) rebaseDuck(d, v.current)
         }
+        // The timer sleeps with the phone, the clock does not.
+        if (speechSilent()) speechExpires()
         if (snapshot.playback == Playback.PLAYING && pauseWhenLoaded != null && !snapshot.transportOverride) {
             pauseWhenLoaded = null
             acquire(PauseReason.OTHER_DEVICE)
@@ -469,7 +471,8 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
 
     /** The end message may never arrive once the buds are off. Never a PLAY into empty ears. */
     private fun speechEndsOutOfEars(c: AutomationConfig) {
-        if (!speaking) return
+        // Also one already given up for silence: its pause is still ours, and now the ears'.
+        if (!speaking && PauseReason.CONVERSATION !in reasons) return
         speaking = false
         volumeByHand = false
         conversation = false
@@ -479,16 +482,13 @@ class AirPodsAutomationCoordinator(private val host: MediaHost, private val cloc
         finishDuck()
     }
 
-    /** No word from the detector for too long: the end was lost. The volume goes back; music that
-     * has been silent this long starts again only by hand. */
+    /** No word from the detector for too long: the end was lost, or they are still talking. The
+     * volume goes back and nothing starts by itself. A pause stays ours: the real end, or the buds
+     * taken off and put back, can still resume the music. */
     private fun speechExpires() {
         speaking = false
         volumeByHand = false
-        conversation = false
-        if (reasons.remove(PauseReason.CONVERSATION) && reasons.isEmpty()) {
-            dropPendingPause()
-            ownedPause = null
-        }
+        conversation = null // whatever comes next, a start or an end, is news
         finishDuck()
     }
 

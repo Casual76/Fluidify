@@ -610,13 +610,29 @@ class AutomationContinuitySafetyTest {
             assertEquals("the next one counts", 4, r.env.main.volume!!.current)
         }
     }
-    @Test fun anExpiredConversationNeverStartsTheMusic() {
-        for (external in listOf(false, true)) {
+    /** Until the review of 22/12 the music stayed paused for good after ten minutes of talk. */
+    @Test fun afterTenMinutesNothingStartsByItselfButTheRealEndStillResumes() {
+        for (external in listOf(false, true)) for (viaEars in listOf(false, true)) {
             val r = Rig(external, enabled.copy(conversationPause = true))
             r.core.ear(EarState.BOTH); r.core.conversation(true); r.queue.drain()
-            r.step(10 * 60_000L); r.step(300)
-            r.core.conversation(false); r.queue.drain()
+            r.step(12 * 60_000L); r.step(300)
             assertEquals(listOf(MediaAction.PAUSE), r.actions())
+            if (viaEars) {
+                r.core.ear(EarState.NONE); r.queue.drain()
+                assertEquals(listOf(MediaAction.PAUSE), r.actions())
+                r.core.ear(EarState.BOTH)
+            } else r.core.conversation(false)
+            r.queue.drain()
+            assertEquals("external=$external viaEars=$viaEars", listOf(MediaAction.PAUSE, MediaAction.PLAY), r.actions())
+        }
+    }
+    @Test fun aPhoneThatSleptPastTheExpiryNoticesItAtTheNextRead() {
+        for (external in listOf(false, true)) {
+            val r = ducked(external)
+            r.queue.timers.clear() // no timer fires while the phone sleeps
+            r.now += 60 * 60_000L
+            r.observe(); r.step(150); r.step(300)
+            assertEquals("external=$external", 10, r.env.main.volume!!.current)
         }
     }
     @Test fun removingBudsGivesTheConversationVolumeBack() {
