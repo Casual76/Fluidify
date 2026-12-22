@@ -73,5 +73,7 @@ class SavedQueue(queue: PlayQueue, private val positionMs: Long, private val rep
         contextLabel = contextLabel,
         handOverNow = false,
         cycleAnchorIndex = cycleAnchor,
+        // They keep their mark, which is what keeps them in order; but a list picked next is a new queue.
+        manualQueueOutlives = false,
     )
 }

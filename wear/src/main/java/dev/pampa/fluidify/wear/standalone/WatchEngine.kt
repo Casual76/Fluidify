@@ -107,7 +107,24 @@ class WatchEngine(
      * [output]) is the playback service; the download queue passes neither.
      * True when the engine is up.
      */
-    suspend fun acquire(player: LibrespotPlayer? = null, output: WearAudioOutput? = null): Boolean = lock.withLock {
+    suspend fun acquire(player: LibrespotPlayer? = null, output: WearAudioOutput? = null): Boolean {
+        if (player == null) return take(null, output)
+        playersComing.incrementAndGet()
+        try {
+            return take(player, output)
+        } finally {
+            playersComing.decrementAndGet()
+        }
+    }
+
+    /**
+     * Players waiting for the engine. The service of a watch that has just gone to rest gives its
+     * lease back while the next one is already asking: stopped in between, the engine took down
+     * with it the list the new player had handed it a moment before, and nobody sent it again.
+     */
+    private val playersComing = java.util.concurrent.atomic.AtomicInteger()
+
+    private suspend fun take(player: LibrespotPlayer?, output: WearAudioOutput?): Boolean = lock.withLock {
         // Callers are on the main thread, and the first touch of NativeBridge loads the library.
         if (output != null) withContext(Dispatchers.IO) { NativeBridge.setAudioOutput(output) }
         if (player != null) events.player = player
@@ -153,7 +170,7 @@ class WatchEngine(
             lock.withLock {
                 if (player != null && events.player === player) events.player = null
                 leases = (leases - 1).coerceAtLeast(0)
-                if (leases == 0) stop()
+                if (leases == 0 && playersComing.get() == 0) stop()
             }
         }
     }
