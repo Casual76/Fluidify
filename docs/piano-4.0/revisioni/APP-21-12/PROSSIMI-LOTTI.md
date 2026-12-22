@@ -60,6 +60,16 @@ Dopo `b9ec9bb2`: `needs_your_app` non è più usata (si toglie in otto lingue); 
 
 Frasi da correggere in otto lingue, perché il codice le smentisce: `onboarding_key_intro`, `library_needs_app`, `web_api_expired_body`, `disconnect_key_keeps`, `needs_your_app`. In più, da REV-COERENZA-A: il doppio «Facoltativo» nella guida; «Sign out?» in inglese; la frase dei «Brani che ti piacciono» detta due volte in «Rimuovi tutti i download»; «telefono»/«dispositivo», «Libreria» maiuscola, virgolette; `soloist_effects_off` e le `effect_quality*` senza più uso.
 
+## Orologio da solo: frasi che mancano (col ramo dei testi, in otto lingue)
+
+Dal rapporto del giro breve (`OROLOGIO-21-12.md`). Il codice comune lo sa già, l'orologio non lo dice:
+1. brani tutti non disponibili: la musica si ferma e basta (`onNothingPlayable`, `WearApp`);
+2. attesa della rete: «In attesa della rete» (`NetworkWait`);
+3. Play con un PC che suona e il motore vuoto: il tasto torna su Play senza spiegazione.
+4. `headphone_picker_unavailable` resta tagliata: tedesco «Bluetooth lässt sich nicht öffnen», portoghese «Não abriu os ajustes de Bluetooth».
+
+Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standalone.network.route.value != Route.NONE }`.
+
 ## Domande per Alessio, da fare di giorno
 
 Le quattro scelte di gusto con le immagini sono fatte (22/12, in `DECISIONI.md`): A, C, A, C.
