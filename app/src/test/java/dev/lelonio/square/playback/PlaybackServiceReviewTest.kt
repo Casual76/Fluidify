@@ -3514,23 +3514,20 @@ class PlaybackServiceReviewTest {
         local.onEvent("playing", tracks[1].uri, 30_000L)
         main.idle()
         assertTrue(told("isPlaying"))
-        // No engine to shut down in a test.
-        ReflectionHelpers.setField(service, "librespot", null)
-        val gate = PlaybackService.connections
         val session = ReflectionHelpers.getField<MediaLibraryService.MediaLibrarySession>(service, "session")
+        // What it leaves to do is to shut down an engine, and there is none in a test: it waits for the account's lock,
+        // and is called off there. Left to run it fell in the first test that looked, in another class.
+        assertTrue(accountMutex.tryLock())
         try {
             service.onDestroy()
             assertFalse("a card that says it plays, with nobody playing", told("isPlaying"))
             assertEquals(0f, told<Float>("playbackSpeed"), 0f)
             assertCardAt("still, where it was", 30_000)
         } finally {
-            // What it leaves to do is waited for a moment, and is not left to the next test.
-            val leaving = ReflectionHelpers.getStaticField<kotlinx.coroutines.Job?>(PlaybackService::class.java, "nativeTeardownWork")
-            repeat(100) { if (leaving?.isActive == true) { main.idle(); Thread.sleep(10) } }
-            leaving?.cancel()
+            ReflectionHelpers.getStaticField<kotlinx.coroutines.Job?>(PlaybackService::class.java, "nativeTeardownWork")?.cancel()
             main.idle()
+            accountMutex.unlock()
             session.release()
-            gate.beginRetirement(force = true)?.let(gate::finish)
         }
     }
 
