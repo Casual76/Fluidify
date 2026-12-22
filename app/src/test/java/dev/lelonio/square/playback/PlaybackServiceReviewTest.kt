@@ -184,10 +184,20 @@ class PlaybackServiceReviewTest {
             main.idle()
             val cleanup = ReflectionHelpers.getField<kotlinx.coroutines.Job?>(service, "soloistCleanup")
             assertFalse("trial cleanup still pending", cleanup?.isCompleted == false)
+            // The account's lock is the process's. A question on its way when the test ends gives it back on Main, and
+            // Robolectric empties Main before the next one: left locked, no test after that had Soloist any more (132
+            // fell at once, 22/12). Waited for here, and the test that keeps it falls, not the others.
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (accountMutex.isLocked && System.nanoTime() < until) { main.idle(); Thread.sleep(5) }
+            assertFalse("the account's lock is still held", accountMutex.isLocked)
         } finally {
             SoloistProcessFlags.switches = switches
         }
     }
+
+    private val accountLifecycle get() = ReflectionHelpers.getStaticField<dev.lelonio.square.auth.AccountLifecycle>(
+        PlaybackService::class.java, "accountLifecycle")
+    private val accountMutex get() = ReflectionHelpers.getField<kotlinx.coroutines.sync.Mutex>(accountLifecycle, "mutex")
 
     private fun choose(index: Int = 1, at: Long = 1_000L) {
         local.setMediaItems(tracks.map { MediaItem.Builder().setMediaId(it.uri).build() }, index, at)
@@ -1343,9 +1353,11 @@ class PlaybackServiceReviewTest {
         val status = ReflectionHelpers.getField<MutableStateFlow<dev.lelonio.square.playback.soloist.SoloistStatus>>(
             link.soloist.engine, "_status")
         status.value = status.value.copy(deviceId = "soloist")
+        // Being active, it would go and look for a real Soloist in the background: it is stopped first, or what it finds
+        // may come after what the test says of it.
+        val io = ReflectionHelpers.getField<CoroutineScope>(link, "io").apply { cancel() }
+        pumpUntil { io.coroutineContext[kotlinx.coroutines.Job]!!.isCompleted }
         ReflectionHelpers.setField(link, "active", true)
-        // Being active, it would go and look for a real Soloist in the background.
-        ReflectionHelpers.getField<CoroutineScope>(link, "io").cancel()
         ReflectionHelpers.getField<MutableStateFlow<Boolean>>(link, "_playsNow").value = true
         val items = tracks.map { dev.lelonio.square.data.RemoteQueueItem(it.uri, "", it.name, it.artist, "", "") }
         ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection").value =
