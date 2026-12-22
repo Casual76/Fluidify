@@ -21,6 +21,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * PILLOLA · The colour of the chosen tab in the bottom bar.
@@ -211,11 +212,30 @@ internal data class Oklch(val l: Float, val c: Float, val h: Float) {
     }
 }
 
-/** A monochrome cover can make active controls look disabled. Use the same
- * neutral-colour fallback as the tab bar and leave coloured themes unchanged. */
+/**
+ * The accent of something that is on: a lit icon, or with [word] a lit name.
+ *
+ * A monochrome cover can make active controls look disabled. Use the same neutral-colour fallback as the
+ * tab bar and leave coloured themes unchanged. Either way it reads on what the theme's own accent was made
+ * for, at the measure of what it is: see [dev.lelonio.square.ui.theme.accentShape].
+ */
 @Composable
-internal fun actionAccent(): Color {
-    val primary = androidx.compose.material3.MaterialTheme.colorScheme.primary
+internal fun actionAccent(word: Boolean = false): Color {
+    val own = if (word) androidx.compose.material3.MaterialTheme.colorScheme.primary
+        else dev.lelonio.square.ui.theme.accentShape
     val dark = !LocalLightTheme.current
-    return remember(primary, dark) { TabSelectionAccent.of(null, primary, dark) ?: primary }
+    val grounds = dev.lelonio.square.ui.theme.LocalAccentGrounds.current
+    // A Canvas is no cover, and what the accent was made for says nothing of it: on the glass of a button over a
+    // white one a lit icon was at 1.8:1 (A-9).
+    val picture = dev.lelonio.square.ui.theme.LocalPictureBehind.current?.worst(dark)
+    val film = if (picture == null) null else dev.lelonio.square.ui.components.controlTintHere().overlay
+    return remember(own, dark, grounds, word, picture, film) {
+        val on = if (picture != null && film != null) listOf(film.compositeOver(picture))
+            else (if (word) grounds?.words else grounds?.shapes).orEmpty()
+        val hue = if (Oklch.of(own).c >= TabSelectionAccent.NeutralChroma) own
+            else TabSelectionAccent.of(null, own, dark) ?: own
+        if (hue == own && picture == null) own
+        else dev.lelonio.square.ui.theme.readableColor(hue, on,
+            if (word) dev.lelonio.square.ui.theme.ReadableContrast else dev.lelonio.square.ui.theme.ShapeContrast)
+    }
 }

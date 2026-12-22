@@ -1099,7 +1099,7 @@ private fun RecordBar(
     // Without the count, which the closed title says right beside it: a name that changed with every
     // song was a new button every time, and with reduced motion the whole bar was redrawn for it.
     val downloadLabel = stringResource(if (kept) R.string.remove_download else R.string.download)
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = dev.lelonio.square.ui.theme.accentShape
     val error = MaterialTheme.colorScheme.error
     PageBarButtons(backdrop = backdrop, onTapTop = onTapTop, onBack = onBack) {
         if (open) {
@@ -1577,7 +1577,7 @@ private fun CircleAction(
     // Animated, because this one is now a switch: a state that changes under
     // the finger has to be seen changing.
     val tint by androidx.compose.animation.animateColorAsState(
-        if (active) MaterialTheme.colorScheme.primary else dev.lelonio.square.ui.theme.Ink,
+        if (active) dev.lelonio.square.ui.theme.accentShape else dev.lelonio.square.ui.theme.Ink,
         label = "circle action",
     )
     GlassButton(
@@ -1617,7 +1617,7 @@ private fun DownloadMark(state: DownloadState) {
     // which says "all downloaded" a good ten minutes before it is true.
     if (state !is DownloadState.Done && state !is DownloadState.Failed && running == null) return
 
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = dev.lelonio.square.ui.theme.accentShape
     Box(
         modifier = Modifier
             .padding(end = 6.dp)
@@ -1716,7 +1716,7 @@ private fun DownloadAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = dev.lelonio.square.ui.theme.accentShape
     val running = state as? OwnerState.Running
     val complete = phase == I09DownloadPhase.COMPLETE
     val incomplete = phase == I09DownloadPhase.PARTIAL || phase == I09DownloadPhase.INCOMPLETE

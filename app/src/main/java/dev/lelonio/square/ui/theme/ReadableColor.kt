@@ -12,6 +12,15 @@ import dev.lelonio.square.ui.Oklch
 internal const val ReadableContrast = 4.6f
 
 /**
+ * And for what is seen and not read: a bar, an icon, a fill. WCAG's 3:1, with the same hair.
+ *
+ * Two of the cover's colour and no more: the words want so much light on a dark page that a red ends up a pink,
+ * and a bar or a heart has no need to. Which of the two a thing takes is said where it is drawn, see
+ * [AccentShapes] and `actionAccent`.
+ */
+internal const val ShapeContrast = 3.1f
+
+/**
  * [preferred], taken only as far as it has to go to be read on every one of [grounds].
  *
  * The one rule for a colour that comes out of a cover (G1-13, G2-7). The accent used to be lightened or
@@ -62,22 +71,48 @@ internal fun readableOn(ground: Color, preferred: Color): Color =
     readableColor(preferred.compositeOver(ground), listOf(ground.copy(alpha = 1f)))
 
 /**
- * Everything the accent of a cover is written on, on a page that stands on that same cover: the page's
- * floor, a group, a solid surface, the cover itself under the app's veil, and a pane of glass over it.
+ * The page a cover really makes: its two ends, each under the three stops of the veil laid on it.
  *
- * The veil is the middle one of [dev.lelonio.square.ui.veilStops], where the lists are.
- *
- * @param film the glass film the engine lays over the page ([GlassTint.overlay][dev.antigravity.fluidengine.ui.fluid.GlassTint]).
+ * The two ends and not the colour the accent was taken from (A-1): a white sleeve with a red mark on it has a
+ * red accent and a white page, and a rule that imagined a red page chose a red nobody could read. All three
+ * stops, because the veil is thinnest at the top, where the titles are.
  */
-internal fun accentGrounds(cover: Color, dark: Boolean, amoled: Boolean, film: Color? = null): List<Color> {
-    val tone = PictureTone(cover, cover)
-    val veil = dev.lelonio.square.ui.veilStops(!dark, amoled, veilFloor(!dark, tone))[1].second
-    val page = veil.compositeOver(cover.copy(alpha = 1f))
-    return listOfNotNull(
-        schemeBackground(dark, amoled),
-        groupFill(dark, amoled),
-        solidSurface(dark, amoled),
-        page,
-        film?.compositeOver(page),
-    )
+internal fun coverPages(tone: PictureTone, dark: Boolean, amoled: Boolean): List<Color> =
+    dev.lelonio.square.ui.veilStops(!dark, amoled, veilFloor(!dark, tone)).flatMap { (_, veil) ->
+        listOf(veil.compositeOver(tone.darkest), veil.compositeOver(tone.lightest))
+    }
+
+/** What the accent of a cover is put on: its words on [words], and its bars, icons and fills on [shapes] too. */
+@androidx.compose.runtime.Immutable
+internal data class AccentGrounds(val words: List<Color>, val shapes: List<Color>)
+
+/** The two accents of a cover, and what they were made for. See [ReadableContrast] and [ShapeContrast]. */
+@androidx.compose.runtime.Immutable
+internal data class CoverAccents(val word: Color, val shape: Color, val grounds: AccentGrounds)
+
+/**
+ * The accents of [seed] on a page that stands on a cover measured [tone], or on a page painted [ground].
+ *
+ * The words go on the page's floor, a group, a solid surface, the cover itself under the app's veil, and the
+ * glass over it: a floating pane and a group of rows ([panes]). An icon goes on a button of glass as well (A-10),
+ * and that film is the first of the panes with a fifth of the words' accent in it: so it comes second. It is
+ * [controlAlpha] dense.
+ */
+internal fun coverAccents(
+    seed: Color,
+    tone: PictureTone,
+    dark: Boolean,
+    amoled: Boolean,
+    panes: List<Color>,
+    controlAlpha: Float,
+    ground: Color? = null,
+): CoverAccents {
+    val pages = if (ground != null) listOf(ground.copy(alpha = 1f)) else coverPages(tone, dark, amoled)
+    val floors = if (ground != null) emptyList()
+        else listOf(schemeBackground(dark, amoled), groupFill(dark, amoled), solidSurface(dark, amoled))
+    val words = floors + pages + panes.flatMap { pane -> pages.map(pane::compositeOver) }
+    val word = readableColor(seed, words)
+    val control = androidx.compose.ui.graphics.lerp(panes.first().copy(alpha = 1f), word, 0.20f).copy(alpha = controlAlpha)
+    val shapes = words + pages.map(control::compositeOver)
+    return CoverAccents(word, readableColor(seed, shapes, ShapeContrast), AccentGrounds(words, shapes))
 }

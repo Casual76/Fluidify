@@ -468,6 +468,7 @@ fun SquareApp(
     // P12: the speed and pitch sheet is gone, and the debounced setter it used was never called
     // again (PRESTAZIONI.md, menu 8). Removed with it.
     val accent by rememberArtworkColor(playback.artworkUrl)
+    val pageTone by dev.lelonio.square.ui.theme.rememberArtworkTone(playback.artworkUrl)
 
     val recent by viewModel.recent.collectAsStateWithLifecycle()
     // The search state is collected by the search page and by the field in the bar, not here:
@@ -979,6 +980,8 @@ fun SquareApp(
         // speech, it is a stack of four hundred RenderNodes and a SIGSEGV.
         dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop provides groundGlass,
         LocalFluidifyPageAmbient provides pageAmbient,
+        // And how bright and how dark the cover under all of it gets, for the colours that go on it.
+        dev.lelonio.square.ui.theme.LocalPageTone provides pageTone,
     ) {
     // What the activity and the Wrapped saver say, into the same host (AppNotices).
     NoticeRelay(notifications)

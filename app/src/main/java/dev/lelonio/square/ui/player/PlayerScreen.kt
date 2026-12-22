@@ -2663,6 +2663,9 @@ internal fun TrackActionsGroup(
             contentDescription = stringResource(R.string.queue),
             onClick = onToggleQueue,
             selected = queueOpen,
+            // Not the engine's own accent, which over a black sleeve is a grey: the button that was on was the
+            // dimmest of the three (A-11).
+            tint = if (queueOpen) panelTint(true) else Color.Unspecified,
         )
         if (playlistEditAvailable) {
             val heart = heartAction(

@@ -79,7 +79,7 @@ internal fun SoloistDjRow() {
                 Icon(
                     PhosphorIcons.Regular.Microphone,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = dev.lelonio.square.ui.theme.accentShape,
                     modifier = Modifier.size(22.dp),
                 )
             },

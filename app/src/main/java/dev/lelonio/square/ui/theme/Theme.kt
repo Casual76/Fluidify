@@ -195,7 +195,10 @@ fun SquareTheme(
                 // (a record, a story) is on the side of what it painted.
                 LocalFluidSurfaceSide provides darkTheme,
             ) {
-                AppComponentLabels { ArtworkAccentTheme(seed, ground, content) }
+                // A theme with no cover of its own has the app's accent for its bars too.
+                CompositionLocalProvider(LocalAccentShape provides Color.Unspecified, LocalAccentGrounds provides null) {
+                    AppComponentLabels { ArtworkAccentTheme(seed, ground, content) }
+                }
             }
         }
     }
@@ -276,29 +279,65 @@ fun ArtworkAccentTheme(
     // stand on, and not by a step of a fixed size: see [readableColor].
     val light = LocalLightTheme.current
     val amoled = LocalAmoledTheme.current
-    val film = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint().overlay
-    val readable = remember(seed, ground, light, amoled, film) {
-        seed?.let { colour ->
-            val grounds = if (ground == null) accentGrounds(colour, !light, amoled, film)
-                else listOf(ground.copy(alpha = 1f), film.compositeOver(ground))
-            readableColor(colour, grounds)
-        }
+    val pane = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.floatingTint().overlay
+    val rows = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.contentTint().overlay
+    val control = dev.antigravity.fluidengine.ui.fluid.GlassDefaults.controlTint().overlay.alpha
+    // The cover the page stands on, which is the playing one: on a record's own page the accent is the record's
+    // and the wash behind it is not. Until it is read, a cover all of the accent's colour.
+    val tone = LocalPageTone.current
+    val accents = remember(seed, tone, ground, light, amoled, pane, rows, control) {
+        seed?.let { coverAccents(it, tone ?: PictureTone(it, it), !light, amoled, listOf(pane, rows), control, ground) }
     }
-    val accent = readable ?: MaterialTheme.colorScheme.primary
+    val accent = accents?.word ?: MaterialTheme.colorScheme.primary
+    val shape = accents?.shape ?: accentShape
     val animatedAccent by animateColorAsState(accent, FluidMotion.color(600), label = "accent")
+    val animatedShape by animateColorAsState(shape, FluidMotion.color(600), label = "accent-shape")
 
     val base = MaterialTheme.colorScheme
-    val scheme = remember(base, animatedAccent, ground, light, amoled) {
-        if (base.primary == animatedAccent && ground == null) return@remember base
-        val fill = tintedFill(animatedAccent, !light,
-            ground?.let { listOf(it.copy(alpha = 1f)) } ?: appGrounds(!light, amoled))
+    val scheme = remember(base, animatedAccent, ground, light, amoled, tone) {
+        if (base.primary == animatedAccent && ground == null && tone == null) return@remember base
+        val fill = if (ground != null) tintedFill(animatedAccent, !light, listOf(ground.copy(alpha = 1f)))
+            else tintedFill(animatedAccent, !light, appGrounds(!light, amoled),
+                page = tone?.let { coverPages(it, !light, amoled) }.orEmpty())
         base.copy(
             primary = animatedAccent,
             primaryContainer = fill,
             onPrimaryContainer = readableColor(if (light) LightInk else DarkInk, listOf(fill)),
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(
+            LocalAccentShape provides animatedShape,
+            LocalAccentGrounds provides (accents?.grounds ?: LocalAccentGrounds.current),
+            content = content,
+        )
+    }
+}
+
+/** The cover the app's page is made of, measured. Provided once, at the root, beside the wash itself. */
+internal val LocalPageTone = androidx.compose.runtime.compositionLocalOf<PictureTone?> { null }
+
+/** The accent for what is seen and not read; see [accentShape]. */
+internal val LocalAccentShape = androidx.compose.runtime.compositionLocalOf { Color.Unspecified }
+
+/** What [ArtworkAccentTheme] made its accent for, so that another colour can be made for the same places. */
+internal val LocalAccentGrounds = androidx.compose.runtime.compositionLocalOf<AccentGrounds?> { null }
+
+/**
+ * The accent of a bar, an icon, a fill: as near to the cover as 3:1 lets it be. `colorScheme.primary` is the
+ * other one, for words, which have to reach 4.5 and go further from the cover for it.
+ */
+internal val accentShape: Color
+    @Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = LocalAccentShape.current.takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.primary
+
+/** Round a bar or a slider of the engine's, which reads `primary` and is not a word. */
+@Composable
+internal fun AccentShapes(content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = accentShape
+    val shaped = remember(scheme, shape) { if (scheme.primary == shape) scheme else scheme.copy(primary = shape) }
+    MaterialTheme(colorScheme = shaped, content = content)
 }
 
 /**

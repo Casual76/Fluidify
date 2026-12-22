@@ -74,6 +74,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.adamglin.phosphoricons.regular.Devices
 import dev.lelonio.square.ui.components.BufferingRing
+import dev.lelonio.square.ui.theme.AccentShapes
 
 /** Keep the 56 dp band. The tap target extends almost to its rim. */
 private val ArtSize = 40.dp
@@ -378,15 +379,17 @@ fun FloatingMiniPlayer(
         // The old bar's own hairline, back where the wave was: a coloured line
         // along the bottom of the pill. It says where the track is without
         // asking to be read, which on a strip this size is the whole job.
-        FluidProgressBar(
-            progress = { progressOf(positionMs.value, state.durationMs) },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                // Where the bottom edge is straight: a capsule's ends are half its
-                // height, and at fourteen the line came out of the curve (G2-35).
-                .padding(horizontal = MiniPlayerHeight / 2),
-            height = 2.dp,
-        )
+        AccentShapes {
+            FluidProgressBar(
+                progress = { progressOf(positionMs.value, state.durationMs) },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    // Where the bottom edge is straight: a capsule's ends are half its
+                    // height, and at fourteen the line came out of the curve (G2-35).
+                    .padding(horizontal = MiniPlayerHeight / 2),
+                height = 2.dp,
+            )
+        }
     }
 }
 

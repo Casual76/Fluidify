@@ -550,7 +550,7 @@ fun NowPlayingPanel(
                             positionMs = positionMs,
                             durationMs = state.durationMs,
                             onSeek = onSeek,
-                            accentColor = MaterialTheme.colorScheme.primary,
+                            accentColor = dev.lelonio.square.ui.theme.accentShape,
                             trackColor = Ink.copy(alpha = 0.18f),
                             amount = reach01,
                             interactive = interactive && tall,

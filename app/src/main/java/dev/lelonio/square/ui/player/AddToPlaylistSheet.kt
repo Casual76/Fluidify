@@ -45,6 +45,7 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.PlaylistCover
 import dev.lelonio.square.ui.library.I09CollectionSearch
 import dev.lelonio.square.ui.library.i09FilterCollectionsByName
+import dev.lelonio.square.ui.theme.AccentShapes
 
 /**
  * Which playlist the playing track should go into.
@@ -241,10 +242,12 @@ private fun BatchProgress(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         if (batch.running || batch.resumable) {
-            FluidProgressBar(
-                progress = { if (batch.total == 0) 0f else batch.added.toFloat() / batch.total },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            )
+            AccentShapes {
+                FluidProgressBar(
+                    progress = { if (batch.total == 0) 0f else batch.added.toFloat() / batch.total },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                )
+            }
         }
         if (batch.running) {
             FluidButton(
@@ -292,7 +295,7 @@ private fun PlaylistRow(
                 Icon(
                     PhosphorIcons.Fill.Heart,
                     contentDescription = stringResource(R.string.remove_from_liked),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = dev.lelonio.square.ui.theme.accentShape,
                     modifier = Modifier.size(20.dp),
                 )
             })
@@ -300,7 +303,7 @@ private fun PlaylistRow(
                 Icon(
                     PhosphorIcons.Regular.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = dev.lelonio.square.ui.theme.accentShape,
                     modifier = Modifier.size(20.dp),
                 )
             })

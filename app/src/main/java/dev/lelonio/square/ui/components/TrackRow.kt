@@ -231,7 +231,7 @@ private const val PlayingRim = 0.10f
 internal fun TrackDownloadMark(state: DownloadState, modifier: Modifier = Modifier) {
     val running = state as? DownloadState.Running
     if (state !is DownloadState.Done && state !is DownloadState.Failed && running == null) return
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = dev.lelonio.square.ui.theme.accentShape
     Box(modifier.padding(end = 6.dp).size(14.dp), contentAlignment = Alignment.Center) {
         when {
             state is DownloadState.Failed -> Icon(

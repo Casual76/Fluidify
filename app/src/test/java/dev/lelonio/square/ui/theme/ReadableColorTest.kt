@@ -23,17 +23,22 @@ class ReadableColorTest {
         for (r in 0..15) for (g in 0..15) for (b in 0..15) add(Color(r * 17, g * 17, b * 17))
     }
 
-    /** The films of the engine's floating glass, for the pane over the page. */
-    private fun film(dark: Boolean) = if (dark) Color.Black.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.45f)
+    /** The two accents of a cover all of one colour, under the engine's own films: a grey at 48%, a white at 52%. */
+    private fun accents(cover: Color, side: Side) = coverAccents(
+        cover, PictureTone(cover, cover), side.dark, side.amoled,
+        panes = listOf(if (side.dark) Color(0xFF3D3D41).copy(alpha = 0.48f) else Color(0xFFFAFAFA).copy(alpha = 0.52f)),
+        controlAlpha = if (side.dark) 0.34f else 0.38f,
+    )
 
     @Test fun theAccentReadsOnEverythingItIsWrittenOn() {
         for (side in sides) {
             var weakest = Float.MAX_VALUE
             for (cover in covers) {
-                val grounds = accentGrounds(cover, side.dark, side.amoled, film(side.dark))
-                val accent = readableColor(cover, grounds)
-                val ratio = grounds.minOf { Oklch.contrast(accent, it) }
-                assertTrue("${side.name}, copertina $cover: accento $accent a $ratio:1", ratio >= 4.5f)
+                val accents = accents(cover, side)
+                val ratio = accents.grounds.words.minOf { Oklch.contrast(accents.word, it) }
+                assertTrue("${side.name}, copertina $cover: accento ${accents.word} a $ratio:1", ratio >= 4.5f)
+                val shape = accents.grounds.shapes.minOf { Oklch.contrast(accents.shape, it) }
+                assertTrue("${side.name}, copertina $cover: barra ${accents.shape} a $shape:1", shape >= 3f)
                 weakest = minOf(weakest, ratio)
             }
             println("accento, ${side.name}: il più debole $weakest:1")
@@ -57,7 +62,7 @@ class ReadableColorTest {
         for (side in sides) for (cover in covers) {
             val from = Oklch.of(cover)
             if (from.c < 0.06f) continue
-            val to = Oklch.of(readableColor(cover, accentGrounds(cover, side.dark, side.amoled)))
+            val to = Oklch.of(accents(cover, side).shape)
             // Close to white or black there is no colour left to have a hue.
             if (to.c < 0.03f) continue
             val turn = abs(from.h - to.h).let { minOf(it, (2 * PI).toFloat() - it) }

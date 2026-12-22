@@ -47,6 +47,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
 import androidx.compose.runtime.LaunchedEffect
+import dev.lelonio.square.ui.theme.AccentShapes
 
 /**
  * The Spotify Connect device list.
@@ -196,7 +197,9 @@ private fun DeviceRow(
     onClick: () -> Unit,
     onSetVolume: (Int) -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    // One colour for the name and the icon beside it. Never the grey a black or a white sleeve gives: the
+    // device that is playing looked switched off among the others (A-11).
+    val accent = dev.lelonio.square.ui.actionAccent(word = true)
     val inkDim = MaterialTheme.colorScheme.onSurfaceVariant
     val subtitleText = when {
         switching -> stringResource(R.string.switching)

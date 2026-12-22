@@ -610,7 +610,7 @@ private fun QueueMark(icon: androidx.compose.ui.graphics.vector.ImageVector, nam
     Icon(
         icon,
         contentDescription = name,
-        tint = MaterialTheme.colorScheme.primary,
+        tint = dev.lelonio.square.ui.theme.accentShape,
         modifier = Modifier.padding(end = 5.dp).size(13.dp),
     )
 }

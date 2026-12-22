@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.compositeOver
 import dev.lelonio.square.ui.Oklch
 
 /**
- * The two ends of a picture: its darkest and its brightest patch, as wide as a quarter of it.
+ * The two ends of a picture: its darkest and its brightest patch, once it is blurred as the page blurs it.
  *
  * One measure for the two things that have to know what a picture does to the letters over it: the
  * veil of the page ([veilFloor], G2-18) and the film of the glass that stands on a photograph
@@ -37,43 +37,36 @@ data class PictureTone(val darkest: Color, val lightest: Color) {
  */
 internal val LocalPictureBehind = androidx.compose.runtime.compositionLocalOf<PictureTone?> { null }
 
-/** How many patches a side. */
-private const val ToneGrid = 4
+/**
+ * How far the page's own blur reaches, as a share of the picture: `BackdropBlur`, fourteen points of the hundred and
+ * twenty-eight a cover is read at. The glass over a photograph blurs less, and is never told less than there is.
+ */
+private const val WashReach = 14f / 128f
+private const val WashPasses = 2
 
-/** Reads [PictureTone] off a picture that is already in memory. Never decodes anything of its own. */
+/** How big a picture has to be read to be measured: past this there is nothing more to see once it is blurred. */
+private const val ToneSide = 48
+
+/**
+ * Reads [PictureTone] off a picture that is already in memory. Never decodes anything of its own.
+ *
+ * Blurred as the page blurs it, and then the two ends of that. It was the averages of a grid of sixteen, and a mark
+ * in the middle of a white sleeve fell on the corners of four of them, a frame round a photograph was a sixth of
+ * each: the measure said neither was there, and the words on that very spot were chosen for another page (A-1).
+ */
 internal fun pictureToneOf(bitmap: Bitmap): PictureTone {
-    val width = bitmap.width
-    val height = bitmap.height
-    if (width <= 0 || height <= 0) return PictureTone(Color.Black, Color.Black)
+    if (bitmap.width <= 0 || bitmap.height <= 0) return PictureTone(Color.Black, Color.Black)
+    val small = if (maxOf(bitmap.width, bitmap.height) <= ToneSide) bitmap
+        else Bitmap.createScaledBitmap(bitmap, ToneSide, ToneSide, true)
+    val width = small.width
+    val height = small.height
     val pixels = IntArray(width * height)
-    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-    var darkest = Color.Unspecified
-    var lightest = Color.Unspecified
-    var least = Float.MAX_VALUE
-    var most = -1f
-    for (row in 0 until ToneGrid) for (column in 0 until ToneGrid) {
-        val left = column * width / ToneGrid
-        val right = maxOf((column + 1) * width / ToneGrid, left + 1).coerceAtMost(width)
-        val top = row * height / ToneGrid
-        val bottom = maxOf((row + 1) * height / ToneGrid, top + 1).coerceAtMost(height)
-        var red = 0L
-        var green = 0L
-        var blue = 0L
-        var count = 0
-        for (y in top until bottom) for (x in left until right) {
-            val pixel = pixels[y * width + x]
-            red += (pixel shr 16) and 0xFF
-            green += (pixel shr 8) and 0xFF
-            blue += pixel and 0xFF
-            count++
-        }
-        if (count == 0) continue
-        val patch = Color((red / count).toInt(), (green / count).toInt(), (blue / count).toInt())
-        val luminance = Oklch.luminance(patch)
-        if (luminance < least) { least = luminance; darkest = patch }
-        if (luminance > most) { most = luminance; lightest = patch }
-    }
-    return PictureTone(darkest, lightest)
+    small.getPixels(pixels, 0, width, 0, 0, width, height)
+    if (small !== bitmap) small.recycle()
+    dev.lelonio.square.ui.components.BlurTransformation.blur(pixels, width, height,
+        radius = kotlin.math.round(maxOf(width, height) * WashReach).toInt().coerceAtLeast(1), passes = WashPasses)
+    val colours = pixels.map { Color(it).copy(alpha = 1f) }
+    return PictureTone(colours.minBy(Oklch::luminance), colours.maxBy(Oklch::luminance))
 }
 
 /** How much of the ink the page's quiet words are written with: `onSurfaceVariant`, [InkDim]. */
