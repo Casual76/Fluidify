@@ -1819,6 +1819,30 @@ class SoloistEngineTest {
         } finally { s.engine.stop() }
     }
 
+    /** A-16: gone silent in the gap, Soloist starts over with the network and not before, and once. */
+    @Test fun aSoloistGoneSilentStartsOverWithTheNetwork() {
+        val s = setup(listOf(running to 0, running to 0, running to 0), holding = true)
+        val host = s.host as Host
+        try {
+            s.engine.start()
+            waitFor("signed in") { s.engine.accountConfirmed() }
+            host.online = false
+            repeat(3) {
+                s.engine.restartSilent()
+                s.engine.checkQuality()
+            }
+            assertEquals("started with no network", 1, s.launcher.processes.size)
+            // The new network is not for lossless: one start is enough for both.
+            host.selectedQuality = SoloistQuality.VERY_HIGH
+            host.online = true
+            s.engine.checkQuality()
+            assertEquals(2, s.launcher.processes.size)
+            waitFor("signed in again") { s.engine.accountConfirmed() }
+            s.engine.checkQuality()
+            assertEquals(2, s.launcher.processes.size)
+        } finally { s.engine.stop() }
+    }
+
     /** A Soloist that was in and says it is out; [again] is what it says at its next start. */
     private fun signedOut(online: Boolean = true, again: () -> Boolean): Setup {
         var starts = 0

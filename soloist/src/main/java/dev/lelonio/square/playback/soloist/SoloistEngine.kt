@@ -499,6 +499,7 @@ class SoloistEngine(
     @Synchronized
     private fun stop(force: Boolean, restarting: Boolean) {
         if (!restarting) controlDeadline = null
+        restartOwed = false
         val running: SoloistProcess?
         synchronized(lock) {
             generation.incrementAndGet()
@@ -681,6 +682,9 @@ class SoloistEngine(
         // Soloist reads its name servers from a file, and keeps the old network's otherwise (R-5).
         if (_status.value.running) runCatching { host.writeResolver() }
         qualityWatch.onNetwork(host.qualityNetwork())
+        // Before the quality, or it could start over twice for the same network.
+        if (restartOwed && !holdRestarts()) return restartSilent()
+        restartOwed = false
         val status = _status.value
         val wanted = qualityWatch.effective(host.quality())
         val differs = status.quality != null && status.quality != wanted
@@ -701,9 +705,20 @@ class SoloistEngine(
     var qualityWaits = false
         private set
 
-    /** The service took the music back from a Soloist that had gone silent: it starts over. */
+    /** A restart asked for with no network: it is for the next one ([checkQuality]). */
+    @Volatile private var restartOwed = false
+
+    /**
+     * The service took the music back from a Soloist that had gone silent: it starts over, when there is a network to
+     * start with. Without one it only failed, and tried again every minute until it was switched off (A-16).
+     */
     fun restartSilent() {
+        restartOwed = false
         if (!_status.value.running || _status.value.pairing || holdRestarts()) return
+        if (!host.online()) {
+            restartOwed = true
+            return
+        }
         diagnostics.add(SoloistDiagnostics.Event.RESTARTING)
         restart()
     }
