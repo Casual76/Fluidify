@@ -4432,9 +4432,13 @@ class PlaybackServiceReviewTest {
         }
 
         /** Somebody turns the phone's volume from a PC, which has the one Soloist last said. */
-        fun volumeFromAPc(percent: Int) {
+        fun volumeFromAPc(percent: Int) = volumeIs(percent)
+
+        /** It is heard on a thread of its own, while the clock here runs a hundred times faster than that one's. */
+        private fun volumeIs(percent: Int) {
             volume = percent
             phone.says("""{"type":"volume_changed","volume":$percent}""")
+            Thread.sleep(10)
         }
 
         fun obeys() {
@@ -4443,7 +4447,7 @@ class PlaybackServiceReviewTest {
                 fun number(name: String) = Regex("$name\":(\\d+)").find(command)!!.groupValues[1].toLong()
                 when {
                     "get_state" in command -> says()
-                    "set_volume" in command -> { volume = number("volume").toInt(); phone.says("""{"type":"volume_changed","volume":$volume}""") }
+                    "set_volume" in command -> volumeIs(number("volume").toInt())
                     lost -> Unit
                     "\"pause\"" in command -> { dryAt = -1; if (status != "idle") becomes("paused") }
                     "\"play\"" in command -> if (status != "idle") { dryAt = -1; becomes(if (reached || at < memoryTo) "playing" else "buffering") }
