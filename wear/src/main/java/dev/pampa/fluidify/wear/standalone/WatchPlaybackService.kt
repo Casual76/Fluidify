@@ -175,7 +175,10 @@ class WatchPlaybackService : MediaSessionService() {
         val contextUri = playableContext(named)
         // By the name as it is given: two that Spotify can't open are still two lists.
         val key = "$named|$uri"
-        if (adopted == key) return
+        // Spotify's own choice after the last song did not load, and the player asks for it again and
+        // again: with the network back it is read anew, whatever came of it before (C-6).
+        val awaited = player.awaitedOutside == uri
+        if (adopted == key && !awaited) return
         adopted = key
         val uris = buildList {
             val array = here?.optJSONArray("tracks")
@@ -184,6 +187,8 @@ class WatchPlaybackService : MediaSessionService() {
         val tracks = runCatching { Catalog.tracks(uris.ifEmpty { listOf(uri) }) }.getOrDefault(emptyList())
         val index = tracks.indexOfFirst { it.uri == uri }
         if (index < 0) return
+        // Something else was chosen while the list was being read.
+        if (awaited && player.awaitedOutside != uri) return
         player.adopt(
             tracks = tracks.map { track ->
                 PlayQueue.Track(
