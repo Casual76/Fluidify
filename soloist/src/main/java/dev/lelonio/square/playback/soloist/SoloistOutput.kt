@@ -195,7 +195,9 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
             // A ByteBuffer: the byte[] write refuses float tracks. Native order, as the FIFO's.
             val buffer = java.nio.ByteBuffer.wrap(bytes, written, count - written).order(java.nio.ByteOrder.nativeOrder())
             while (buffer.hasRemaining() && allowed()) {
-                if (out.write(buffer, buffer.remaining(), AudioTrack.WRITE_BLOCKING) <= 0) break
+                val taken = out.write(buffer, buffer.remaining(), AudioTrack.WRITE_BLOCKING)
+                if (taken == 0 && startHeld(out)) continue
+                if (taken <= 0) break
             }
             written = buffer.position()
             if (written >= count) break
@@ -222,13 +224,32 @@ class SoloistOutput(context: Context) : SoloistAudioSink {
         watcher?.played()
     }
 
-    /** Drops what is buffered (a seek, a skip): the head starts again from 0. */
+    /**
+     * A paused track takes what fits and then no more. More music than that,
+     * with no word to resume, is Soloist playing on after a skip: the track
+     * starts, and nothing is lost of what it holds.
+     */
+    @Synchronized
+    private fun startHeld(out: AudioTrack): Boolean {
+        if (track !== out || out.playState == AudioTrack.PLAYSTATE_PLAYING) return false
+        return runCatching { out.play() }.isSuccess.also { if (it) watcher?.played() }
+    }
+
+    /**
+     * Drops what is buffered (a seek, a skip): the head starts again from 0.
+     *
+     * A track that was paused stays so, as [watcher] was told: started here, it
+     * was a player of music that played nothing, and whoever asked Android
+     * whether another app was sounding took it for one (the AirPods put back
+     * in, 22/12). [play] or the music itself starts it.
+     */
     @Synchronized
     override fun flush() {
         track?.let {
+            val playing = it.playState == AudioTrack.PLAYSTATE_PLAYING
             it.pause()
             it.flush()
-            it.play()
+            if (playing) it.play()
         }
         playedBase = 0L
         lastHead = 0L
