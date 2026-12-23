@@ -26,6 +26,7 @@ import dev.lelonio.square.ui.components.SoftCover
 
 /** The numbers under the pages: how dark, how far up, how much, and where to (reviews G1 and G1G2-bis of 21/12). */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = android.app.Application::class)
 class PagineMisureTest {
     private fun of(color: Color) = PictureTone(color, color)
@@ -60,7 +61,7 @@ class PagineMisureTest {
     /** What is under the words, and not the cover: on a wide card that is another part of the same one. */
     @Test fun theInkIsChosenOnThePartOfTheCoverUnderTheWords() {
         fun cover(row: (Float) -> Color) = SoftCover(androidx.compose.ui.graphics.ImageBitmap(128, 128),
-            List(128) { y -> of(row(y / 128f)) })
+            List(128) { y -> of(row(y / 128f)) }, Color.Gray)
         val phone = IntSize(372, 330)
         val sunset = cover { if (it < 0.6f) Color.White else Color.Black }
         assertEquals(DarkInk, sunset.wordsAt(phone, 248f, 310f).ink)
@@ -115,13 +116,32 @@ class PagineMisureTest {
         }
     }
 
-    /** G1-40. */
+    /** Black and white side by side under one name: no ink is read on both, and no film under a fifth would do (P5). */
+    @Test fun aCoverOfTwoSidesGoesTowardsItsOwnMiddle() {
+        for ((a, b) in listOf(Color.Black to Color.White, Color(0xFF0A1240) to Color(0xFFFFE600), Color.Black to Color(0xFF00E5FF))) {
+            val mean = Color((a.red + b.red) / 2, (a.green + b.green) / 2, (a.blue + b.blue) / 2)
+            val words = CoverWords.over(PictureTone(a, b), mean)
+            for (side in listOf(a, b)) assertTrue("$a and $b", Oklch.contrast(words.ink, words.ground(side)) >= 4.5f)
+            assertTrue("${words.film}", words.film.alpha <= 0.15f)
+            assertEquals("its own colour", mean.copy(alpha = 1f), words.calm.copy(alpha = 1f))
+        }
+        val plain = CoverWords.over(PictureTone(Color(0xFF101A50), Color(0xFF1D3FA8)), Color(0xFF16307C))
+        assertEquals("nothing where the ink is read as it is", CoverWords(DarkInk, Color.Black.copy(alpha = 0f)), plain)
+    }
+
+    /** G1-40; and on Android 8 as on the others, where every number had two figures and then noughts (A11). */
+    @Config(sdk = [26, 27, 36])
     @Test fun aLongNumberIsWrittenAsTheLanguageWritesIt() {
         fun said(count: Int, language: String) = compactCount(count, Locale.forLanguageTag(language)).replace('\u00A0', ' ').replace('\u202F', ' ')
         assertEquals("69 Mln", said(69_000_000, "it"))
         assertEquals("1,2 Mln", said(1_240_000, "it"))
         assertEquals("69M", said(69_000_000, "en"))
         assertEquals("912", said(912, "it"))
+        assertEquals("999", said(999, "it"))
+        assertEquals("932.110", said(932_110, "it"))
+        assertEquals("184.302", said(184_302, "it"))
+        assertEquals("932K", said(932_110, "en"))
+        assertEquals("1.2M", said(1_240_000, "en"))
         for (language in listOf("de", "es", "fr", "hi", "pt", "tr")) assertTrue(language, said(69_000_000, language).length <= 12)
     }
 

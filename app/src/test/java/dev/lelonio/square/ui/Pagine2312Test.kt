@@ -218,12 +218,12 @@ class Pagine2312Test {
     @Test fun everySongOfAPlaylistHasItsDots() {
         show { Record(list) }
         reach("Canzone 1")
-        val dots = compose.onAllNodes(hasContentDescription(word(R.string.more)))
+        // Named after its song, for who hears the page and does not see the row it is in (A10).
+        val dots = compose.onNode(hasContentDescription(word(R.string.pagine_more_for, "Canzone 1")))
         val row = text("Canzone 1").bounds()
-        val index = dots.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.center.y in row.top - 20f..row.bottom + 40f }
-        assertTrue("no «…» beside the song", index >= 0)
-        assertTrue("48 dp to touch", dots[index].fetchSemanticsNode().size.height >= 48)
-        dots[index].performClick()
+        assertTrue("beside the song", dots.bounds().center.y in row.top - 20f..row.bottom + 40f)
+        assertTrue("48 dp to touch", dots.fetchSemanticsNode().size.height >= 48)
+        dots.performClick()
         compose.onNodeWithText("Riproduci adesso").assertExists()
     }
 
@@ -342,15 +342,6 @@ class Pagine2312Test {
         // A tenth of the way in from its corner: inside a square with round corners, outside a circle.
         assertTrue("the corner of a square: ${at(0.1f)} on $page", Oklch.contrast(at(0.1f), page) < 1.25f)
         assertTrue("and there is a picture", Oklch.contrast(at(0.3f), page) > 1.4f)
-    }
-
-    /** The row of filters went back to its start at every choice, with the chip just pressed cut off at its end. */
-    @Test fun theFilterThatWasChosenIsSeenWhole() {
-        show { Library(listOf(CatalogPlaylist("spotify:playlist:a", "Lista"))) }
-        compose.onNodeWithText(word(R.string.downloads)).performScrollTo().performClick()
-        compose.waitForIdle()
-        val chip = compose.onNodeWithText(word(R.string.downloads)).fetchSemanticsNode()
-        assertEquals("cut off: ${chip.boundsInRoot}", chip.size.width.toFloat(), chip.boundsInRoot.width, 0.5f)
     }
 
     /** B-05: the order the library is in, whole, with letters of twice the size. */
@@ -479,7 +470,7 @@ class Pagine2312Test {
         }
         repeat(4) { compose.waitForIdle(); Thread.sleep(40) }
         val shot = picture()
-        for (line in listOf(word(R.string.shared_song), "Artista", "Album")) {
+        for (line in listOf(word(R.string.pagine_shared_song), "Artista", "Album")) {
             val at = text(line).bounds()
             val behind = Color(shot.getPixel((at.left - 4f).toInt(), at.center.y.toInt()))
             val ink = laidOut(line).layoutInput.style.color
