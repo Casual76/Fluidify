@@ -410,7 +410,7 @@ private fun ClientId(
     StepTitle(stringResource(R.string.onboarding_paste_title))
     if (!webApi.connected) KeyIsOptional(onSkip)
     if (webApi.connected) {
-        Body(stringResource(R.string.onboarding_paste_done))
+        Body(stringResource(R.string.listening_stats_no_imports_detail))
         Spacer(Modifier.height(16.dp))
         DoneRow(stringResource(R.string.onboarding_key_linked))
     } else {

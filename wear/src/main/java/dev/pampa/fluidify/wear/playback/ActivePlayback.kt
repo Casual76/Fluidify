@@ -359,6 +359,12 @@ class ActivePlayback(
         const val KEY_REFUSED = "key-refused"
         const val KEY_REFUSED_ACCOUNT = "key-refused-account"
 
+        /** The songs left are not to be had with this account: the watch's own player has stopped. */
+        const val NOTHING_PLAYABLE = "nothing-playable"
+
+        /** Play on the watch with the music on another device, which keeps it. */
+        const val MUSIC_ELSEWHERE = "music-elsewhere"
+
         fun keyRefusal(accountWide: Boolean): String = if (accountWide) KEY_REFUSED_ACCOUNT else KEY_REFUSED
 
         fun engineError(status: EngineStatus?): String = when (status) {

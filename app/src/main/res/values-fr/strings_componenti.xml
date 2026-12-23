@@ -3,7 +3,7 @@
      Italian or English (the components pass, «Ritocchi dopo la revisione»). -->
 <resources>
     <!-- The player's repeat button goes round three states, so it says the state in words. -->
-    <string name="repeat_state_off">Désactivé</string>
+    <string name="repeat_state_off">Non</string>
     <string name="repeat_state_all">Tous les titres</string>
     <string name="repeat_state_one">Ce titre</string>
     <!-- A section that opens and closes (FluidDisclosureGroup): its state, and the two actions. -->

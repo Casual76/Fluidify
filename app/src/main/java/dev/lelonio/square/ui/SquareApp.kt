@@ -1187,6 +1187,10 @@ fun SquareApp(
                             navController.openPlaylist(viewModel, artist)
                         }
                     },
+                    onLogIn = {
+                        i10WebApiRequest = null
+                        logIn()
+                    },
                 )
                 PlaylistNavigationBinding(
                     controller = navController, revision = playlistEntryRevision, fallback = Routes.HOME,
@@ -1570,7 +1574,6 @@ fun SquareApp(
                                 trackActions = { track -> trackActions(TrackMenuRequest(track)) },
                                 collectionActions = { item -> collectionActions(item, null) },
                                 shelves = homeShelves,
-                                onSetupWebApi = { i10WebApiRequest = dev.lelonio.square.ui.settings.I10WebApiRequest() },
                                 onPlayTrending = { tracks, index ->
                                     playSelection(tracks, index, null, false, trendingLabel, 0L)
                                 },

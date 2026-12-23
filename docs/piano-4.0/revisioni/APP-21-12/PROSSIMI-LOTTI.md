@@ -2,6 +2,14 @@
 
 Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'unione di «coerenza» e «lettore». Per ogni voce vale il rapporto indicato; le scelte sono in [DECISIONI.md](DECISIONI.md).
 
+**Partiti il 23/12 alle 06:1x** da `t3/fluidify-4` (`e08af88b`), sulla Cloud VM, account primario. Ognuno: revisione indipendente, correzioni, unione.
+
+| Lavoro | Ramo | Thread |
+|---|---|---|
+| Pagine: Home, Cerca, Libreria, playlist, artista (xhigh) | `t3/fluidify-pagine-23-12` | `mcp:launch:b79adc37c159fb942064192bc566fa9b241a32566e7d2cff12365e37679d72fb` |
+| Impostazioni, guida, AirPods, Soloist (high) | `t3/fluidify-impostazioni-23-12` | `mcp:launch:2fe5ef5e3dbb8cffe3501a6173513866508f7379b9d243f5bb34f85e7f9b1c4a` |
+| Libreria e Home senza rete (high) | `t3/fluidify-senza-rete-23-12` | `mcp:launch:b6aa6c7111b28a64dba8840b5c726e119917ac6714c4f60662ff171758050586` |
+
 ## Settimo lotto · Grafica delle pagine del telefono (Opus 5.6 xhigh)
 
 **Regole comuni, prima delle singole voci**
@@ -40,7 +48,11 @@ Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'un
 
 Da [REV-OROLOGIO-3](REV-OROLOGIO-3.md), nessuno blocca: 1 playlist scaricata scelta a orologio fermo che resta in attesa (medio); 2 brani in coda che passano nella playlist nuova dopo un riposo; 3 conto dei due minuti da far ripartire a ogni richiesta; 4 limite di dieci minuti con Play premuto e nessun suono (pesa di più con l'attesa della rete della riproduzione); 5 posizione persa al secondo riposo senza rete; 6 `headphone_picker_unavailable` più corta in tedesco e portoghese; 7 `last_context` da cancellare al cambio di account. Più una prova che passi dal vero `WatchPlaybackService`.
 
-## Richieste all'engine da mandare insieme (dopo le revisioni)
+## Aggancio della R39.2, prima della nuova `.e4`
+
+Pubblicata il 23/12 alle 6:56 col sì di Alessio: tag `v4.0.0-r39.2`, commit `7ee7333c4206df60e6287db381861d1d156572a9`. Nessuna firma tolta. Da guardare nell'app: barra in alto al cambio di zona (M-201), menu che non si chiude quando esce un tasto (M-211), `FluidPillAction` al 200% (P-140): se nell'app ci sono rimedi per questi tre, si tolgono. Si aggancia dopo l'unione dei testi e degli ultimi tre lavori, insieme alla serie completa. Guida: come per la R39.1.
+
+## Richieste all'engine (mandate il 23/12, in lista come FY-93…FY-97)
 
 - Orologio: margine in fondo a `FluidWearList` e 48 dp minimi in `FluidWearListRow` toccabile (G3b-01, 02, 13); sillabazione nei titoli delle righe (G3b-12); icona di `FluidWearToggleRow` a 24 invece di 40; nomi per TalkBack della pressione lunga in `FluidGlassDisc`; `enabled` in `FluidWearPill`; parole di dialoghi e «tira per aggiornare» in tutte le lingue.
 - Telefono: pomello scuro dell'interruttore su piste chiare (G3b-08); colore della sfumatura in `FluidWelcome` = colore del foglio (G3b-19); riga «Licenze» a 48 dp e in grassetto (G3b-17); titolo del Wrapped su due righe al 200% (B-14).

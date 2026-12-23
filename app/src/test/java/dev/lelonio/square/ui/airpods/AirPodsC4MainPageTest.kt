@@ -73,8 +73,8 @@ class AirPodsC4MainPageTest {
         assertEquals(listOf(AirPodsUiAction.Write(base.domain.generation, CommandProperty.CONVERSATION,
             PropertyValue.Number(2))), actions)
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        compose.onAllNodesWithText(context.getString(R.string.airpods_ui_pending)).assertCountEquals(0)
-        compose.onAllNodesWithText(context.getString(R.string.airpods_ui_not_confirmed)).assertCountEquals(0)
+        compose.onAllNodesWithText("Applying… waiting for confirmation").assertCountEquals(0)
+        compose.onAllNodesWithText("No confirmation received. Try again.").assertCountEquals(0)
         compose.onNodeWithTag("airpods-main-failure").assertDoesNotExist()
         compose.onNodeWithTag("airpods-open-AdaptiveStrength").assertDoesNotExist()
         compose.onNodeWithTag("airpods-property-${CommandProperty.AUTO_ANC_STRENGTH}").assertExists()
@@ -148,7 +148,7 @@ class AirPodsC4MainPageTest {
         mount { AirPodsSettingsContent(state, {}) }
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.onNodeWithText(context.getString(R.string.airpods_c4_partial_save)).assertExists()
-        compose.onAllNodesWithText(context.getString(R.string.airpods_ui_pending)).assertCountEquals(0)
+        compose.onAllNodesWithText("Applying… waiting for confirmation").assertCountEquals(0)
     }
     @Test fun quickPanelExplainsSaveFailureAndMasterOff() {
         val state = ready().copy(mainToggleIssue = AirPodsMainToggleIssue(CommandProperty.CONVERSATION,

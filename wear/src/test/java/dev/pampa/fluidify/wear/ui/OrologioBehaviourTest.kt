@@ -198,16 +198,16 @@ class OrologioBehaviourTest {
         openContext()
         compose.runOnIdle { keep(arrived = true) }
         turnOff()
-        compose.onNodeWithText("Cancellare dall'orologio?").assertIsDisplayed()
+        compose.onNodeWithText("Eliminare dall’orologio?").assertIsDisplayed()
         compose.onNodeWithText("1 brano già scaricato").assertIsDisplayed()
         Thread.sleep(200)
         assertTrue("nothing goes before the answer", kept())
         compose.onNodeWithContentDescription("Annulla").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Cancellare dall'orologio?").assertDoesNotExist()
+        compose.onNodeWithText("Eliminare dall’orologio?").assertDoesNotExist()
         assertTrue(kept())
         turnOff()
-        compose.onNodeWithContentDescription("Cancella").performClick()
+        compose.onNodeWithContentDescription("Elimina").performClick()
         compose.waitUntil(5_000) { !kept() }
     }
 
@@ -215,7 +215,7 @@ class OrologioBehaviourTest {
         openContext()
         compose.runOnIdle { keep(arrived = false) }
         turnOff()
-        compose.onNodeWithText("Cancellare dall'orologio?").assertDoesNotExist()
+        compose.onNodeWithText("Eliminare dall’orologio?").assertDoesNotExist()
         compose.waitUntil(5_000) { !kept() }
     }
 
@@ -310,7 +310,7 @@ class OrologioBehaviourTest {
         hello(false)
         show { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, updater = app.updater) }
         scrollTo(R.string.auto_update)
-        compose.onNode(hasText(text(R.string.auto_update)) and hasText("Disattivato · Si sceglie sul telefono")).assertExists()
+        compose.onNode(hasText(text(R.string.auto_update)) and hasText("No · Si sceglie sul telefono")).assertExists()
         compose.onNode(hasText(text(R.string.auto_update)) and isToggleable()).assertDoesNotExist()
         compose.runOnIdle { hello(null) }
         scrollTo(R.string.auto_update)

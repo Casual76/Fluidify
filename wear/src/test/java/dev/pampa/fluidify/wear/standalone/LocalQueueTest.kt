@@ -441,7 +441,7 @@ class LocalQueueTest {
         local.setPlaying(true)
         settle { players.size == 2 }
         // No engine, or no network: nothing is ever heard.
-        main.idleFor(Duration.ofMinutes(8))
+        main.idleFor(Duration.ofMinutes(13))
         settle()
         assertTrue("given up too soon", local.isConnected)
         main.idleFor(Duration.ofMinutes(5))

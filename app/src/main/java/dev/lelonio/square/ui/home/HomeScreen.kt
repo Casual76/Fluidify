@@ -209,7 +209,6 @@ fun HomeScreen(
      */
     shelves: List<dev.lelonio.square.data.HomeShelf> = emptyList(),
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
-    onSetupWebApi: () -> Unit = onOpenSettings,
     /** Adds a track to the queue; the Wrapped's song pill uses it when told to (see below). */
     onEnqueueWrapped: (CatalogTrack, (Boolean) -> Unit) -> Unit = { _, complete -> complete(false) },
     onSaveWrappedFile: (dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem) -> Boolean = { false },
@@ -824,8 +823,8 @@ fun HomeScreen(
                         )
                         if (notice == I10HomeNotice.SETUP || notice == I10HomeNotice.FAILED || notice == I10HomeNotice.PENDING) {
                             dev.antigravity.fluidengine.ui.fluid.FluidButton(
-                                text = stringResource(if (notice == I10HomeNotice.SETUP) R.string.wf_i10_setup else R.string.wf_i07_feed_retry),
-                                onClick = if (notice == I10HomeNotice.SETUP) onSetupWebApi else onRetry,
+                                text = stringResource(if (notice == I10HomeNotice.SETUP) R.string.log_in_with_spotify else R.string.wf_i07_feed_retry),
+                                onClick = if (notice == I10HomeNotice.SETUP) onLogIn else onRetry,
                                 style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
                             )
                         }

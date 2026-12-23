@@ -124,7 +124,7 @@
     <string name="component_report_by">Von %1$s über %2$s gemeldet</string>
     <string name="component_report_from">Über %1$s gemeldet</string>
     <string name="component_report_credit">Gemeldet von %1$s</string>
-    <string name="component_report_phone">Telefon</string>
+    <string name="component_report_phone">Gerät</string>
     <string name="component_report_screen">Bildschirm</string>
     <string name="component_report_appearance">Darstellung</string>
     <string name="component_report_light">Hell · Text %1$d %%</string>

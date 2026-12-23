@@ -2,8 +2,8 @@
 <resources>
     <string name="lettore_like">J’aime</string>
     <string name="lettore_choose_playlists">Choisir les playlists</string>
-    <string name="lettore_like_failed">%1$s : «J’aime» non enregistré. Réessayez.</string>
-    <string name="lettore_like_unconfirmed">%1$s : «J’aime» non confirmé. Nouvelle vérification au retour du réseau.</string>
+    <string name="lettore_like_failed">%1$s : « J’aime » non enregistré. Réessayez.</string>
+    <string name="lettore_like_unconfirmed">%1$s : « J’aime » non confirmé. Nouvelle vérification au retour du réseau.</string>
     <string name="lettore_video">Vidéo</string>
     <string name="lettore_video_controls">afficher ou masquer les commandes</string>
     <string name="lettore_video_close">Quitter le plein écran</string>

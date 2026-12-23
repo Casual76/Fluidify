@@ -32,20 +32,20 @@
     <!-- Diagnostics -->
     <string name="component_diag_title">Données de diagnostic</string>
     <plurals name="component_diag_count">
-        <item quantity="one">%1$d rapport sur le téléphone</item>
-        <item quantity="many">%1$d rapports sur le téléphone</item>
-        <item quantity="other">%1$d rapports sur le téléphone</item>
+        <item quantity="one">%1$d rapport sur l’appareil</item>
+        <item quantity="many">%1$d rapports sur l’appareil</item>
+        <item quantity="other">%1$d rapports sur l’appareil</item>
     </plurals>
     <string name="component_diag_what">Ce que Fluidify enregistre</string>
-    <string name="component_diag_device">Sur ce téléphone</string>
+    <string name="component_diag_device">Sur cet appareil</string>
     <string name="component_diag_included">Dans les rapports</string>
     <string name="component_diag_crashes">Quand l’appli se ferme toute seule ou se bloque et à quel endroit du code</string>
     <string name="component_diag_slow">Les écrans qui manquent de fluidité</string>
-    <string name="component_diag_versions">Le modèle du téléphone et les versions d’Android et de Fluidify</string>
+    <string name="component_diag_versions">Le modèle de l’appareil et les versions d’Android et de Fluidify</string>
     <string name="component_diag_excluded">Toujours exclus</string>
     <string name="component_diag_private">Ce que vous écrivez, vos photos et fichiers, votre nom et votre compte, votre position et votre adresse réseau</string>
     <string name="component_diag_clear">Supprimer les données</string>
-    <string name="component_diag_confirm">Supprimer les rapports de ce téléphone ?</string>
+    <string name="component_diag_confirm">Supprimer les rapports de cet appareil ?</string>
     <string name="component_diag_crash">L’appli s’est fermée toute seule</string>
     <string name="component_diag_anr">L’appli ne répondait plus</string>
     <string name="component_diag_memory">Android a fermé l’appli pour libérer de la mémoire</string>
@@ -113,7 +113,7 @@
     <string name="component_data_saver">L’économiseur de données est activé</string>
     <string name="component_low_data">Le mode Faibles données est activé</string>
     <string name="component_power_save">L’économiseur de batterie est activé</string>
-    <string name="component_hot">Votre téléphone est chaud</string>
+    <string name="component_hot">Votre appareil est chaud</string>
 
     <!-- Problem report, including the preview -->
     <string name="component_report">Signalement</string>
@@ -132,7 +132,7 @@
     <string name="component_report_by">Signalement de %1$s depuis %2$s</string>
     <string name="component_report_from">Signalement depuis %1$s</string>
     <string name="component_report_credit">Signalement de %1$s</string>
-    <string name="component_report_phone">Téléphone</string>
+    <string name="component_report_phone">Appareil</string>
     <string name="component_report_screen">Écran</string>
     <string name="component_report_appearance">Apparence</string>
     <string name="component_report_light">Clair · texte à %1$d %%</string>
@@ -152,7 +152,7 @@
         <item quantity="many">- %1$s · %2$d événements récents</item>
         <item quantity="other">- %1$s · %2$d événements récents</item>
     </plurals>
-    <string name="component_report_privacy">Le téléphone a filtré les données personnelles comme les adresses e-mail, les numéros de téléphone, les clés et les codes avant de créer le rapport.</string>
+    <string name="component_report_privacy">L’appareil a filtré les données personnelles comme les adresses e-mail, les numéros de téléphone, les clés et les codes avant de créer le rapport.</string>
 
     <!-- Messages supplied by the R38 installer to the update sheet -->
     <string name="component_update_download_error">Impossible de télécharger la mise à jour.</string>

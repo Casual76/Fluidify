@@ -6,47 +6,46 @@
     <string name="action_unfollow">Ne plus suivre</string>
     <string name="action_keep_download">Garder à part</string>
     <string name="link_copied">Lien copié</string>
-    <string name="library_now_in">%1$s est maintenant dans ta bibliothèque.</string>
-    <string name="library_no_longer_in">%1$s n’est plus dans ta bibliothèque.</string>
-    <string name="artist_now_followed">Tu suis maintenant %1$s.</string>
-    <string name="artist_no_longer_followed">Tu ne suis plus %1$s.</string>
+    <string name="library_now_in">%1$s est maintenant dans votre bibliothèque.</string>
+    <string name="library_no_longer_in">%1$s n’est plus dans votre bibliothèque.</string>
+    <string name="artist_now_followed">Vous suivez maintenant %1$s.</string>
+    <string name="artist_no_longer_followed">Vous ne suivez plus %1$s.</string>
     <!-- Risposte quando un’azione non riesce -->
-    <string name="action_failed">Échec. Vérifie la connexion et réessaie.</string>
-    <string name="action_failed_retry">Échec. Réessaie.</string>
-    <string name="download_list_incomplete">La liste n’est pas encore complète. Réessaie dans un instant.</string>
+    <string name="action_failed">Échec. Vérifiez la connexion et réessayez.</string>
+    <string name="action_failed_retry">Échec. Réessayez.</string>
+    <string name="download_list_incomplete">La liste n’est pas encore complète. Réessayez dans un instant.</string>
     <string name="link_failed">Impossible d’ouvrir ce lien.</string>
     <string name="track_not_on_phone">Ce titre n’est pas téléchargé.</string>
-    <string name="jam_not_ready">Soloist n’est pas encore prêt. Réessaie dans un instant.</string>
-    <string name="add_friend_error">Ajout impossible. Vérifie la connexion et réessaie.</string>
+    <string name="jam_not_ready">Soloist n’est pas encore prêt. Réessayez dans un instant.</string>
+    <string name="add_friend_error">Ajout impossible. Vérifiez la connexion et réessayez.</string>
     <!-- Annulla e conferme -->
-    <string name="queue_removed">Retiré de la file : %1$s</string>
-    <string name="queue_back_elsewhere">« %1$s » est de nouveau dans la file, mais à une autre place.</string>
-    <string name="queue_back_gone">La file a changé. Le titre n’a pas été remis.</string>
+    <string name="queue_removed">Retiré de la file d’attente : %1$s</string>
+    <string name="queue_back_elsewhere">« %1$s » est de nouveau dans la file d’attente, mais à une autre place.</string>
+    <string name="queue_back_gone">La file d’attente a changé. Le titre n’a pas été remis.</string>
     <string name="search_history_cleared">Recherches récentes effacées.</string>
     <string name="log_out_question">Se déconnecter ?</string>
-    <string name="log_out_keeps">Les téléchargements et l’historique restent. Les playlists épinglées, l’ordre des playlists et les dernières écoutes de l’accueil sont effacés. La clé personnelle et la montre sont aussi déconnectées.</string>
-    <string name="download_removal_watch">Retirer « %1$s » de la montre ? Pour l’écouter sans le téléphone, il faudra la télécharger de nouveau.</string>
-    <string name="disconnect_key_question">Déconnecter ta clé ?</string>
-    <string name="disconnect_key_keeps">Les albums enregistrés, les artistes suivis et les écoutes importées pourraient ne plus se mettre à jour. La musique continue et tu peux la reconnecter.</string>
+    <string name="log_out_keeps">Les téléchargements et l’historique restent. Les épinglés, l’ordre des playlists et les dernières écoutes de l’accueil sont effacés. La clé personnelle est aussi déconnectée, ainsi que la montre.</string>
+    <string name="download_removal_watch">Retirer « %1$s » de la montre ? Pour écouter sans le téléphone, il faudra télécharger de nouveau.</string>
+    <string name="disconnect_key_question">Déconnecter votre clé ?</string>
+    <string name="disconnect_key_keeps">Les écoutes récentes ne seront plus importées et certains détails, comme les descriptions des playlists, pourront manquer. La musique continue. Vous pouvez reconnecter la clé quand vous voulez.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Connexion à Spotify manquante</string>
-    <string name="onboarding_missing_body">Fluidify en a besoin pour lire la musique. Tu peux aussi te connecter plus tard, depuis l’accueil.</string>
+    <string name="onboarding_missing_body">Fluidify en a besoin pour lire la musique. Vous pouvez aussi vous connecter plus tard, depuis l’accueil.</string>
     <string name="onboarding_later">Plus tard</string>
-    <string name="onboarding_key_optional">Facultatif. La recherche, l’accueil et les playlists marchent sans.</string>
+    <string name="onboarding_key_optional">Facultatif. La recherche, l’accueil et les playlists fonctionnent sans.</string>
     <string name="onboarding_key_skip">Passer cette étape</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Qualité du lecteur Fluidify</string>
-    <string name="crossfade_restarts">Changer la durée recharge le titre en cours.</string>
     <string name="download_quality_next">Vaut pour les prochains téléchargements.</string>
     <string name="download_clear_turns_off">« %1$s » sera aussi désactivé.</string>
     <string name="bar_folds_wide">Sans effet sur les écrans larges.</string>
-    <string name="audio_light_when_off">Éteints en économie d’énergie et sans animations.</string>
-    <string name="permissions_main_sign_in">La connexion principale est à part : elle permet à Fluidify de lire de la musique, de voir ce que tu écoutes, de consulter et modifier ta bibliothèque et tes playlists, de suivre des personnes et des artistes, de lire ton nom, ton e-mail et ton abonnement, et de modifier les données de ton compte.</string>
-    <string name="scope_follow_read">Artistes suivis</string>
-    <string name="scope_follow_modify">Suivre des artistes ou non</string>
-    <string name="scope_library_read">Titres aimés et albums enregistrés</string>
-    <string name="scope_library_modify">Modifier les titres aimés et les albums enregistrés</string>
-    <string name="scope_playlists_private">Lire tes playlists privées</string>
+    <string name="audio_light_when_off">Éteinte en économie d’énergie et sans animations.</string>
+    <string name="permissions_main_sign_in">La connexion principale est à part : elle permet à Fluidify de lire de la musique, de voir ce que vous écoutez, de consulter et modifier votre bibliothèque et vos playlists, de suivre des personnes et des artistes, de lire votre nom, votre e-mail et votre abonnement, et de modifier les données de votre compte.</string>
+    <string name="scope_follow_read">Artistes que vous suivez</string>
+    <string name="scope_follow_modify">Suivre ou ne plus suivre des artistes</string>
+    <string name="scope_library_read">Titres likés et albums enregistrés</string>
+    <string name="scope_library_modify">Modifier les Titres likés et les albums enregistrés</string>
+    <string name="scope_playlists_private">Lire vos playlists privées</string>
     <string name="scope_playlists_collaborative">Lire les playlists collaboratives</string>
     <!-- Dispositivi -->
     <string name="device_kind_computer">Ordinateur</string>
@@ -59,7 +58,7 @@
     <string name="device_kind_console">Console</string>
     <string name="device_kind_other">Appareil</string>
     <!-- AirPods -->
-    <string name="airpods_automations_what">Permet à Fluidify de mettre en pause et de reprendre quand tu retires les AirPods ou que tu parles.</string>
+    <string name="airpods_automations_what">Permet à Fluidify de mettre la musique en pause ou de la baisser quand vous retirez les AirPods ou que vous parlez.</string>
     <!-- Coda: aggiunti solo in parte -->
     <plurals name="queue_added_part">
         <item quantity="one">%1$d titre ajouté sur %2$d</item>

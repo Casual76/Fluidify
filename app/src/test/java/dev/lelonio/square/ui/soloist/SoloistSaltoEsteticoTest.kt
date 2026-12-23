@@ -205,7 +205,7 @@ class SoloistSaltoEsteticoTest {
         }
         val italian = localized("it")
         assertEquals("Collegato, ma Fluidify non riesce a parlare con Soloist.", italian.getString(R.string.soloist_problem_no_control))
-        assertTrue(italian.getString(R.string.soloist_guide_pairing).startsWith("In attesa del PC"))
+        assertTrue(italian.getString(R.string.soloist_guide_pairing).startsWith("Apri Spotify su un altro dispositivo"))
     }
 
     @Test fun `the key's step has its own button to Spotify's site, filled until a key is typed`() {
@@ -281,19 +281,19 @@ class SoloistSaltoEsteticoTest {
     @Test fun `activation explains the key and support limits in every language`() {
         // Read the same resources as the Lab, download step and playback settings.
         val words = mapOf(
-            "en" to listOf("account", "personal key", "does not plan for", "never", "off"),
-            "it" to listOf("account", "chiave personale", "non prevede", "mai", "spenta"),
-            "de" to listOf("Konto", "persönlichen Schlüssel", "sieht", "nie", "ausgeschaltet"),
-            "es" to listOf("cuenta", "clave personal", "no contempla", "nunca", "desactivado"),
-            "fr" to listOf("compte", "clé personnelle", "ne prévoit pas", "jamais", "désactivé"),
-            "hi" to listOf("खाता", "निजी कुंजी", "योजना नहीं", "कभी", "बंद"),
-            "pt" to listOf("conta", "chave pessoal", "não prevê", "nunca", "desativada"),
-            "tr" to listOf("hesabı", "kişisel", "öngörmüyor", "asla", "kapalı"),
+            "en" to listOf("account", "Soloist key", "does not plan for", "never", "off"),
+            "it" to listOf("account", "chiave Soloist", "non prevede", "mai", "spenta"),
+            "de" to listOf("Konto", "Soloist-Schlüssel", "sieht", "nie", "ausgeschaltet"),
+            "es" to listOf("cuenta", "clave de Soloist", "no contempla", "nunca", "desactivado"),
+            "fr" to listOf("compte", "clé Soloist", "ne prévoit pas", "jamais", "désactivé"),
+            "hi" to listOf("खाता", "Soloist कुंजी", "योजना नहीं", "कभी", "बंद"),
+            "pt" to listOf("conta", "chave do Soloist", "não prevê", "nunca", "desativada"),
+            "tr" to listOf("hesabı", "Soloist anahtarı", "öngörmüyor", "asla", "kapalı"),
         )
         for ((language, required) in words) {
             val resources = localized(language)
             val warning = resources.getString(R.string.soloist_lab_warning)
-            if (language == "tr") assertTrue(warning, "oluşturduğun kişisel" in warning)
+            if (language == "tr") assertTrue(warning, "oluşturduğun bir Soloist anahtarı" in warning)
             val download = resources.getString(R.string.soloist_guide_download_message)
             val crossfade = resources.getString(R.string.soloist_crossfade_note)
             assertTrue("$language $warning", required.take(3).all { it in warning })

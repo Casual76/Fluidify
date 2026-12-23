@@ -64,6 +64,8 @@ class PlaybackServiceReviewTest {
         override val qualityIsAutomatic = false
         var nothingPlayable = 0
         override fun onNothingPlayable() { nothingPlayable++ }
+        var keptElsewhere = 0
+        override fun onMusicKeptElsewhere() { keptElsewhere++ }
     }
 
     private val context get() = RuntimeEnvironment.getApplication()
@@ -1657,6 +1659,7 @@ class PlaybackServiceReviewTest {
         failToLoad()
         assertTrue(local.playWhenReady)
         assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofSeconds(2))
         assertTrue("nobody is told what the song waits for", NetworkWait.waiting.value)
         networkHere = true
         ReflectionHelpers.setField(service, "networkWorks", true)
@@ -1776,7 +1779,45 @@ class PlaybackServiceReviewTest {
         networkHere = false
         ReflectionHelpers.setField(service, "networkWorks", false)
         failToLoad()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** «In attesa della rete» is for a silence: a song a moment late asks for nothing. */
+    @Test fun theNetworkIsNamedOnlyAfterACoupleOfSecondsOfSilence() {
+        // The service follows its player, as from its first moment on a phone.
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofMillis(1_800))
+        assertNull(NetworkWait.missing.value)
+        main.idleFor(Duration.ofMillis(300))
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** A song that is on the phone is not waiting for the network, however long it takes to open. */
+    @Test fun aSongOnThePhoneIsNeverSaidToWaitForTheNetwork() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofSeconds(5))
+        assertNull(NetworkWait.missing.value)
+        // Should the copy not open, it is the song that does not load, and not the network that is missing.
+        doesNotLoad()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        assertFalse(NetworkWait.waiting.value)
     }
 
     /** The wait of the song on screen has ended, with the service told of its player as from its first moment. */
@@ -2069,6 +2110,23 @@ class PlaybackServiceReviewTest {
         main.idle()
         assertEquals(2, local.currentMediaItemIndex)
         assertTrue(local.isPlaying)
+    }
+
+    /** The watch says why its Play did nothing; the phone shows the other device, and says nothing. */
+    @Test fun aPlayLeftToAnotherDeviceIsSaidToTheApp() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        local.pause()
+        local.onEvent("stopped", local.currentMediaItem!!.mediaId, 0L)
+        main.idle()
+        assertEquals(0, (context as Host).keptElsewhere)
+        connectOwner = "pc"
+        local.play()
+        main.idle()
+        assertFalse(local.playWhenReady)
+        assertEquals(1, (context as Host).keptElsewhere)
     }
 
     /** B-4: a PC took the music while the phone had no network. The account is asked anew, and the PC keeps it. */
@@ -4363,6 +4421,7 @@ class PlaybackServiceReviewTest {
     @Test fun aPcsSongThatDoesNotLoadIsWaitedForAsAnyOther() {
         aPcsSongIsLoadingWithItsListHere()
         assertFalse("music that is not there", local.isPlaying)
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         main.idleFor(Duration.ofSeconds(30))
         assertEquals("the time runs with no music", 0L, local.currentPosition)
@@ -4658,6 +4717,115 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 6 true 0"), handback)
     }
 
+    /** Found by the sequences (23/12): music sent here that has not come yet is waited for with the headphones on, and not without. */
+    @Test fun headphonesTakenOffWhileAPcsSongIsWaitedForAreAPause() {
+        playingOnLibrespot()
+        // The PC had the music, and nothing of this phone holds the output any more.
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idle()
+        assertTrue(local.playWhenReady)
+        handback.clear()
+        RuntimeEnvironment.getApplication().sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(5))
+        assertEquals("it starts from the loudspeaker", emptyList<String>(), handback)
+    }
+
+    private val output get() = shadowOf(RuntimeEnvironment.getApplication().getSystemService(AudioManager::class.java))
+
+    /** D-1 (23/12): music sent here paused, whose list comes before the engine has said so, took the output of another app for good. */
+    @Test fun musicAPcSendsHerePausedStopsNoOtherApp() {
+        playingOnLibrespot()
+        local.onEvent("paused", tracks[0].uri, 1_000L)
+        main.idle()
+        val asked = output.lastAudioFocusRequest
+        output.setIsMusicActive(true)
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertSame("the other app is stopped", asked, output.lastAudioFocusRequest)
+        local.onEvent("paused", theirs.uri, 0L)
+        main.idle()
+        assertFalse(local.playWhenReady)
+        // Played there, it is chosen: the output is asked for as ever.
+        local.onEvent("playing", theirs.uri, 0L)
+        main.idle()
+        assertNotSame(asked, output.lastAudioFocusRequest)
+        assertTrue(local.isPlaying)
+    }
+
+    /** The same place: the engine gives up on the song before its list is there, and the button says Play. */
+    @Test fun aPcsSongGivenUpOnWithTheButtonOnPlayHoldsNoOutput() {
+        playingOnLibrespot()
+        local.onEvent("paused", tracks[0].uri, 1_000L)
+        main.idle()
+        val asked = output.lastAudioFocusRequest
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse(local.playWhenReady)
+        assertSame("the output is held for a song nobody plays", asked, output.lastAudioFocusRequest)
+    }
+
+    /** The same sequence, by the other road: its list is there while the engine, that says so once, is still trying. */
+    @Test fun aPcsSongPausedWhileItLoadsHasItsButtonWhenItsListIsThere() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.togglePlay()
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse(local.playWhenReady)
+        local.togglePlay()
+        main.idle()
+        assertTrue("the button does nothing", local.playWhenReady)
+        assertFalse("music that is not there", local.isPlaying)
+        local.togglePlay()
+        main.idle()
+        assertFalse(local.playWhenReady)
+    }
+
+    /**
+     * Found by the sequences (23/12): the engine gave up on a PC's song, paused here, and a Next pressed before its list
+     * came took the memory of that away. With the list there, Play was a bare one, that the engine lets go by.
+     */
+    @Test fun aSongGivenUpOnIsAskedForByPlayWhateverWasPressedMeanwhile() {
+        for (nextFirst in listOf(true, false)) {
+            playingOnLibrespot()
+            aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+            local.togglePlay()
+            main.idle()
+            if (nextFirst) local.seekToNextMediaItem()
+            main.idle()
+            local.onEvent("unavailable", theirs.uri, 0L)
+            main.idle()
+            if (!nextFirst) local.seekToNextMediaItem()
+            main.idleFor(Duration.ofSeconds(9))
+            // The session is back, and the engine is still on that song with nothing of it.
+            local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+            main.idle()
+            read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+            pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+            assertFalse(local.playWhenReady)
+            handback.clear()
+            local.togglePlay()
+            main.idle()
+            assertEquals("nextFirst=$nextFirst: the button does nothing", listOf("load 1 true 0"), handback)
+            release()
+            reads.clear()
+            setup()
+        }
+    }
+
     /** Still trying, the engine says that it loads the song again: that is no answer to the pause of it. */
     @Test fun aSongThatIsLoadedAgainStaysPaused() {
         playingOnLibrespot()
@@ -4823,6 +4991,7 @@ class PlaybackServiceReviewTest {
         playingOnLibrespot()
         theNextIsLoading()
         theNextDoesNotLoad()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         local.togglePlay()
         assertPausedForGood()
@@ -4953,6 +5122,7 @@ class PlaybackServiceReviewTest {
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         main.idle()
         assertTrue(local.playWhenReady)
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
     }
 
@@ -5073,6 +5243,7 @@ class PlaybackServiceReviewTest {
         networkHere = false
         theAccountsSongIsTakenHere()
         theServiceIsTold()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         assertNotNull(shownTitle)
         main.idleFor(Duration.ofMinutes(5))
@@ -6400,6 +6571,7 @@ class PlaybackServiceReviewTest {
     @Test fun pcAndLibrespot448() = pcAndLibrespot(448)
     @Test fun pcAndLibrespot2559() = pcAndLibrespot(2_559)
     @Test fun pcAndLibrespot3649() = pcAndLibrespot(3_649)
+    @Test fun pcAndLibrespot60009() = pcAndLibrespot(60_009)
     @Test fun anotherPcAndLibrespotSequence() = pcAndLibrespot(java.lang.Long.getLong("sequence", 1L))
 
     /** These fell before L-1 was put right: a button on Pause for good, with a word of a wait and without, and silence. */
@@ -6461,6 +6633,8 @@ class PlaybackServiceReviewTest {
     @Test fun pcSequence6() = pcSequence(6)
     @Test fun pcSequence7() = pcSequence(7)
     @Test fun pcSequence8() = pcSequence(8)
+    /** This failed before a correction of 23/12: «The song does not load» stayed over a PC's song. */
+    @Test fun pcSequence219009() = pcSequence(219_009)
 
     @Test fun anotherSequence() = sequence(java.lang.Long.getLong("sequence", 12L))
     @Test fun anotherPcSequence() = pcSequence(java.lang.Long.getLong("sequence", 9L))

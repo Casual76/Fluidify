@@ -411,17 +411,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             confirm = { destination, uris ->
                 if (destination.uri.endsWith(":collection")) uris.forEach { likedTracks.recordConfirmed(it, true) }
             },
-            describe = { failure, batch ->
-                val text = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString(" ")
-                val reason = if (text.contains("403") || text.contains("forbidden", ignoreCase = true) ||
-                    text.contains("PermissionDenied", ignoreCase = true)
-                ) {
-                    words.getString(R.string.add_failed_permission)
-                } else {
-                    words.getString(R.string.add_failed, batch.destination.name)
-                }
-                words.getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + reason
-            },
+            describe = { _, batch -> dev.lelonio.square.ui.library.batchFailureText(words.resources, batch) },
             onFinished = { batch ->
                 if (!collectionBatch.watched) {
                     android.widget.Toast.makeText(

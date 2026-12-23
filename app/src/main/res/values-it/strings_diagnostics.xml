@@ -6,7 +6,7 @@
     <string name="diagnostics_local_title">Raccogli diagnostica su questo dispositivo</string>
     <string name="diagnostics_local_subtitle">Registra arresti, blocchi e schermate lente</string>
     <string name="diagnostics_local_on">I rapporti restano su questo dispositivo. Puoi includere gli ultimi arresti in una segnalazione da salvare o condividere.</string>
-    <string name="diagnostics_local_off">La raccolta della diagnostica è disattivata.</string>
+    <string name="diagnostics_local_off">La raccolta della diagnostica è spenta.</string>
     <string name="diagnostics_local_empty">Nessun rapporto su questo dispositivo</string>
-    <string name="diagnostics_local_empty_detail">Quando la raccolta è attiva, qui compaiono i rapporti su arresti e rallentamenti.</string>
+    <string name="diagnostics_local_empty_detail">Quando la raccolta è accesa, qui compaiono i rapporti su arresti e rallentamenti.</string>
 </resources>

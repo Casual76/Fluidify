@@ -364,11 +364,10 @@ class SoloistQueueRoadTest {
 
     /**
      * C-3: a song just added, taken out and put back, before Spotify has shown any of it. The removal still to be done
-     * took away the one put back: on the screen, and never heard. It is there once, for Soloist too. With a Spotify
-     * that shows it at once there is C-1 in the way, and that one is put right elsewhere: add 0 to the lags after it.
+     * took away the one put back: on the screen, and never heard. It is there once, for Soloist too.
      */
     @Test fun aSongAddedTakenOutAndPutBackInAHurryIsStillHeard() {
-        for (lag in listOf(1_500L, 2_500L)) for (out in listOf(200L, 1_000L)) for (back in listOf(200L, 1_000L, 2_000L, 4_000L)) {
+        for (lag in listOf(0L, 1_500L, 2_500L)) for (out in listOf(200L, 1_000L)) for (back in listOf(200L, 1_000L, 2_000L, 4_000L)) {
             val device = FixtureSoloist(asSent = true, lagMs = lag)
             Rig(device).use { rig ->
                 rig.playlist()
