@@ -11,12 +11,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.WarningCircle
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidIcon
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
 import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
+import dev.lelonio.square.R
 
 /**
  * What a page says where its list would be: nothing here, nothing found, it could not be read.
@@ -56,3 +61,29 @@ internal fun PageMessage(
         }
     }
 }
+
+/**
+ * The same, for a whole page that could not be read: Home and the library while nothing of theirs is there (A1). They
+ * had a small grey line, a large button of glass and no symbol, next to three pages that say it like this.
+ *
+ * With no account the way on is the way in, not another try (CA-1); and the settings are always there under it, since
+ * these two pages have no bar until they have been read.
+ */
+@Composable
+internal fun PageFailure(
+    message: String,
+    signedIn: Boolean,
+    onRetry: () -> Unit,
+    onLogIn: () -> Unit,
+    onSettings: () -> Unit,
+    /** What would mend it better than another try, when there is such a thing: its word, and what it does. */
+    remedy: Pair<String, () -> Unit>? = null,
+) =
+    PageMessage(
+        title = message,
+        icon = PhosphorIcons.Regular.WarningCircle,
+        action = remedy?.first ?: stringResource(if (signedIn) R.string.retry else R.string.log_in_with_spotify),
+        onAction = remedy?.second ?: if (signedIn) onRetry else onLogIn,
+        other = stringResource(R.string.settings),
+        onOther = onSettings,
+    )

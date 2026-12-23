@@ -199,7 +199,7 @@ internal fun StoryShareImage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     covers[song.cover]?.let { cover ->
-                        Image(cover, null, Modifier.size(40.dp).clip(ContinuousCornerShape(20.dp)), contentScale = ContentScale.Crop)
+                        Image(cover, null, Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape), contentScale = ContentScale.Crop)
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {

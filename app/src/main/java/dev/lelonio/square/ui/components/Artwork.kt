@@ -14,8 +14,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.Fill
@@ -61,7 +63,7 @@ fun Artwork(
     decodeSize: Dp = 0.dp,
     profile: Boolean = false,
 ) {
-    val shape = remember(corner) { ContinuousCornerShape(corner) }
+    val shape = coverShape(corner)
     val context = LocalContext.current
     val density = LocalDensity.current
 
@@ -154,7 +156,7 @@ fun PlaylistCover(
             .orEmpty()
     }
 
-    val shape = remember(corner) { ContinuousCornerShape(corner) }
+    val shape = coverShape(corner)
     Box(modifier.clip(shape), contentAlignment = Alignment.Center) {
         val list = arts
         when {
@@ -166,6 +168,18 @@ fun PlaylistCover(
         }
     }
 }
+
+/**
+ * The corner of a picture that is a circle: an artist, a face.
+ *
+ * Never half of its side written in dp: at some densities (420, the S25's, and 340, the Tab S9's) that falls a hair
+ * short of half the pixels, and the engine's corner, which tightens every radius that is not a semicircle, drew the
+ * face as a square with soft corners (P3).
+ */
+internal val Round = Dp.Infinity
+
+@Composable
+private fun coverShape(corner: Dp): Shape = if (corner == Round) CircleShape else remember(corner) { ContinuousCornerShape(corner) }
 
 /** Four covers as one, seam to seam — the tiles are the artwork. */
 @Composable
