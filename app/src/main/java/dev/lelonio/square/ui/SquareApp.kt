@@ -3145,7 +3145,12 @@ internal fun AppBackdrop(
         // two covers on the page, the old one whole underneath and the new
         // one growing over it.
         var settled by remember { mutableStateOf<String?>(null) }
-        if (artworkUrl == null || settled == null) {
+        // A song with no cover in between: the one after it comes out of the app's light, not out of the cover before.
+        if (artworkUrl == null && settled != null) settled = null
+        // Whether the first cover grows. On a page it does (G1-44); the player is made anew at every opening, and there
+        // it is simply there: growing, it was a dark player taking its colour each time (P1).
+        val grows = settled != null || words
+        if (artworkUrl == null || settled == null && words) {
             // Nothing playing yet: instead of a flat black page, the app's own
             // light comes from behind - a soft amethyst halo from above, where
             // the artwork's wash will stand once there is one. And until it does,
@@ -3174,8 +3179,7 @@ internal fun AppBackdrop(
 
             LaunchedEffect(artworkUrl, decoded) {
                 if (artworkUrl == settled || !decoded) return@LaunchedEffect
-                // The first of the session as well, out of the app's own light: it took its place in one frame (G1-44).
-                fade.animateTo(1f, FluidMotion.crossFade(BACKDROP_FADE_MS))
+                if (grows) fade.animateTo(1f, FluidMotion.crossFade(BACKDROP_FADE_MS))
                 settled = artworkUrl
                 fade.snapTo(0f)
             }
@@ -3192,7 +3196,7 @@ internal fun AppBackdrop(
                 onDecoded = { decoded = true },
                 // A failed decode must not leave the previous sleeve underneath forever.
                 onFailed = { settled = null },
-                alpha = { if (artworkUrl == settled) 1f else fade.value },
+                alpha = { if (artworkUrl == settled || !grows) 1f else fade.value },
             )
         }
 
