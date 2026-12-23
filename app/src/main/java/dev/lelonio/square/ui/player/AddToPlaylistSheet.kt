@@ -54,6 +54,9 @@ import com.adamglin.phosphoricons.regular.Plus
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.lelonio.square.ui.components.lowWindow
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.disabled
+import dev.lelonio.square.ui.components.UnavailableInk
 
 /**
  * Which playlist the playing track should go into.
@@ -137,7 +140,8 @@ fun PlaylistPicker(
     Column(modifier.padding(vertical = 18.dp)) {
         if (titled) Text(
             stringResource(R.string.add_to_playlist),
-            style = MaterialTheme.typography.titleLarge,
+            // 17, as every sheet and panel of the app is named, and in its weight.
+            style = MaterialTheme.typography.titleMedium,
             color = GlassInk,
             modifier = Modifier.padding(horizontal = PageMargin),
         )
@@ -174,7 +178,11 @@ fun PlaylistPicker(
         LazyColumn(
             (if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 360.dp)).testTag("playlist-picker-list"),
         ) {
-            if (onCreate != null && query.isBlank()) item(key = "new-playlist") { NewPlaylistRow(onCreate) }
+            if (onCreate != null && query.isBlank()) item(key = "new-playlist") {
+                // Not while an album is being copied: one at a time (L5), and the new playlist came out empty, with
+                // nobody to say so (A5).
+                NewPlaylistRow(enabled = !batchRunning, onClick = onCreate)
+            }
             if (none) item(key = "none") {
                 // One quiet line, as it was; see DevicePicker.
                 Text(
@@ -241,11 +249,12 @@ fun PlaylistPicker(
 
 /** A playlist that does not exist yet: with none in the account the sheet was the end of the road (M2). */
 @Composable
-private fun NewPlaylistRow(onClick: () -> Unit) = CollectionRow(
+private fun NewPlaylistRow(enabled: Boolean, onClick: () -> Unit) = CollectionRow(
     title = stringResource(R.string.new_playlist),
     line = "",
-    onClick = onClick,
-    modifier = Modifier.testTag("picker-new-playlist"),
+    onClick = onClick.takeIf { enabled },
+    modifier = Modifier.testTag("picker-new-playlist")
+        .then(if (enabled) Modifier else Modifier.alpha(UnavailableInk).semantics { disabled() }),
 ) { size, corner ->
     Box(
         Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, ContinuousCornerShape(corner)),
