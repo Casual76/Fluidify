@@ -9,6 +9,7 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.accountDataTestContext
+import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.ui.SquareAppPlayerTest
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.protocol.LibraryPage
@@ -23,6 +24,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 /** F-12: the watch opens an artist without the listener's own key, as the phone does. */
 @RunWith(RobolectricTestRunner::class)
@@ -48,13 +51,13 @@ class WearLibraryArtistTest {
 
     private suspend fun section(
         section: LibrarySection, up: Boolean = true,
-        albums: List<CatalogPlaylist>? = null, artists: List<SearchItem>? = null,
+        albums: List<CatalogPlaylist>? = null, artists: List<SearchItem>? = null, half: Boolean = false,
     ): LibraryPage {
         val app = ApplicationProvider.getApplicationContext<SquareApplication>()
         val fixture = AccountLocalDataFixture()
         val access = fixture.connect()
         assertFalse(app.webApi.isReady)
-        return WearLibrarySource(app, fixture.accounts, engineUp = { up }, albumsOf = { albums }, artistsOf = { artists })
+        return WearLibrarySource(app, fixture.accounts, engineUp = { up }, albumsOf = { if (half) throw LibraryCut() else albums }, artistsOf = { artists })
             .section(access, section)
     }
 
@@ -79,5 +82,41 @@ class WearLibraryArtistTest {
         assertNotNull(section(LibrarySection.ALBUMS).unavailableReason)
         // The engine is not up yet: an answer would take the place of the list the watch has.
         assertTrue(runCatching { section(LibrarySection.ARTISTS, up = false) }.isFailure)
+        // Nor when one page of the list was lost on the way (C-4): there is one on the wrist already.
+        assertTrue(runCatching { section(LibrarySection.ALBUMS, half = true) }.exceptionOrNull() is LibraryCut)
+    }
+
+    /** Spotify's library of a thousand albums, fifty at a time, and what was asked of it. */
+    @Implements(NativeBridge::class)
+    internal class PagedLibrary {
+        @Implementation fun gatewayQuery(operation: String, hash: String, variables: String, language: String, appVersion: String): String {
+            val from = org.json.JSONObject(variables).getInt("offset")
+            asked += from
+            if (from == lost) error("lost on the way")
+            val rows = (from until from + 50).joinToString(",") {
+                "{\"item\":{\"data\":{\"__typename\":\"Album\",\"uri\":\"spotify:album:$it\",\"name\":\"$it\"}}}"
+            }
+            return "{\"data\":{\"me\":{\"libraryV3\":{\"__typename\":\"LibraryPage\",\"totalCount\":1000,\"items\":[$rows]}}}}"
+        }
+        companion object {
+            val asked = mutableListOf<Int>()
+            var lost: Int? = null
+        }
+    }
+
+    /** The watch waits twelve seconds: it is given two hundred rows, in four questions, and not the whole library. */
+    @Test @Config(shadows = [SquareAppPlayerTest.NoStartup::class, PagedLibrary::class])
+    fun theWatchIsGivenTwoHundredRowsAndNotAPartOfThem() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<SquareApplication>()
+        app.getSharedPreferences("square_pathfinder", 0).edit().putLong("checked_at", System.currentTimeMillis()).commit()
+        val fixture = AccountLocalDataFixture()
+        val access = fixture.connect()
+        val library = WearLibrarySource(app, fixture.accounts, engineUp = { true })
+        PagedLibrary.asked.clear()
+        PagedLibrary.lost = null
+        assertEquals(200, library.section(access, LibrarySection.ALBUMS).shelves.single().items.size)
+        assertEquals(listOf(0, 50, 100, 150), PagedLibrary.asked)
+        PagedLibrary.lost = 100
+        assertTrue(runCatching { library.section(access, LibrarySection.ALBUMS) }.exceptionOrNull() is LibraryCut)
     }
 }

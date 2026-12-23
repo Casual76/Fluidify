@@ -117,7 +117,7 @@ class QueuePutBackTest {
         assertEquals((0..5).toList(), ids())
         // It had left one of two: the other is no reason to leave it out.
         assertEquals(QueuePutBack.IN_PLACE, put(row(copies = 2)))
-        assertEquals(1, ids().count { it == 3 } - 1)
+        assertEquals(2, ids().count { it == 3 })
     }
 
     /** What the service itself refuses, whoever sends it: the account that took the song out is not this one. */

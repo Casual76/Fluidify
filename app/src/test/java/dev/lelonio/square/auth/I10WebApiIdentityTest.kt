@@ -181,6 +181,24 @@ class I10WebApiIdentityTest {
         assertEquals("candidate-new", web.tokens.validAccessToken())
     }
 
+    /** Given up for another try, the first one answers after the second: it does not take its place. */
+    @Test fun theLateAnswerOfASignInGivenUpDoesNotReplaceTheOneAfterIt() = runBlocking {
+        native.connect(); web.setClientId("client"); assertTrue(connect())
+        val entered = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<SpotifyOAuth.Tokens>()
+        val first = async {
+            web.authorizeIfCurrent(identify = { "account-a" }) {
+                entered.complete(Unit); withContext(NonCancellable) { answer.await() }
+            }
+        }
+        entered.await()
+        assertTrue(web.authorizeIfCurrent(identify = { "account-a" }) { SpotifyOAuth.Tokens("second", "refresh-second", 1_000_000) })
+        answer.complete(SpotifyOAuth.Tokens("first", "refresh-first", 1_000_000))
+        assertFalse(first.await())
+        assertTrue(web.isReady)
+        assertEquals("second", web.tokens.validAccessToken())
+    }
+
     @Test fun anUnverifiedGrantIsNotKeptWhenTheNewSignInFails() = runBlocking {
         native.connect(); web.setClientId("client")
         web.tokens.save(token("unknown-old-profile"))
