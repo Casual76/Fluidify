@@ -47,8 +47,9 @@ import kotlinx.coroutines.delay
 fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
     val reason by OfflineMode.reason.collectAsStateWithLifecycle()
     // The song on now waits for the network and starts again by itself: said first, it is what is
-    // happening to the music the listener is not hearing.
-    val waiting by NetworkWait.waiting.collectAsStateWithLifecycle()
+    // happening to the music the listener is not hearing. In the words, and at the moment, of the player.
+    val said by NetworkWait.line.collectAsStateWithLifecycle()
+    val waiting = said == NetworkWait.Line.NETWORK
 
     AnimatedVisibility(
         visible = reason != null || waiting,
@@ -64,7 +65,7 @@ fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
             message = stringResource(
                 when {
                     manual -> R.string.offline_banner_manual
-                    waiting -> R.string.rete_in_attesa
+                    waiting -> NetworkWait.Line.NETWORK.words
                     reason == OfflineMode.Reason.SLOW -> R.string.offline_banner_slow
                     else -> R.string.offline_banner_no_network
                 },
@@ -81,13 +82,18 @@ fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
     }
 }
 
-/** What Home and the Library say above their rows while Spotify cannot be asked. One line, never in their place. */
+/**
+ * What Home and the Library say above their rows while Spotify cannot be asked. One line, never in their place.
+ *
+ * «Waiting for the network» is never one of them: those are the music's words ([NetworkWait.line]), and the music may
+ * well be playing, from the phone, while the pages are old.
+ */
 enum class PagesLine(@StringRes val words: Int, @StringRes val action: Int? = null) {
     /** The listener's own switch, and the way back from it. */
     MANUAL(R.string.offline_banner_manual, R.string.senza_rete_torna_online),
     SLOW(R.string.offline_banner_slow),
     /** The rows are all here and up to date: it is only that nothing new will come. */
-    WAITING(R.string.rete_in_attesa),
+    NO_NETWORK(R.string.offline_banner_no_network),
     LAST_SEEN(R.string.senza_rete_ultima),
     /** There is a network, and Spotify is not at the other end of it. */
     SILENT(R.string.senza_rete_non_risponde, R.string.retry),
@@ -98,7 +104,7 @@ enum class PagesLine(@StringRes val words: Int, @StringRes val action: Int? = nu
     /** A doorway is over before there is anything to say; «Spotify is not answering» needs longer to be true. */
     internal val graceMs: Long get() = when (this) {
         MANUAL, SLOW, DOWNLOADS -> 0L
-        WAITING, LAST_SEEN -> 1_500L
+        NO_NETWORK, LAST_SEEN -> 2_000L
         SILENT -> 8_000L
     }
 }
@@ -114,7 +120,7 @@ internal fun pagesLine(
         reason == OfflineMode.Reason.MANUAL -> PagesLine.MANUAL
         ready.offline -> PagesLine.DOWNLOADS
         reason == OfflineMode.Reason.SLOW -> PagesLine.SLOW
-        !network -> if (ready.stale) PagesLine.LAST_SEEN else PagesLine.WAITING
+        !network -> if (ready.stale) PagesLine.LAST_SEEN else PagesLine.NO_NETWORK
         ready.stale -> PagesLine.SILENT
         else -> null
     }

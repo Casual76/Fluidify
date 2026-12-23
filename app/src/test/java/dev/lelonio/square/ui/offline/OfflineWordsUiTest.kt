@@ -86,7 +86,7 @@ class OfflineWordsUiTest {
         val stale = live.copy(stale = true)
         val downloads = live.copy(offline = true)
         assertNull(pagesLine(live))
-        assertEquals(PagesLine.WAITING, pagesLine(live, network = false))
+        assertEquals(PagesLine.NO_NETWORK, pagesLine(live, network = false))
         assertEquals(PagesLine.LAST_SEEN, pagesLine(stale, Reason.NO_SESSION, network = false))
         assertEquals("a network, and nobody at the other end", PagesLine.SILENT, pagesLine(stale, Reason.NO_SESSION))
         assertEquals(PagesLine.SLOW, pagesLine(stale, Reason.SLOW))
@@ -131,6 +131,13 @@ class OfflineWordsUiTest {
     }
     @Test fun homeSaysItAfterAMomentAndTakesItBack() = aDoorwaySaysNothing(library = false)
     @Test fun theLibraryToo() = aDoorwaySaysNothing(library = true)
+
+    /** «In attesa della rete» is the music's, and the music may be playing from the phone. */
+    @Test fun thePagesNeverSpeakForTheMusic() {
+        val music = dev.lelonio.square.playback.NetworkWait.Line.entries.map { app.getString(it.words) }
+        for (line in PagesLine.entries) assertEquals(line.name, emptyList<String>(), music.filter { it in app.getString(line.words) })
+        assertEquals(emptyList<String>(), music.filter { it in text(R.string.senza_rete_prima_volta) })
+    }
 
     private fun byHand(library: Boolean) {
         reason = Reason.MANUAL
