@@ -113,7 +113,8 @@ internal class SoloistQueuePlan(
     val current: String,
     private val managed: Boolean,
     private val tail: List<String>,
-    private val manual: List<ManualRow>,
+    /** As it was when the check began, but for the songs it has given the device itself since. */
+    private var manual: List<ManualRow>,
     private val gone: List<GoneRow> = emptyList(),
     private val reordered: Boolean = false,
     /** Something changed here since the last check: the device is put right. Otherwise it is the one that is right. */
@@ -204,9 +205,11 @@ internal class SoloistQueuePlan(
                 val sent = rows.drop(queued.size).takeWhile { valid() && engine.send(SoloistMessages.addToQueue(it.uri)) }
                 val now = SystemClock.elapsedRealtime()
                 val given = sent.map { it.uid }.toSet()
-                return report(settled = false, users = users.map {
-                    if (it.row.uid in given) User(it.was, it.row.copy(state = ManualRow.State.SENT, sentAt = now)) else it
-                }, failure = if (sent.size < extra) "add_to_queue not sent" else null)
+                fun ManualRow.now() = if (uid in given) copy(state = ManualRow.State.SENT, sentAt = now) else this
+                // The next read of this same check finds them there under a UID of the device's own. Still taken for
+                // songs to be given, each was there twice, and given again at every change of song, for ever (C-1).
+                manual = manual.map { it.now() }
+                return report(settled = false, users = users.map { User(it.was, it.row.now()) }, failure = if (sent.size < extra) "add_to_queue not sent" else null)
             }
             return Report(users, 0, settled = placed.all { it.second != null }, order = snapshot.context, whole = snapshot.whole,
                 inContext = inContext)
