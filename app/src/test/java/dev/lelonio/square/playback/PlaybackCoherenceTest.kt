@@ -256,25 +256,58 @@ class PlaybackCoherenceTest {
             assertEquals(3, p.loads.last().first)
             assertEquals(0, gone)
         }
-        // The song in front ends with the menu open: that row is another one by now, and it is said.
+        // The queue is another one by the time «Play» is pressed, without that song: it is said (C-5).
         compose.onNodeWithText("Song 4").performTouchInput { longClick() }
-        compose.runOnIdle { p.player.seekToNextMediaItem() }
+        compose.runOnIdle { p.player.removeMediaItem(4) }
         compose.onNodeWithText(context.getString(R.string.play)).performClick()
-        compose.runOnIdle { assertEquals("silence, and not a word", 1, gone) }
+        compose.runOnIdle {
+            assertEquals("silence, and not a word", 1, gone)
+            assertEquals(3, p.queue.currentIndex)
+        }
     }
 
-    /** What the menu has in hand when the queue goes on under it: nothing happens to the queue, and it is told. */
-    @Test fun playOnAQueueThatHasGoneOnIsRefused() {
-        val p = producer()
-        val before = DisplayedPlaybackQueue(p.player, videoOwner = null)
-        p.player.seekTo(2, 0L)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(before.play(4))
-        assertEquals(2, p.queue.currentIndex)
-        assertTrue(DisplayedPlaybackQueue(p.player, videoOwner = null).play(4))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(4, p.queue.currentIndex)
-        assertTrue(p.player.playWhenReady)
+    /** C-5: the menu open, and the queue under it goes on, is put in another order, or loses the song. */
+    @Test fun playFindsTheSongInTheQueueAsItIsNow() {
+        val twice = listOf(tracks[0], tracks[1], tracks[2], tracks[3], tracks[2], tracks[5])
+        fun queue(): Pair<Producer, DisplayedPlaybackQueue> {
+            val p = producer(twice, index = 0)
+            return p to DisplayedPlaybackQueue(p.player, videoOwner = null)
+        }
+        fun settle() = shadowOf(Looper.getMainLooper()).idle()
+
+        // Of two copies the one that was held, and it plays.
+        queue().let { (p, menu) ->
+            assertTrue(menu.play(menu.entries[4])); settle()
+            assertEquals(4, p.queue.currentIndex)
+            assertTrue(p.player.playWhenReady)
+        }
+        // The song in front has ended meanwhile: the rows are where they were.
+        queue().let { (p, menu) ->
+            p.player.seekTo(1, 0L); settle()
+            assertFalse(menu.isCurrent())
+            assertTrue(menu.play(menu.entries[4])); settle()
+            assertEquals(4, p.queue.currentIndex)
+            assertTrue(p.player.playWhenReady)
+        }
+        // Moved: the song, and not whatever has its place now.
+        queue().let { (p, menu) ->
+            p.player.moveMediaItem(3, 1); settle()
+            assertTrue(menu.play(menu.entries[3])); settle()
+            assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Moved, and there are two of it: not a guess.
+        queue().let { (p, menu) ->
+            p.player.moveMediaItem(0, 5); settle()
+            assertFalse(menu.play(menu.entries[2])); settle()
+            assertEquals(tracks[0].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Another account's queue is not touched.
+        val p = producer(twice, index = 0)
+        var epoch = 7L
+        val menu = DisplayedPlaybackQueue(p.player, videoOwner = null, epoch = 7L, currentEpoch = { epoch })
+        epoch = 8L
+        assertFalse(menu.play(menu.entries[3]))
+        assertEquals(0, p.queue.currentIndex)
     }
 
     /** With no connection «Play» on a song that is not here says why; the one in front is being heard, and is not «not here». */

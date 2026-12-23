@@ -287,7 +287,7 @@ class SoloistQueueRoadTest {
         rig.controller.pause()
         rig.settle()
         assertTrue("paused to begin with", !rig.player.playWhenReady)
-        assertTrue(DisplayedPlaybackQueue(rig.controller, videoOwner = null).play(3))
+        assertTrue(DisplayedPlaybackQueue(rig.controller, videoOwner = null).let { it.play(it.entries[3]) })
         rig.settle()
         assertEquals("3", rig.player.currentMediaItem?.mediaId?.substringAfterLast(':'))
         assertTrue("it is still paused", rig.player.playWhenReady)

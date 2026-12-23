@@ -53,7 +53,7 @@ internal data class TrackMenuRequest(
         current || !dev.lelonio.square.ui.components.trackUnavailable(track.uri, offline, downloaded)
 }
 
-/** What the menu of a row of the queue is asked with. [gone] when «Play» comes to a queue that has gone on. */
+/** What the menu of a row of the queue is asked with. [gone] when «Play» finds the song no longer there. */
 internal fun queueMenuRequest(
     queue: dev.lelonio.square.playback.DisplayedPlaybackQueue,
     entry: dev.lelonio.square.ui.player.QueueEntry,
@@ -61,7 +61,7 @@ internal fun queueMenuRequest(
     gone: () -> Unit,
 ) = TrackMenuRequest(
     queue.song(entry),
-    playHere = { if (queue.play(entry.index)) begins() else gone() },
+    playHere = { if (queue.play(entry)) begins() else gone() },
     current = entry.isCurrent,
 )
 
