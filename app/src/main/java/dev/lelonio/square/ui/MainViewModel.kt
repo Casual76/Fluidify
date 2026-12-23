@@ -542,7 +542,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!container.webApi.isReady) {
             devicesJob = viewModelScope.launch {
-                dev.lelonio.square.ui.player.refreshFromEngine(_devices, dev.lelonio.square.data.RemoteConnect.devices, ask = ask)
+                dev.lelonio.square.ui.player.refreshFromEngine(_devices, dev.lelonio.square.data.RemoteConnect.devices,
+                    failure = string(R.string.action_failed), ask = ask)
             }
             return
         }

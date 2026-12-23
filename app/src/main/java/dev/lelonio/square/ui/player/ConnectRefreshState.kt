@@ -30,15 +30,18 @@ internal fun MainViewModel.DevicesState.withCluster(cluster: List<RemoteDevice>)
  * the list used to say «your Spotify application is needed» over devices that were there (CA-7).
  *
  * [ask] is true when the engine could be asked. The answer comes as a new [cluster], or not at all when
- * nothing changed, so the wait is only for the first one.
+ * nothing changed, so the wait is only for the first one. When it could not, [failure] is said over the list
+ * there was: the button seemed to have done its work (D-8).
  */
 internal suspend fun refreshFromEngine(
     state: MutableStateFlow<MainViewModel.DevicesState>,
     cluster: StateFlow<List<RemoteDevice>>,
+    failure: String,
     waitMs: Long = 3_000,
     ask: suspend () -> Boolean,
 ) {
     state.update { it.copy(loading = true, error = null) }
-    if (ask()) withTimeoutOrNull(waitMs) { cluster.first { it.isNotEmpty() } }
+    if (!ask()) return state.update { runConnectRefreshFailure(it.withCluster(cluster.value), failure) }
+    withTimeoutOrNull(waitMs) { cluster.first { it.isNotEmpty() } }
     state.update { it.withCluster(cluster.value).copy(loading = false) }
 }
