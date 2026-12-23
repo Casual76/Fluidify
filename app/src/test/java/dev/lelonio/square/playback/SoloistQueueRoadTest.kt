@@ -273,6 +273,8 @@ class SoloistQueueRoadTest {
         val answer = scope.async { removed.putBack() }
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         while (!answer.isCompleted && System.nanoTime() < until) settle()
+        // Waited for here it would never come: the looper's clock stands still.
+        if (!answer.isCompleted) { scope.cancel(); error("nobody answered the undo") }
         return runBlocking { answer.await() }.also { settle() }
     }
 
