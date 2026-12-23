@@ -506,7 +506,7 @@ class SoloistPlayer(
                 }
                 if (running && !status.running) {
                     if (queue.shownInApp) startedOver = true
-                    queueIsGone()
+                    if (!queue.theirs) queueIsGone()
                 }
                 running = status.running
                 if (reconnecting != status.reconnecting) {
@@ -971,7 +971,7 @@ class SoloistPlayer(
         (queue.shownInApp || playedContext != null && saidContext != null && queue.current != null)
 
     /** Whose the device's queue is, or what may be left there of ours, is still to be seen. */
-    private val checks: Boolean get() = plays || queue.theirs && engine.holdsOurs != false ||
+    private val checks: Boolean get() = plays || queue.theirs && (engine.holdsOurs != false || gone.isNotEmpty()) ||
         managed && !queue.shownInApp && queue.current?.uri?.let(queue::chosenBySpotify) == false
 
     /**
@@ -1032,6 +1032,9 @@ class SoloistPlayer(
         saidContext = null
         unsettled = false
         verified = false
+        // The songs queued by hand are in its order now, and it is all of them that are shown.
+        reordered = false
+        send(SoloistCommand.Socket(SoloistMessages.getQueue()))
         askedAt = null
         steps.clear()
         lastStep = null
@@ -1348,6 +1351,7 @@ class SoloistPlayer(
         val before = queue.current?.uri
         val indexBefore = queue.appIndex
         val lossesBefore = queue.losses
+        val theirsBefore = queue.theirs
         val askedBefore = playbackRequested
         // A playlist librespot handed over in its order is the device's own, and our Play turned the shuffle off:
         // a device that says it is on, be it in its first word of the song, was told so by somebody. From there
@@ -1447,7 +1451,8 @@ class SoloistPlayer(
             val dueAfterTheCall = startedOver && awaitingFocusResume
             val wantedNow = startedOver && (askedBefore || starved || resume != null)
             clearSelection() // the wait of a gap, and what it left, included
-            queueIsGone()
+            // Not those of a list let go: Soloist had them, and may have played them since.
+            if (!theirsBefore) queueIsGone()
             // Smart Shuffle was of the queue that is gone (SoloistQueue.lost), whatever the word that says so.
             smart = false
             SoloistShuffle.smart.value = false
@@ -2643,9 +2648,10 @@ class SoloistPlayer(
             main.launch {
                 when {
                     sent == edits.size -> follow()
-                    // Added as the channel fell: as if it had been down already. Moved among those queued, too.
-                    (added.isNotEmpty() || reordered && rows.all(::isManual)) && ticket != engine.controlTicket() ->
-                        if (engine.controlTicket() != null) follow() else giveWhenBack()
+                    // Added as the channel fell, or Soloist with it: as if it had been down already. Moved among those
+                    // queued, too, but not where Soloist is there and does not take it.
+                    added.isNotEmpty() || reordered && rows.all(::isManual) && ticket != engine.controlTicket() ->
+                        if (ticket != engine.controlTicket() && engine.controlTicket() != null) follow() else giveWhenBack()
                     else -> {
                         undo(rows.drop(sent))
                         follow()

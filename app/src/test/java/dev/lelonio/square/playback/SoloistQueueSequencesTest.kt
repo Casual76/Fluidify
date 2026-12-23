@@ -222,6 +222,9 @@ class SoloistQueueSequencesTest {
         val now get() = player.currentMediaItemIndex
         fun coming() = shown().drop(now + 1)
         fun current() = player.currentMediaItem?.let(::id)
+        /** By hand for the app too: one moved among the list's own songs is one of the list's from then on. */
+        fun queued(row: Int) = player.showsSoloistQueue ||
+            player.getMediaItemAt(row).mediaMetadata.extras?.getBoolean("dev.lelonio.square.PLAY_NEXT") == true
         fun ear() = device.uri?.substringAfterLast(':')
 
         /** The rest of what the device has, listened to from the song in front to the end. */
@@ -337,6 +340,16 @@ class SoloistQueueSequencesTest {
         rig.goesOnAs("x", "a", "b", "y", "z")
     }
 
+    @Test fun aSongAddedAsSoloistEndsIsStillToCome() = rig { rig ->
+        rig.plays()
+        rig.player.pause()
+        rig.time(1_000)
+        rig.add("a")
+        assertTrue(rig.startsOver())
+        rig.player.play()
+        rig.goesOnAs("0", "a", "1", "2", "3", "4", "5")
+    }
+
     /** Soloist went past the songs queued before it was given them, and they were taken for heard. */
     @Test fun songsAddedAreHeardWhenTheFirstSongEndsBeforeSoloistHasThem() = rig(lag = 1_500) { rig ->
         rig.plays(listOf("x", "y", "z"), "spotify:playlist:x")
@@ -414,6 +427,30 @@ class SoloistQueueSequencesTest {
         rig.goesOnAs("0", *many.toTypedArray(), "1", "2", "3", "4", "5")
     }
 
+    @Test fun everySongAddedIsShownWhenAPcTakesOver() = rig(lag = 1_500) { rig ->
+        val many = (1..14).map { "n$it" }
+        rig.plays()
+        rig.add("a", *many.toTypedArray())
+        rig.time(6_000)
+        rig.player.removeMediaItem(1)
+        rig.pc(listOf("x", "y", "z"), "spotify:playlist:q")
+        rig.time(25_000)
+        assertEquals(many + listOf("y", "z"), rig.coming())
+    }
+
+    /** The order made here a moment before was put on the PC's list, over the one made there since. */
+    @Test fun theOrderOfAPcsListIsNotUndone() = rig(lag = 1_500) { rig ->
+        rig.plays(link = null)
+        rig.add("a", "b", "c")
+        rig.time(6_000)
+        rig.player.moveMediaItem(3, 1)
+        rig.pc(listOf("x", "y", "z"), "spotify:playlist:q")
+        val before = rig.coming()
+        assertEquals(setOf("a", "b", "c"), before.take(3).toSet())
+        rig.player.moveMediaItem(3, 2)
+        rig.goesOnAs("x", before[0], before[2], before[1], "y", "z")
+    }
+
     /** The row it was put in front of had just begun, and it went last. */
     @Test fun aSongMovedInFrontOfTheOneThatHasJustBegunComesNext() = rig { rig ->
         rig.pc(playlist, "spotify:playlist:q")
@@ -476,8 +513,7 @@ class SoloistQueueSequencesTest {
         private val rig = Rig(FixtureSoloist(asSent = dice.nextInt(3) != 0, lagMs = listOf(0L, 0L, 300L, 1_500L)[dice.nextInt(4)]))
         private var names = 0
 
-        /** The songs added that are still to be heard, in their order, and the ones taken out. One moved among the list's
-         * own songs is one of the list's from then on, and where it is on the screen is where it is to be heard. */
+        /** The songs added that are still to be heard, in their order, and the ones taken out. */
         private val hand = mutableListOf<String>()
         private val out = mutableSetOf<String>()
         private var read = 0
@@ -513,9 +549,10 @@ class SoloistQueueSequencesTest {
             if (!play) { rig.player.pause(); time(500) }
             // A PC's list plays over ours: of the songs queued by hand Soloist has those it was given.
             if (theirs) {
-                val there = rig.device.future.map { it.substringAfterLast(':') }
-                hand.retainAll(there::contains)
                 rig.pc(songs, "spotify:playlist:$name")
+                val there = rig.device.future.map { it.substringAfterLast(':') }.filter(hand::contains)
+                hand.clear()
+                hand += there
             } else rig.touch(songs, "spotify:playlist:$name".takeIf { name[0] == 'p' }, play)
             if (dice.nextBoolean()) rig.settle()
             follows()
@@ -550,9 +587,9 @@ class SoloistQueueSequencesTest {
                     val told = rig.player.showsSoloistQueue
                     rig.player.moveMediaItem(from, to)
                     if (told) rig.settle()
-                    val now = rig.coming()
+                    val now = rig.shown()
                     hand.clear()
-                    hand += now.takeWhile(::byHand)
+                    hand += (rig.now + 1 until now.size).takeWhile { byHand(now[it]) && rig.queued(it) }.map(now::get)
                     if (dice.nextBoolean()) rig.settle()
                     note("$song moved from $from to $to")
                 }
