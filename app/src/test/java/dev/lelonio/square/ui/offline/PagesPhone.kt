@@ -159,7 +159,24 @@ internal class PagesPhone(
     fun turn() = shadowOf(Looper.getMainLooper()).idle()
     fun settle(times: Int = 6) = repeat(times) { Thread.sleep(8); shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS) }
     /** Time goes by on the phone's clock. */
-    fun pass(ms: Long) { shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS); settle() }
+    fun pass(ms: Long) {
+        // The phone's clock jumps, and the answers take their real time: a slice at a time, and each waits for the
+        // answers asked for in it. Otherwise every question looks stuck for minutes, and is given up as such.
+        var left = ms
+        while (left > 0) {
+            answered()
+            shadowOf(Looper.getMainLooper()).idleFor(minOf(left, 5_000L), TimeUnit.MILLISECONDS)
+            left -= 5_000L
+        }
+        answered()
+        settle()
+    }
+
+    private fun answered() {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        turn()
+        while (MadeUpSpotify.busy && System.nanoTime() < end) { Thread.sleep(2); turn() }
+    }
 
     fun until(what: String, condition: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)

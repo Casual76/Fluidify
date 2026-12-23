@@ -78,6 +78,9 @@ internal object MadeUpSpotify {
     /** The same thing asked for while it was still being read. */
     val twiceAtOnce = CopyOnWriteArrayList<String>()
 
+    /** Somebody is still waiting for an answer. */
+    val busy: Boolean get() = under.values.any { it.get() > 0 }
+
     fun account(id: String): Account = accounts.getOrPut(id) { Account(id).fill() }
     fun reads(what: String): Int = done[what]?.get() ?: 0
     fun allReads(): Map<String, Int> = done.mapValues { it.value.get() }.toSortedMap()
