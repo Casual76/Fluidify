@@ -154,7 +154,7 @@ class AirPodsOnboardingModalTest {
         assertEquals("Page floor alpha", 1f, actual.alpha, 0.01f)
         forget()
         capture(captureName)
-        touch(compose.onNodeWithText(label(R.string.airpods_ui_cancel)))
+        touch(compose.onNodeWithText(label(R.string.cancel)))
         assertTrue(actions.isEmpty())
     }
 
@@ -222,7 +222,7 @@ class AirPodsOnboardingModalTest {
 
     @Test fun productFalseForgetCancelReceivesPointerAboveRealPageAndReopensCleanly() {
         content(); open(); forget(); capture("forget-above-real-page")
-        touch(compose.onNodeWithText(label(R.string.airpods_ui_cancel)))
+        touch(compose.onNodeWithText(label(R.string.cancel)))
         compose.onNodeWithText(label(R.string.airpods_ui_forget_confirm)).assertDoesNotExist()
         assertTrue(actions.isEmpty())
         pressBack()
@@ -307,7 +307,7 @@ class AirPodsOnboardingModalTest {
         // subpage, return through its Back handler before testing the Forget modal.
         if (compose.onAllNodesWithTag("airpods-page-Main").fetchSemanticsNodes().isEmpty()) pressBack()
         compose.onNodeWithTag("airpods-page-Main").assertIsDisplayed()
-        forget(); touch(compose.onNodeWithText(label(R.string.airpods_ui_cancel)))
+        forget(); touch(compose.onNodeWithText(label(R.string.cancel)))
         assertEquals(0, underlyingPicks)
     }
 }

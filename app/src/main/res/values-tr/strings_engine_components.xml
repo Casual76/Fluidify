@@ -34,7 +34,6 @@
         <item quantity="one">Cihazda %1$d rapor</item>
         <item quantity="other">Cihazda %1$d rapor</item>
     </plurals>
-    <string name="component_diag_what">Fluidify’ın kaydettiği veriler</string>
     <string name="component_diag_device">Bu cihazda</string>
     <string name="component_diag_included">Raporlarda yer alanlar</string>
     <string name="component_diag_crashes">Uygulamanın ne zaman ve kodun neresinde çöktüğü veya donduğu</string>

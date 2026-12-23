@@ -168,7 +168,6 @@
     <string name="engine_licences_title">Fluid Engine लाइसेंस</string>
     <string name="engine_licences_footnote">Fluid Engine %1$s में ये third-party कार्य शामिल हैं, जिनमें GPL-3.0 कोड (LibrePods) भी है: Fluidify इसी लाइसेंस के तहत वितरित होता है, और इसका source code हर उस व्यक्ति के लिए github.com/Casual76/Fluidify पर उपलब्ध है जिसे यह मिलता है। पूरे लाइसेंस engine repository में LICENSES/ के अंतर्गत हैं।</string>
     <string name="about">परिचय</string>
-    <string name="version">संस्करण</string>
     <string name="licences">लाइसेंस</string>
     <string name="scope_top_artists">जिन कलाकारों को आप सुनते हैं</string>
     <string name="scope_history">खाते का इतिहास</string>
@@ -224,7 +223,6 @@
     <string name="onboarding_login_done">लॉग इन हो गया</string>
     <string name="onboarding_key_title">2. अपनी कुंजी बनाएँ</string>
     <string name="onboarding_key_intro">निजी कुंजी के साथ Fluidify हाल में सुने गए गाने भी आयात कर सकता है और आपकी प्रोफ़ाइल फ़ोटो व प्लेलिस्ट के विवरण दिखा सकता है। यह मुफ़्त है और कुछ ही मिनट लगते हैं।</string>
-    <string name="onboarding_open_dashboard">डैशबोर्ड खोलें</string>
     <string name="onboarding_step_login">उसी Spotify खाते से लॉग इन करें।</string>
     <string name="onboarding_step_create">ऊपर दाईं ओर “Create app” दबाएँ।</string>
     <string name="onboarding_step_names">App name और App description: जो चाहें, जैसे Fluidify। Website: खाली छोड़ दें।</string>
@@ -396,7 +394,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">घड़ी</string>
-    <string name="watch_status">घड़ी</string>
     <string name="watch_none">Fluidify वाली कोई घड़ी नहीं</string>
     <string name="watch_version">घड़ी पर संस्करण</string>
     <string name="watch_update">घड़ी अपडेट</string>
@@ -480,7 +477,6 @@
     <string name="audio_light_title">संगीत के साथ प्रकाश प्रभाव</string>
     <string name="audio_light_section">प्लेयर की रोशनी</string>
     <string name="unknown">अज्ञात</string>
-    <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Fluidify खोलें</string>
     <string name="update_channel">अपडेट चैनल</string>
     <string name="update_channel_stable">स्थिर</string>

@@ -206,7 +206,6 @@
     <string name="airpods_ui_information">Geräteinformationen</string>
     <string name="airpods_ui_quick_preference">Bevorzugter Schnellmodus</string>
     <string name="airpods_ui_forget_confirm">Nur die Einrichtung und Einstellungen von Fluidify entfernen? Die Android-Kopplung und andere Apps bleiben erhalten.</string>
-    <string name="airpods_ui_cancel">Abbrechen</string>
     <string name="airpods_ui_missing">--</string>
     <string name="airpods_ui_choose_action">Aktion auswählen</string>
     <string name="airpods_ui_digital_assistant">Digitaler Assistent</string>

@@ -161,7 +161,6 @@
     <string name="engine_licences_title">Licences du Fluid Engine</string>
     <string name="engine_licences_footnote">Le Fluid Engine %1$s inclut ces œuvres tierces, dont du code GPL-3.0 (LibrePods) : Fluidify est distribuée sous la même licence, et son code source est à la disposition de quiconque la reçoit, sur github.com/Casual76/Fluidify. Les licences complètes sont dans le dépôt du moteur, sous LICENSES/.</string>
     <string name="about">À propos</string>
-    <string name="version">Version</string>
     <string name="licences">Licences</string>
     <string name="scope_top_artists">Artistes que vous écoutez</string>
     <string name="scope_history">Historique du compte</string>
@@ -215,7 +214,6 @@
     <string name="onboarding_login_done">Connexion effectuée</string>
     <string name="onboarding_key_title">2. Créez votre clé</string>
     <string name="onboarding_key_intro">Avec une clé personnelle, Fluidify peut aussi importer vos écoutes récentes et afficher votre photo de profil et les descriptions de vos playlists. Elle est gratuite et se crée en quelques minutes.</string>
-    <string name="onboarding_open_dashboard">Ouvrir le tableau de bord</string>
     <string name="onboarding_step_login">Connectez-vous avec le même compte Spotify.</string>
     <string name="onboarding_step_create">En haut à droite, appuyez sur « Create app ».</string>
     <string name="onboarding_step_names">App name et App description : ce que vous voulez, par exemple Fluidify. Website : laissez vide.</string>
@@ -390,7 +388,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">Montre</string>
-    <string name="watch_status">Montre</string>
     <string name="watch_none">Aucune montre avec Fluidify</string>
     <string name="watch_version">Version sur la montre</string>
     <string name="watch_update">Mise à jour de la montre</string>
@@ -476,7 +473,6 @@
     <string name="audio_light_title">Lumière réactive à la musique</string>
     <string name="audio_light_section">Lumière du lecteur</string>
     <string name="unknown">Inconnu</string>
-    <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Ouvrir Fluidify</string>
     <string name="update_channel">Canal de mise à jour</string>
     <string name="update_channel_stable">Stable</string>

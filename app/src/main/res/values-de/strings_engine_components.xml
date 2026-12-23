@@ -34,7 +34,6 @@
         <item quantity="one">%1$d Bericht auf diesem Gerät</item>
         <item quantity="other">%1$d Berichte auf diesem Gerät</item>
     </plurals>
-    <string name="component_diag_what">Was Fluidify erfasst</string>
     <string name="component_diag_device">Auf diesem Gerät</string>
     <string name="component_diag_included">In den Berichten</string>
     <string name="component_diag_crashes">Wann die App abstürzt oder hängen bleibt und an welcher Stelle im Code</string>
