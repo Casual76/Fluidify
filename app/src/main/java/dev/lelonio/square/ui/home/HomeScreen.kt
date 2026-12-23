@@ -215,6 +215,12 @@ fun HomeScreen(
     onSaveWrappedFile: (dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem) -> Boolean = { false },
     /** Signed in, library or not: a failure without an account offers the way in, not «Retry» (CA-1). */
     signedIn: Boolean = true,
+    /** What there is to say of the network, above the rows. */
+    networkLine: dev.lelonio.square.ui.components.PagesLine? = null,
+    /** Turns the listener's own offline switch back off. */
+    onLeaveOffline: () -> Unit = {},
+    /** False when the phone has no network that works: signing in would only fail. */
+    network: Boolean = true,
 ) {
     val itemActions: (SearchItem) -> List<FluidContextAction> = { item ->
         collectionActions(CatalogPlaylist(item.uri, item.title, item.artworkUrl))
@@ -230,6 +236,13 @@ fun HomeScreen(
                 stringResource(R.string.unofficial_client),
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
+            )
+            if (!network) Text(
+                stringResource(R.string.senza_rete_accesso),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
@@ -267,7 +280,8 @@ fun HomeScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
-            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
+            if (state.leaveOffline) GlassAction(stringResource(R.string.senza_rete_torna_online), onLeaveOffline)
+            else if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
             else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
             // no way back in. The settings have it, with a question first (F-14, G1-06).
@@ -576,6 +590,13 @@ fun HomeScreen(
                                     lockupHeightPx = height
                                 }
                             },
+                        )
+                    }
+                    // Always there, and nothing tall while there is nothing to say: the rows keep their places.
+                    item(key = "network", contentType = "network") {
+                        dev.lelonio.square.ui.components.PagesNotice(
+                            networkLine, onRetry, onLeaveOffline,
+                            Modifier.padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current),
                         )
                     }
                 // Spotify's own shelves come first, because they are what the

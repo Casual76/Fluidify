@@ -54,6 +54,10 @@ internal fun trackContextActions(
     /** No connection, and the song is not here: «Play» answers what a tap on the row does. */
     unavailable: Boolean = false,
     onUnavailable: () -> Unit = {},
+    /** Spotify cannot be asked: the entries that need it are there, but spent. */
+    offline: Boolean = false,
+    /** Nothing new can be downloaded now. */
+    noDownloads: Boolean = false,
     /** Only for a recent search. */
     onRemoveFromHistory: (() -> Unit)? = null,
     /** Only where there is something to take it out of. */
@@ -64,7 +68,7 @@ internal fun trackContextActions(
     })
     add(FluidContextAction(label = word(R.string.add_to_queue, null), icon = PhosphorIcons.Regular.Queue) { onQueue() })
     if (track.uri.startsWith("spotify:track:")) {
-        add(FluidContextAction(label = word(R.string.add_to_playlist, null), icon = PhosphorIcons.Regular.Plus) { onAddToPlaylist() })
+        add(FluidContextAction(label = word(R.string.add_to_playlist, null), icon = PhosphorIcons.Regular.Plus, enabled = !offline) { onAddToPlaylist() })
     }
     val destinations = trackMenuDestinations(track)
     val album = destinations.album
@@ -91,6 +95,8 @@ internal fun trackContextActions(
                 else -> R.string.download
             }, null),
             icon = if (kept) PhosphorIcons.Fill.ArrowCircleDown else PhosphorIcons.Regular.ArrowCircleDown,
+            // Giving one back, or keeping one that is already here, needs nobody.
+            enabled = !noDownloads || kept || downloaded,
         ) { onDownload() })
     }
     if (!dev.lelonio.square.data.LocalLibrary.isLocal(track.uri)) {

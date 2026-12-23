@@ -63,6 +63,24 @@ class CollectionContextActionsTest {
         assertEquals(links + R.string.pin, ids(PLAYLIST, CollectionStanding(saved = true, mine = true, writable = false)))
     }
 
+    /** With no network the menu keeps its shape: what has to reach Spotify is there, and spent. */
+    @Test fun withoutANetworkWhatNeedsItIsSpentAndNotGone() {
+        for ((uri, standing) in listOf(
+            PLAYLIST to CollectionStanding(saved = true, mine = true, writable = true),
+            PLAYLIST to CollectionStanding(saved = true, mine = false, writable = true),
+            ALBUM to CollectionStanding(saved = false, writable = true),
+            ARTIST to CollectionStanding(saved = true, writable = true),
+        )) {
+            val before = actions(uri, standing, page = true)
+            val without = actions(uri, standing.copy(writable = false, waiting = true), page = true)
+            assertEquals(before.map { it.label }, without.map { it.label })
+            assertEquals(emptyList<String>(), before.filterNot { it.enabled }.map { it.label })
+            val local = setOf(R.string.wf_root_enqueue_collection, R.string.wf_root_enqueue_album, R.string.action_share,
+                R.string.copy_link, R.string.pin).map { it.toString() }
+            assertEquals(without.map { it.label }.filter { it in local }, without.filter { it.enabled }.map { it.label })
+        }
+    }
+
     private fun standing(
         uri: String, playlists: List<CatalogPlaylist>? = listOf(CatalogPlaylist(PLAYLIST, "P", owner = "me")),
         whole: Boolean = true, album: Boolean? = null, artist: Boolean? = null,

@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.ui.offline
+
+import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.auth.EngineCredentials
+import dev.lelonio.square.data.AccountLocalDataFixture
+import dev.lelonio.square.data.CatalogPlaylist
+import dev.lelonio.square.data.Gateway
+import dev.lelonio.square.data.HistoryAccess
+import dev.lelonio.square.data.HistoryAccount
+import dev.lelonio.square.data.LikedTracks
+import dev.lelonio.square.data.PathfinderKeys
+import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.playback.OfflineMode
+import dev.lelonio.square.testing.EnginePages
+import dev.lelonio.square.testing.MadeUpSpotify
+import dev.lelonio.square.testing.SignedInApp
+import dev.lelonio.square.ui.MainViewModel
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * A phone with Fluidify on it, the real view model and the real account authority, whose network, process and account
+ * a test moves about in the order the service does ([dev.lelonio.square.playback.PlaybackService.onSessionOutcome]).
+ */
+internal class PagesPhone(
+    val app: SquareApplication,
+    /** One for the whole life of [app]: its download store and its settings keep the first they are given. */
+    val account: AccountLocalDataFixture = AccountLocalDataFixture(),
+) {
+    private var store = ViewModelStore()
+    private var watch = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private var generation = 1_000L
+    private var opened = 0
+    lateinit var model: MainViewModel
+        private set
+    val running get() = ::model.isInitialized && watching
+    private var watching = false
+    var signedIn: String? = null
+        private set
+    /** Every state the Library and Home were drawn from since the app was opened. */
+    val seen = java.util.Collections.synchronizedList(mutableListOf<MainViewModel.UiState>())
+    /** Called at each of them, on the thread that published it. */
+    var onState: (MainViewModel.UiState) -> Unit = {}
+
+    init {
+        MadeUpSpotify.reset()
+        SpotifyNetworkPolicy.setManual(false)
+        OfflineMode.setManual(false); OfflineMode.setNoSession(false); OfflineMode.setSlow(false)
+        EnginePages.connected = { account.nativeReady && MadeUpSpotify.reachable }
+        account.logout(); account.kept = null
+        SignedInApp.account = account
+        SignedInApp.likedTracks = LikedTracks(Gateway(PathfinderKeys(app)), account.accounts, lookup = { null })
+    }
+
+    private val credential get() = EngineCredentials.dir(app).resolve("reusable/credentials.json")
+
+    /** The account signs in, on whatever is open; the engine has its session. */
+    fun signIn(id: String) {
+        credential.parentFile!!.mkdirs()
+        credential.writeText("""{"username":"$id","auth_type":1,"auth_data":"c3ludGhldGlj"}""")
+        MadeUpSpotify.session = id
+        signedIn = id
+        OfflineMode.setNoSession(false)
+        runBlocking { account.connect(id) }
+        turn()
+    }
+
+    /** Out by the Settings' own button. */
+    fun signOut() {
+        model.logOut()
+        account.logout(); account.kept = null
+        MadeUpSpotify.session = null
+        signedIn = null
+        turn()
+    }
+
+    fun open() {
+        store = ViewModelStore()
+        seen.clear()
+        watch = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        model = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory(app))[MainViewModel::class.java]
+        watching = true
+        watch.launch { model.state.collect { seen += it; onState(it) } }
+        turn()
+    }
+
+    /** The process is gone: the screen, and what the engine knew. The account's own files stay. */
+    fun close() {
+        if (!running) return
+        watching = false
+        watch.cancel()
+        store.clear()
+        turn()
+        account.nativeReady = false
+        account.accounts.capture()
+        account.history = null; account.epoch = null
+        OfflineMode.setNoSession(false)
+    }
+
+    /** The engine gets a session for the account that is in, as after a start or a hole. */
+    fun connect() {
+        val id = checkNotNull(signedIn)
+        MadeUpSpotify.reachable = true
+        OfflineMode.setNoSession(false)
+        if (account.history == null) {
+            account.history = HistoryAccess(HistoryAccount(id), ++generation)
+            account.epoch = generation
+        }
+        account.nativeReady = true
+        runBlocking { check(account.accounts.verifyNativeAccount()) }
+        turn()
+    }
+
+    /** The network goes. [told]: the engine has already said that there is no session. */
+    fun drop(told: Boolean = true) {
+        MadeUpSpotify.reachable = false
+        account.nativeReady = false
+        account.accounts.capture()
+        turn()
+        if (told) noSession()
+    }
+
+    fun noSession() { OfflineMode.setNoSession(true); turn() }
+
+    fun tap(playlist: CatalogPlaylist): String {
+        val id = "entry-${++opened}"
+        model.preparePlaylistNavigation(playlist)
+        model.playlistEntry(id, playlist.uri)
+        check(model.selectPlaylistEntry(id, playlist.uri, model.playlistAuthority())) { "the page was refused" }
+        turn()
+        return id
+    }
+
+    fun leavePage(id: String) { model.selectPlaylistEntry(null); model.releasePlaylistEntry(id); turn() }
+
+    /** What is on the screen, whatever the pages say of it. */
+    val ready get() = model.state.value as? MainViewModel.UiState.Ready
+    fun names() = ready?.playlists.orEmpty().map { it.name }
+
+    fun turn() = shadowOf(Looper.getMainLooper()).idle()
+    fun settle(times: Int = 6) = repeat(times) { Thread.sleep(8); shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS) }
+    /** Time goes by on the phone's clock. */
+    fun pass(ms: Long) { shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS); settle() }
+
+    fun until(what: String, condition: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (!condition()) {
+            check(System.nanoTime() < end) { "$what: ${if (running) describe() else "closed"}" }
+            Thread.sleep(4)
+            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    fun describe() = "state=${model.state.value} albums=${model.savedAlbums.value?.size} artists=${model.followedArtists.value?.size} " +
+        "shelves=${model.homeShelves.value.size} page=${model.playlist.value.let { "${it.uri} songs=${it.tracks.size} loading=${it.loading}/${it.loadingMore} error=${it.error}" }} " +
+        "reads=${MadeUpSpotify.allReads()}"
+
+    fun dispose() {
+        close()
+        SpotifyNetworkPolicy.setManual(false)
+        OfflineMode.setManual(false); OfflineMode.setNoSession(false); OfflineMode.setSlow(false)
+        settle(3)
+    }
+}

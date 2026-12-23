@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.data
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+/**
+ * Whether the phone has a network that works, by Android's word: the same question the playback service asks
+ * (`PlaybackService.watchForNetwork`), for the pages that must tell «no network» from «Spotify does not answer» and
+ * that can be open with no service at all, signed out.
+ *
+ * It decides words, never requests. When Android will not say, there is one.
+ */
+internal fun networkPresence(context: Context): Flow<Boolean> = callbackFlow {
+    val manager = context.getSystemService(ConnectivityManager::class.java)
+    fun works(capabilities: NetworkCapabilities?) =
+        capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) { trySend(works(capabilities)) }
+        override fun onLost(network: Network) { trySend(false) }
+    }
+    // Read once: Android tells of a network that comes or goes, not of one that was never there.
+    val asked = manager != null && runCatching {
+        trySend(works(manager.activeNetwork?.let(manager::getNetworkCapabilities)))
+        manager.registerDefaultNetworkCallback(callback)
+    }.isSuccess
+    if (!asked) trySend(true)
+    awaitClose { if (asked) runCatching { manager!!.unregisterNetworkCallback(callback) } }
+}.distinctUntilChanged()

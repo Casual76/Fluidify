@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home, Libreria e playlist senza rete (23/12/2026). -->
+<resources>
+    <string name="senza_rete_ultima">Waiting for the network. This is the last version.</string>
+    <string name="senza_rete_non_risponde">Spotify isn’t answering. This is the last version.</string>
+    <string name="senza_rete_prima_volta">Waiting for the network. Home and Library will load by themselves.</string>
+    <string name="senza_rete_accesso">You need a network to log in.</string>
+    <string name="senza_rete_azione">You need a network for this.</string>
+    <string name="senza_rete_torna_online">Go online</string>
+</resources>

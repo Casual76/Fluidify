@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home, Libreria e playlist senza rete (23/12/2026). -->
+<resources>
+    <string name="senza_rete_ultima">Aguardando a rede. Esta é a última versão.</string>
+    <string name="senza_rete_non_risponde">O Spotify não responde. Esta é a última versão.</string>
+    <string name="senza_rete_prima_volta">Aguardando a rede. Início e Biblioteca serão carregados sozinhos.</string>
+    <string name="senza_rete_accesso">Para entrar é preciso ter rede.</string>
+    <string name="senza_rete_azione">Para isso é preciso ter rede.</string>
+    <string name="senza_rete_torna_online">Voltar a ficar online</string>
+</resources>

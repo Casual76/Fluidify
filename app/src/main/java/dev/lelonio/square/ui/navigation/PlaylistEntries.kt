@@ -81,6 +81,10 @@ internal class PlaylistEntries {
 
     @Synchronized fun memory(id: String): PlaylistPageMemory = checkNotNull(entries[id]).memory
     @Synchronized fun pending(): Entry? = selected?.also { it.needsRead = true }
+    /** The open page has not had its list whole yet. */
+    val unfinished: Boolean @Synchronized get() = selected?.needsRead == true
+    /** After a long time away every page is read again when it is looked at; what it shows stays meanwhile. */
+    @Synchronized fun invalidateAll() { entries.values.forEach { it.needsRead = true } }
     @Synchronized fun completed(entry: Entry?) { if (entry?.live == true) entry.needsRead = false }
     @Synchronized fun invalidate(uri: String) {
         entries.values.filter { it.descriptor.uri == uri }.forEach { it.needsRead = true }

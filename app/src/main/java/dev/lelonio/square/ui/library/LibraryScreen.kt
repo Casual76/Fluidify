@@ -107,7 +107,6 @@ import com.adamglin.phosphoricons.fill.PushPin
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.SortAscending
 import com.adamglin.phosphoricons.regular.SortDescending
-import com.adamglin.phosphoricons.regular.CloudSlash
 import com.adamglin.phosphoricons.regular.ListBullets
 import com.adamglin.phosphoricons.regular.Plugs
 import com.adamglin.phosphoricons.regular.Plus
@@ -223,6 +222,13 @@ fun LibraryScreen(
     manualOffline: Boolean = false,
     /** Signed in, library or not: a failure without an account offers the way in, not «Retry» (CA-1). */
     signedIn: Boolean = true,
+    /** What there is to say of the network, above the rows. */
+    networkLine: dev.lelonio.square.ui.components.PagesLine? = dev.lelonio.square.ui.components.pagesLine(state,
+        dev.lelonio.square.playback.OfflineMode.Reason.MANUAL.takeIf { manualOffline }),
+    /** Turns the listener's own offline switch back off. */
+    onLeaveOffline: () -> Unit = {},
+    /** False when the phone has no network that works: signing in would only fail. */
+    network: Boolean = true,
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
@@ -233,6 +239,13 @@ fun LibraryScreen(
                 stringResource(R.string.unofficial_client),
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 40.dp),
+            )
+            if (!network) Text(
+                stringResource(R.string.senza_rete_accesso),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
@@ -269,7 +282,8 @@ fun LibraryScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
-            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
+            if (state.leaveOffline) GlassAction(stringResource(R.string.senza_rete_torna_online), onLeaveOffline)
+            else if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
             else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
             // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
             // no way back in. The settings have it, with a question first (F-14, G1-06).
@@ -480,7 +494,7 @@ fun LibraryScreen(
                 // Only where it is the answer to what is on screen: a list that is there, or is still
                 // being read, has no need of a key, and a standing warning that does not apply is how
                 // people learn to stop reading them.
-                val needsKey = !webApiConnected && !state.offline && when (shownFilter) {
+                val needsKey = !webApiConnected && !state.offline && !state.stale && when (shownFilter) {
                     Filter.ARTISTS -> artistsMissing
                     Filter.ALBUMS -> albumsMissing
                     else -> false
@@ -540,9 +554,9 @@ fun LibraryScreen(
 
                         item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
                             LibraryNotices(
-                                offline = state.offline,
-                                manualOffline = manualOffline,
+                                networkLine = networkLine,
                                 onRetry = onRetry,
+                                onLeaveOffline = onLeaveOffline,
                                 needsKey = needsKey,
                                 onConnectWebApi = onConnectWebApi,
                             )
@@ -610,9 +624,9 @@ fun LibraryScreen(
 
                         item(key = "notice") {
                             LibraryNotices(
-                                offline = state.offline,
-                                manualOffline = manualOffline,
+                                networkLine = networkLine,
                                 onRetry = onRetry,
+                                onLeaveOffline = onLeaveOffline,
                                 needsKey = needsKey,
                                 onConnectWebApi = onConnectWebApi,
                             )
@@ -1016,20 +1030,15 @@ private fun PinMark(modifier: Modifier = Modifier) {
  */
 @Composable
 private fun LibraryNotices(
-    offline: Boolean,
-    manualOffline: Boolean,
+    networkLine: dev.lelonio.square.ui.components.PagesLine?,
     onRetry: () -> Unit,
+    onLeaveOffline: () -> Unit,
     needsKey: Boolean,
     onConnectWebApi: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        if (offline) {
-            Notice(
-                icon = PhosphorIcons.Regular.CloudSlash,
-                text = stringResource(R.string.library_offline),
-                action = if (manualOffline) null else stringResource(R.string.library_offline_action),
-                onAction = onRetry,
-            )
+        MaterialTheme(colorScheme = artworkGroupColors()) {
+            dev.lelonio.square.ui.components.PagesNotice(networkLine, onRetry, onLeaveOffline)
         }
         if (needsKey) {
             Notice(

@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.testing
+
+import dev.lelonio.square.data.CatalogPlaylist
+import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.Gateway
+import dev.lelonio.square.data.GatewayPage
+import dev.lelonio.square.data.HomeShelf
+import dev.lelonio.square.data.SearchItem
+import dev.lelonio.square.nativecore.NativeBridge
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+
+/**
+ * What Home, the Library and the playlists read, from accounts a test makes up, over a network it holds in its hand.
+ *
+ * It also counts: how many times each thing was read, and whether the same thing was ever read twice at once.
+ */
+internal object MadeUpSpotify {
+    class Account(val id: String) {
+        val playlists = CopyOnWriteArrayList<CatalogPlaylist>()
+        val albums = CopyOnWriteArrayList<CatalogPlaylist>()
+        val artists = CopyOnWriteArrayList<SearchItem>()
+        val shelves = CopyOnWriteArrayList<HomeShelf>()
+        val songs = ConcurrentHashMap<String, List<CatalogTrack>>()
+        val collection get() = "spotify:user:$id:collection"
+
+        /** Every address and name of this account carries its [id], so a page can tell whose it is. */
+        fun fill(size: Int = 3): Account {
+            repeat(size) { n -> addPlaylist("p$n") }
+            repeat(2) { n ->
+                val uri = "spotify:album:$id-a$n"
+                albums += CatalogPlaylist(uri, "Album $id a$n", "https://covers.test/$id-a$n")
+                songs[uri] = songsOf("a$n")
+                artists += SearchItem("spotify:artist:$id-r$n", "Artist $id r$n", "", "https://covers.test/$id-r$n")
+            }
+            shelves += HomeShelf("Made for $id", listOf(
+                CatalogPlaylist("spotify:playlist:$id-mix", "Mix $id", "https://covers.test/$id-mix")))
+            songs[collection] = songsOf("liked")
+            return this
+        }
+
+        fun addPlaylist(name: String): CatalogPlaylist {
+            val row = CatalogPlaylist("spotify:playlist:$id-$name", "Playlist $id $name", "https://covers.test/$id-$name", owner = id, editable = true)
+            playlists += row
+            songs[row.uri] = songsOf(name)
+            return row
+        }
+
+        private fun songsOf(list: String) = (1..5).map {
+            CatalogTrack("spotify:track:$id-$list-$it", "Song $id $list $it", "Artist $id", artworkUrl = "https://covers.test/$id-$list")
+        }
+    }
+
+    private val accounts = ConcurrentHashMap<String, Account>()
+    @Volatile var session: String? = null
+    /** The network, as Spotify's own requests find it. */
+    @Volatile var reachable = true
+    /** How long an answer takes. */
+    @Volatile var slowMs = 0L
+    private val under = ConcurrentHashMap<String, AtomicInteger>()
+    private val done = ConcurrentHashMap<String, AtomicInteger>()
+    /** The same thing asked for while it was still being read. */
+    val twiceAtOnce = CopyOnWriteArrayList<String>()
+
+    fun account(id: String): Account = accounts.getOrPut(id) { Account(id).fill() }
+    fun reads(what: String): Int = done[what]?.get() ?: 0
+    fun allReads(): Map<String, Int> = done.mapValues { it.value.get() }.toSortedMap()
+
+    fun reset() {
+        accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear()
+        session = null; reachable = true; slowMs = 0
+    }
+
+    fun <T> read(what: String, answer: (Account) -> T): T {
+        val reading = under.getOrPut(what) { AtomicInteger() }
+        if (reading.incrementAndGet() > 1) twiceAtOnce += what
+        done.getOrPut(what) { AtomicInteger() }.incrementAndGet()
+        try {
+            if (!reachable) throw IOException("no network")
+            val whose = session ?: throw IOException("no session")
+            if (slowMs > 0) Thread.sleep(slowMs)
+            if (!reachable) throw IOException("the network went away")
+            return answer(account(whose))
+        } finally { reading.decrementAndGet() }
+    }
+
+    fun write(change: (Account) -> Unit) {
+        if (!reachable) throw IOException("no network")
+        change(account(session ?: throw IOException("no session")))
+    }
+
+    fun songNamed(uri: String): CatalogTrack? = accounts.values.firstNotNullOfOrNull { account ->
+        account.songs.values.firstNotNullOfOrNull { songs -> songs.firstOrNull { it.uri == uri } }
+    }
+}
+
+/** The engine's half. */
+@Implements(NativeBridge::class)
+internal class EnginePages {
+    @Implementation fun isConnected(): Boolean = connected()
+    @Implementation fun isOffline(): Boolean = !connected()
+    @Implementation fun isConnecting(): Boolean = false
+    @Implementation fun collectionUri(): String = MadeUpSpotify.session?.let { "spotify:user:$it:collection" }.orEmpty()
+    @Implementation fun reconnect(force: Boolean) { reconnections.incrementAndGet() }
+    @Implementation fun rootlist(): String = MadeUpSpotify.read("library") { account ->
+        buildJsonArray { account.playlists.forEach { row ->
+            addJsonObject {
+                put("uri", row.uri); put("name", row.name); put("artworkUrl", row.artworkUrl)
+                put("owner", row.owner); put("canEdit", row.editable)
+            }
+        } }.toString()
+    }
+    @Implementation fun contextTracks(contextUri: String): String = MadeUpSpotify.read("songs:$contextUri") { account ->
+        JsonArray(account.songs[contextUri].orEmpty().map { JsonPrimitive(it.uri) }).toString()
+    }
+    @Implementation fun tracksMetadata(urisJson: String): String {
+        val uris = kotlinx.serialization.json.Json.parseToJsonElement(urisJson) as JsonArray
+        return buildJsonArray { uris.mapNotNull { MadeUpSpotify.songNamed((it as JsonPrimitive).content) }.forEach { song ->
+            addJsonObject { put("uri", song.uri); put("name", song.name); put("artist", song.artist); put("artworkUrl", song.artworkUrl) }
+        } }.toString()
+    }
+    @Implementation fun playlistCover(uri: String): String = "null"
+    @Implementation fun playlistName(uri: String): String = "null"
+    @Implementation fun homeFeed(timeZone: String, language: String, hash: String, appVersion: String): String =
+        MadeUpSpotify.read("home") { account ->
+            buildJsonObject { putJsonObject("data") { putJsonObject("home") { putJsonObject("sectionContainer") {
+                putJsonObject("sections") { putJsonArray("items") { account.shelves.forEach { shelf ->
+                    addJsonObject {
+                        putJsonObject("data") { put("__typename", "HomeGenericSectionData")
+                            putJsonObject("title") { put("transformedLabel", shelf.title) } }
+                        putJsonObject("sectionItems") { putJsonArray("items") { shelf.items.forEach { item ->
+                            addJsonObject {
+                                put("uri", item.uri)
+                                putJsonObject("content") { putJsonObject("data") {
+                                    put("__typename", "Playlist"); put("name", item.name)
+                                } }
+                            }
+                        } } }
+                    }
+                } } }
+            } } } }.toString()
+        }
+    @Implementation fun setInRootlist(playlistUri: String, keep: Boolean) = MadeUpSpotify.write { account ->
+        if (!keep) account.playlists.removeIf { it.uri == playlistUri }
+        else if (account.playlists.none { it.uri == playlistUri }) {
+            account.playlists.add(0, CatalogPlaylist(playlistUri, "Playlist ${playlistUri.substringAfterLast(':')}", null, account.id, true))
+        }
+    }
+    @Implementation fun setPlaylistName(uri: String, name: String) = MadeUpSpotify.write { account ->
+        account.playlists.replaceAll { if (it.uri == uri) it.copy(name = name) else it }
+    }
+
+    companion object {
+        var connected: () -> Boolean = { true }
+        val reconnections = AtomicInteger()
+    }
+}
+
+/** The gateway's half. Like the real one it answers null when it cannot answer. */
+@Implements(Gateway::class)
+internal class GatewayPages {
+    private suspend fun <T> ask(what: String, answer: (MadeUpSpotify.Account) -> T): T? =
+        withContext(Dispatchers.IO) { try { MadeUpSpotify.read(what, answer) } catch (_: IOException) { null } }
+
+    @Implementation suspend fun savedAlbums(most: Int, cut: () -> Unit): List<CatalogPlaylist>? = ask("albums") { it.albums.toList() }
+    @Implementation suspend fun followedArtists(most: Int, cut: () -> Unit): List<SearchItem>? = ask("artists") { it.artists.toList() }
+    @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page(it.songs[it.collection].orEmpty()) }
+    @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page(it.songs[uri].orEmpty()) }
+    @Implementation suspend fun inLibrary(uris: List<String>): List<Boolean>? = null
+    @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean = false
+    @Implementation suspend fun browsePage(uri: String): String? = null
+    @Implementation suspend fun recents(limit: Int): String? = null
+    @Implementation suspend fun artistOverview(artistUri: String): String? = null
+    @Implementation suspend fun topContent(timeRange: String, artists: Int, tracks: Int): String? = ask("top:$timeRange") { account ->
+        """{"data":{"me":{"profile":{"topArtists":{"items":[{"data":{"__typename":"Artist","uri":"spotify:artist:${account.id}-top",
+        "profile":{"name":"Top ${account.id}"}}}]},"topTracks":{"items":[{"data":{"__typename":"Track","uri":"spotify:track:${account.id}-top",
+        "name":"Top song ${account.id}","artists":{"items":[{"uri":"spotify:artist:${account.id}-top","profile":{"name":"Top ${account.id}"}}]},
+        "duration":{"totalMilliseconds":200000}}}]}}}}}"""
+    }
+
+    private fun page(songs: List<CatalogTrack>) = GatewayPage(songs, null, songs.size)
+}

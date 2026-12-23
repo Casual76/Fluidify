@@ -376,6 +376,9 @@ fun SquareApp(
     val offlineNow by dev.lelonio.square.playback.OfflineMode.active
         .collectAsStateWithLifecycle()
     val offlineReason by dev.lelonio.square.playback.OfflineMode.reason.collectAsStateWithLifecycle()
+    val network by viewModel.network.collectAsStateWithLifecycle()
+    val networkLine = dev.lelonio.square.ui.components.rememberPagesLine(state, offlineReason, network)
+    val leaveOffline: () -> Unit = { viewModel.downloadSettings.setOfflineMode(false) }
     // The download questions (artist, removal, the old downloads) are read by RootPlaylistAlerts.
 
     // The session as it was left, so the player has something to draw before
@@ -672,7 +675,8 @@ fun SquareApp(
     val scope = rememberCoroutineScope()
 
     // P0: the add-to-playlist sheet is traced from the tap, from every place in here that opens it.
-    val openAddToPlaylist: (String?, String) -> Unit = { uri, name ->
+    val openAddToPlaylist: (String?, String) -> Unit = openAdd@{ uri, name ->
+        viewModel.withoutNetwork()?.let { return@openAdd AppNotices.say(context, context.getString(it)) }
         FluidifyTrace.menuOpening(RootMenus.ADD_TO_PLAYLIST)
         viewModel.openAddToPlaylist(uri, name)
     }
@@ -1117,6 +1121,8 @@ fun SquareApp(
                         downloaded = downloadedFiles.containsKey(track.uri),
                         unavailable = !asked.playable(offlineNow, downloadedFiles.containsKey(track.uri)),
                         onUnavailable = { AppNotices.say(context, context.getString(R.string.track_not_on_phone)) },
+                        offline = viewModel.withoutNetwork() != null,
+                        noDownloads = !viewModel.canDownload,
                         onPlay = asked.playHere ?: { playSelection(listOf(track), 0, null, false, "", 0L) },
                         onQueue = { onEnqueue(track) },
                         onAddToPlaylist = { openAddToPlaylist(track.uri, track.name) },
@@ -1540,7 +1546,10 @@ fun SquareApp(
                                 contentPadding = listPadding,
                                 ground = groundGlass,
                                 onLogIn = logIn,
-                                onRetry = { viewModel.loadFeed(force = true); viewModel.refresh() },
+                                onRetry = viewModel::retryPages,
+                                networkLine = networkLine,
+                                onLeaveOffline = leaveOffline,
+                                network = network,
                                 signedIn = viewModel.signedIn,
                                 onOpenPlaylist = { openPlaylist(it) },
                                 playlistOrder = playlistOrder,
@@ -1641,7 +1650,10 @@ fun SquareApp(
                                 ground = groundGlass,
                                 contentPadding = listPadding,
                                 onLogIn = logIn,
-                                onRetry = { viewModel.refresh() },
+                                onRetry = viewModel::retryPages,
+                                networkLine = networkLine,
+                                onLeaveOffline = leaveOffline,
+                                network = network,
                                 signedIn = viewModel.signedIn,
                                 onOpenPlaylist = { openPlaylist(it) },
                                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
@@ -1650,7 +1662,11 @@ fun SquareApp(
                                 playlistOrder = playlistOrder,
                                 pinned = pinnedPlaylists,
                                 canEdit = viewModel.canEditPlaylists,
-                                onCreatePlaylist = { menus.askName(NamingRequest(null)) },
+                                // Before the name is asked for: written, and then refused, it would be lost.
+                                onCreatePlaylist = {
+                                    viewModel.withoutNetwork()?.let { AppNotices.say(context, context.getString(it)) }
+                                        ?: menus.askName(NamingRequest(null))
+                                },
                                 playlistActions = { playlist -> collectionActions(playlist, null) },
                                 artists = followedArtists.orEmpty(),
                                 artistActions = itemActions,
@@ -1864,9 +1880,7 @@ fun SquareApp(
                                         (playlist.uri?.startsWith("spotify:") == true &&
                                             playlist.tracks.isNotEmpty() && playlist.error == null),
                                     offline = offlineNow,
-                                    onLeaveOffline = {
-                                        viewModel.downloadSettings.setOfflineMode(false)
-                                    },
+                                    onLeaveOffline = leaveOffline,
                                     trackDownload = { track ->
                                         when {
                                             downloadedFiles.containsKey(track.uri) ->
