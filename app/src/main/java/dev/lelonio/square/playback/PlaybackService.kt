@@ -1557,6 +1557,10 @@ class PlaybackService : MediaLibraryService() {
                     heldDownload = librespot?.let(::sourceSelection)
                     heldChoice = soloistLink.downloadChoice
                 }
+            } else {
+                // The music is the other device's, and librespot shows it: nothing changes there, and nobody else says
+                // that the wait is over. «The song does not load» stayed over that one, paused.
+                noteWaiting()
             }
             // It did not get over the change of network by itself: a new run reads the new name servers.
             if (!forCopy || soloistLink.networkPresent) soloistLink.restartSilent()

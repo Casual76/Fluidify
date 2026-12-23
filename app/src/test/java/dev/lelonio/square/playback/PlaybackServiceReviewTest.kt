@@ -6633,6 +6633,8 @@ class PlaybackServiceReviewTest {
     @Test fun pcSequence6() = pcSequence(6)
     @Test fun pcSequence7() = pcSequence(7)
     @Test fun pcSequence8() = pcSequence(8)
+    /** This failed before a correction of 23/12: «The song does not load» stayed over a PC's song. */
+    @Test fun pcSequence219009() = pcSequence(219_009)
 
     @Test fun anotherSequence() = sequence(java.lang.Long.getLong("sequence", 12L))
     @Test fun anotherPcSequence() = pcSequence(java.lang.Long.getLong("sequence", 9L))
