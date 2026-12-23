@@ -230,34 +230,29 @@ class WatchPlaybackServiceTest {
 
     /**
      * Whether there is a network is the watch's own route, and not Android's active network: over a Wi-Fi the watch
-     * has asked for that one can be missing. A song that did not load is asked for again at once with a route, and
-     * left for half a minute without one.
+     * has asked for that one can be missing. A song that will not come is left for the next only with a network:
+     * without one it is no song's fault, and the list is not run through in silence.
      */
-    @Test fun aSongThatDidNotLoadIsAskedForAgainAtOnceOnAWifiOfTheWatchsOwn() {
+    @Test fun aSongThatWillNotLoadIsLeftForTheNextOverAWifiOfTheWatchsOwn() {
         val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
         val wifi = connectivity.allNetworks.first()
-        shadowOf(connectivity).setNetworkCapabilities(wifi, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
+        val itCarries = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
             shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
             shadowOf(it).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        })
+        }
         shadowOf(connectivity).setActiveNetworkInfo(null)
         assertEquals(null, connectivity.activeNetwork)
         playTheList(at = "b")
-        settle { app.standalone.network.route.value == Route.WIFI }
-        assertEquals("asked for again", 1, loadsAfterAFailure())
-
-        shadowOf(connectivity).networkCallbacks.toList().forEach { it.onLost(wifi) }
         assertEquals(Route.NONE, app.standalone.network.route.value)
-        assertEquals("nobody to ask", 0, loadsAfterAFailure())
-    }
+        fun doesNotCome() = listOf("loading", "unavailable").forEach { NativeBridgeShadow.events!!.onEvent(it, "spotify:track:b", 0L) }
+        repeat(2) { doesNotCome(); settle() }
+        assertEquals("nobody to have it from", "b", song())
 
-    /** The song in front does not come, and five seconds go by. */
-    private fun loadsAfterAFailure(): Int {
-        local.setPlaying(true)
-        settle { shown?.isPlaying == true }
-        val before = NativeBridgeShadow.loads.size
-        checkNotNull(NativeBridgeShadow.events).onEvent("unavailable", "spotify:track:${song()}", 0L)
-        repeat(50) { main.idleFor(Duration.ofMillis(100)) }
-        return NativeBridgeShadow.loads.size - before
+        shadowOf(connectivity).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(wifi, itCarries) }
+        assertEquals(Route.WIFI, app.standalone.network.route.value)
+        assertEquals("Android still has none of its own", null, connectivity.activeNetwork)
+        doesNotCome()
+        settle()
+        assertEquals("the next one", "c", song())
     }
 }
