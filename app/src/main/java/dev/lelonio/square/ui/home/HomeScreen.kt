@@ -41,7 +41,6 @@ import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -70,7 +69,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -129,6 +127,16 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.IntSize
 import dev.lelonio.square.ui.components.CoverWords
 import dev.lelonio.square.ui.components.rememberSoftCover
+import dev.lelonio.square.ui.components.PageFailure
+import dev.lelonio.square.ui.components.Round
+import dev.lelonio.square.ui.components.SectionBottom
+import dev.lelonio.square.ui.components.SectionTop
+import dev.lelonio.square.ui.components.Shelf
+import dev.lelonio.square.ui.components.ShelfSpacing
+import dev.lelonio.square.ui.components.ShelfTile
+import dev.lelonio.square.ui.components.TileGap
+import dev.lelonio.square.ui.components.TileShape
+import dev.lelonio.square.ui.components.TileSize
 
 /**
  * What the feed is showing.
@@ -162,22 +170,6 @@ private enum class Feed(@StringRes val label: Int) {
  * material as the bars and the player: no Material containers, no elevation, no
  * accent-filled buttons.
  */
-/**
- * What the header is seated on: the darkest point of the wash under it.
- *
- * Named because two places have to agree on it — the header's own gradient, and
- * the strip an overscroll opens above the page, which is filled with this so the
- * two meet without a seam.
- */
-private val HEADER_SEAT_DARK = Color.Black.copy(alpha = 0.45f)
-
-/** The same seat, on the other side: the page's own veil is white there. */
-private val HEADER_SEAT_LIGHT = Color.White.copy(alpha = 0.72f)
-
-private val headerSeat: Color
-    @Composable get() =
-        if (dev.lelonio.square.ui.theme.LocalLightTheme.current) HEADER_SEAT_LIGHT else HEADER_SEAT_DARK
-
 /**
  * How long the filter dissolve takes.
  *
@@ -272,26 +264,9 @@ fun HomeScreen(
             GlassAction(stringResource(R.string.settings), onOpenSettings)
         }
 
-        is MainViewModel.UiState.Failed -> Centered {
-            // The error's own sentence, centred and quiet, as it was: not a
-            // bold heading flush left (see the signed-out page above).
-            Text(
-                state.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkDim,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp),
-            )
-            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
-            else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
-            // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
-            // no way back in. The settings have it, with a question first (F-14, G1-06).
-            FluidButton(
-                text = stringResource(R.string.settings),
-                onClick = onOpenSettings,
-                style = FluidButtonStyle.Plain,
-            )
-        }
+        // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and no way back in.
+        // The settings have it, with a question first (F-14, G1-06).
+        is MainViewModel.UiState.Failed -> Centered { PageFailure(state.message, signedIn, onRetry, onLogIn, onOpenSettings) }
 
         is MainViewModel.UiState.Ready -> {
             // Saved rather than remembered, like the scroll position below it:
@@ -429,35 +404,6 @@ fun HomeScreen(
             val overscroll = rememberFluidEdgeOverscroll()
 
             Box(Modifier.fillMaxSize()) {
-                // The strip a pull opens above the page, filled to match it.
-                //
-                // The header carries its own seating — a wash of black fading
-                // down into nothing, so it sits on the page rather than floating
-                // over whatever has scrolled under it — and the header is the
-                // first item *in* the list. `fluidOverscrollContent` translates
-                // the list, so that wash travels with it, and a pull uncovers a
-                // strip of unwashed backdrop with a hard edge along the top of
-                // the header. Caught by holding the gesture rather than flinging
-                // it: `input swipe` lets go, and the strip is only there while
-                // the finger is down.
-                //
-                // Nothing the list draws can reach up there — the translation
-                // moves its clip along with everything else — so the strip is
-                // filled here, outside the layer that travels, which is exactly
-                // where the engine's `fluidOverscrollContent` says an opaque
-                // background belongs. Zero-height at rest, so nothing is drawn
-                // twice.
-                val seat = headerSeat
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val band = overscroll.offsetPx
-                    if (band > 0f) {
-                        drawRect(
-                            color = seat,
-                            size = androidx.compose.ui.geometry.Size(size.width, band),
-                        )
-                    }
-                }
-
                 AnimatedContent(
                     targetState = filter,
                     transitionSpec = {
@@ -893,47 +839,39 @@ private fun HomeTopBar(
             LockupHeight * DockedLockupScale) / 2).toPx()
     }
 
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(height + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.GlassFadeTail)
-            .onGloballyPositioned { barLeftPx = it.positionInWindow().x },
-    ) {
-        Box(Modifier.fillMaxSize().glassBackdropSource(strip)) {
-        Box(
+    // A dead zone first: a bar that frosts on the first pixel of a scroll frosts on a touch that was going nowhere.
+    val strength: () -> Float = {
+        val p = ((collapse() - 0.16f) / 0.84f).coerceIn(0f, 1f)
+        p * p * (3f - 2f * p)
+    }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { barLeftPx = it.positionInWindow().x }) {
+        // What goes by under the bar: out of focus, and into the page's ground towards the top. The engine's own, with
+        // the engine's own measures, so that it is the one of the library, of the history and of the settings (the
+        // reviewer's «Barra in alto»). It was a band of glass with a solid one over it, black by night: the only page
+        // of the app with a lid. The engine's bar cannot draw it here, since it would draw it over the mark.
+        if (dev.antigravity.fluidengine.ui.fluid.fluidScrollEdgeAvailable()) {
+            dev.antigravity.fluidengine.ui.fluid.FluidScrollEdge(
+                backdrop = backdrop,
+                edge = dev.antigravity.fluidengine.ui.fluid.FluidScrollEdgeSide.Top,
+                height = height,
+                exports = strip,
+                intensity = strength,
+                modifier = Modifier.clockGround(statusBar, strength),
+            )
+        } else Box(
+            // Below Android 13, and with the glass as it was before, the band every other bar has there.
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(height + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.GlassFadeTail)
+                .glassBackdropSource(strip)
                 .glassSurface(
                     state = backdrop,
-                    // The page tint and not the family's, like the other two collapsing
-                    // bars. This was the one that still named `barTint()` by hand, and it is
-                    // the bar with the strongest case for not doing that: it sits at the top
-                    // of the home page, which is where the backdrop's veil is thinnest and the
-                    // cover behind it brightest.
                     tint = dev.lelonio.square.ui.theme.pageBarTint(),
                     edge = dev.antigravity.fluidengine.ui.fluid.GlassEdge.None,
                     falloff = dev.antigravity.fluidengine.ui.fluid.GlassFalloff.FadeDown,
-                    // A dead zone first: a bar that frosts on the first pixel of
-                    // a scroll frosts on a touch that was going nowhere.
-                    intensity = {
-                        val p = ((collapse() - 0.16f) / 0.84f).coerceIn(0f, 1f)
-                        p * p * (3f - 2f * p)
-                    },
+                    intensity = strength,
                 ),
         )
-        // A collapsed title needs a clear strip even on the most transparent
-        // glass setting. Keep the page colours and fade out below the title.
-        val floor = dev.lelonio.square.ui.theme.pageFloor
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val strength = ((collapse() - 0.45f) / 0.55f).coerceIn(0f, 1f)
-            if (strength > 0f) drawRect(
-                brush = Brush.verticalGradient(
-                    0f to floor, 0.76f to floor.copy(alpha = 0.94f), 1f to Color.Transparent,
-                ),
-                alpha = strength,
-            )
-        }
-        }
         // Measured so the docked pose can be centred on the page rather than on
         // a guess at how wide the mark is.
         var lockupWidthPx by remember { mutableFloatStateOf(0f) }
@@ -1005,6 +943,29 @@ private fun HomeTopBar(
     }
 }
 
+/**
+ * The page's ground under the clock, gone by the middle of the bar's buttons: what the engine's bars add to that edge,
+ * and keep to themselves (`fluidStatusBarFade`).
+ */
+@Composable
+private fun Modifier.clockGround(statusBar: Dp, strength: () -> Float): Modifier {
+    if (statusBar <= 0.dp) return this
+    val ground = dev.lelonio.square.ui.theme.pageFloor
+    return drawWithCache {
+        val end = (statusBar + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.ControlRowHeight / 2).toPx()
+        val fade = Brush.verticalGradient(
+            0f to ground, 0.25f to ground.copy(alpha = 0.844f), 0.5f to ground.copy(alpha = 0.5f),
+            0.75f to ground.copy(alpha = 0.156f), 1f to ground.copy(alpha = 0f),
+            startY = statusBar.toPx(), endY = end,
+        )
+        onDrawWithContent {
+            drawContent()
+            val alpha = strength()
+            if (alpha > 0f) drawRect(fade, size = androidx.compose.ui.geometry.Size(size.width, end), alpha = alpha)
+        }
+    }
+}
+
 /** How much smaller the mark is once it has docked in the bar. */
 private const val DockedLockupScale = 0.62f
 
@@ -1065,14 +1026,6 @@ private fun Header(
     Column(
         modifier
             .fillMaxWidth()
-            // Seats the header on the page instead of leaving it floating over
-            // whatever the list has scrolled underneath it.
-            .background(
-                Brush.verticalGradient(
-                    0f to headerSeat,
-                    1f to Color.Transparent,
-                ),
-            )
             .padding(top = topPadding),
     ) {
         Row(
@@ -1228,7 +1181,9 @@ internal fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidConte
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize().drawWithContent {
                     drawContent()
-                    drawRect(words.value.film)
+                    val laid = words.value
+                    if (laid.calm.alpha > 0f) drawRect(laid.calm)
+                    if (laid.film.alpha > 0f) drawRect(laid.film)
                 },
             )
         }
@@ -1328,7 +1283,7 @@ private fun ArtistCell(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .softShadow(CircleShape, elevation = 14.dp),
-            corner = 200.dp,
+            corner = Round,
             decodeSize = 160.dp,
         )
         Text(
@@ -1342,61 +1297,16 @@ private fun ArtistCell(
     }
 }
 
-/**
- * A tile of a shelf: a cover, a name and who it is by. One size for all of them (S5, Alessio's choice): a song was
- * 128 and a playlist 152, a shelf apart on the same page, with another corner and another shadow.
- */
-@Composable
-private fun ShelfTile(
-    title: String,
-    /** Who it is by; null for a name that has the two lines to itself. */
-    line: String?,
-    onClick: () -> Unit,
-    actions: () -> List<FluidContextAction>,
-    cover: @Composable (Modifier) -> Unit,
-) {
-    val large = LocalDensity.current.fontScale >= 1.5f
-    Column(
-        // No clip on the column: it would cut off the artwork's drop shadow,
-        // which spreads wider than the tile itself.
-        Modifier
-            .width(TileSize)
-            .menuTile(onClick, actions = actions),
-    ) {
-        cover(Modifier.size(TileSize).softShadow(TileShape, elevation = 18.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = if (line == null || large) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = TileGap, start = 2.dp, end = 2.dp),
-        )
-        if (line != null) Text(
-            line,
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, end = 2.dp),
-        )
-    }
-}
-
-private val TileSize = 152.dp
-private val TileCorner = 20.dp
-private val TileShape = ContinuousCornerShape(TileCorner)
-private val TileGap = 10.dp
-
 @Composable
 private fun PlaylistTile(playlist: CatalogPlaylist, actions: (CatalogPlaylist) -> List<FluidContextAction>, onClick: () -> Unit) =
-    ShelfTile(playlist.name, line = null, onClick, { actions(playlist) }) { size ->
-        PlaylistCover(playlist = playlist, modifier = size, corner = TileCorner, decodeSize = TileSize)
+    ShelfTile(playlist.name, line = null, onClick, { actions(playlist) }) { size, corner ->
+        PlaylistCover(playlist = playlist, modifier = size, corner = corner, decodeSize = TileSize)
     }
 
 @Composable
 private fun TrackTile(track: CatalogTrack, actions: (CatalogTrack) -> List<FluidContextAction>, onClick: () -> Unit) =
-    ShelfTile(track.name, line = track.artist, onClick, { actions(track) }) { size ->
-        Artwork(url = track.artworkUrl, title = track.name, modifier = size, corner = TileCorner, decodeSize = TileSize)
+    ShelfTile(track.name, line = track.artist, onClick, { actions(track) }) { size, corner ->
+        Artwork(url = track.artworkUrl, title = track.name, modifier = size, corner = corner, decodeSize = TileSize)
     }
 
 /** What a section will be made of. */
@@ -1432,7 +1342,7 @@ internal fun SkeletonSection(breath: SkeletonBreath, kind: SkeletonKind) {
     val end = dev.lelonio.square.ui.theme.LocalPageEndInset.current
     Column(Modifier.testTag("home-skeleton")) {
         // Stands in for the heading.
-        Words(type.headlineLarge, Modifier.padding(start = PageMargin, top = HeadingTop).width(170.dp))
+        Words(type.headlineLarge, Modifier.padding(start = PageMargin, top = SectionTop).width(170.dp))
         when (kind) {
             SkeletonKind.CARD -> SkeletonBlock(
                 breath = breath,
@@ -1456,8 +1366,8 @@ internal fun SkeletonSection(breath: SkeletonBreath, kind: SkeletonKind) {
             SkeletonKind.TILES -> Row(
                 // As many as it takes to reach the edge, and cut by it as the shelf itself is.
                 Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState(), enabled = false)
-                    .padding(start = PageMargin, top = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(start = PageMargin, top = SectionBottom),
+                horizontalArrangement = Arrangement.spacedBy(ShelfSpacing),
             ) {
                 repeat(SKELETON_TILES) {
                     Column(Modifier.width(TileSize)) {
@@ -1562,15 +1472,7 @@ private fun TrackRow(
     actions: (CatalogTrack) -> List<FluidContextAction>,
     onPlay: (Int) -> Unit,
 ) {
-    LazyRow(
-        // The panel's room to the contents, not to the row; see Carousel.
-        contentPadding = PaddingValues(
-            start = PageMargin,
-            end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(top = 14.dp),
-    ) {
+    Shelf(Modifier.padding(top = SectionBottom), end = dev.lelonio.square.ui.theme.LocalPageEndInset.current) {
         itemsIndexed(tracks, key = { _, track -> track.uri }) { index, track ->
             TrackTile(track, actions) { onPlay(index) }
         }
@@ -1580,8 +1482,8 @@ private fun TrackRow(
 /** An album or a playlist in a carousel: square art, name, who it is by. */
 @Composable
 private fun FeedTile(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) =
-    ShelfTile(item.title, line = item.subtitle, onClick, { actions(item) }) { size ->
-        Artwork(url = item.artworkUrl, title = item.title, modifier = size, corner = TileCorner, decodeSize = TileSize)
+    ShelfTile(item.title, line = item.subtitle, onClick, { actions(item) }) { size, corner ->
+        Artwork(url = item.artworkUrl, title = item.title, modifier = size, corner = corner, decodeSize = TileSize)
     }
 
 @Composable
@@ -1590,20 +1492,7 @@ private fun <T> Carousel(
     key: (T) -> Any,
     item: @Composable (T) -> Unit,
 ) {
-    LazyRow(
-        // Full-bleed, and the panel's room handed to the contents instead.
-        // A margin on the row stopped it short of the panel, which left the
-        // glass at the side with the page colour to bend and the last tile of
-        // every shelf parked under it. As content padding the row runs to the
-        // edge of the window, so the panel has a carousel to refract, and the
-        // end of it can still be scrolled out from under the panel.
-        contentPadding = PaddingValues(
-            start = PageMargin,
-            end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(top = 14.dp),
-    ) {
+    Shelf(Modifier.padding(top = SectionBottom), end = dev.lelonio.square.ui.theme.LocalPageEndInset.current) {
         items(items, key = key) { item(it) }
     }
 }
@@ -1616,13 +1505,10 @@ private fun Heading(text: String) {
         style = MaterialTheme.typography.headlineLarge,
         modifier = Modifier
             // Out from under the now-playing panel, as the row it names (B-08).
-            .padding(start = PageMargin, end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = HeadingTop)
+            .padding(start = PageMargin, end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = SectionTop)
             .semantics { heading() },
     )
 }
-
-/** The air over a section of this page. */
-private val HeadingTop = 30.dp
 
 /** A glass pill, for the handful of places that need a button at all. */
 @Composable

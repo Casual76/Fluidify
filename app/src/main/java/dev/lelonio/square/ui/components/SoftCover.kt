@@ -29,28 +29,47 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * What is written on a cover: the ink that is read on it, and the film between the two.
+ * What is written on a cover: the ink that is read on it, and what is laid on the cover for that, which for nearly
+ * every one of them is nothing.
  *
  * The ink first (Alessio, 23/12): dark letters on a light cover and light ones on the rest, and the cover stays what it
- * is. The veil that made white letters readable on every cover turned a white one grey. The film is for the few covers
- * in the very middle, where neither ink reaches 4.5 alone, and it stops at [MostFilm], before it is seen.
+ * is. The veil that made white letters readable on every cover turned a white one grey. Where neither ink reaches 4.5
+ * alone there are two aids, and neither is seen:
+ *
+ * - [film], black or white, for a cover in the very middle. It stops at [MostFilm], before it is one;
+ * - and past that [calm], the cover's own mean colour: a chessboard, or a white moon on a black sky right behind the
+ *   name, has no ink that is read on both. Its colours go towards each other, as if it were further out of focus, and
+ *   the card is as light as it was.
  */
 @Immutable
-internal data class CoverWords(val ink: Color, val film: Color) {
+internal data class CoverWords(val ink: Color, val film: Color, val calm: Color = Color.Transparent) {
+    /** A patch of the cover as it is behind the words. */
+    fun ground(patch: Color): Color = film.compositeOver(calm.compositeOver(patch))
+
     companion object {
         /** Over the dark ground the app draws until a cover is there, and where there is none. */
         val Waiting = CoverWords(DarkInk, Color.Transparent)
 
-        /** Over [patch], the darkest and the lightest there is behind the words. The light ink where the two are even. */
-        fun over(patch: PictureTone): CoverWords {
-            val dark = Oklch.contrast(LightInk, patch.darkest) > Oklch.contrast(DarkInk, patch.lightest)
-            val ink = if (dark) LightInk else DarkInk
-            val film = if (dark) Color.White else Color.Black
-            val worst = patch.worst(dark = !dark)
-            val share = (0..MostFilm).firstOrNull { percent ->
-                Oklch.contrast(ink, film.copy(alpha = percent / 100f).compositeOver(worst)) >= ReadableContrast
-            } ?: MostFilm
-            return CoverWords(ink, film.copy(alpha = share / 100f))
+        /**
+         * Over [patch], the darkest and the lightest there is behind the words, of a cover whose [mean] is that. The
+         * light ink where the two are even.
+         */
+        fun over(patch: PictureTone, mean: Color = patch.darkest): CoverWords {
+            var last = CoverWords(DarkInk, Color.Transparent)
+            for (share in 0..100 step 2) {
+                val calm = mean.copy(alpha = share / 100f)
+                val here = PictureTone(calm.compositeOver(patch.darkest), calm.compositeOver(patch.lightest))
+                val dark = Oklch.contrast(LightInk, here.darkest) > Oklch.contrast(DarkInk, here.lightest)
+                val ink = if (dark) LightInk else DarkInk
+                val film = if (dark) Color.White else Color.Black
+                val worst = here.worst(dark = !dark)
+                val percent = (0..MostFilm).firstOrNull { percent ->
+                    Oklch.contrast(ink, film.copy(alpha = percent / 100f).compositeOver(worst)) >= ReadableContrast
+                }
+                last = CoverWords(ink, film.copy(alpha = (percent ?: MostFilm) / 100f), if (share == 0) Color.Transparent else calm)
+                if (percent != null) break
+            }
+            return last
         }
     }
 }
@@ -66,7 +85,12 @@ private const val MostFilm = 14
  * numbers and never at the picture.
  */
 @Immutable
-internal class SoftCover(val image: ImageBitmap, private val rows: List<PictureTone>) {
+internal class SoftCover(
+    val image: ImageBitmap,
+    private val rows: List<PictureTone>,
+    /** The colour of all of it together. */
+    private val mean: Color,
+) {
     /**
      * The words that stand between [top] and [bottom] of a [card] this cover fills, in its pixels.
      *
@@ -74,12 +98,12 @@ internal class SoftCover(val image: ImageBitmap, private val rows: List<PictureT
      * `ContentScale.Crop` lays it, so on a wide card it is another part of the same cover.
      */
     fun wordsAt(card: IntSize, top: Float, bottom: Float): CoverWords {
-        if (card.width <= 0 || card.height <= 0) return CoverWords.over(rows.reduce(PictureTone::and))
+        if (card.width <= 0 || card.height <= 0) return CoverWords.over(rows.reduce(PictureTone::and), mean)
         val scale = maxOf(card.width / image.width.toFloat(), card.height / image.height.toFloat())
         val hidden = (image.height - card.height / scale) / 2f
         val first = (hidden + top / scale).toInt().coerceIn(0, rows.lastIndex)
         val last = (hidden + bottom / scale).toInt().coerceIn(first, rows.lastIndex)
-        return CoverWords.over(rows.subList(first, last + 1).reduce(PictureTone::and))
+        return CoverWords.over(rows.subList(first, last + 1).reduce(PictureTone::and), mean)
     }
 }
 
@@ -94,7 +118,9 @@ internal fun softCoverOf(bitmap: Bitmap): SoftCover {
         val row = (side until width - side).map { x -> Color(pixels[y * width + x]).copy(alpha = 1f) }
         PictureTone(row.minBy(Oklch::luminance), row.maxBy(Oklch::luminance))
     }
-    return SoftCover(bitmap.asImageBitmap(), rows)
+    fun mean(channel: (Int) -> Int) = (pixels.sumOf { channel(it).toLong() } / pixels.size).toInt()
+    return SoftCover(bitmap.asImageBitmap(), rows,
+        Color(mean(android.graphics.Color::red), mean(android.graphics.Color::green), mean(android.graphics.Color::blue)))
 }
 
 /** Read and written on the main thread only. A card that comes back into sight has its cover, and its ink, at once. */

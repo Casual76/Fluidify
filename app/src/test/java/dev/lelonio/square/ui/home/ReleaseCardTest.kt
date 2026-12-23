@@ -183,6 +183,52 @@ class ReleaseCardTest {
         }
     }
 
+    /**
+     * The covers of the review, 39 of them: plain ones, two halves, a chessboard, a light in the dark, a hole in the
+     * light and twelve of circles at random (P5). With the blur alone eleven were under 4.5.
+     */
+    @Test fun theCoversOfTheReviewAreAllRead() {
+        val size = 480f
+        val covers = linkedMapOf<String, Canvas.() -> Unit>()
+        for (colour in listOf(0xFFFFFF, 0, 0x404040, 0x808080, 0xC0C0C0, 0xE01020, 0xFF7A00, 0xFFE600, 0x9BFF00, 0x00A03C, 0x00696E, 0x00E5FF, 0x0030FF,
+            0x0A1240, 0x6A00D8, 0xFF00C8, 0xFFB0D0, 0x5A3418)) covers["%06x".format(colour)] = { drawColor(colour or (0xFF shl 24)) }
+        fun halves(a: Int, b: Int, over: Boolean) { covers["%06x %06x $over".format(a, b)] = {
+            drawColor(a or (0xFF shl 24))
+            if (over) drawRect(0f, size / 2, size, size, paint(b or (0xFF shl 24))) else drawRect(size / 2, 0f, size, size, paint(b or (0xFF shl 24)))
+        } }
+        halves(0xFFFFFF, 0, true); halves(0, 0xFFFFFF, true); halves(0, 0xFFFFFF, false); halves(0xFFE600, 0x0A1240, true); halves(0x0A1240, 0xFFE600, true); halves(0x00E5FF, 0, false)
+        covers["a chessboard"] = { for (x in 0..3) for (y in 0..3) drawRect(x * 120f, y * 120f, x * 120f + 120, y * 120f + 120, paint(if ((x + y) % 2 == 0) -1 else 0xFF shl 24)) }
+        for ((name, inner, outer) in listOf(Triple("a light", -1, 0xFF shl 24), Triple("a hole", 0xFF shl 24, -1))) covers[name] = {
+            drawColor(outer)
+            drawPaint(Paint().apply { shader = android.graphics.RadialGradient(240f, 330f, 200f, inner, outer, android.graphics.Shader.TileMode.CLAMP) })
+        }
+        val random = java.util.Random(7)
+        for (index in 1..12) {
+            val circles = List(26) { Triple(random.nextFloat() * size, random.nextFloat() * size, 30 + random.nextFloat() * 130) to (random.nextInt(0x1000000) or (0xFF shl 24)) }
+            covers["circles $index"] = { drawColor(circles[0].second); for ((at, colour) in circles) drawCircle(at.first, at.second, at.third, paint(colour)) }
+        }
+        assertEquals(39, covers.size)
+        // The card of a phone, and where its words are when the name takes one line and when it takes two.
+        val card = androidx.compose.ui.unit.IntSize(372, 327)
+        for ((name, draw) in covers) {
+            val whole = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888).also { Canvas(it).draw() }
+            val small = Bitmap.createScaledBitmap(whole, dev.lelonio.square.ui.components.CoverBlurSide, dev.lelonio.square.ui.components.CoverBlurSide, true)
+            val soft = runBlocking { dev.lelonio.square.ui.components.CoverBlur.transform(small, coil.size.Size.ORIGINAL) }
+            val behind = dev.lelonio.square.ui.components.softCoverOf(soft)
+            for (bottom in listOf(307f, 343f)) {
+                val height = card.height + if (bottom > 310f) 36 else 0
+                val words = behind.wordsAt(androidx.compose.ui.unit.IntSize(card.width, height), 248f, bottom)
+                assertTrue("$name: ${words.film}", words.film.alpha <= 0.145f)
+                val scale = 372f / soft.width
+                val hidden = (soft.height - height / scale) / 2f
+                val worst = ((hidden + 248 / scale).toInt()..(hidden + bottom / scale).toInt().coerceAtMost(soft.height - 1)).minOf { y ->
+                    (soft.width / 8 until soft.width * 7 / 8).minOf { x -> Oklch.contrast(words.ink, words.ground(Color(soft.getPixel(x, y)).copy(alpha = 1f))) }
+                }
+                assertTrue("$name: $worst:1", worst >= 4.5f)
+            }
+        }
+    }
+
     /** Never the ink of one ground on the other: neither before a light cover is there, nor in the frame it comes in. */
     @Test fun aCoverThatComesLateChangesTheWordsOnceAndWithIt() {
         load(late = true)
