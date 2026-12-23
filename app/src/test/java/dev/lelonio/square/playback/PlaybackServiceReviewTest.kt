@@ -4658,6 +4658,77 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 6 true 0"), handback)
     }
 
+    /** Found by the sequences (23/12): music sent here that has not come yet is waited for with the headphones on, and not without. */
+    @Test fun headphonesTakenOffWhileAPcsSongIsWaitedForAreAPause() {
+        playingOnLibrespot()
+        // The PC had the music, and nothing of this phone holds the output any more.
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idle()
+        assertTrue(local.playWhenReady)
+        handback.clear()
+        RuntimeEnvironment.getApplication().sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(5))
+        assertEquals("it starts from the loudspeaker", emptyList<String>(), handback)
+    }
+
+    /** The same sequence, by the other road: its list is there while the engine, that says so once, is still trying. */
+    @Test fun aPcsSongPausedWhileItLoadsHasItsButtonWhenItsListIsThere() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.togglePlay()
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse(local.playWhenReady)
+        local.togglePlay()
+        main.idle()
+        assertTrue("the button does nothing", local.playWhenReady)
+        assertFalse("music that is not there", local.isPlaying)
+        local.togglePlay()
+        main.idle()
+        assertFalse(local.playWhenReady)
+    }
+
+    /**
+     * Found by the sequences (23/12): the engine gave up on a PC's song, paused here, and a Next pressed before its list
+     * came took the memory of that away. With the list there, Play was a bare one, that the engine lets go by.
+     */
+    @Test fun aSongGivenUpOnIsAskedForByPlayWhateverWasPressedMeanwhile() {
+        for (nextFirst in listOf(true, false)) {
+            playingOnLibrespot()
+            aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+            local.togglePlay()
+            main.idle()
+            if (nextFirst) local.seekToNextMediaItem()
+            main.idle()
+            local.onEvent("unavailable", theirs.uri, 0L)
+            main.idle()
+            if (!nextFirst) local.seekToNextMediaItem()
+            main.idleFor(Duration.ofSeconds(9))
+            // The session is back, and the engine is still on that song with nothing of it.
+            local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+            main.idle()
+            read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+            pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+            assertFalse(local.playWhenReady)
+            handback.clear()
+            local.togglePlay()
+            main.idle()
+            assertEquals("nextFirst=$nextFirst: the button does nothing", listOf("load 1 true 0"), handback)
+            release()
+            reads.clear()
+            setup()
+        }
+    }
+
     /** Still trying, the engine says that it loads the song again: that is no answer to the pause of it. */
     @Test fun aSongThatIsLoadedAgainStaysPaused() {
         playingOnLibrespot()
@@ -6400,6 +6471,7 @@ class PlaybackServiceReviewTest {
     @Test fun pcAndLibrespot448() = pcAndLibrespot(448)
     @Test fun pcAndLibrespot2559() = pcAndLibrespot(2_559)
     @Test fun pcAndLibrespot3649() = pcAndLibrespot(3_649)
+    @Test fun pcAndLibrespot60009() = pcAndLibrespot(60_009)
     @Test fun anotherPcAndLibrespotSequence() = pcAndLibrespot(java.lang.Long.getLong("sequence", 1L))
 
     /** These fell before L-1 was put right: a button on Pause for good, with a word of a wait and without, and silence. */

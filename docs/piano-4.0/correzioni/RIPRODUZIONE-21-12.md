@@ -2,7 +2,7 @@
 
 Parte da [R.md](../revisioni/APP-21-12/R.md) e dalle [decisioni di Alessio](../revisioni/APP-21-12/DECISIONI.md). Ramo `t3/fluidify-riproduzione-21-12`. Tutto provato sulla VM: **nessun telefono, nessun APK installato**. Quello che resta da vedere sul telefono è in fondo, in ordine.
 
-Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Soloist, notifica, video e comandi; B-1…B-15 su motore, volume, download e ascolti). Sono corretti tutti, uno o pochi per commit: sono nella sezione [Dopo le due revisioni](#dopo-le-due-revisioni-2212). Gli stessi revisori hanno poi ricontrollato tutto e trovato altri 24 punti (C-1…C-10 e A2-1…A2-14): sono in [Dopo il ricontrollo](#dopo-il-ricontrollo-2212), corretti tutti meno uno, C-9, che resta fra i limiti. Il controllo finale ne ha trovati altri nove (D-1…D-9), di cui sette da correggere: sono in [Dopo il controllo finale](#dopo-il-controllo-finale-2212), con le sequenze a caso. La quarta revisione, E-1…E-10, è in [Dopo la quarta revisione](#dopo-la-quarta-revisione-2212): corretti tutti. Le tabelle qui sotto dicono già com'è adesso.
+Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Soloist, notifica, video e comandi; B-1…B-15 su motore, volume, download e ascolti). Sono corretti tutti, uno o pochi per commit: sono nella sezione [Dopo le due revisioni](#dopo-le-due-revisioni-2212). Gli stessi revisori hanno poi ricontrollato tutto e trovato altri 24 punti (C-1…C-10 e A2-1…A2-14): sono in [Dopo il ricontrollo](#dopo-il-ricontrollo-2212), corretti tutti meno uno, C-9, che resta fra i limiti. Il controllo finale ne ha trovati altri nove (D-1…D-9), di cui sette da correggere: sono in [Dopo il controllo finale](#dopo-il-controllo-finale-2212), con le sequenze a caso. La quarta revisione, E-1…E-10, è in [Dopo la quarta revisione](#dopo-la-quarta-revisione-2212): corretti tutti. Dopo l'unione, la [sequenza 60009](#dopo-lunione-la-sequenza-60009-2312) e la [coda con Soloist](#la-coda-con-soloist-2312), con C-1. Le tabelle qui sotto dicono già com'è adesso.
 
 ## Uscire di casa con Soloist
 
@@ -429,7 +429,70 @@ Si controlla che il tasto dica quello che si sente o si aspetta, che un tocco fa
 | **10001–12400, codice finale** | **0 su 2400** |
 | Le sequenze di prima, numeri nuovi, codice finale: 600 solo integrato, 300 con Soloist, 200 con Soloist e un PC | **0** |
 
-Nel progetto ne restano 13 fisse, altri 40 secondi circa.
+Nel progetto ne restano 14 fisse, altri 40 secondi circa.
+
+### Dopo l'unione: la sequenza 60009 (23/12)
+
+L'ha trovata l'autore della coerenza, con numeri nuovi: un PC avvia qui un brano che non si carica, e dopo una Pausa **Play non fa niente**. Cadeva per due strade, secondo chi arrivava prima. Le 3.000 sequenze rifatte dopo hanno trovato il terzo punto.
+
+| Che cosa succedeva | Adesso | Prova |
+|---|---|---|
+| Il motore rinuncia al brano, si preme Avanti, poi arriva la sua lista. L'Avanti faceva dimenticare la rinuncia, e Play era un semplice «suona», che lì il motore lascia cadere | Il lettore ricorda su quale brano il motore si è fermato, e Play lo richiede (`gaveUpOn`) | `aSongGivenUpOnIsAskedForByPlay…`, `pcAndLibrespot60009` |
+| La lista arriva mentre il motore sta ancora provando. In pausa il brano contava come pronto, e il tasto restava su Play | Resta «carica» finché il motore non dice altro | `aPcsSongPausedWhileItLoads…` |
+| **Cuffie tolte mentre si aspetta quel brano:** non le sentiva nessuno, e al ritorno della rete la musica sarebbe partita dall'altoparlante (61026) | È una pausa. L'audio si prende quando si comincia ad aspettare, non solo quando suona | `headphonesTakenOffWhileAPcsSong…` |
+
+Le tre correzioni sono in `LibrespotPlayer`, quindi valgono anche sull'orologio. Tutte e tre le prove le ho viste cadere prima.
+
+| Sequenze con un PC, numeri mai usati | Esito |
+|---|---|
+| 60.001–63.000, sul codice con le prime due correzioni | 1 caduta: la 61026, cioè la terza riga qui sopra |
+| 63.001–66.000, con tutte e tre | 3.000, 0 cadute |
+| 110.001–113.000, sul codice unito alla coerenza | 3.000, 0 cadute. Più 700 con Soloist di mezzo (400 e 300), 0 cadute |
+
+### La coda con Soloist (23/12)
+
+**C-1, dal revisore della coerenza:** con una playlist in pausa, appena toccata o con Soloist che si ricollega, un brano aggiunto compariva due volte e, finito, **ricominciava per sempre**. Soloist lo riceveva, ma il controllo della coda continuava a crederlo da mandare, perché Soloist gli dà un nome suo. Ora il controllo ricorda che cosa ha già dato. Sei prove su sette cadevano prima.
+
+Poi ho messo la coda nelle sequenze a caso: aggiunte, rimozioni, «Annulla», spostamenti, Avanti, brani che finiscono, Casuale, pause, canale che cade, riavvii, liste nuove dall'app e da un PC. Alla fine si ascolta tutto fino in fondo. Si controlla che ogni brano aggiunto si senta **una volta, al suo posto**, che poi la lista vada avanti, che schermo e suono dicano lo stesso brano e che non ci siano doppioni.
+
+Con il solo C-1 corretto ne cadevano 49 su 600. Qui i difetti trovati e corretti, ognuno con la sua prova:
+
+| Che cosa succedeva | Adesso | Prova |
+|---|---|---|
+| Aggiungi un brano e metti subito in pausa: non arrivava mai a Soloist | Una pausa non annulla più quello che è stato chiesto alla lista | `aSongAddedJustBeforeAPauseIsHeard` |
+| **Soloist si riavvia:** i brani in coda sparivano, presi per già sentiti | Il nuovo Soloist li riceve | `songsAddedAreStillThereWhenSoloistStartsOver…`, `aSongAddedAsSoloistEnds…` |
+| Il brano finisce prima che Soloist riceva quelli aggiunti: persi | Restano, e vengono dopo quello che è partito | `songsAddedAreHeardWhenTheFirstSongEnds…` |
+| Aggiunti uno alla volta mentre si ricollega: ordine scambiato, o uno perso | Vanno tutti insieme, nel loro ordine | `songsAddedOneByOneAroundAReconnection…` |
+| Tolto subito dopo averlo aggiunto: si sentiva lo stesso | Il controllo aspetta che compaia, e lo toglie | `aSongTakenOutJustAfterItWasAdded…` |
+| Avanti su un brano in coda mentre si ricollega, su una lista di un PC, o su una lista non ancora partita: si sentiva due volte | Una | `aSongQueuedOnAPcsList…`, `aSongQueuedAndSteppedOver…` |
+| Lista di un PC: oltre dieci brani non si vedevano | Si vedono tutti | `everySongAddedToAPcsListIsShown`, `everySongAddedIsShownWhenAPcTakesOver` |
+| Lista di un PC: l'ordine nuovo del Casuale non arrivava, se si metteva in pausa subito dopo | Arriva | `theNewOrderOfAPcsList…` |
+| Lista di un PC in casuale, presa dal telefono: i brani già sentiti c'erano due volte | Una | `aPcsShuffledListTakenOver…` |
+| Un PC cambia lista un attimo dopo uno spostamento fatto qui: il nostro ordine copriva il suo | Vale il suo | `theOrderOfAPcsListIsNotUndone` |
+| Un brano messo davanti a quello appena iniziato, o spostato subito dopo Casuale: finiva in fondo | Viene dopo, o resta fra quelli in coda | `aSongMovedInFrontOf…`, `aSongMovedJustAfterAShuffle…` |
+| Un brano tolto qui un attimo prima che un PC prendesse il posto: tornava, se poi si premeva Avanti con il canale caduto | Non torna | `aSongTakenOutJustBeforeAPc…` |
+| Casuale subito dopo Avanti: i brani prima di quello scelto contavano come sentiti, e la lista poteva finire lì | Quello scelto resta il prossimo, gli altri ci sono tutti | `aShuffleJustAfterANextLosesNoSong` |
+
+**Dove:** `SoloistPlayer`, `SoloistQueue`, `SoloistQueuePlan`. Il punto comune è un elenco solo dei brani dati a Soloist (`handed`), che resta quando un controllo della coda ne sostituisce un altro. Prima lo sapeva solo il controllo che li aveva mandati.
+
+**«Aggiunto, tolto, rimesso» (C-3)** era già corretto nella coerenza con un suo conto (`unseen`). Unendo, i due conti erano lo stesso: ne resta uno. `aSongAddedTakenOutAndPutBackInAHurryIsStillHeard` passa anche senza ritardi (`0L`). Un brano tolto e rimesso dopo un riavvio di Soloist si perdeva ancora: corretto (`aSongTakenOutAndPutBackAfter…`).
+
+| Sequenze sulla coda di Soloist, numeri mai usati | Esito |
+|---|---|
+| 60.001–66.000, sul codice unito alla coerenza | 6.000, 1 caduta: viene dal primo dei limiti qui sotto, e la prova ora ne tiene conto |
+| 80.001–84.000 e 90.001–95.000, con «Annulla» | 9.000, 4 cadute: tre controlli miei troppo severi e un difetto vero, corretto (tolto e rimesso dopo un riavvio di Soloist: non si sentiva) |
+| 100.001–106.000, con «Annulla» | 6.000, 1 caduta: un difetto vero, corretto (`aSongTakenOutJustBeforeAPc…`) |
+| **120.001–125.000, con «Annulla», sul codice finale** | **5.000, 0 cadute** |
+
+Nel progetto ne restano 83 fisse, circa un minuto: 40 con «Annulla», e 43 che cadevano prima.
+
+**Limiti, tutti rari:**
+
+- Un brano tolto un paio di secondi prima che tocchi a lui può partire lo stesso: Spotify riceve la rimozione in ritardo.
+- Un brano *della playlist* (non aggiunto) tolto mentre la playlist sta partendo ritorna, sullo schermo e nel suono. E se lo rimetti con «Annulla», un Casuale può riportare anche l'originale: due volte. È la playlist di Spotify, che rifà il suo ordine.
+- Un brano aggiunto alla lista di un PC non si vede in una lista scelta dopo dal telefono, finché quella non parte. C'è, e si sente.
+- Un brano aggiunto un secondo prima che un PC cambi lista può non entrare.
+- Soloist si chiude da solo mentre c'è la lista di un PC: il primo Play aspetta fino a 30 secondi, poi passa all'integrato. Letto nel codice, non provato.
 
 **Che cosa il banco sa e non segnala**, perché l'app non può saperlo:
 
@@ -535,6 +598,7 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Ripeti uno, con il brano lasciato all'integrato per la rete | — | Al giro dopo torna Soloist | — |
 | Wi-Fi ↔ dati | Si ricollega, la qualità cambia dal brano dopo | DNS nuovi subito, la qualità cambia fra due brani | Sì |
 | Il canale con Soloist si rompe | — | Le scelte aspettano, anche Avanti dalle cuffie, Casuale e Ripeti. Aggiungere vale subito. Togliere e spostare sono spenti. Dopo 15 s Soloist si riavvia, se non suona | — |
+| Brani messi in coda a mano | Vengono dopo quello che suona, una volta | Lo stesso, anche con la lista in pausa, Soloist che si ricollega o si riavvia | Sì |
 | Soloist dice di essere fuori | — | Riavvio, solo con la rete. Senza rete la musica in memoria va avanti. Collegamento dimenticato solo dopo 60 s con la rete | — |
 | Qualità cambiata dalle impostazioni | Dal brano dopo, chiunque sia davanti | Fra due brani | Sì |
 | Ascolti in cronologia, cambiando lettore a metà | Uno | Uno | A Spotify due parziali |
@@ -543,6 +607,7 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 
 Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe `gap:`).
 
+0. **La coda con Soloist, un minuto (C-1).** Una playlist in pausa, aggiungi un brano, Play. Lascialo finire: deve partire la playlist, non lo stesso brano. Poi aggiungine due mentre suona, e cambia la qualità nelle impostazioni, che riavvia Soloist fra un brano e l'altro: devono sentirsi tutti e due, una volta. Infine una lista mandata dal PC: aggiungi un album lungo, si deve vedere tutto.
 1. **Volume, per primo e con cautela (B-2, C-1).** App aperta con l'altoparlante alto, poi cuffie con il volume basso, poi Play: il volume delle cuffie non deve cambiare. Una volta con l'integrato, una con Soloist, meglio con cuffie USB-C; con Soloist anche senza pausa, aspettando il cambio di brano. Ripeti cambiando rete a metà brano. Poi il volume dal PC: deve muoversi il cursore del telefono.
 2. **Pausa e Play senza rete (A2-1).** Soloist, brano non scaricato appena cominciato, modalità aereo, pausa, Play: deve ripartire subito. Poi AirPods tolte e rimesse, poi una sveglia. Se non riparte serve il registro: con `signed_in=no` l'app manda ancora i comandi, ma non so se Soloist li accetta.
 3. **Uscita vera, la prova più importante (D-1)**, a piedi, Wi-Fi e dati accesi, Soloist lossless: una volta con un brano scaricato, una no. Segna i secondi di silenzio (A-3). Con la copia ne aspetto 2,5 circa.
@@ -583,6 +648,17 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Corse
 
 Dalla coda condivisa della VM, Java 21. Nessuna prova saltata.
+
+### Dopo l'unione, e la coda con Soloist (23/12)
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fy-ri2112-lettore13` | `:app` riproduzione e `:wear`, con le tre correzioni della 60009 | 983 prove, tutte passate |
+| `fy-ri2112-finale14` | Le stesse più widget e `:soloist`, prima della coerenza e delle ultime correzioni della coda | 1373 prove, tutte passate |
+| `fy-ri2112-unione15` | Subito dopo l'unione: coda di Soloist, «Annulla», coerenza della riproduzione | 308 prove, tutte passate |
+| `fy-ri2112-finale16` | **Sul codice finale:** `:app` riproduzione, widget, ponte dell'orologio e AirPods con la riproduzione, tutto `:soloist`, `:wear` riproduzione | **1519 prove, tutte passate** |
+
+**Viste cadere sul codice di prima** quasi tutte le prove di `SoloistQueueSequencesTest`. Passavano già `songsAddedWhileItReconnects…` e `aSongTakenOutAndAddedAgain…`: la seconda l'aveva corretta la coerenza (C-3), e prima di quella cadeva.
 
 ### Dopo la quarta revisione (23/12)
 
