@@ -217,7 +217,7 @@ Corsa completa sul codice di `afadea4a`, dopo l'unione con `t3/fluidify-4` (`e08
 | | `:wear-protocol` | superata | 100 in 15 classi |
 | | `:core` | superata | 70 in 18 classi |
 | `fy-te2112-f-soloist-b` | `:app` con `-Pfluidify.soloist=true`, tutto tranne `ui`, e il controllo del manifest | superata | 2696 in 267 classi |
-| `fy-te2112-f-soloist-a` | `:app` con Soloist, pacchetto `ui` | in coda | |
+| `fy-te2112-f-soloist-a` | `:app` con Soloist, pacchetto `ui` | non eseguita: coda troppo lunga, tolta; la copre la serie completa finale | |
 
 Nelle corse finite nessuna fallita e nessuna saltata. La prima corsa con Soloist, intera, è stata fermata dal limite di
 due ore del comando dopo 97 minuti di coda: non è un fallimento delle prove, e per questo è divisa in due.
