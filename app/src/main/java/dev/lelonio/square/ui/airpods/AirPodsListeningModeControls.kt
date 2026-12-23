@@ -113,7 +113,7 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
                 if (!state.controlsReady) status()
                 AirPodsBatteryView(state, pictureMax = pictures)
             }
-            if (state.modes.isNotEmpty()) QuickModes(state, dispatch, Modifier.weight(if (large) 3f else 1.6f), tight = true)
+            if (state.modes.isNotEmpty()) QuickModes(state, dispatch, Modifier.weight(if (large) 2.3f else 1.6f), tight = true)
         } else if (state.modes.isNotEmpty()) QuickModes(state, dispatch)
         val conversation = AirPodsProperties.spec(CommandProperty.CONVERSATION)
         if (conversation != null && state.identity?.let(conversation::candidate) == true) {

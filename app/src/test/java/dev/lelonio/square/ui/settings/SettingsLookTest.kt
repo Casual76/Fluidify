@@ -394,6 +394,12 @@ class SettingsLookTest {
                 assertEquals("$tag is cut", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
                 layout(node)?.let { assertFalse("$tag has no room", it.hasVisualOverflow) }
             }
+            // «79» without its per cent: the text is one line, and what does not fit is just not there.
+            for (percent in listOf("79%", "23%")) {
+                val text = requireNotNull(layout(compose.onNodeWithText(percent, useUnmergedTree = true).fetchSemanticsNode()))
+                assertFalse("$percent is cut", text.hasVisualOverflow)
+                assertTrue("$percent is cut", text.getLineRight(0) <= text.size.width + 1f && text.getLineEnd(0, visibleEnd = true) == percent.length)
+            }
         }
     }
 
