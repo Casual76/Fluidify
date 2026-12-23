@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,27 +23,36 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.lelonio.square.playback.NetworkWait
-import dev.lelonio.square.playback.words
 
 /**
- * What the music is waited for, in words, and null while it is not (B-20).
+ * What the music is waited for, in words, or why it is not any more; null when there is nothing to say (B-20).
  *
  * The same the notification says, from the same place. The wheel round Play turns for a song that takes two seconds and
  * for one that has been waiting for a network since the station: this is what tells them apart.
  */
 @Composable
-internal fun waitWords(): String? {
-    val missing by NetworkWait.missing.collectAsStateWithLifecycle()
-    return missing?.let { stringResource(it.words) }
+internal fun waitWords(): WaitWords? {
+    val line by NetworkWait.line.collectAsStateWithLifecycle()
+    // The line this was opened on, for as long as there has been no other.
+    val found = remember { arrayOf(line) }
+    if (found[0] != line) found[0] = null
+    return line?.let { WaitWords(stringResource(it.words), comes = !it.over || found[0] == null) }
 }
 
-/** Said by itself when it comes: nobody asked for this silence. */
-internal fun Modifier.saidByItself(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
+/**
+ * @param comes to be said by itself. Not how a wait has ended to whoever opens a player on it afterwards: it may be there
+ *   for hours, and was said when it came. It is read like everything else.
+ */
+@Immutable
+internal data class WaitWords(val text: String, private val comes: Boolean) {
+    /** Said by itself when it comes: nobody asked for this silence. */
+    fun said(): Modifier = if (comes) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+}
 
 /**
  * The words of the wait on the line of the two times, between them: it is empty all the way across, the times stand
- * still for the same reason, and nothing has to move to make room. With letters so large that the three do not fit, the
- * words go under them, on a line that is there only for as long as they are.
+ * still for the same reason, or for the pause it ended in, and nothing has to move to make room. With letters so large
+ * that the three do not fit, the words go under them, on a line that is there only for as long as they are.
  *
  * @param longest the longer of the two times, which says how much of the line is theirs.
  */
@@ -61,13 +71,13 @@ internal fun WithWaitWords(longest: String, modifier: Modifier = Modifier, bar: 
             {
                 val words = now ?: last.value.takeIf { shown.value > 0f }
                 if (words != null) Text(
-                    words,
+                    words.text,
                     style = style,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = shown.value }.then(if (now != null) Modifier.saidByItself() else Modifier),
+                    modifier = Modifier.graphicsLayer { alpha = shown.value }.then(now?.said() ?: Modifier),
                 )
             },
         ),

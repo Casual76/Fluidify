@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback
 
+import androidx.annotation.StringRes
+import dev.lelonio.square.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,20 @@ object NetworkWait {
         SONG,
     }
 
+    /**
+     * What is said of it, in the same words wherever a player is shown: the notification, the player, the small one and
+     * the widget. What is waited for, and then why it is not any more ([over]), until that song is played.
+     */
+    enum class Line(@StringRes val words: Int, val over: Boolean = false) {
+        NETWORK(R.string.rete_in_attesa),
+        SONG(R.string.rete_brano_riprovo),
+        NETWORK_OVER(R.string.rete_non_tornata, over = true),
+        SONG_OVER(R.string.rete_brano_non_caricato, over = true),
+    }
+
+    /** A wait that ended by its limit ([LIMIT_MS]): the song it left there with Play to press, and what had not come. */
+    internal class Ended(val song: String?, val missing: Missing)
+
     private val _missing = MutableStateFlow<Missing?>(null)
     val missing: StateFlow<Missing?> = _missing.asStateFlow()
 
@@ -31,6 +47,17 @@ object NetworkWait {
 
     /** [missing] is the network. */
     val waiting: StateFlow<Boolean> = _waiting.asStateFlow()
+
+    private val _line = MutableStateFlow<Line?>(null)
+    val line: StateFlow<Line?> = _line.asStateFlow()
+
+    /**
+     * How the last wait ended, for as long as that is what there is to say. Here and not in the service, which goes a few
+     * minutes after it with nobody looking: whoever opens the app an hour later is told as well. Not after a new start of
+     * the app, which has no such thing to remember.
+     */
+    internal var ended: Ended? = null
+        private set
 
     /**
      * For how long music that does not come is still wanted: then the song is
@@ -41,18 +68,23 @@ object NetworkWait {
      */
     const val LIMIT_MS = 15 * 60_000L
 
-    internal fun set(what: Missing?) {
+    internal fun set(what: Missing?, ended: Ended? = null) {
+        this.ended = ended
+        _line.value = lineOf(what, ended)
         _missing.value = what
         _waiting.value = what == Missing.NETWORK
     }
-}
 
-/** What is said of it while it lasts: the same words in the notification, the player, the small one and the widget. */
-internal val NetworkWait.Missing.words: Int
-    get() = when (this) {
-        NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_in_attesa
-        NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_riprovo
+    internal fun lineOf(what: Missing?, ended: Ended?): Line? = when (ended?.missing) {
+        Missing.NETWORK -> Line.NETWORK_OVER
+        Missing.SONG -> Line.SONG_OVER
+        null -> when (what) {
+            Missing.NETWORK -> Line.NETWORK
+            Missing.SONG -> Line.SONG
+            null -> null
+        }
     }
+}
 
 /**
  * What to do about a Soloist that should be heard and is not (R-5, R-6).

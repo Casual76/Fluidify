@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.*
+import dev.lelonio.square.playback.NetworkWait
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -89,6 +90,23 @@ class HiddenPanelExtensionTest {
         row().performSemanticsAction(SemanticsActions.RequestFocus)
         row().performKeyInput { pressKey(Key.Enter) }
         assertEquals(listOf(0), calls)
+    }
+
+    /** The panel of a tablet says what the music is waited for, and why it is not any more, where it says «now playing». */
+    @Test fun itsFirstLineSaysWhatTheMusicWaitsForAndHowThatEnded() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        mount()
+        fun line(id: Int) = compose.onNodeWithText(context.getString(id), useUnmergedTree = true)
+        try {
+            line(dev.lelonio.square.R.string.now_playing).assertExists()
+            compose.runOnIdle { NetworkWait.set(NetworkWait.Missing.NETWORK) }
+            line(dev.lelonio.square.R.string.rete_in_attesa).assertExists()
+            compose.runOnIdle { NetworkWait.set(null, NetworkWait.Ended("track", NetworkWait.Missing.NETWORK)) }
+            line(dev.lelonio.square.R.string.rete_non_tornata).assertExists()
+            line(dev.lelonio.square.R.string.now_playing).assertDoesNotExist()
+        } finally { NetworkWait.set(null) }
+        compose.waitForIdle()
+        line(dev.lelonio.square.R.string.now_playing).assertExists()
     }
 
     @Test fun hidingTheFocusedQueueRemovesItsKeyboardAuthority() {

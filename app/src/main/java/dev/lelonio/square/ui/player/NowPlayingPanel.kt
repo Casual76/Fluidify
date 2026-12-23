@@ -410,13 +410,13 @@ fun NowPlayingPanel(
                             )
                         }
                         Text(
-                            text = playingOn ?: wait ?: stringResource(R.string.now_playing),
+                            text = playingOn ?: wait?.text ?: stringResource(R.string.now_playing),
                             style = MaterialTheme.typography.labelLarge,
                             color = if (playingOn != null) MaterialTheme.colorScheme.primary else InkDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
-                                .then(if (interactive && playingOn == null && wait != null) Modifier.saidByItself() else Modifier),
+                                .then(if (interactive && playingOn == null && wait != null) wait.said() else Modifier),
                         )
                         Icon(
                             PhosphorIcons.Regular.CaretUp,
