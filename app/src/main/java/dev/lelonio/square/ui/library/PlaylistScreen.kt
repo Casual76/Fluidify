@@ -12,8 +12,6 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
 import androidx.annotation.StringRes
@@ -35,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +98,6 @@ import dev.lelonio.square.data.DownloadState
 import dev.lelonio.square.data.OwnerState
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
-import dev.lelonio.square.ui.components.menuTile
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
 import dev.lelonio.square.ui.components.BarEdge
 import dev.lelonio.square.ui.components.BarGroupGap
@@ -118,7 +114,6 @@ import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.readableColor
 import dev.lelonio.square.ui.theme.rememberArtworkColor
-import dev.lelonio.square.ui.theme.softShadow
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import com.adamglin.PhosphorIcons
@@ -148,6 +143,10 @@ import dev.lelonio.square.ui.components.lowWindow
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import dev.lelonio.square.ui.components.Shelf
+import dev.lelonio.square.ui.components.ShelfTile
+import dev.lelonio.square.ui.components.TileSize
+import dev.lelonio.square.ui.components.pageColumn
 
 /** How the track list is ordered. */
 enum class TrackSort(@StringRes val label: Int) {
@@ -443,6 +442,13 @@ fun PlaylistScreen(
     val heroHeight = heroHeight(collapsedHeight)
     val collapseRange = with(density) { (heroHeight - collapsedHeight).toPx() }
     var collapsed by rememberSaveable(state.uri) { mutableFloatStateOf(0f) }
+    // The way it closes is shorter on a phone on its side: turned, the header stays as far closed as it was. Left in
+    // the pixels of the other side it was closed twice over, and the first touch threw the list on by what was too much.
+    var collapsedOver by rememberSaveable(state.uri) { mutableFloatStateOf(collapseRange) }
+    if (collapsedOver != collapseRange) {
+        collapsed = (collapsed / collapsedOver).coerceIn(0f, 1f) * collapseRange
+        collapsedOver = collapseRange
+    }
     val collapseFraction = remember(state.uri, collapseRange) { { (collapsed / collapseRange).coerceIn(0f, 1f) } }
 
     LaunchedEffect(state.uri, searching, state.tracks.isNotEmpty(), state.kind) {
@@ -540,6 +546,9 @@ fun PlaylistScreen(
         }
     }
 
+    // And everything written on it is written for this page, which paints itself: the app's inks and accents are made for
+    // the page of the song that is playing, and that is another cover (A8).
+    dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent, ground = pageColor) {
     // Everything on this screen that is glass refracts *this* page, not the app's.
     //
     // Wrapped around the whole screen rather than around the list: the capsule of actions and the
@@ -690,13 +699,13 @@ fun PlaylistScreen(
             // Two modifiers and one rule between them. The panel is taken off
             // the list, not off the page — the page goes on drawing to the edge
             // of the window, or its veil leaves a bare stripe down one side —
-            // and what is left is then held to the family's reading width and
-            // centred in it. A track row is a title, an artist and a duration,
-            // and on a tablet in landscape the untouched version of it ran a
-            // metre wide with the duration alone at the far end. Below the
-            // reading width, which is every phone, this measures as before.
+            // and what is left is then held to the column of every other page
+            // and centred in it. A track row is a title, an artist and a
+            // duration, and on a tablet in landscape the untouched version of it
+            // ran a metre wide with the duration alone at the far end. On every
+            // phone this measures as before.
                 .padding(end = dev.lelonio.square.ui.theme.LocalPageEndInset.current)
-                .fluidReadingWidth()
+                .pageColumn()
                 // The hero takes the gesture first and closes; only what is
                 // left over reaches the list.
                 .nestedScroll(headerScroll),
@@ -1072,6 +1081,7 @@ fun PlaylistScreen(
 
     }
     }
+    }
 }
 
 /**
@@ -1233,6 +1243,7 @@ private fun DetailHeader(
 ) {
     val density = LocalDensity.current
     val low = lowWindow
+    val quiet = dev.lelonio.square.ui.theme.inkOn(heroGround).let { it.copy(alpha = headerQuietInk(it, heroGround)) }
     val heroPx = with(density) { heroHeight.roundToPx() }
     val collapsedPx = with(density) { collapsedHeight.roundToPx() }
 
@@ -1299,7 +1310,7 @@ private fun DetailHeader(
                     ""
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = dev.lelonio.square.ui.theme.Ink.copy(alpha = HeaderQuietInk),
+                color = quiet,
                 // Under a title in the middle of the page, and its second line was at the left (G1-37).
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp).onPlaced { words.quietTop = it.positionInParent().y },
@@ -1456,7 +1467,7 @@ private fun DetailHeader(
                 Text(
                     description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = HeaderQuietInk),
+                    color = quiet,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1528,6 +1539,7 @@ private fun HeroArt(
     // A playlist without a picture of its own is a mosaic of anybody's: the worst there can be of both.
     val tone = if (artworkUrl == null) dev.lelonio.square.ui.theme.PictureTone(Color.Black, Color.White) else measured
     val ink = dev.lelonio.square.ui.theme.inkOn(pageColor)
+    val quiet = headerQuietInk(ink, pageColor)
     Box(
         Modifier
             .fillMaxWidth()
@@ -1574,7 +1586,7 @@ private fun HeroArt(
             Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    val rise = heroFadeRise(words.on(heroPx, HeaderPadding.toPx()), ink, pageColor, tone)
+                    val rise = heroFadeRise(words.on(heroPx, HeaderPadding.toPx()), ink, pageColor, tone, quiet)
                     // The wash is for the bar's signs and stays where they are, whatever the fade does under it:
                     // gone up with it, on a white sleeve with a long name by night they were at 2.7:1.
                     drawRect(Brush.verticalGradient(0f to wash, HeroFadeAt[0] to Color.Transparent))
@@ -1647,6 +1659,8 @@ internal fun heroFadeRise(
     ink: Color,
     page: Color,
     tone: dev.lelonio.square.ui.theme.PictureTone?,
+    /** How much of the ink the quiet lines are written with. */
+    quiet: Float = HeaderQuietInk,
 ): Float {
     if (words == null || tone == null) return 0f
     // The patch of this cover that fights the ink the most.
@@ -1665,12 +1679,18 @@ internal fun heroFadeRise(
     }
     return (0..100).map { it / 100f }.firstOrNull { rise ->
         val stops = heroFadeAt(rise)
-        reads(words.first, 1f, stops) && reads(words.second, HeaderQuietInk, stops)
+        reads(words.first, 1f, stops) && reads(words.second, quiet, stops)
     } ?: 1f
 }
 
 /** The ink of the header's quiet lines: what the page is, how long it lasts, what it says of itself. */
 private const val HeaderQuietInk = 0.72f
+
+/** And as much more of it as the page itself asks for: on the grey one of a black sleeve, by day, that was at 4.47. */
+@Composable
+private fun headerQuietInk(ink: Color, page: Color): Float = remember(ink, page) {
+    maxOf(HeaderQuietInk, dev.lelonio.square.ui.theme.quietInkOver(ink, listOf(page.copy(alpha = 1f)), dark = ink.luminance() > 0.5f))
+}
 
 /**
  * The header genuinely shrinks: the content keeps its full size and is clipped
@@ -1882,46 +1902,14 @@ private fun AlbumStrip(
     /** Artists are circles everywhere in the app; records stay square. */
     round: Boolean = false,
 ) {
-    val tileShape = if (round) CircleShape else ContinuousCornerShape(14.dp)
     Column {
         SectionTitle(title)
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = PageMargin),
-            modifier = Modifier.padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        Shelf {
             // Once per address: a list read in pages can repeat one (C14).
             items(items = albums.distinctBy { it.uri }, key = { it.uri }) { album ->
-                Column(
-                    Modifier
-                        .width(132.dp)
-                        .menuTile(onClick = { onOpen(album) }) { actions(album) },
-                    horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
-                ) {
-                    Artwork(
-                        url = album.artworkUrl,
-                        title = album.title,
-                        modifier = Modifier
-                            .size(132.dp)
-                            .softShadow(tileShape, elevation = 14.dp),
-                        corner = if (round) 66.dp else 14.dp,
-                        decodeSize = 132.dp,
-                    )
-                    Text(
-                        album.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = if (round) TextAlign.Center else TextAlign.Start,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    if (album.subtitle.isNotBlank()) {
-                        Text(
-                            album.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                ShelfTile(album.title, line = album.subtitle.takeIf { it.isNotBlank() }, onClick = { onOpen(album) },
+                    actions = { actions(album) }, round = round) { size, corner ->
+                    Artwork(url = album.artworkUrl, title = album.title, modifier = size, corner = corner, decodeSize = TileSize)
                 }
             }
         }
@@ -2285,11 +2273,24 @@ private fun FollowPill(following: Boolean, onClick: () -> Unit, modifier: Modifi
  * In the listener's own words for a million: «69,0M» was English in every language (G1-40). The platform's, so that
  * there is none of ours to translate, and it is right not to shorten what a language does not shorten.
  */
-internal fun compactCount(count: Int, locale: java.util.Locale): String =
-    android.icu.text.CompactDecimalFormat.getInstance(locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT).apply {
-        maximumFractionDigits = if (count >= 1_000_000) 1 else 0
+internal fun compactCount(count: Int, locale: java.util.Locale): String {
+    val format = android.icu.text.CompactDecimalFormat.getInstance(locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT)
+    val fraction = if (count >= 1_000_000) 1 else 0
+    if (android.os.Build.VERSION.SDK_INT >= 28 || count < 100) return format.apply {
+        maximumFractionDigits = fraction
         minimumFractionDigits = 0
     }.format(count.toLong())
+    // Android 8 keeps two figures of whatever it is given, shortened or not: 932.110 was 930.000 there, and 999 a
+    // thousand (A11). What it has right is the word: so that is asked of it, with a one and its noughts, and the number
+    // beside it is written here.
+    var round = 1L
+    while (round * 10 <= count) round *= 10
+    val said = format.format(round)
+    val number = Regex("\\p{Nd}(?:[\\p{Nd}.,’'\\u00a0\\u202f ]*\\p{Nd})?").find(said) ?: return said
+    val unit = round / number.value.filter(Char::isDigit).toLong()
+    val value = java.text.NumberFormat.getInstance(locale).apply { maximumFractionDigits = fraction }.format(count.toDouble() / unit)
+    return said.replaceRange(number.range, value)
+}
 
 /** The list and its menus share this projection; indices always name source occurrences. */
 internal fun playlistVisibleOccurrences(
