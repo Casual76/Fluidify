@@ -434,8 +434,30 @@ Nel progetto ne restano 13 fisse, altri 40 secondi circa.
 **Che cosa il banco sa e non segnala**, perché l'app non può saperlo:
 
 - **Un PC avvia un brano qui e la rete manca prima che si senta:** il motore non dice se dovrà suonare. Finché non arriva la lista il tasto dice Play, e poi Pausa.
-- **Musica passata qui in pausa, con la rete che cade in quell'attimo:** se la lista è già arrivata l'app la crede voluta, la aspetta e **al ritorno della rete la fa partire**. C'era già. Per saperlo servirebbe una parola in più del motore.
+- **Musica passata qui in pausa, con la rete che cade in quell'attimo:** se la lista è già arrivata l'app la crede voluta, la aspetta e **al ritorno della rete la fa partire**. C'era già. Per saperlo serve [una parola in più dal motore](#la-parola-che-manca-dal-motore).
 - **Una lista che non si riesce a leggere:** la musica suona e il tasto è giusto, ma sullo schermo resta il brano di prima, fino al successivo.
+
+### La parola che manca dal motore
+
+Per un lotto futuro: **non fatto**, solo preparato. Righe del commit `98706c23`.
+
+**La parola:** quando il motore dice «carico», deve dire anche **se poi suonerà o resterà in pausa**. Lo sa già: quando arriva musica in pausa lo legge in `native/vendor/librespot-connect/src/spirc.rs:1770` e lo passa al lettore in `:2469`. Si perde perché l'evento non lo porta.
+
+| Dove | Oggi | Che cosa serve |
+|---|---|---|
+| `native/vendor/librespot-playback/src/player.rs:238` | `PlayerEvent::Loading` ha richiesta, brano e posto | Un campo in più, `start_playback: bool` |
+| Lo stesso file, `:1920`, `:3075`, `:3421` | I tre punti che mandano l'evento: nuova prova, brano nuovo, ricarica | Passare il valore, che lì c'è già: `start_playback`, `play`, `start_playback` |
+| `native/src/engine.rs:2137` | `("loading", brano, 0)`: il numero è sempre 0 e nessuno lo legge | `1` se resterà in pausa, `0` se suonerà. L'evento verso l'app non cambia forma, come già per `unavailable` ed `end_of_track` |
+| `core/.../nativecore/NativeBridge.kt:355` | Lì accanto ci sono `SONG_UNPLAYABLE` ed `END_EARLY` | Una costante, per esempio `LOADS_PAUSED = 1L` |
+| `core/.../playback/LibrespotPlayer.kt:3292` | Un brano mai visto conta sempre come «da suonare» | Se dice «in pausa», `pausedSince = true`. `adopt` (`:2802`) lo rispetta già. L'orologio usa lo stesso lettore |
+
+Gli altri punti in Rust che leggono `Loading` ignorano i campi in più e non vanno toccati.
+
+**Chiude anche** il primo dei tre limiti qui sopra: se dice «suonerà», il tasto può mostrare Pausa da subito.
+
+**Nello stesso lotto, se si vuole:** una Pausa o un Play dati *mentre* carica cambiano solo quel segno, senza dirlo (`player.rs:2609` e `:2579`). Ridire «carico» col valore nuovo farebbe vedere subito anche una pausa premuta sul PC durante il caricamento. Da controllare prima che un «carico» in più non riapra l'audio (`engine.rs:1848`).
+
+**Come provarlo:** in `PcSequence` togliere gli 8 passi con la rete ferma dopo una musica passata in pausa (`PlaybackServiceReviewTest.kt:6188`). Così la sequenza 261 cade già oggi, l'unica delle prime 600; con la correzione non deve più.
 
 ## Altre voci
 
@@ -544,7 +566,7 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 
 ## Che cosa resta
 
-- **Musica passata qui in pausa proprio mentre cade la rete** può partire da sola quando la rete torna: è l'unica strada rimasta contro la regola «una pausa voluta non riparte». Rara, vedi [Le sequenze, con un PC di mezzo](#le-sequenze-con-un-pc-di-mezzo).
+- **Musica passata qui in pausa proprio mentre cade la rete** può partire da sola quando la rete torna: è l'unica strada rimasta contro la regola «una pausa voluta non riparte». Rara. Il rimedio è pronto da fare: [La parola che manca dal motore](#la-parola-che-manca-dal-motore).
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
 - **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).
 - **D-7, un Avanti che Soloist non prende.** Senza rete, se dopo un silenzio Soloist riprende il brano di prima, lo schermo resta sul successivo. Improbabile, e mai visto.
@@ -568,7 +590,7 @@ Dalla coda condivisa della VM, Java 21. Nessuna prova saltata.
 |---|---|---|
 | `fy-ri2112-lettore10` | `:app` (riproduzione, AirPods con la riproduzione, widget), `:core`, `:soloist`, `:wear`, sul codice finale | **2062 prove, 3 cadute**, tutte in `SoloistGuardNativeTest` e non per il codice, vedi sotto |
 
-**Le tre cadute.** Quelle prove aprono davvero la porta UDP 39716, e sulla VM in quel momento la teneva un emulatore Android di qualcun altro (`errno 98`, indirizzo occupato). Non l'ho fermato. La stessa prova, compilata a parte su una porta libera, passa. In `:soloist` questo giro cambia solo una riga di `SoloistPlayer.kt`, che con quella porta non c'entra.
+**Le tre cadute.** Quelle prove aprono davvero la porta UDP 39716, e sulla VM in quel momento la teneva un emulatore Android di qualcun altro (`errno 98`, indirizzo occupato). Non l'ho fermato. **Corretta la prova** (`98706c23`): se la porta è occupata ne prende una libera. Con l'emulatore acceso, fuori da Gradle, da 3 cadute su 15 a 0. In `:soloist` questo giro cambia solo una riga di `SoloistPlayer.kt`, che con quella porta non c'entra.
 
 Dopo la corsa è cambiata solo una riga di prova (`aListOfMusicHandedOver…` cadeva a caso, 10 volte su 60; ora 0 su 150).
 
