@@ -48,7 +48,11 @@ Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'un
 
 Da [REV-OROLOGIO-3](REV-OROLOGIO-3.md), nessuno blocca: 1 playlist scaricata scelta a orologio fermo che resta in attesa (medio); 2 brani in coda che passano nella playlist nuova dopo un riposo; 3 conto dei due minuti da far ripartire a ogni richiesta; 4 limite di dieci minuti con Play premuto e nessun suono (pesa di più con l'attesa della rete della riproduzione); 5 posizione persa al secondo riposo senza rete; 6 `headphone_picker_unavailable` più corta in tedesco e portoghese; 7 `last_context` da cancellare al cambio di account. Più una prova che passi dal vero `WatchPlaybackService`.
 
-## Richieste all'engine da mandare insieme (dopo le revisioni)
+## Aggancio della R39.2, prima della nuova `.e4`
+
+Pubblicata il 23/12 alle 6:56 col sì di Alessio: tag `v4.0.0-r39.2`, commit `7ee7333c4206df60e6287db381861d1d156572a9`. Nessuna firma tolta. Da guardare nell'app: barra in alto al cambio di zona (M-201), menu che non si chiude quando esce un tasto (M-211), `FluidPillAction` al 200% (P-140): se nell'app ci sono rimedi per questi tre, si tolgono. Si aggancia dopo l'unione dei testi e degli ultimi tre lavori, insieme alla serie completa. Guida: come per la R39.1.
+
+## Richieste all'engine (mandate il 23/12, in lista come FY-93…FY-97)
 
 - Orologio: margine in fondo a `FluidWearList` e 48 dp minimi in `FluidWearListRow` toccabile (G3b-01, 02, 13); sillabazione nei titoli delle righe (G3b-12); icona di `FluidWearToggleRow` a 24 invece di 40; nomi per TalkBack della pressione lunga in `FluidGlassDisc`; `enabled` in `FluidWearPill`; parole di dialoghi e «tira per aggiornare» in tutte le lingue.
 - Telefono: pomello scuro dell'interruttore su piste chiare (G3b-08); colore della sfumatura in `FluidWelcome` = colore del foglio (G3b-19); riga «Licenze» a 48 dp e in grassetto (G3b-17); titolo del Wrapped su due righe al 200% (B-14).
