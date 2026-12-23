@@ -58,6 +58,7 @@ import dev.lelonio.square.ui.library.formatDuration
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.pageWash
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 
 /**
  * A song, wherever a list of songs is drawn: a playlist, Cerca, the history, the statistics, the player's queue.
@@ -265,6 +266,9 @@ private fun MediaRow(
         label = "track row",
     )
     val ink = MaterialTheme.colorScheme.onSurface
+    // The film of the song that is playing takes the page towards the ink, and the quiet lines on it were at 4.4:1 under
+    // a black sleeve on paper and less under a white one by night: there they have a little more of it.
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant.let { if (current && it.alpha < PlayingQuietInk) ink.copy(alpha = PlayingQuietInk) else it }
     // Paler is all the eye is told, and TalkBack read a row that did nothing as any other.
     val offline = stringResource(R.string.lettore_not_offline)
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -310,7 +314,7 @@ private fun MediaRow(
             Text(
                 rank,
                 style = FluidTextStyles.numeric,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = quiet,
                 maxLines = 1,
                 modifier = Modifier.padding(end = 12.dp).widthIn(min = 16.dp),
             )
@@ -331,9 +335,9 @@ private fun MediaRow(
                 modifier = Modifier.padding(top = 2.dp),
             ) {
                 marks?.invoke(this)
-                QuietLine(line)
+                QuietLine(line, quiet)
             }
-            if (note != null) QuietLine(note, Modifier.padding(top = 1.dp))
+            if (note != null) QuietLine(note, quiet, Modifier.padding(top = 1.dp))
         }
 
         trailing?.invoke(this, openMenu)
@@ -341,10 +345,10 @@ private fun MediaRow(
 }
 
 @Composable
-private fun QuietLine(text: String, modifier: Modifier = Modifier) = Text(
+private fun QuietLine(text: String, color: Color, modifier: Modifier = Modifier) = Text(
     text,
     style = MaterialTheme.typography.bodySmall,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    color = color,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
     modifier = modifier,
@@ -374,8 +378,11 @@ internal object TrackRowDefaults {
 }
 
 /** The playing row's film and rim, in the page's ink. */
-private const val PlayingFilm = 0.08f
+internal const val PlayingFilm = 0.08f
 private const val PlayingRim = 0.10f
+
+/** How much of the page's ink its quiet lines have on that film, where the page's own share is less. */
+private const val PlayingQuietInk = 0.8f
 
 /**
  * Whether the song is on the phone, on its way there, or could not get there.
