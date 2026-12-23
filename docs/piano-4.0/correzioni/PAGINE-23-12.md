@@ -56,7 +56,8 @@ schermate, prima e dopo.
 |---|---|---|---|---|
 | S5 | Brani 128, playlist 152 | Tutte 152, stesso angolo e stessa ombra | `home/HomeScreen.kt` (`ShelfTile`) | Prova `theTilesOfHomeAreAllOfOneSize` |
 | G1-27 | Segnaposto più bassi del contenuto: la pagina scendeva di 307 | Stesse misure, anche col testo grande | `home/HomeScreen.kt` (`SkeletonSection`) | Prova `aPlaceholderIsAsTall…` |
-| G1-14 | Uscite con copertina chiara: artista a 2,4 | Artista più pieno, e velo più denso **solo** sulle copertine chiare (4,5) | `home/HomeScreen.kt` (`releaseVeil`) | `PagineMisureTest`; immagini |
+| G1-14 | Uscite con copertina chiara: artista a 2,4, sotto un velo nero al 42% su tutte | **B leggera**: parole nere sulle copertine chiare e bianche sulle altre, a inchiostro pieno, sulla copertina sfocata. Nessun velo; appena percettibile (al massimo 14%) sulle poche a metà strada | `components/SoftCover.kt` (`CoverWords`), `home/HomeScreen.kt` (`FeedCard`) | `ReleaseCardTest`, `PagineMisureTest`; `pagine-uscite-2.png` |
+| nuovo | Dietro le uscite la copertina non era sfocata: era letta a 24 dp e ingrandita 15 volte, e si riconoscevano il disegno e le scritte. Su ogni Android | Sfocata davvero, con la stessa sfocatura dello sfondo delle pagine: una volta per copertina, mentre si carica | `components/SoftCover.kt`, `components/BlurTransformation.kt` | `ReleaseCardTest` su Android 8, 11 e 16 |
 | G1-43 | «Le tue playlist» senza playlist; «Riascolta» fra le uscite; pagina d'accesso che non scorre | Non ci sono più; l'accesso scorre, anche in Libreria | `home/HomeScreen.kt`, `library/LibraryScreen.kt` | Prova `homeNamesOnlyWhatItHas`; immagini |
 | B-08 | Un titolo lungo finiva sotto il pannello del tablet | Si ferma prima | `home/HomeScreen.kt` (`Heading`) | Prova `aLongHeadingStays…` |
 | G1-36 | Stellina del Wrapped invisibile nel filtro scelto | Nell'inchiostro del filtro | `wrapped/WrappedHome.kt` | Immagini `wrapped` |
@@ -153,17 +154,32 @@ schermate, prima e dopo.
   l'inchiostro secondario un po' più pieno.
 - **Titolo nella barra chiusa a 360 dp:** «Musica del …». Ci sono tre tasti accanto: anche questo è della R40.
 
-## Scelte per Alessio
+## Scelte
 
-Ho tenuto la strada più vicina a com'è adesso. Le immagini sono in
-[`scelte-alessio/`](../revisioni/APP-21-12/scelte-alessio/).
+Le immagini sono in [`scelte-alessio/`](../revisioni/APP-21-12/scelte-alessio/).
 
-| Immagine | A (così è adesso) | B |
-|---|---|---|
-| `pagine-filtri.png` | I filtri stanno in fila e si scorrono di lato | Quelli che non ci stanno finiscono dentro un tasto «Altro» (`FluidFilterChips` dell'engine). Non serve scorrere, ma per arrivarci ci vogliono due tocchi e al 130% ne restano fuori tre, in Libreria quattro |
-| `pagine-uscite.png` | Sulle copertine chiare delle uscite il velo è un po' più scuro, parole bianche come sulle altre | Sulle copertine chiare il velo è bianco e le parole sono nere: la copertina resta luminosa, ma le schede vicine non si somigliano |
+- **Uscite della Home, `pagine-uscite-2.png`: B leggera.** Tre colonne: com'era, A leggera (parole bianche, velo al minimo),
+  B leggera. A sulle copertine chiare non regge: col velo già al 24% la riga piccola resta fra 2,2 e 3,3. B sta fra 5,3 e
+  14,5 senza velo. Alessio la sta guardando.
+- **Filtri, `pagine-filtri.png`: A,** si scorrono di lato come prima.
 
-**Consiglio A in tutti e due i casi.**
+**Come decide le parole.** Si guarda solo la parte di copertina che sta sotto di loro, dove la scheda la mostra davvero (su
+un tablet è un'altra che sul telefono), e vince l'inchiostro che si legge meglio nel suo punto peggiore; a pari merito il
+bianco. Dipende dalla copertina e dal posto delle parole, quindi un ridisegno non lo cambia. Copertina e colore arrivano
+insieme, nello stesso fotogramma: finché la copertina non c'è, o se non arriva, le parole sono bianche sul fondo scuro.
+
+**Lo stesso difetto altrove: cercato in tutta l'app, non c'è.** Ogni altro sfondo fatto con una copertina:
+
+| Dove | Com'è fatto |
+|---|---|
+| Sfondo delle pagine e del lettore (`SquareApp.kt`) | Sfocato davvero, a 128 punti: è la sfocatura presa per le uscite |
+| Testata di playlist, album e artista | La copertina intera, a fuoco, sotto la sfumatura |
+| Canvas fermi nel lettore e nel pannello | L'immagine intera |
+| Widget | Copertina a 512 punti, con una sfocatura sua |
+| Orologio | A fuoco di proposito, a 480 punti: la sfoca il vetro |
+| Immagini del Wrapped da condividere | A 512 punti, disegnate più piccole |
+| Scheda del brano condiviso | Solo i colori della copertina, in sfumatura: anche sotto Android 12, dove il telefono non sfoca |
+| Tessere, righe, amici, account | A fuoco, lette alla misura a cui si disegnano; al peggio, in Libreria su certe finestre, ingrandite di un quinto |
 
 ## Richieste all'engine
 

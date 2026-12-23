@@ -15,15 +15,15 @@
 I file sono in `app/src/main/java/dev/lelonio/square/ui/`. **Per lo sfondo la regola del 4,5 non vale, ed è voluto:** la
 pagina più scura sotto le parole Alessio l'ha vista e rimandata indietro. Non «correggerla».
 
-## Ancora da scegliere: le pagine
+## Le pagine, 23 dicembre
 
-Due cose di gusto del ramo `t3/fluidify-pagine-23-12`. Adesso il codice è come A; il consiglio è A in tutti e due i casi.
-Il perché è in [`PAGINE-23-12.md`](../../../correzioni/PAGINE-23-12.md).
+Il codice del ramo `t3/fluidify-pagine-23-12` è così. Il perché è in
+[`PAGINE-23-12.md`](../../../correzioni/PAGINE-23-12.md).
 
-| Immagine | A | B |
-|---|---|---|
-| `pagine-filtri.png` | I filtri si scorrono di lato | Quelli che non ci stanno finiscono in un tasto «Altro» |
-| `pagine-uscite.png` | Uscite con copertina chiara: velo scuro e parole bianche, come le altre | Velo bianco e parole nere |
+| Che cosa | Scelta | Immagine | Per cambiarla |
+|---|---|---|---|
+| Uscite della Home | **B leggera**: parole nere sulle copertine chiare, bianche sulle altre, sulla copertina sfocata e senza velo. **Alessio la sta guardando:** se vuole altro, si cambia | `pagine-uscite-2.png` | `CoverWords` in `components/SoftCover.kt` |
+| Filtri di Home, Cerca e Libreria | **A**: si scorrono di lato, com'erano. Non serviva chiederlo | `pagine-filtri.png` | `components/PageFilters.kt` |
 
 ## Com'è venuta
 
