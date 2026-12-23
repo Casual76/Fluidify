@@ -30,6 +30,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -84,6 +86,12 @@ class S25AirPodsTest {
 
     @Test fun aLongNameBreaksWithAHyphen() = noWordIsCut()
     @Test @Config(qualifiers = "de-w360dp-h800dp-mdpi") fun aLongGermanNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "en-w360dp-h800dp-mdpi") fun aLongEnglishNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "es-w360dp-h800dp-mdpi") fun aLongSpanishNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "fr-w360dp-h800dp-mdpi") fun aLongFrenchNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "pt-w360dp-h800dp-mdpi") fun aLongPortugueseNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "tr-w360dp-h800dp-mdpi") fun aLongTurkishNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "hi-w360dp-h800dp-mdpi") fun aLongHindiNameBreaksWithAHyphen() = noWordIsCut()
 
     /** «Trasparenz / a», «Geräusc / hunterdr / ückung»: a line ends at a space or at a hyphen. */
     private fun noWordIsCut() {
@@ -94,7 +102,7 @@ class S25AirPodsTest {
         }
         for (size in listOf(1.3f, 1.5f, 2f)) {
             compose.runOnIdle { scale = size }
-            for (mode in listOf(ListeningMode.TRANSPARENCY, ListeningMode.ANC)) {
+            for (mode in ListeningMode.entries) {
                 val layouts = mutableListOf<TextLayoutResult>()
                 compose.onNodeWithTag("quick-label-${mode.wire}", useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -157,14 +165,13 @@ class S25AirPodsTest {
         val screen = compose.onNodeWithTag("s25").fetchSemanticsNode()
         assertEquals(1080, screen.size.width)
         assertEquals(2340, screen.size.height)
-        val barBottom = screen.positionInRoot.y + status + density * (FluidScreenDefaults.ControlRowHeight +
-            FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top)).value
+        // The bar is clear until the page scrolls: what the pictures must be clear of is the page's own large title.
+        val barBottom = largeTitle().bottom
         val header = compose.onNodeWithTag("airpods-summary").fetchSemanticsNode().boundsInRoot
         val rings = compose.onAllNodesWithTag("airpods-ring", useUnmergedTree = true)
             .assertCountEquals(3).fetchSemanticsNodes().map { it.boundsInRoot }
-        // The three-reading layout, 16 px higher than before 21/12: the space between the two
-        // pictures (G3b-20) makes both a little narrower, and so less tall.
-        rings.forEach { assertEquals(682f, it.top - screen.positionInRoot.y, 1f) }
+        // The three-reading layout: one line for the three rings.
+        rings.forEach { assertEquals(rings.first().top, it.top, 1f) }
         val pictures = listOf("buds", "case").map {
             compose.onNodeWithTag("airpods-picture-$it", useUnmergedTree = true).fetchSemanticsNode()
         }
@@ -178,6 +185,15 @@ class S25AirPodsTest {
             assertTrue(rect.height > 80 * density)
         }
     }
+
+    /** The name of the page in front (the main one is still under it) as the settings have it: large, on the left margin, under the row of the bar (Alessio, 21/12). */
+    private fun largeTitle(): androidx.compose.ui.geometry.Rect =
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading), useUnmergedTree = true)
+            .fetchSemanticsNodes().filter { node ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+                layouts.firstOrNull()?.layoutInput?.style?.fontSize?.value == 34f
+            }.also { assertTrue("no large title", it.isNotEmpty()) }.last().boundsInRoot
 
     /** 17/12 on the S25: the bar's scroll edge hid «Collegate» and the first lines of Diagnostics. */
     @Test @Config(qualifiers = "it-w412dp-h892dp-420dpi")
@@ -205,8 +221,11 @@ class S25AirPodsTest {
         for (page in pages) {
             compose.runOnIdle { shown.value = page }
             compose.waitForIdle()
-            val barBottom = compose.onNodeWithTag("s25").fetchSemanticsNode().positionInRoot.y + status + density *
-                (FluidScreenDefaults.ControlRowHeight + FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top)).value
+            val screen = compose.onNodeWithTag("s25").fetchSemanticsNode().positionInRoot
+            val title = largeTitle()
+            assertTrue("$page: $title is under the bar's row", title.top >= screen.y + status + density * FluidScreenDefaults.ControlRowHeight.value - 1f)
+            assertEquals("$page: $title is not on the margin", screen.x + 20 * density, title.left, density)
+            val barBottom = title.bottom
             val inside = compose.onAllNodes(hasAnyAncestor(hasTestTag("airpods-page-$page")), useUnmergedTree = true)
                 .fetchSemanticsNodes()
             assertTrue("$page has no content", inside.isNotEmpty())

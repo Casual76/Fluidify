@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ArrowUpRight
-import com.adamglin.phosphoricons.regular.CaretRight
 import dev.antigravity.fluidengine.ui.fluid.FluidAlert
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 import dev.antigravity.fluidengine.ui.fluid.FluidChoiceRow
@@ -59,6 +58,11 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
+import dev.antigravity.fluidengine.ui.fluid.FluidIcon
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.antigravity.fluidengine.ui.fluid.icons.ChevronRight
+import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
+import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 
 /*
  * What every page of the settings is made of, the AirPods' and Soloist's included: one title, one
@@ -73,9 +77,19 @@ internal val SettingsMargin = 20.dp
 internal val SettingsGroupGap = 20.dp
 
 /**
+ * The column every one of these pages is in, margins included: its groups stop at the engine's reading width,
+ * 760 dp, on the settings, on the AirPods' pages and in the guide alike (G3-07). The margins are the caller's.
+ */
+internal fun Modifier.settingsColumn(): Modifier = fluidReadingWidth(FluidScreenDefaults.ContentMaxWidth + SettingsMargin * 2)
+
+/**
  * The name over a group: 17 in the page's ink, on the line where the page's own title and the groups start.
- * It is what a section is called by everywhere outside Home (Alessio, 21/12). As it is written: in capitals,
- * the engine's way, it was the only page of the app that did.
+ * It is what a section is called by everywhere outside Home (Alessio, 21/12), and in full ink and not in grey
+ * by his own choice too (23/12): do not «correct» it. As it is written: in capitals, the engine's way, it was the
+ * only page of the app that did.
+ *
+ * Not the `SectionTitle` of the other pages, though it looks the same: that one brings its own 20 dp at the
+ * sides and other distances above and below (22 and 6, against 6 and 8 here).
  */
 @Composable
 internal fun SettingsTitle(text: String, modifier: Modifier = Modifier) {
@@ -285,8 +299,9 @@ internal fun ExpandingGroup(title: String, summary: String? = null, modifier: Mo
             badge = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (summary != null && !open) FluidRowValue(summary)
-                    Icon(
-                        PhosphorIcons.Regular.CaretRight,
+                    // The engine's own point, as on every row that opens something.
+                    FluidIcon(
+                        FluidIcons.ChevronRight,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn },

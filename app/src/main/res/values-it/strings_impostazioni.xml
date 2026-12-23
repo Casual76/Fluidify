@@ -12,6 +12,8 @@
     <string name="settings_airpods_delete_question">Eliminare la diagnostica?</string>
     <string name="settings_airpods_delete_what">Si perde quello che è stato raccolto finora. Le AirPods e le loro impostazioni restano come sono.</string>
     <string name="settings_airpods_anc_short">Riduci rumore</string>
-    <string name="settings_airpods_transparency_broken">Traspa\u00ADrenza</string>
+    <string name="settings_airpods_transparency_broken">Tra\u00ADspa\u00ADren\u00ADza</string>
     <string name="settings_airpods_anc_broken">Cancel\u00ADlazione del rumore</string>
+    <string name="settings_airpods_off_broken">Disat\u00ADti\u00ADvata</string>
+    <string name="settings_airpods_adaptive_broken">Adat\u00ADtiva</string>
 </resources>

@@ -12,6 +12,8 @@
     <string name="settings_airpods_delete_question">Diagnosedaten löschen?</string>
     <string name="settings_airpods_delete_what">Das bisher Gesammelte geht verloren. Die AirPods und ihre Einstellungen bleiben, wie sie sind.</string>
     <string name="settings_airpods_anc_short">Lärm senken</string>
-    <string name="settings_airpods_transparency_broken">Trans\u00ADparenz</string>
+    <string name="settings_airpods_transparency_broken">Trans\u00ADpa\u00ADrenz</string>
     <string name="settings_airpods_anc_broken">Geräusch\u00ADunter\u00ADdrückung</string>
+    <string name="settings_airpods_off_broken">Aus</string>
+    <string name="settings_airpods_adaptive_broken">Adap\u00ADtiv</string>
 </resources>

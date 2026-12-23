@@ -12,6 +12,8 @@
     <string name="settings_airpods_delete_question">जाँच की जानकारी मिटाएँ?</string>
     <string name="settings_airpods_delete_what">अब तक जमा जानकारी मिट जाएगी। AirPods और उनकी सेटिंग वैसी ही रहेंगी।</string>
     <string name="settings_airpods_anc_short">शोर कम करें</string>
-    <string name="settings_airpods_transparency_broken">पारदर्शिता</string>
+    <string name="settings_airpods_transparency_broken">पार\u00ADदर्शिता</string>
     <string name="settings_airpods_anc_broken">शोर कम करना</string>
+    <string name="settings_airpods_off_broken">बंद</string>
+    <string name="settings_airpods_adaptive_broken">अनुकूल\u00ADनीय</string>
 </resources>

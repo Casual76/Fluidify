@@ -56,7 +56,10 @@ fun AirPodsQuickOverlay(state: AirPodsUiState, visible: Boolean, onDismiss: () -
     dispatch: (AirPodsUiAction) -> Unit, onOpenSettings: () -> Unit, origin: () -> Rect? = { null }) {
     FluidGlassModalPortal(visible = visible, onDismissRequest = onDismiss, origin = origin,
         paneTitle = stringResource(R.string.airpods_ui_quick)) {
-        FluidSheetScaffold(title = deviceTitle(state), maxWidth = 560.dp,
+        // On a phone on its side the charge stands beside the modes, and the two of them need the width there is.
+        FluidSheetScaffold(title = deviceTitle(state), maxWidth = if (phoneOnItsSide()) 720.dp else 560.dp,
+            contentPadding = if (phoneOnItsSide()) PaddingValues(horizontal = 20.dp, vertical = 6.dp)
+                else FluidSheetScaffoldDefaults.ContentPadding,
             insetBottom = true,
             actions = {
                 // Tinted, not filled: the accent of this pane belongs to the mode that is on.
@@ -68,15 +71,21 @@ fun AirPodsQuickOverlay(state: AirPodsUiState, visible: Boolean, onDismiss: () -
     }
 }
 
+@Composable
+private fun phoneOnItsSide(): Boolean = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
+
 /** What the quick pane holds between its title and its one button. */
 @Composable
 internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
     // The modes are what the pane is opened for, and they were under the fold on a phone on its side and with large
     // text (G3-46): there the pictures give up their room, and on its side the charge stands beside the modes.
     val window = LocalConfiguration.current
-    val onItsSide = window.screenHeightDp < 480 && window.screenWidthDp > window.screenHeightDp
+    val onItsSide = phoneOnItsSide()
     val room = window.screenHeightDp / LocalDensity.current.fontScale
+    val large = LocalDensity.current.fontScale >= 1.3f
     val pictures = when {
+        // There the words need all there is: the charge stays, in figures (M-2).
+        onItsSide && large -> 0.dp
         onItsSide || room < 400 -> 40.dp
         room < 560 -> 56.dp
         room < 720 -> 100.dp
@@ -104,7 +113,7 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
                 if (!state.controlsReady) status()
                 AirPodsBatteryView(state, pictureMax = pictures)
             }
-            if (state.modes.isNotEmpty()) QuickModes(state, dispatch, Modifier.weight(1.3f))
+            if (state.modes.isNotEmpty()) QuickModes(state, dispatch, Modifier.weight(if (large) 3f else 1.6f), tight = true)
         } else if (state.modes.isNotEmpty()) QuickModes(state, dispatch)
         val conversation = AirPodsProperties.spec(CommandProperty.CONVERSATION)
         if (conversation != null && state.identity?.let(conversation::candidate) == true) {
@@ -115,16 +124,17 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
 }
 
 @Composable
-private fun QuickModes(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, modifier: Modifier = Modifier) {
+private fun QuickModes(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, modifier: Modifier = Modifier,
+    tight: Boolean = false) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ModeControl(state, dispatch, "airpods-quick-MODE")
+        ModeControl(state, dispatch, "airpods-quick-MODE", tight = tight)
         SettingsPageFailure(state, AirPodsSettingsPage.Main, property = CommandProperty.MODE)
     }
 }
 
 /** Both selectors share the current RX or local write queue. */
 @Composable internal fun ModeControl(s: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, tagPrefix: String,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, tight: Boolean = false) {
     // Selection follows an admitted request like upstream (the device corrects it
     // by RX, and NOT_CONFIRMED expiry rolls it back); a request the device has not
     // yet reported back is ringed as awaiting instead of posing as settled fact.
@@ -151,6 +161,7 @@ private fun QuickModes(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Uni
             tagPrefix = tagPrefix,
             modifier = modifier,
             awaiting = awaiting,
+            tight = tight,
         )
     }
 }

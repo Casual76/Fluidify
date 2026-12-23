@@ -12,6 +12,8 @@
     <string name="settings_airpods_delete_question">Apagar o diagnóstico?</string>
     <string name="settings_airpods_delete_what">O que foi coletado até agora se perde. Os AirPods e seus ajustes continuam como estão.</string>
     <string name="settings_airpods_anc_short">Reduzir ruído</string>
-    <string name="settings_airpods_transparency_broken">Transpa\u00ADrência</string>
+    <string name="settings_airpods_transparency_broken">Trans\u00ADpa\u00ADrên\u00ADcia</string>
     <string name="settings_airpods_anc_broken">Cancela\u00ADmento de ruído</string>
+    <string name="settings_airpods_off_broken">Desa\u00ADti\u00ADvado</string>
+    <string name="settings_airpods_adaptive_broken">Adap\u00ADta\u00ADtivo</string>
 </resources>

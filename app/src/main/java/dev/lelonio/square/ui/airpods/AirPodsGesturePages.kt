@@ -113,7 +113,7 @@ import dev.lelonio.square.ui.settings.SettingsNote
     }
     Pane {
         PaneBlock {
-            Text(stringResource(R.string.wf_i03_call_gestures), style = MaterialTheme.typography.bodyMedium)
+            PaneTitle(R.string.wf_i03_call_gestures)
             StatusLine(stringResource(state.callAccess.summary()),
                 if (state.callAccess.granted) StatusKind.Confirmed else StatusKind.Problem,
                 modifier = Modifier.testTag("airpods-call-access-state"))

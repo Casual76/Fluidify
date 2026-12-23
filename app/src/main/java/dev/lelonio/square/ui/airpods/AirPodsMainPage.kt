@@ -21,8 +21,6 @@ package dev.lelonio.square.ui.airpods
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -124,17 +122,9 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         }
     }
 
-    var forget by remember { mutableStateOf(false) }
-    FluidButton(stringResource(R.string.airpods_disconnect),
-        { dispatch(AirPodsUiAction.Setup(SetupAction.DISCONNECT)) }, enabled = state.allowed("setup.DISCONNECT"),
-        style = FluidButtonStyle.Tinted, fillWidth = true, modifier = Modifier.padding(top = 8.dp))
-    FluidButton(stringResource(R.string.airpods_feature_forget), { forget = true }, enabled = state.allowed("setup.FORGET"),
-        style = FluidButtonStyle.Destructive, fillWidth = true, modifier = Modifier.padding(top = 8.dp))
-    if (forget) FluidAlert(onDismissRequest = { forget = false }, title = stringResource(R.string.airpods_feature_forget),
-        message = stringResource(R.string.airpods_ui_forget_confirm), actions = listOf(
-            FluidAlertAction(stringResource(R.string.airpods_ui_cancel), { forget = false }),
-            FluidAlertAction(stringResource(R.string.airpods_feature_forget), { forget = false; dispatch(AirPodsUiAction.Setup(SetupAction.FORGET)) },
-                FluidAlertAction.Emphasis.Destructive)))
+    // Rows like the settings' own, and the red one last and by itself, like «Log out» there.
+    Pane { SetupButton(state, SetupAction.DISCONNECT, R.string.airpods_disconnect, dispatch) }
+    Pane { SetupButton(state, SetupAction.FORGET, R.string.airpods_feature_forget, dispatch) }
 }
 
 /** Upstream's groups, top to bottom, for a device that is answering. */
@@ -273,7 +263,7 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
 /** Saved choices and host prerequisites only; C6 cannot certify another app's route/effect. */
 @Composable internal fun HostAutomationSummary(state: AirPodsUiState) {
     Column(Modifier.fillMaxWidth().testTag("airpods-host-summary"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.airpods_ui_host_summary), style = MaterialTheme.typography.titleSmall)
+        PaneTitle(R.string.airpods_ui_host_summary)
         for (toggle in listOf(LocalToggle.AUTOMATIONS, LocalToggle.BACKGROUND, LocalToggle.OTHER_APPS)) {
             val saved = state.pair.localToggleValue(toggle)
             val status = state.availability["status.$toggle"]

@@ -21,7 +21,6 @@ package dev.lelonio.square.ui.airpods
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,21 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
@@ -58,13 +49,15 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.selection.selectableGroup
 import dev.lelonio.square.ui.settings.SectionFrame
 import dev.lelonio.square.ui.settings.ToggleRow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import dev.lelonio.square.ui.settings.UnavailableAlpha
+import dev.lelonio.square.ui.settings.valueGoesUnder
 
 /** Inner margin of a pane that is not a list row; the same sixteen a row keeps for its text. */
 internal val PaneInset = 16.dp
@@ -101,6 +94,11 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
         FluidListGroup(modifier = modifier.then(if (choices) Modifier.selectableGroup() else Modifier), glass = true,
             content = content)
     }
+}
+
+/** The name of what a pane says, inside it: one weight for all, that of the rows it stands among. */
+@Composable internal fun PaneTitle(text: Int, modifier: Modifier = Modifier) {
+    Text(stringResource(text), style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }
 
 /** Content of a pane that is not a list row, on the row's own margins. */
@@ -164,18 +162,27 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
 /**
  * A row that opens a menu of alternatives: what it is, what is saved, and where it is saved.
  *
- * One line of text on purpose ("Nod · Play / pause"): the saved choice is never a second node
+ * The choice is on the right like every value of the settings, and under the name with large text. For whoever
+ * listens they are one text on purpose ("Nod · Play / pause"): the saved choice is never a second node
  * carrying the bare word of an alternative, which is what the menu's own entries are.
  */
 @Composable internal fun MenuRow(label: String, value: String, enabled: Boolean, onClick: () -> Unit,
     modifier: Modifier = Modifier, note: String? = null, inset: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     val shape = ContinuousCornerShape(FluidRadius.Control)
+    val off = if (enabled) 1f else UnavailableAlpha
+    val under = valueGoesUnder(value)
+    val choice = @Composable { place: Modifier ->
+        Text(value, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant,
+            textAlign = if (under) null else TextAlign.End, modifier = place.alpha(off))
+    }
     Row(
         modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) { if (!enabled) disabled() }
-            .alpha(if (enabled) 1f else 0.5f)
+            .semantics(mergeDescendants = true) {
+                text = AnnotatedString(listOfNotNull("$label · $value", note).joinToString("\n"))
+                if (!enabled) disabled()
+            }
             .fluidRowPressable(onClick = if (enabled) onClick else null, shape = if (inset) null else shape,
                 role = Role.Button)
             // In a pane the row is the pane's; alone on a sheet it brings its own well.
@@ -186,14 +193,17 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(buildAnnotatedString {
-                append(label)
-                withStyle(SpanStyle(color = scheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append(" · "); append(value) }
-            }, style = MaterialTheme.typography.titleMedium)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Row(Modifier.weight(1f).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.alpha(off))
+                if (under) choice(Modifier)
+                // It stays readable when the row is off: at half strength it was at 2:1.
+                if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            }
+            if (!under) choice(Modifier.widthIn(max = 160.dp))
         }
-        Icon(PhosphorIcons.Regular.CaretUpDown, contentDescription = null, modifier = Modifier.size(18.dp),
+        Icon(PhosphorIcons.Regular.CaretUpDown, contentDescription = null, modifier = Modifier.size(18.dp).alpha(off),
             tint = scheme.onSurfaceVariant)
     }
 }
