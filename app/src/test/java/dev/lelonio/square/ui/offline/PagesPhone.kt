@@ -175,7 +175,13 @@ internal class PagesPhone(
     private fun answered() {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         turn()
-        while (MadeUpSpotify.busy && System.nanoTime() < end) { Thread.sleep(2); turn() }
+        // Still for a moment, not only for an instant: a question can be on its way to a thread that has not begun.
+        var still = 0
+        while (still < 3 && System.nanoTime() < end) {
+            Thread.sleep(2)
+            turn()
+            if (MadeUpSpotify.busy) still = 0 else still++
+        }
     }
 
     fun until(what: String, condition: () -> Boolean) {
