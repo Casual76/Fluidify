@@ -82,6 +82,8 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.isSpecified
 
 /** AACP battery components, as the device numbers them. */
 internal const val BatteryLeft = 4
@@ -142,7 +144,7 @@ internal fun airPodsPainter(resource: Int): androidx.compose.ui.graphics.painter
 /** One picture, as wide as it is given and as tall as its own proportions make it. */
 @Composable
 internal fun AirPodsPicture(resource: Int, modifier: Modifier = Modifier, live: Boolean = true,
-    tag: String? = null, topInset: Dp = 0.dp) {
+    tag: String? = null) {
     val painter = airPodsPainter(resource)
     val size = painter.intrinsicSize
     val ratio = if (size.width > 0f && size.height > 0f) size.width / size.height else 1f
@@ -150,9 +152,7 @@ internal fun AirPodsPicture(resource: Int, modifier: Modifier = Modifier, live: 
         painter = painter,
         contentDescription = null,
         contentScale = ContentScale.Fit,
-        // Reserve the original aspect ratio first. Fit only the artwork below
-        // the page veil, leaving the battery indicators and following rows in place.
-        modifier = modifier.aspectRatio(ratio).padding(top = topInset)
+        modifier = modifier.aspectRatio(ratio)
             .then(if (tag == null) Modifier else Modifier.testTag(tag))
             .alpha(if (live) 1f else AirPodsArtworkIdleAlpha),
     )
@@ -288,9 +288,16 @@ private fun SideMark(letter: String) {
  * Read aloud as one sentence per component; the pictures are decoration. While nothing in this
  * session vouches for the device (not connected, or a model nobody reported) the pictures are
  * dimmed, and they are the placeholder when the model is unknown.
+ *
+ * @param pictureMax how tall a picture is, where the room is little; the charge under it is never made smaller. At 0
+ *   there are no pictures.
  */
 @Composable
-internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier, pictureInset: Dp = 0.dp) {
+internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier,
+    pictureMax: Dp = Dp.Unspecified) {
+    // One height for both, and not a largest one: with nothing under them the earbuds came out a third of the case (M-2).
+    val picture = if (pictureMax.isSpecified) Modifier.height(pictureMax) else Modifier.fillMaxWidth()
+    val pictured = !pictureMax.isSpecified || pictureMax > 0.dp
     val choice = s.artworkChoice()
     val live = choice.known && s.homeVisible
     val left = s.batteryReading(BatteryLeft)
@@ -299,7 +306,12 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
     val single = left?.live == right?.live && earbudsReadAsOne(left?.value, right?.value)
     // Room for two readings side by side when the text is large. Never by what they say: the
     // pictures would change size by themselves as the two charges come closer or move apart.
-    val earbudWeight = if (LocalDensity.current.fontScale > 1.3f) 2f else 1f
+    // Without pictures there is nothing to move, and the room goes to the side that has two of them to say.
+    val earbudWeight = when {
+        !pictured -> if (single) 1f else 1.5f
+        LocalDensity.current.fontScale > 1.3f -> 2f
+        else -> 1f
+    }
     val leftLetter = stringResource(R.string.airpods_ui_left_short)
     val rightLetter = stringResource(R.string.airpods_ui_right_short)
     val spoken = listOf(
@@ -322,8 +334,10 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
         ) {
             Column(Modifier.weight(earbudWeight).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    AirPodsPicture(choice.artwork.buds, Modifier.fillMaxWidth(), live, "airpods-picture-buds", pictureInset)
+                // Its own height when it is given: shared out, some of it went to the empty readings under it.
+                if (pictured) Box((if (pictureMax.isSpecified) Modifier.height(pictureMax) else Modifier.weight(1f))
+                    .fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    AirPodsPicture(choice.artwork.buds, picture, live, "airpods-picture-buds")
                 }
                 Box(Modifier.fillMaxWidth().testTag("airpods-battery-earbuds"), contentAlignment = Alignment.Center) {
                     if (single && left != null && right != null) {
@@ -339,9 +353,11 @@ internal fun AirPodsBatteryView(s: AirPodsUiState, modifier: Modifier = Modifier
             }
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    AirPodsPicture(choice.artwork.case, Modifier.fillMaxWidth(), live && case?.live == true,
-                        "airpods-picture-case", pictureInset)
+                // Its own height when it is given: shared out, some of it went to the empty readings under it.
+                if (pictured) Box((if (pictureMax.isSpecified) Modifier.height(pictureMax) else Modifier.weight(1f))
+                    .fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    AirPodsPicture(choice.artwork.case, picture, live && case?.live == true,
+                        "airpods-picture-case")
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (case != null) AirPodsBatteryIndicator(case.percent, case.status,

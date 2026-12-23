@@ -21,8 +21,6 @@ package dev.lelonio.square.ui.airpods
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,6 +39,8 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
+import dev.lelonio.square.ui.settings.SectionFrame
+import dev.lelonio.square.ui.settings.ToggleRow
 
 // ---------------------------------------------------------------------------------------------
 // Main page
@@ -114,8 +114,7 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         OpenRow(R.string.airpods_feature_diagnostics_group, AirPodsSettingsPage.Diagnostics, onOpen)
     }
     if (identity != null) {
-        GroupLabel(R.string.airpods_feature_device_group)
-        Pane {
+        Pane(title = R.string.airpods_feature_device_group) {
             // Explicit information page may display identity; never include it in diagnostics.
             IdentityLine(identity)
             FluidListDivider()
@@ -123,16 +122,9 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         }
     }
 
-    var forget by remember { mutableStateOf(false) }
-    FluidButton(stringResource(R.string.airpods_disconnect),
-        { dispatch(AirPodsUiAction.Setup(SetupAction.DISCONNECT)) }, enabled = state.allowed("setup.DISCONNECT"),
-        style = FluidButtonStyle.Tinted, fillWidth = true, modifier = Modifier.padding(top = 8.dp))
-    FluidButton(stringResource(R.string.airpods_feature_forget), { forget = true }, enabled = state.allowed("setup.FORGET"),
-        style = FluidButtonStyle.Destructive, fillWidth = true, modifier = Modifier.padding(top = 8.dp))
-    if (forget) FluidAlert(onDismissRequest = { forget = false }, title = stringResource(R.string.airpods_feature_forget),
-        message = stringResource(R.string.airpods_ui_forget_confirm), actions = listOf(
-            FluidAlertAction(stringResource(R.string.airpods_ui_cancel), { forget = false }),
-            FluidAlertAction(stringResource(R.string.airpods_feature_forget), { forget = false; dispatch(AirPodsUiAction.Setup(SetupAction.FORGET)) })))
+    // Rows like the settings' own, and the red one last and by itself, like «Log out» there.
+    Pane { SetupButton(state, SetupAction.DISCONNECT, R.string.airpods_disconnect, dispatch) }
+    Pane { SetupButton(state, SetupAction.FORGET, R.string.airpods_feature_forget, dispatch) }
 }
 
 /** Upstream's groups, top to bottom, for a device that is answering. */
@@ -151,13 +143,13 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
     }
 
     if (shown.any { it.property == CommandProperty.MODE }) {
-        GroupLabel(R.string.airpods_feature_setting_aacp_listening_mode)
-        ModeControl(state, dispatch, "airpods-mode")
+        SectionFrame(stringResource(R.string.airpods_feature_setting_aacp_listening_mode)) {
+            ModeControl(state, dispatch, "airpods-mode")
+        }
     }
 
     if (identity?.let { AirPodsProperties.spec(CommandProperty.STEM_CONFIG)?.candidate(it) } != false) {
-        GroupLabel(R.string.airpods_feature_accessibility_group)
-        Pane {
+        Pane(title = R.string.airpods_feature_accessibility_group) {
             LongPressRow(state, GestureSide.LEFT, AirPodsSettingsPage.LongPressLeft, onOpen)
             FluidListDivider()
             LongPressRow(state, GestureSide.RIGHT, AirPodsSettingsPage.LongPressRight, onOpen)
@@ -178,8 +170,7 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
 
     val audio = group(airPodsMainGroups[0])
     val strength = shown.filter { it.property == CommandProperty.AUTO_ANC_STRENGTH }
-    GroupLabel(R.string.airpods_feature_audio_group)
-    Pane {
+    Pane(title = R.string.airpods_feature_audio_group) {
         audio.forEach { spec ->
             MainSwitchRow(state, spec, dispatch)
             FluidListDivider()
@@ -272,7 +263,7 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
 /** Saved choices and host prerequisites only; C6 cannot certify another app's route/effect. */
 @Composable internal fun HostAutomationSummary(state: AirPodsUiState) {
     Column(Modifier.fillMaxWidth().testTag("airpods-host-summary"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.airpods_ui_host_summary), style = MaterialTheme.typography.titleSmall)
+        PaneTitle(R.string.airpods_ui_host_summary)
         for (toggle in listOf(LocalToggle.AUTOMATIONS, LocalToggle.BACKGROUND, LocalToggle.OTHER_APPS)) {
             val saved = state.pair.localToggleValue(toggle)
             val status = state.availability["status.$toggle"]
@@ -358,7 +349,7 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
             stringResource(R.string.airpods_ear_detection_pause_only)
         else -> featureDescriptions[spec.catalogId]?.let { stringResource(it) } ?: ""
     }
-    FluidToggleRow(
+    ToggleRow(
         title = stringResource(featureTitles.getValue(spec.catalogId)), checked = checked,
         subtitle = subtitle,
         enabled = canToggle,

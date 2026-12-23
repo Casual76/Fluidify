@@ -66,7 +66,11 @@ internal class OAuthLoopbackReceiver(
     val boundPort: Int = server.localPort
     val redirectUri = "http://127.0.0.1:$boundPort/login"
     private val response = buildString {
-        val page = "<html><body><h2>$doneMessage</h2></body></html>"
+        // Readable on a phone, and dark when the phone is: it was a line of tiny black letters on white (G3-33).
+        val page = "<!DOCTYPE html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+            "<meta name=\"color-scheme\" content=\"light dark\"><title>Fluidify</title></head>" +
+            "<body style=\"margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;" +
+            "text-align:center;font:600 22px/1.4 system-ui,sans-serif\"><p style=\"margin:24px\">$doneMessage</p></body></html>"
         append("HTTP/1.1 200 OK\r\n")
         append("Content-Type: text/html; charset=utf-8\r\n")
         append("Content-Length: ${page.toByteArray(Charsets.UTF_8).size}\r\n")

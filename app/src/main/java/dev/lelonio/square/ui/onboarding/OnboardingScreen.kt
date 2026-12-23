@@ -5,15 +5,11 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidChip
-import dev.antigravity.fluidengine.ui.fluid.FluidCopyButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
-import dev.antigravity.fluidengine.ui.theme.FluidListGroup
-import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -50,20 +46,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.ArrowLeft
-import com.adamglin.phosphoricons.regular.ArrowUpRight
 import com.adamglin.phosphoricons.regular.Check
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
@@ -72,6 +63,29 @@ import dev.lelonio.square.ui.components.FluidifyWordmark
 import dev.lelonio.square.ui.settings.WebApiSetupInline
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
+import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBackIosNew
+import dev.antigravity.fluidengine.ui.fluid.FluidIcon
+import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
+import dev.lelonio.square.ui.actionAccent
+import dev.lelonio.square.ui.settings.AddressToCopy
+import dev.lelonio.square.ui.settings.EdgeButton
+import dev.lelonio.square.ui.settings.SettingsMargin
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
+import dev.antigravity.fluidengine.ui.fluid.fluidScreenPadding
+import dev.lelonio.square.ui.settings.settingsColumn
+import dev.lelonio.square.ui.settings.DashboardLink
 
 /**
  * What a new install has to be told before it can play anything.
@@ -108,7 +122,9 @@ fun OnboardingScreen(
     onCancelLogIn: () -> Unit = {},
     onCancelWebApi: () -> Unit = {},
 ) {
-    var step by remember { mutableIntStateOf(0) }
+    // Kept when the activity is made again: a language chosen on the first page, or Android closing the app while
+    // Spotify is in the browser, used to start the guide from the top (G3-08).
+    var step by rememberSaveable { mutableIntStateOf(0) }
     // Not whether the library is there: read again, or not loaded, it asked whoever is in to sign in (D-3).
     val loggedIn = signedIn
 
@@ -124,7 +140,7 @@ fun OnboardingScreen(
     // the page underneath, or left the app.
     val last = STEP_COUNT - 1
     // The key's steps, skipped: from the last page back is to the one that was left, not into the skipped form.
-    var skippedFrom by remember { mutableIntStateOf(NONE) }
+    var skippedFrom by rememberSaveable { mutableIntStateOf(NONE) }
     val back = {
         leaveStep()
         step = if (step == last && skippedFrom != NONE) skippedFrom else step - 1
@@ -161,16 +177,19 @@ fun OnboardingScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    // Where every other page has its bar: the arrow at the window's edge, on a tablet too.
+                    .heightIn(min = FluidScreenDefaults.ControlRowHeight)
+                    .padding(horizontal = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (step > 0) {
                     FluidGlassIconButton(
                         onClick = { back() },
-                        size = 48.dp,
                         backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
                     ) {
-                        Icon(PhosphorIcons.Regular.ArrowLeft, contentDescription = stringResource(R.string.back))
+                        // The point every other page goes back with, in the middle of its circle: `ArrowBackIos` is not (G3b-21).
+                        FluidIcon(FluidIcons.ArrowBackIosNew, contentDescription = stringResource(R.string.back),
+                            tint = Ink, size = 25.dp)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -197,11 +216,15 @@ fun OnboardingScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) { current ->
+                val scroll = rememberScrollState()
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 26.dp),
+                        // Words cut in half under the bar and over the buttons looked like a mistake (G3b-09).
+                        .fadeWhereItScrolls(scroll, dev.lelonio.square.ui.theme.pageFloor)
+                        .verticalScroll(scroll)
+                        .settingsColumn()
+                        .padding(horizontal = SettingsMargin),
                 ) {
                     when (current) {
                         0 -> Welcome(language, onLanguage)
@@ -225,29 +248,22 @@ fun OnboardingScreen(
                 }
             }
 
-            FluidButton(
-                text = stringResource(R.string.airpods_entry_settings),
-                onClick = { leaveStep(); onOpenAirPods() },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 26.dp)
-                    .heightIn(min = 48.dp).testTag("onboarding-airpods-entry"),
-                style = FluidButtonStyle.Plain,
-            )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 26.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // The engine's dots: the active one is longer and slides to the next as the step changes.
+            // The page's own way on is the one to press: until it is done, «Next» steps back (G3-31).
+            val ownAction = step == LOG_IN && !loggedIn || step == KEY && !webApi.connected || step == last && !signedIn
+            val dots = @Composable {
+                // The engine's dots: the active one is longer and slides to the next as the step changes. It
+                // dims the others itself: an ink already dimmed here left them at 1.2:1 (G3b-04).
                 val stepLabelResources = androidx.compose.ui.platform.LocalResources.current
                 FluidPagerDots(
                     pageCount = STEP_COUNT,
                     position = { step.toFloat() },
-                    color = Ink.copy(alpha = 0.28f),
-                    activeColor = Ink,
+                    color = Ink,
                     pageLabel = { page, count -> stepLabelResources.getString(R.string.onboarding_step_of, page, count) },
                 )
-                Spacer(Modifier.weight(1f))
+            }
+            // Beside the button the dots leave no room for large words (G3b-11).
+            val stacked = LocalDensity.current.fontScale >= 1.3f
+            val next = @Composable { modifier: Modifier ->
                 FluidButton(
                     text = stringResource(when {
                         step != last -> R.string.next_step
@@ -255,15 +271,55 @@ fun OnboardingScreen(
                         else -> R.string.onboarding_later
                     }),
                     onClick = { leaveStep(); if (step == last) onFinish() else step++ },
-                    // Without the sign-in the page's own button is the one to press.
-                    style = if (step == last && !signedIn) FluidButtonStyle.Plain else FluidButtonStyle.Filled,
+                    style = when {
+                        !ownAction -> FluidButtonStyle.Filled
+                        step == last -> FluidButtonStyle.Plain
+                        else -> FluidButtonStyle.Tinted
+                    },
                     size = FluidButtonSize.Large,
+                    modifier = modifier,
+                    fillWidth = stacked,
                 )
+            }
+            Column(
+                Modifier.fillMaxWidth().settingsColumn().padding(horizontal = SettingsMargin, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // At the end, with everything else done, and not under every step.
+                if (step == last) FluidButton(
+                    text = stringResource(R.string.airpods_entry_settings),
+                    onClick = { leaveStep(); onOpenAirPods() },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("onboarding-airpods-entry"),
+                    style = FluidButtonStyle.Plain,
+                )
+                if (stacked) {
+                    dots()
+                    next(Modifier.fillMaxWidth())
+                } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    dots()
+                    Spacer(Modifier.weight(1f))
+                    next(Modifier)
+                }
             }
         }
     }
 }
 
+/** The end that has more under it fades into the page, on either side. Read while drawing: scrolling composes nothing. */
+private fun Modifier.fadeWhereItScrolls(scroll: ScrollState, page: Color): Modifier = drawWithCache {
+    val band = 28.dp.toPx().coerceAtMost(size.height / 2)
+    val top = Brush.verticalGradient(listOf(page, page.copy(alpha = 0f)), startY = 0f, endY = band)
+    val bottom = Brush.verticalGradient(listOf(page.copy(alpha = 0f), page), startY = size.height - band, endY = size.height)
+    onDrawWithContent {
+        drawContent()
+        if (scroll.canScrollBackward) drawRect(top, size = Size(size.width, band))
+        if (scroll.canScrollForward) drawRect(bottom, Offset(0f, size.height - band), Size(size.width, band))
+    }
+}
+
+private const val LOG_IN = 1
+private const val KEY = 3
 private const val STEP_COUNT = 5
 private const val NONE = -1
 
@@ -321,65 +377,25 @@ private fun LogInButton(connecting: Boolean, error: String?, onCancel: () -> Uni
         loading = connecting,
     )
     if (connecting) {
-        FluidButton(
-            text = stringResource(R.string.wf_i10_cancel_wait),
-            onClick = onCancel,
-            style = FluidButtonStyle.Plain,
-        )
+        EdgeButton(text = stringResource(R.string.wf_i10_cancel_wait), onClick = onCancel)
     }
 }
 
 @Composable
 private fun Dashboard(redirectUri: String, connected: Boolean, onSkip: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
 
     StepTitle(stringResource(R.string.onboarding_key_title))
     if (!connected) KeyIsOptional(onSkip)
     Body(stringResource(R.string.onboarding_key_intro))
 
-    FluidListGroup(Modifier.padding(top = 16.dp)) {
-        FluidListRow(
-            title = stringResource(R.string.onboarding_open_dashboard),
-            subtitle = DASHBOARD_URL.removePrefix("https://"),
-            badge = {
-                Icon(
-                    PhosphorIcons.Regular.ArrowUpRight,
-                    contentDescription = null,
-                    tint = InkDim,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            disclosure = false,
-            onClick = { uriHandler.openUri(DASHBOARD_URL) },
-        )
-    }
+    DashboardLink(Modifier.padding(top = 16.dp))
 
     Numbered(1, stringResource(R.string.onboarding_step_login))
     Numbered(2, stringResource(R.string.onboarding_step_create))
     Numbered(3, stringResource(R.string.onboarding_step_names))
     Numbered(4, stringResource(R.string.onboarding_step_redirect))
 
-    Row(
-        Modifier
-            .padding(top = 10.dp, start = 34.dp)
-            .fillMaxWidth()
-            .clip(ContinuousCornerShape(14.dp))
-            .background(Ink.copy(alpha = 0.08f))
-            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            redirectUri,
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.weight(1f),
-        )
-        FluidCopyButton(
-            text = { redirectUri },
-            label = stringResource(R.string.copy),
-            expireAfter = null,
-            backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
-        )
-    }
+    AddressToCopy(redirectUri, Modifier.padding(top = 10.dp, start = numberSize() + 12.dp))
 
     Numbered(5, stringResource(R.string.onboarding_step_api))
     Numbered(6, stringResource(R.string.onboarding_step_terms))
@@ -394,7 +410,7 @@ private fun KeyIsOptional(onSkip: () -> Unit) {
     FluidButton(
         text = stringResource(R.string.onboarding_key_skip),
         onClick = onSkip,
-        modifier = Modifier.padding(top = 4.dp).testTag("onboarding-skip-key"),
+        modifier = Modifier.padding(top = 12.dp).testTag("onboarding-skip-key"),
         style = FluidButtonStyle.Tinted,
     )
 }
@@ -455,10 +471,21 @@ private fun Done() {
  */
 @Composable
 private fun LanguageChips(language: String, onLanguage: (String) -> Unit) {
+    // From the window and not from the column, which on a tablet ends well before it.
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val side = fluidScreenPadding(window, SettingsMargin, FluidScreenDefaults.ContentMaxWidth)
     Row(
         Modifier
-            .padding(top = 22.dp)
-            .horizontalScroll(rememberScrollState()),
+            .padding(top = 14.dp)
+            // To the edges of the page, and with room for the chips' shadow: inside the page's margin the row was
+            // cut before the edge, and the shadow ended in a grey rectangle (G3b-10).
+            .layout { measurable, constraints ->
+                val margin = side.roundToPx()
+                val row = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + margin * 2))
+                layout(constraints.maxWidth, row.height) { row.place(-margin, 0) }
+            }
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = side, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppLanguages.forEach { (tag, name) ->
@@ -478,7 +505,7 @@ private fun StepTitle(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.displayLarge,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
     )
 }
 
@@ -492,21 +519,25 @@ private fun Body(text: String) {
     )
 }
 
+/** The disc a step's number stands in: as large as the letters, so that they are never cut in it (G3-09). */
+@Composable
+private fun numberSize() = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+
 /** A step of the dashboard walkthrough: the number stays out of the text column. */
 @Composable
 private fun Numbered(index: Int, text: String) {
     Row(Modifier.padding(top = 14.dp)) {
-        Text(
-            "$index",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(Ink.copy(alpha = 0.10f))
-                .padding(top = 1.dp),
-        )
+        Box(
+            Modifier.size(numberSize()).background(Ink.copy(alpha = 0.10f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "$index",
+                style = MaterialTheme.typography.titleSmall,
+                color = actionAccent(word = true),
+                fontWeight = FontWeight.Bold,
+            )
+        }
         Text(
             text,
             style = MaterialTheme.typography.bodyLarge,
@@ -545,4 +576,4 @@ private fun DoneRow(label: String) {
     }
 }
 
-private const val DASHBOARD_URL = "https://developer.spotify.com/dashboard"
+
