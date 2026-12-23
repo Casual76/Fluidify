@@ -318,11 +318,18 @@ class Soloist private constructor(context: Context) {
 
     val engine: SoloistEngine get() = engineLazy.value
 
+    private val _downloaded = MutableStateFlow<Float?>(null)
+
+    /** How much of the build under way has arrived, 0 to 1; null while the CDN has not said how long it is. The last
+     * value stays after the end: whoever shows it listens for as long as its own download lasts. */
+    val downloaded = _downloaded.asStateFlow()
+
     val updater: SoloistUpdater by lazy {
         SoloistUpdater(
             home = SoloistRuntime.home(app),
             store = store,
-            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { effectivePolicy() }, network = requests),
+            downloader = SoloistDownloader(store, File(app.cacheDir, "soloist-download"), policy = { effectivePolicy() },
+                progress = { _downloaded.value = it }, network = requests),
             asker = NotificationAsker(app),
             diagnostics = diagnostics,
             onInstalled = { engine.onBuildInstalled() },

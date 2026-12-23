@@ -13,6 +13,7 @@ import java.net.NetworkInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * Whether another device can find this one, which is what the pairing waits for (G3-13): with no Wi-Fi the
@@ -42,11 +43,17 @@ internal object SoloistLocalNetwork {
     }
 }
 
+/** What answers whether there is such a network: a test's own word in place of the machine's. */
+internal val LocalSoloistNetworkPresent = staticCompositionLocalOf<() -> Boolean> { SoloistLocalNetwork::present }
+
 /** [SoloistLocalNetwork.present] while the guide is on screen, read again every two seconds. */
 @Composable
-internal fun rememberSoloistLocalNetwork(): State<Boolean> = produceState(true) {
-    while (true) {
-        value = withContext(Dispatchers.IO) { SoloistLocalNetwork.present() }
-        delay(2_000)
+internal fun rememberSoloistLocalNetwork(): State<Boolean> {
+    val present = LocalSoloistNetworkPresent.current
+    return produceState(true, present) {
+        while (true) {
+            value = withContext(Dispatchers.IO) { present() }
+            delay(2_000)
+        }
     }
 }

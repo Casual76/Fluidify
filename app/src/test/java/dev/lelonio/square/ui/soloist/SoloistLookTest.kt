@@ -42,6 +42,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import dev.lelonio.square.playback.soloist.SoloistPairPhase
+import dev.lelonio.square.ui.PictureOf
 
 /** Soloist's page and guide, as they look (seventh lot, 23/12). */
 @RunWith(AndroidJUnit4::class)
@@ -59,12 +74,12 @@ class SoloistLookTest {
         org.robolectric.util.ReflectionHelpers.setStaticField(Soloist::class.java, "instance", null)
     }
 
-    private fun show(content: @Composable () -> Unit) {
+    private fun show(network: () -> Boolean = { true }, content: @Composable () -> Unit) {
         compose.setContent {
             val ground = rememberGlassBackdrop()
             val modal = rememberFluidGlassModalHostState()
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
-                CompositionLocalProvider(LocalGlassBackdrop provides ground, LocalFluidGlassModalHostState provides modal,
+                CompositionLocalProvider(LocalSoloistNetworkPresent provides network, LocalGlassBackdrop provides ground, LocalFluidGlassModalHostState provides modal,
                     LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
                     Box(Modifier.fillMaxSize()) { content(); FluidGlassModalHost(modal, ground) }
                 }
@@ -106,6 +121,68 @@ class SoloistLookTest {
         compose.onNodeWithText(word(R.string.soloist_guide_key_create)).assertIsDisplayed()
         compose.onNodeWithText(word(R.string.soloist_guide_later)).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, closed) }
+    }
+
+    /** M-4: a finger that went down a little closed the guide, and the key being written went with it. */
+    @Config(qualifiers = "w400dp-h900dp-mdpi") @Test fun aKeyBeingWrittenHoldsTheSheet() {
+        show { SoloistGuideSheet(visible = true, onClose = { closed++ }, state = atTheKey) }
+        fun down() {
+            compose.onAllNodes(isRoot()).onFirst().performTouchInput {
+                down(Offset(200f, 250f)); repeat(10) { moveBy(Offset(0f, 25f)) }; up() }
+            compose.waitForIdle()
+        }
+        val field = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetText))
+        field.performTextInput("abcdef123456")
+        down()
+        compose.runOnIdle { assertEquals("closed with a key in the field", 0, closed) }
+        field.performTextClearance()
+        down()
+        compose.runOnIdle { assertEquals("held with nothing to lose", 1, closed) }
+    }
+
+    /** B-3: scrolled, the big button went under «Later», in the same colour: «Later» has a ground of its own. */
+    @Config(qualifiers = "w800dp-h360dp-land-mdpi") @Test fun whatScrollsGoesUnderLater() {
+        show { SoloistGuideSheet(visible = true, onClose = {}, state = atTheKey) }
+        val later = compose.onNodeWithText(word(R.string.soloist_guide_later)).fetchSemanticsNode().boundsInRoot
+        fun ground() = PictureOf.root(compose).getPixel((later.left + 8f).toInt(), later.center.y.toInt())
+        val rest = ground()
+        val page = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes().first()
+        val site = { compose.onNodeWithTag(SOLOIST_KEY_SITE_TAG).fetchSemanticsNode().positionInRoot.y }
+        val by = site() - later.top
+        compose.runOnIdle { page.config[SemanticsActions.ScrollBy].action!!.invoke(0f, by) }
+        compose.waitForIdle()
+        assertEquals("the button is not there", later.top, site(), 2f)
+        assertEquals("what is under it is seen", rest, ground())
+    }
+
+    /** G3-13: said on the step, and also when the Wi-Fi goes away with the pairing under way. */
+    @Config(qualifiers = "w400dp-h900dp-mdpi") @Test fun withoutWiFiTheLastStepAsksForIt() {
+        val at = SoloistGuideState(SoloistGuideStep.PAIR, keyDone = true, downloadDone = true, pairDone = false, problem = null)
+        var state by mutableStateOf(at)
+        show(network = { false }) { SoloistGuideSheet(visible = true, onClose = {}, state = state) }
+        repeat(2) { compose.onNodeWithText("Continue").performClick(); compose.waitForIdle() }
+        fun asks() {
+            compose.waitUntil(5_000) { compose.onAllNodesWithText(word(R.string.settings_soloist_open_wifi)).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(word(R.string.settings_soloist_no_wifi)).assertExists()
+            compose.onNodeWithTag(SOLOIST_PAIR_ACTION_TAG).assertDoesNotExist()
+        }
+        asks()
+        compose.runOnIdle { state = at.copy(pairPhase = SoloistPairPhase.WAITING_FOR_PC) }
+        compose.waitForIdle(); asks()
+        compose.onNodeWithText(word(R.string.soloist_guide_pairing)).assertDoesNotExist()
+    }
+
+    /** G3-24: about 13 MB, with a ring that said nothing of how far it was. */
+    @Test fun theDownloadSaysHowFarItIs() {
+        var share by mutableStateOf<Float?>(null)
+        show { SoloistDownloadAction(done = false, downloading = true, failed = false, onClick = {}, share = share) }
+        val word = word(R.string.salto_soloist_downloading)
+        compose.onNodeWithText(word, useUnmergedTree = true).assertExists()
+        compose.runOnIdle { share = 0.42f }
+        compose.waitForIdle()
+        compose.onNodeWithText("$word 40%", useUnmergedTree = true).assertExists()
+        val action = soloistDownloadAction(done = false, downloading = true, failed = false) { 0.42f }
+        assertEquals(0.42f, (action as dev.antigravity.fluidengine.ui.fluid.action.FluidActionState.Working).progress!!(), 0f)
     }
 
     @Test fun aGuideThatIsDoneHasNothingToLeaveForLater() {
