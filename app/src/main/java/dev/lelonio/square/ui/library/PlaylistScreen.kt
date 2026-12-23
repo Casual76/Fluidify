@@ -146,6 +146,8 @@ import com.adamglin.phosphoricons.regular.Shuffle
 import com.adamglin.phosphoricons.regular.X
 import dev.lelonio.square.ui.components.lowWindow
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 
 /** How the track list is ordered. */
 enum class TrackSort(@StringRes val label: Int) {
@@ -1362,6 +1364,7 @@ private fun DetailHeader(
                     size = CoverDisc,
                     onClick = onToggleShuffle,
                     active = shuffleOn,
+                    litBy = playAccent,
                     enabled = canPlay,
                     modifier = Modifier.fluidGlassId("shuffle", row),
                 )
@@ -1572,7 +1575,10 @@ private fun HeroArt(
                 .fillMaxSize()
                 .drawBehind {
                     val rise = heroFadeRise(words.on(heroPx, HeaderPadding.toPx()), ink, pageColor, tone)
-                    drawRect(Brush.verticalGradient(*heroFade(wash, pageColor, rise)))
+                    // The wash is for the bar's signs and stays where they are, whatever the fade does under it:
+                    // gone up with it, on a white sleeve with a long name by night they were at 2.7:1.
+                    drawRect(Brush.verticalGradient(0f to wash, HeroFadeAt[0] to Color.Transparent))
+                    drawRect(Brush.verticalGradient(*heroFade(pageColor, rise)))
                 },
         )
     }
@@ -1611,10 +1617,10 @@ private fun heroFadeAt(rise: Float): FloatArray {
 }
 
 /** The stops of the cover's fade, [rise] of its height further up than they are at rest. */
-internal fun heroFade(wash: Color, page: Color, rise: Float): Array<Pair<Float, Color>> {
+internal fun heroFade(page: Color, rise: Float): Array<Pair<Float, Color>> {
     val at = heroFadeAt(rise)
     return arrayOf(
-        0f to wash,
+        0f to Color.Transparent,
         at[0] to Color.Transparent,
         at[1] to page.copy(alpha = HeroFadeWeight[1]),
         at[2] to page.copy(alpha = HeroFadeWeight[2]),
@@ -1694,32 +1700,42 @@ private fun CircleAction(
     description: String,
     size: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
-    /** Lit in the accent when the thing it switches is on. */
-    active: Boolean = false,
+    /**
+     * For a button that switches something: whether that is on now. Null for one that only does something.
+     *
+     * On, it is the glass that is lit, as in the bar the header closes into, and the sign keeps the page's
+     * ink. Lit was the sign, in an accent that on this header is a grey made from the page: a shuffle that was
+     * on looked like one that could not be pressed (G1-04).
+     */
+    active: Boolean? = null,
+    /** The colour in the glass when it is on. */
+    litBy: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    // Animated, because this one is now a switch: a state that changes under
-    // the finger has to be seen changing.
-    val tint by androidx.compose.animation.animateColorAsState(
-        if (active) dev.lelonio.square.ui.theme.accentShape else dev.lelonio.square.ui.theme.Ink,
-        label = "circle action",
-    )
-    GlassButton(
-        onClick = onClick,
-        isInteractive = enabled,
-        // No rim of its own: the container draws this glass, rim included, and a ring painted here
-        // would stand at the button's place while the glass is still on its way.
-        modifier = modifier.size(size),
-        contentHeight = size,
-        contentPadding = 0.dp,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
-            modifier = Modifier.size(size * 0.44f),
-        )
+    val ink = dev.lelonio.square.ui.theme.Ink
+    // The engine lights a control in the theme's accent, and has no word for another.
+    val scheme = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = remember(scheme, litBy) { scheme.copy(primary = litBy) }) {
+        GlassButton(
+            onClick = onClick,
+            isInteractive = enabled,
+            selected = active == true,
+            // No rim of its own: the container draws this glass, rim included, and a ring painted here
+            // would stand at the button's place while the glass is still on its way.
+            modifier = modifier
+                .semantics { if (active != null) toggleableState = ToggleableState(active) }
+                .size(size),
+            contentHeight = size,
+            contentPadding = 0.dp,
+        ) {
+            Icon(
+                icon,
+                contentDescription = description,
+                tint = if (enabled) ink else ink.copy(alpha = 0.38f),
+                modifier = Modifier.size(size * 0.44f),
+            )
+        }
     }
 }
 
@@ -1763,7 +1779,6 @@ private fun DownloadAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = dev.lelonio.square.ui.theme.accentShape
     val running = state as? OwnerState.Running
     val complete = phase == I09DownloadPhase.COMPLETE
     val incomplete = phase == I09DownloadPhase.PARTIAL || phase == I09DownloadPhase.INCOMPLETE
@@ -1771,8 +1786,9 @@ private fun DownloadAction(
     val lit = kept || running != null
 
     val tint by androidx.compose.animation.animateColorAsState(
-        if (hasFailure) MaterialTheme.colorScheme.error else if (complete || running != null) accent
-            else dev.lelonio.square.ui.theme.Ink,
+        // Kept is said by the sign, which is a full one, as beside it for a page that is saved: in the header's
+        // accent it was the faintest of the row (G1-04).
+        if (hasFailure) MaterialTheme.colorScheme.error else dev.lelonio.square.ui.theme.Ink,
         label = "download action",
     )
     // Eased, so a ring that jumps a track at a time still reads as travel.
