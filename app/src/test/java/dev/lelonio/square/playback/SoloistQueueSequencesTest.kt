@@ -536,6 +536,30 @@ class SoloistQueueSequencesTest {
         rig.goesOnAs("a", "c", "b", "1", "2", "3", "4", "5")
     }
 
+    /** D-4: Play waited half a minute for nothing, or started the list that had been here before. */
+    @Test fun aPcsListGoesOnAfterSoloistHasStartedOver() {
+        for (before in listOf(false, true)) for (paused in listOf(true, false)) for (shuffled in listOf(false, true)) rig { rig ->
+            if (before) rig.plays(listOf("x", "y", "z"))
+            rig.pc(playlist, "spotify:playlist:q")
+            rig.time(3_000)
+            if (shuffled) rig.player.shuffleModeEnabled = true
+            rig.time(3_000)
+            rig.add("a", "b")
+            rig.time(3_000)
+            rig.songEnds()
+            assertEquals("a", rig.ear())
+            val rest = rig.rest()
+            if (paused) rig.player.pause()
+            rig.time(1_000)
+            assertTrue(rig.startsOver())
+            rig.time(3_000)
+            assertEquals("the list on the screen", rest, rig.rest())
+            assertEquals("it starts by itself", false, rig.device.sounding)
+            rig.player.play()
+            rig.goesOnAs(*rest.map { it!! }.toTypedArray())
+        }
+    }
+
     private fun Rig.keeps(songs: List<String>, ms: Long) = repeat((ms / 500).toInt()) {
         time(500)
         assertEquals("after ${it * 500} ms", songs, coming().filter(songs::contains))

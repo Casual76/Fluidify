@@ -510,6 +510,7 @@ class SoloistPlayer(
                 }
                 if (running && !status.running) {
                     if (queue.shownInApp) startedOver = true
+                    else if (queue.current != null && (queue.theirs || queue.holdsItems().isEmpty())) holdTheirs()
                     if (!queue.theirs) queueIsGone()
                 }
                 running = status.running
@@ -1075,6 +1076,22 @@ class SoloistPlayer(
         if (doubt != null) reopen()
         queue.letGo()
         if (!checks) loopAgain()
+    }
+
+    /**
+     * Soloist has ended, and somebody else's list with it: the rows it had told are held for the next Play, from the
+     * song in front, as a list of the app's. Play had nothing to start, or started the list there was before (D-4).
+     */
+    private fun holdTheirs() {
+        val items = windowItems()
+        val row = queue.shown().index
+        val at = heardAt()
+        clearSelection()
+        queue.updateUsers(emptyList())
+        // Shuffled there, it goes on in the order it had.
+        handoverOrder = shuffle || smart
+        queue.stageHandover(items, row, at, contextOf(items).takeUnless { handoverOrder }, requestedRepeat)
+        position = still(at)
     }
 
     /** Once our songs are out: before, Connect's window could end among them and cut the other list. */
