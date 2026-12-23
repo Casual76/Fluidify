@@ -2617,7 +2617,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         dev.lelonio.square.ui.playlist.LibraryKeeping(
             scope = viewModelScope, accounts = container.accountLocalData,
             playlists = playlistEdits, albums = keptAlbums, artists = keptArtists,
-            page = { _playlist },
+            pages = playlistEntries::showing,
             write = { access, uri, keep -> libraryWrites(access).set(uri, keep) },
             rowOf = { uri -> playlists().firstOrNull { it.uri == uri } },
             logFailure = { android.util.Log.e(TAG, "library change failed: ${chain(it)}", it) },
