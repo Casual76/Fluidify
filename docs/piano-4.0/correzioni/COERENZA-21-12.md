@@ -131,7 +131,7 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
 | Voce | Adesso | Dove | Prova |
 |---|---|---|---|
 | D-1 | La scheda di un brano condiviso mostra sempre interi i due tasti. Rimpicciolisce la copertina (non sotto i 96 dp), poi scorrono copertina e testi | `ui/components/SharedTrackCard.kt` | `ui/components/SharedTrackCardTest` |
-| D-2 | «Riproduci» nel menu della coda fa partire la musica anche dalla pausa. Se la coda è andata avanti: «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt`, `ui/RootMenus.kt` | `playback/PlaybackCoherenceTest`, `playback/SoloistQueueRoadTest` |
+| D-2 | «Riproduci» nel menu della coda fa partire la musica anche dalla pausa. Se il brano non c'è più: «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt`, `ui/RootMenus.kt` | `playback/PlaybackCoherenceTest`, `playback/SoloistQueueRoadTest` |
 | D-3 | La guida non invita ad accedere chi è già dentro | `ui/onboarding/OnboardingScreen.kt` | `ui/onboarding/OnboardingKeyStepTest` |
 | D-4 | Senza rete, toccare nella coda un brano non scaricato dice perché | `ui/components/TrackRow.kt` | `ui/player/Lettore2112PlayerTest` |
 | D-5 | Più voci tolte dalla Libreria tornano ognuna al suo posto, in qualunque ordine si annulli | `ui/playlist/RowOrder.kt` | `ui/playlist/LibraryKeepingTest` |
@@ -141,6 +141,21 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
 | D-10 | «Ultima uscita» ha la pressione lunga degli altri dischi | `ui/library/PlaylistScreen.kt` | `ui/library/PlaylistAnswersUiTest` |
 | D-11 | Una playlist appena eliminata non offre più «Rinomina» ed «Elimina» | `ui/components/CollectionContextActions.kt` | `ui/components/CollectionContextActionsTest` |
 | D-12 | Il menu di una riga della coda si costruisce quando si apre | `ui/components/TrackRow.kt`, `ui/player/PlayerPanel.kt` | `playback/PlaybackCoherenceTest` |
+
+## Dopo la revisione dell'unione, suono (23 dicembre)
+
+| Voce | Adesso | Dove | Prova |
+|---|---|---|---|
+| C-2 | Se togliere il brano non era riuscito e la riga è tornata da sola, «Annulla» non ne aggiunge un secondo | `playback/QueuePutBack.kt` | `playback/QueuePutBackTest`, `playback/SoloistQueueRoadTest` |
+| C-3 | Un brano appena aggiunto, tolto e subito rimesso c'è una volta sola, anche per Soloist, e si sente | `soloist/…/SoloistPlayer.kt` | `playback/SoloistQueueRoadTest` |
+| C-4 | Orologio: se si perde una pagina di album o artisti resta l'elenco che c'è sul polso | `data/Gateway.kt`, `wear/WearLibrarySource.kt` | `data/GatewayLibraryTest`, `wear/WearLibraryArtistTest` |
+| C-5 | «Riproduci» nel menu della coda cerca il brano dov'è adesso. Se non c'è più, o non si sa quale delle due copie, lo dice | `playback/DisplayedPlaybackQueue.kt` | `playback/PlaybackCoherenceTest` |
+| Prove che mancavano | Account e altro dispositivo in «Annulla», file e video a velocità normale, accesso abbandonato che risponde tardi, 200 righe dell'orologio, 5 secondi per aggiungere a una playlist di Soloist | | `QueuePutBackTest`, `I06MediaBrowseIngressTest`, `AirPodsFocusAndPinnedSinkTest`, `I10WebApiIdentityTest`, `WearLibraryArtistTest`, `SoloistQueueRoadTest` |
+
+- **C-1** (un brano in coda che si ripete per sempre con Soloist) è della base: lo corregge l'autore della riproduzione in
+  `SoloistQueuePlan.kt`. Senza quella correzione, C-3 è chiuso solo quando Spotify mostra il brano con qualche ritardo.
+  Con il rimedio di C-1, in una copia, ha retto in tutti i 24 casi provati.
+- **Resta:** «Tolto dalla coda» viene detto prima di sapere se Soloist o l'altro dispositivo l'hanno tolto davvero.
 
 **Limite di «Annulla» nella Libreria (D-6).** Spotify rimette in cima la playlist ripresa. Il posto di prima dura fino alla
 rilettura successiva, con l'ordine «Ordine di Spotify».

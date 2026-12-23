@@ -256,14 +256,6 @@ class PlaybackCoherenceTest {
             assertEquals(3, p.loads.last().first)
             assertEquals(0, gone)
         }
-        // The queue is another one by the time «Play» is pressed, without that song: it is said (C-5).
-        compose.onNodeWithText("Song 4").performTouchInput { longClick() }
-        compose.runOnIdle { p.player.removeMediaItem(4) }
-        compose.onNodeWithText(context.getString(R.string.play)).performClick()
-        compose.runOnIdle {
-            assertEquals("silence, and not a word", 1, gone)
-            assertEquals(3, p.queue.currentIndex)
-        }
     }
 
     /** C-5: the menu open, and the queue under it goes on, is put in another order, or loses the song. */
@@ -300,6 +292,16 @@ class PlaybackCoherenceTest {
             p.player.moveMediaItem(1, 5); settle()
             assertFalse(menu.play(menu.entries[2])); settle()
             assertEquals(tracks[0].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Gone from it: it is said, and nothing is played in its place.
+        queue().let { (p, menu) ->
+            var gone = 0
+            val asked = dev.lelonio.square.ui.queueMenuRequest(menu, menu.entries[5]) { gone++ }
+            p.player.removeMediaItem(5); settle()
+            asked.playHere!!(); settle()
+            assertEquals("silence, and not a word", 1, gone)
+            assertEquals(0, p.queue.currentIndex)
+            assertFalse(p.player.playWhenReady)
         }
         // Another account's queue is not touched.
         val p = producer(twice, index = 0)

@@ -362,18 +362,40 @@ class SoloistQueueRoadTest {
         assertEquals((0..5).map { "$it" }, rig.ids())
     }
 
+    /**
+     * C-3: a song just added, taken out and put back, before Spotify has shown any of it. The removal still to be done
+     * took away the one put back: on the screen, and never heard. It is there once, for Soloist too. With a Spotify
+     * that shows it at once there is C-1 in the way, and that one is put right elsewhere: add 0 to the lags after it.
+     */
+    @Test fun aSongAddedTakenOutAndPutBackInAHurryIsStillHeard() {
+        for (lag in listOf(1_500L, 2_500L)) for (out in listOf(200L, 1_000L)) for (back in listOf(200L, 1_000L, 2_000L, 4_000L)) {
+            val device = FixtureSoloist(asSent = true, lagMs = lag)
+            Rig(device).use { rig ->
+                rig.playlist()
+                rig.enqueue(listOf(song("a")))
+                rig.time(out)
+                val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(rig.ids().indexOf("a")))
+                rig.time(back)
+                rig.undo(removed)
+                rig.time(20_000)
+                val at = "lag $lag, out after $out, back after $back: ${rig.ids()}, ${device.future}"
+                assertEquals("on the screen, $at", 1, rig.ids().count { it == "a" })
+                assertEquals("in Soloist's queue, $at", 1, device.future.count { it == "spotify:track:a" })
+            }
+        }
+    }
+
     /** Soloist's channel does not take the song: it is not said to be back, and it can be asked for again. */
-    @Test fun anUndoSoloistDoesNotTakeIsNotSaidToBeDone() = Rig().use { rig ->
-        rig.says(PLAYING)
-        rig.itsOwnList((1..6).map { "c$it" })
-        fun undo() = rig.undo(RemovedQueueItem("X") {
-            rig.controller.putBack(QueueRow(song("x"), 2, before = "spotify:track:c1", after = "spotify:track:c2", copies = 1))
-        })
-        rig.takes = 0
-        assertEquals(QueuePutBack.NOT_NOW, undo())
-        rig.takes = Int.MAX_VALUE
-        assertEquals(QueuePutBack.ELSEWHERE, undo())
-        assertEquals(listOf("x"), rig.added())
+    @Test fun anUndoSoloistDoesNotTakeIsNotSaidToBeDone() {
+        for (takes in listOf(0, 1)) Rig().use { rig ->
+            rig.says(PLAYING)
+            rig.itsOwnList((1..6).map { "c$it" })
+            rig.takes = takes
+            assertEquals(if (takes == 0) QueuePutBack.NOT_NOW else QueuePutBack.ELSEWHERE, rig.undo(RemovedQueueItem("X") {
+                rig.controller.putBack(QueueRow(song("x"), 2, before = "spotify:track:c1", after = "spotify:track:c2", copies = 1))
+            }))
+            assertEquals(List(takes) { "x" }, rig.added())
+        }
     }
 
     /** A playlist, and Soloist's commands held up past the answer: the songs called lost do not go afterwards. */
