@@ -98,6 +98,10 @@ import com.adamglin.phosphoricons.regular.ChartBar
 import com.adamglin.phosphoricons.regular.WarningCircle
 import androidx.compose.foundation.layout.PaddingValues
 import dev.lelonio.square.ui.components.lowWindow
+import dev.lelonio.square.ui.theme.LocalAccentGrounds
+import dev.lelonio.square.ui.theme.artworkGroupReference
+import dev.lelonio.square.ui.theme.artworkPageReference
+import dev.lelonio.square.ui.theme.readableColor
 
 // One material for the whole section, and none of it is the app's own.
 //
@@ -578,7 +582,11 @@ private fun SongOfTheMonth(track: CatalogTrack, plays: String, onClick: (() -> U
 private fun StatsTotals(plays: String, playsLabel: String, minutes: String, minutesLabel: String, modifier: Modifier = Modifier) {
     val scale = LocalDensity.current.fontScale
     val playsColor = MaterialTheme.colorScheme.primary
-    val minutesColor = MaterialTheme.colorScheme.tertiary
+    // The theme's second colour comes out of the cover as the first does, and only the first is made to be read:
+    // under a blue sleeve the minutes were a dark blue on the dark. So it goes by the same rule, on the same places.
+    val second = MaterialTheme.colorScheme.tertiary
+    val grounds = LocalAccentGrounds.current?.words ?: listOf(artworkPageReference(), artworkGroupReference())
+    val minutesColor = remember(second, grounds) { readableColor(second, grounds) }
     BoxWithConstraints(modifier.fillMaxWidth().testTag("listening-stats-totals")) {
         // The large text decides whether two metrics fit; narrow phones and large fonts stack.
         // Side by side the two panes share the taller one's height, whatever its label wraps to.
