@@ -2,7 +2,7 @@
 
 Parte da [R.md](../revisioni/APP-21-12/R.md) e dalle [decisioni di Alessio](../revisioni/APP-21-12/DECISIONI.md). Ramo `t3/fluidify-riproduzione-21-12`. Tutto provato sulla VM: **nessun telefono, nessun APK installato**. Quello che resta da vedere sul telefono è in fondo, in ordine.
 
-Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Soloist, notifica, video e comandi; B-1…B-15 su motore, volume, download e ascolti). Sono corretti tutti, uno o pochi per commit: sono nella sezione [Dopo le due revisioni](#dopo-le-due-revisioni-2212). Gli stessi revisori hanno poi ricontrollato tutto e trovato altri 24 punti (C-1…C-10 e A2-1…A2-14): sono in [Dopo il ricontrollo](#dopo-il-ricontrollo-2212), corretti tutti meno uno, C-9, che resta fra i limiti. Il controllo finale ne ha trovati altri nove (D-1…D-9), di cui sette da correggere: sono in [Dopo il controllo finale](#dopo-il-controllo-finale-2212), con le sequenze a caso. Le tabelle qui sotto dicono già com'è adesso.
+Il 22/12 due revisioni indipendenti hanno trovato 32 punti (A-1…A-17 su Soloist, notifica, video e comandi; B-1…B-15 su motore, volume, download e ascolti). Sono corretti tutti, uno o pochi per commit: sono nella sezione [Dopo le due revisioni](#dopo-le-due-revisioni-2212). Gli stessi revisori hanno poi ricontrollato tutto e trovato altri 24 punti (C-1…C-10 e A2-1…A2-14): sono in [Dopo il ricontrollo](#dopo-il-ricontrollo-2212), corretti tutti meno uno, C-9, che resta fra i limiti. Il controllo finale ne ha trovati altri nove (D-1…D-9), di cui sette da correggere: sono in [Dopo il controllo finale](#dopo-il-controllo-finale-2212), con le sequenze a caso. La quarta revisione, E-1…E-10, è in [Dopo la quarta revisione](#dopo-la-quarta-revisione-2212): corretti tutti. Le tabelle qui sotto dicono già com'è adesso.
 
 ## Uscire di casa con Soloist
 
@@ -357,6 +357,86 @@ I numeri del codice consegnato sono così alti perché il banco è più severo d
 
 Nel progetto restano 40 sequenze fisse, circa un minuto.
 
+## Dopo la quarta revisione (22/12)
+
+La revisione ha trovato L-1 chiuso solo in parte, e la causa: nelle sequenze a caso nessun PC avviava un brano sull'integrato, e l'ultimo brano dell'account non c'era mai. Corretti E-1…E-10. Aggiungendo quei due casi al banco sono usciti altri difetti, uno grave: **l'app si chiudeva**.
+
+### I dieci punti
+
+| N. | Prima | Adesso | Dove | Prova |
+|---|---|---|---|---|
+| **E-1** | Un PC avvia qui un brano, la lista arriva mentre carica: l'app diceva «suona», il tempo correva, i 15 minuti non finivano, e una Pausa bloccava il tasto | Decide l'ultima parola del motore: finché non dice che suona, lo stato è «carica» | `LibrespotPlayer.adopt` | `aPauseOfAPcsSongThatIsLoading…`, `aPcsSongThatDoesNotLoad…`; **orologio**: `aSongSentHereThatIsStillLoading…` |
+| **E-2** | Ultimo brano dell'account ripreso qui: cuffie tolte, altra app o chiamata bloccavano il tasto, e ogni tocco non faceva niente | È musica di questo telefono, col suo tasto (vedi sotto) | `LibrespotPlayer` | 10 prove, `…TheAccountsSong…` |
+| **E-3** | Play su quel brano e subito Pausa: il Play poteva arrivare dopo la Pausa | Parte solo se è ancora voluto | `resuming` | `aPauseIsNotUndoneByThePlayBeforeIt` |
+| **E-4** | Musica passata qui in pausa e fatta partire prima della lista: suonava col tasto su Play. Ripresa dal PC: il contrario | Come E-1. Anche un Play a cui il motore non ha ancora risposto resta | `adopt` | `musicHandedOver…` (3) |
+| **E-5** | Mentre si leggevano i nomi dei brani di un PC, le notizie dopo aspettavano fino a 30 secondi: il PC smetteva e lo schermo diceva che suonava | Ogni notizia va per conto suo. Vale per la coda e anche per il titolo del brano. Una vecchia non copre una nuova | `PlaybackService.followElsewhere` | `aPcThatStopsWhileNamesAreRead…` |
+| **E-6** | Soloist ripartito durante una chiamata: finita la chiamata suonava il brano che un PC aveva avviato e messo in pausa | Resta fermo | `SoloistPlayer` | `norWhatAPcPlaysAndPauses…` |
+| **E-7** | Una rete mancata prima che arrivasse Soloist faceva disfare, più tardi, una pausa dal PC | Il segno si azzera quando Soloist passa davanti | `watchSoloist` | `aNetworkAwayBeforeSoloistCame…` |
+| **E-8** | Stesso brano da due liste: la vecchia, più lenta, copriva la nuova | No. Se la nuova non si riesce a leggere, vale la vecchia | `adoptions`, `adopted` | `theOlderOfTwoLists…` (2) |
+| **E-9** | Pausa nei due secondi in cui, a fine brano, si chiede all'account: Play non faceva niente | Il brano riparte da capo | `handleSetPlayWhenReady` | `aPauseAtTheEndOfASong…` |
+| **E-10** | Pausa prima che arrivi la lista: il brano tornava al punto lasciato dal PC, o a zero | Vale il posto detto dal motore. Spostandosi nel brano si sposta la musica, non solo la barra | `enginePlace` | `theAccountsSongPausedHere…`, `aPcsSongPausedBefore…`, `…CanBeMovedIn` |
+
+Per E-2, E-5 ed E-8 il rimedio è più largo di quello del revisore; per gli altri è il suo, o quasi. E-10 il revisore non lo aveva provato.
+
+**Che cosa cambia con E-2.** Quel brano veniva trattato come musica di un altro dispositivo, e perdeva tutto quello che ha un brano di qui. Oltre al tasto:
+
+- **senza rete** ora si legge «In attesa della rete», si richiede da solo quando torna, e dopo 15 minuti smette. Il motore, se non riesce a leggere la lista di quel brano, non dice niente: dopo 15 secondi senza una parola conta come non caricato;
+- **dopo una chiamata** torna lui. Prima poteva partire la coda di questo telefono, che è un'altra musica;
+- **avviato da un PC mentre suona un file**, prima suonavano tutti e due;
+- **chiesto dal Play delle cuffie che sveglia l'app**, prima poteva essere fermato dopo poco;
+- se **un PC se lo prende** mentre arriva, qui non lo si aspetta più.
+
+E un brano fuori coda che non carica non fa più partire il brano dopo della coda di questo telefono.
+
+### Trovati dalle sequenze
+
+| Che cosa succedeva | Adesso | Prova |
+|---|---|---|
+| **L'app si chiudeva.** Si aspetta un brano avviato da un PC, con la scritta sullo schermo, e la sua lista arriva più lunga della coda di prima. **C'è anche nel codice già unito** (`9688548c`) | La coda nuova vale da subito | `aLongerListThatComesDuringTheWait…` |
+| Un PC avvia di nuovo lo stesso brano della stessa lista, dopo che qui si era scelto altro: suonava, e lo schermo restava sul brano di prima. **Anche sull'orologio** | Si vede di nuovo | `aSongAPcStartsHereAgain…` (2), `aSongSentHereAgain…` |
+| Ultimo brano dell'account, presente anche nella coda di qui: mentre caricava tornava sullo schermo il brano vecchio, e il posto si perdeva | Resta lui, dal suo punto | `theAccountsSongThatIsInThisQueueToo…` |
+| Musica passata qui in pausa, con la lista arrivata subito dopo un Play che il motore non poteva prendere: silenzio per sempre | Si richiede | `aPlayOfTheAccountsSongIsNotLost…` |
+| Avanti prima che la lista del PC sia letta: lo schermo mostrava un altro brano fino al successivo | Dopo 8 secondi vale quello che suona | `nextInAListNotReadYet…` |
+| Avanti o Indietro col brano davanti non caricato e la sessione appena persa: il motore lo lascia cadere, e poi nemmeno Pausa e Play facevano ripartire | Si richiede da solo. In pausa aspetta Play | `aStepTheEngineDoesNotTake…` |
+
+### Le prove che non vedevano il difetto
+
+Delle nove segnalate:
+
+- **Account e liste:** ora cadono togliendo la difesa. Nome di ciò che suona altrove (`aNameReadForAnAccountThatIsGone…`), lettore cambiato e brano cambiato durante la lista (`aListOfMusicHandedOverIsNot…`, 2).
+- **`startedOver` che non torna falso:** `aListTakenAwayLongAfterASoloistStartedOver…`.
+- **`pausedSince`:** `aPauseBeforeAPcStartsASong…`.
+- **Le altre quattro** sono difese doppie, dove tolta una copre l'altra. Le ho lasciate.
+
+Le ho verificate rimettendo il difetto, una alla volta.
+
+**`theReplacementPlayOfATransferIsAnOrdinarySelection`.** Trovato perché cadeva: la prova prima, finendo, ferma Soloist da un altro filo, e il motore di Soloist è uno solo per processo. A macchina carica il fermo arrivava tardi e cancellava il telefono che questa prova aveva appena annunciato. L'ho rifatto apposta con un fermo in ritardo di 0,3 s, e cade ogni volta. Adesso ogni prova aspetta che il suo fermo sia finito. Era un difetto della prova, non dell'app.
+
+**Un errore che avrebbe chiuso l'app** nelle prove veniva solo scritto, e la prova andava avanti. Ora le prove del servizio cadono.
+
+### Le sequenze, con un PC di mezzo
+
+Il PC avvia i suoi brani sull'integrato, gli passa la musica, suonando o in pausa, se la prende e la lascia: da lì l'ultimo brano dell'account, che un Play porta qui. Le liste arrivano prima della musica, dopo, o mai. Il motore ridice «carico» a ogni tentativo o lo dice una volta sola, e tace quando tace il vero. In mezzo: Pausa, Play, Avanti, chiamate, cuffie, rete e account che non risponde.
+
+Si controlla che il tasto dica quello che si sente o si aspetta, che un tocco faccia qualcosa entro un secondo, che il tempo non corra senza musica, che il brano sullo schermo sia quello nelle orecchie, che un PC che ha smesso non resti sullo schermo, e che l'app non si chiuda.
+
+| Sequenze | Esito |
+|---|---|
+| 1–300, codice di prima di questo giro | **82 cadute** |
+| 1–1200, durante le correzioni | 2, corrette |
+| 2001–4400, durante le correzioni | 10: 5 erano errori del banco, 5 veri (3 volte l'app che si chiudeva, 2 il passo lasciato cadere), corretti |
+| Le sequenze di prima, numeri nuovi, durante le correzioni: 800 solo integrato, 400 con Soloist, 300 con Soloist e un PC | **0** |
+| **10001–12400, codice finale** | **0 su 2400** |
+| Le sequenze di prima, numeri nuovi, codice finale: 600 solo integrato, 300 con Soloist, 200 con Soloist e un PC | **0** |
+
+Nel progetto ne restano 13 fisse, altri 40 secondi circa.
+
+**Che cosa il banco sa e non segnala**, perché l'app non può saperlo:
+
+- **Un PC avvia un brano qui e la rete manca prima che si senta:** il motore non dice se dovrà suonare. Finché non arriva la lista il tasto dice Play, e poi Pausa.
+- **Musica passata qui in pausa, con la rete che cade in quell'attimo:** se la lista è già arrivata l'app la crede voluta, la aspetta e **al ritorno della rete la fa partire**. C'era già. Per saperlo servirebbe una parola in più del motore.
+- **Una lista che non si riesce a leggere:** la musica suona e il tasto è giusto, ma sullo schermo resta il brano di prima, fino al successivo.
+
 ## Altre voci
 
 ### Una voce in più, dalla revisione delle AirPods
@@ -407,6 +487,10 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Lista tutta non disponibile, con Ripeti tutto | Un giro, poi ci si ferma e un avviso lo dice. La pausa funziona sempre | Lo decide Soloist | — |
 | Fine del brano mentre un PC suona, dopo un buco | La musica resta al PC, il brano dopo aspetta Play | Resta al PC | Sì |
 | Play qui, con un PC in pausa ma ancora «attivo» | La musica arriva qui | Uguale | Sì |
+| Brano avviato qui da un PC, che non carica | «Carica», con la scritta dell'attesa, il tempo fermo e la fine dei 15 minuti. Pausa è Pausa. Prima il tempo correva e il tasto si bloccava (E-1) | Non cambia | — |
+| Ultimo brano dell'account, ripreso qui | Come un brano della coda: tasto, attesa, chiamata, cuffie, posto | Lo prende l'integrato | — |
+| Musica passata qui in pausa, Play prima della lista | Suona, col tasto giusto (E-4) | Non cambia | — |
+| Un PC smette mentre se ne leggono i nomi | Lo schermo lo dice subito (E-5) | Non cambia | — |
 | Pausa dal PC mentre un brano si carica | Pausa | Pausa, se l'account risponde entro 2 s e la rete è la stessa da inizio brano. Se no, va ripetuta | Quasi |
 | Dal Wi-Fi morto ai dati, senza un «nessuna rete» in mezzo | Riprende da solo | Riprende da solo | Sì |
 | Avanti subito dopo Play, o subito dopo una chiamata | Il brano nuovo suona | Uguale | Sì |
@@ -447,7 +531,7 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 8. **Schermata di blocco, auto e orologio (A-4, A2-14).** Durante l'attesa: «In attesa della rete · titolo», con l'artista sotto. Poi senza scritta, quando la musica torna.
 9. **Attesa e sveglia (A-2, A2-7).** Modalità aereo, attesa, sveglia, spegnila, aspetta due minuti, rete: deve riprendere. Ripeti con una chiamata, e con la rete che torna durante la chiamata. Con una pausa al posto della sveglia, deve restare in silenzio. **E uscendo di casa al telefono:** Soloist che suona, chiamata, esci dal Wi-Fi durante la chiamata, chiudi: la musica deve tornare.
 10. **PC durante l'attesa (B-4, A-6, C-4).** Telefono in attesa senza rete, musica dal PC, poi rete al telefono: il PC non deve fermarsi, nemmeno alla fine del brano. Una volta con Soloist, una con l'integrato. Poi con il PC in pausa: Play sul telefono deve dare la musica al telefono (C-5).
-11. **Integrato (B-1).** Soloist spento, due brani non scaricati, modalità aereo negli ultimi 20 secondi del primo, via dopo 3 minuti. Il secondo deve partire da solo. **Poi L-1:** stessa cosa, ma quando il secondo non parte premi Pausa: il tasto deve passare a Play e la scritta sparire. Rete, poi Play: deve suonare. Ripeti togliendo le cuffie al posto della Pausa, e una volta dall'orologio.
+11. **Integrato (B-1).** Soloist spento, due brani non scaricati, modalità aereo negli ultimi 20 secondi del primo, via dopo 3 minuti. Il secondo deve partire da solo. **Poi L-1:** stessa cosa, ma quando il secondo non parte premi Pausa: il tasto deve passare a Play e la scritta sparire. Rete, poi Play: deve suonare. Ripeti togliendo le cuffie al posto della Pausa, e una volta dall'orologio. **E col PC (E-1, E-2):** dal PC avvia sul telefono un brano di una playlist mai aperta qui, e subito modalità aereo: il tempo deve stare fermo e Pausa deve passare a Play. Poi musica sul PC, chiudi Spotify sul PC, modalità aereo, Play sul telefono: deve dire «In attesa della rete», e tolta la modalità aereo ripartire da solo dal punto giusto. Ripeti togliendo le cuffie durante l'attesa.
 12. **Download fermi (C-2).** Playlist da scaricare con una rete cattiva finché la notifica sparisce, poi musica accesa, schermo spento e cambio di rete. Riaprendo l'app i download devono ripartire, o deve esserci «Riprova».
 13. **DNS (R-5).** Da Wi-Fi a dati senza vuoto, ascolta fino al terzo brano. Nella diagnostica di Soloist non deve comparire «CURL error: 6». Conta il silenzio fra un brano e l'altro: il secondo lo suona l'integrato, il terzo Soloist a qualità dati. Poi il contrario.
 14. **Ripeti uno** uscendo e rientrando (A-8): al giro dopo il rientro deve tornare Soloist.
@@ -460,6 +544,7 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 
 ## Che cosa resta
 
+- **Musica passata qui in pausa proprio mentre cade la rete** può partire da sola quando la rete torna: è l'unica strada rimasta contro la regola «una pausa voluta non riparte». Rara, vedi [Le sequenze, con un PC di mezzo](#le-sequenze-con-un-pc-di-mezzo).
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
 - **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).
 - **D-7, un Avanti che Soloist non prende.** Senza rete, se dopo un silenzio Soloist riprende il brano di prima, lo schermo resta sul successivo. Improbabile, e mai visto.
@@ -476,6 +561,18 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 ## Corse
 
 Dalla coda condivisa della VM, Java 21. Nessuna prova saltata.
+
+### Dopo la quarta revisione (23/12)
+
+| Corsa | Che cosa | Esito |
+|---|---|---|
+| `fy-ri2112-lettore10` | `:app` (riproduzione, AirPods con la riproduzione, widget), `:core`, `:soloist`, `:wear`, sul codice finale | **2062 prove, 3 cadute**, tutte in `SoloistGuardNativeTest` e non per il codice, vedi sotto |
+
+**Le tre cadute.** Quelle prove aprono davvero la porta UDP 39716, e sulla VM in quel momento la teneva un emulatore Android di qualcun altro (`errno 98`, indirizzo occupato). Non l'ho fermato. La stessa prova, compilata a parte su una porta libera, passa. In `:soloist` questo giro cambia solo una riga di `SoloistPlayer.kt`, che con quella porta non c'entra.
+
+Dopo la corsa è cambiata solo una riga di prova (`aListOfMusicHandedOver…` cadeva a caso, 10 volte su 60; ora 0 su 150).
+
+**Viste cadere sul codice di prima** quasi tutte le prove nuove, orologio compreso. Passavano già quelle che dicono che cosa non deve cambiare: `aSongThatIsLoadedAgain…`, `theOlderOfTwoLists…WhenTheNewerCannotBeRead`, e quelle delle difese, viste cadere rimettendo il difetto. Ogni prova nuova è girata almeno 48 volte a macchina carica.
 
 ### Quindici minuti di attesa (22/12)
 
