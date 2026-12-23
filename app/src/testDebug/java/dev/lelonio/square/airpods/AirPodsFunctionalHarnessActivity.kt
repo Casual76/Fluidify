@@ -198,9 +198,9 @@ open class AirPodsFunctionalHarnessActivity : ComponentActivity() {
                     var caVolume by remember { mutableStateOf("40") }
                     OutlinedTextField(caVolume, { caVolume = it }, label = { Text("CA percentuale 10..85") })
                     Button(enabled = caVolume.toIntOrNull()?.let { it in 10..85 } == true, onClick = { configure { it.copy(host = it.host.copy(conversationVolumePercent = caVolume.toInt())) } }) { Text("Salva CA volume TEST") }
-                    Text(getString(dev.lelonio.square.R.string.airpods_call_explanation))
+                    Text("Con gesti testa e automazioni attivi: annuisci per richiedere la risposta, scuoti la testa per richiedere il rifiuto. Servono Stato telefono e Rispondi alle chiamate. In background serve anche il consenso dedicato. Il supporto Android varia; invio non significa esito confermato. Avviso di chiamata o chiamate multiple osservabili bloccano i gesti; alcune chiamate in attesa possono restare invisibili. Nessun gesto media durante le chiamate.")
                     Button(onClick = { requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS), 106) }) {
-                        Text(getString(dev.lelonio.square.R.string.airpods_call_permission))
+                        Text("Configura gesti per chiamate entranti")
                     }
                     TestToggle("Gesti testa", host.headGestures) { v -> configure { it.copy(host = it.host.copy(headGestures = v)) } }
                     TestToggle("Pacchetti testa alternativi", pairSettings.headPacketAlternate) { v -> configure { it.copy(headPacketAlternate = v) } }

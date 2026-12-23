@@ -31,19 +31,19 @@
     <!-- Diagnostics -->
     <string name="component_diag_title">Diagnostic data</string>
     <plurals name="component_diag_count">
-        <item quantity="one">%1$d report on this phone</item>
-        <item quantity="other">%1$d reports on this phone</item>
+        <item quantity="one">%1$d report on this device</item>
+        <item quantity="other">%1$d reports on this device</item>
     </plurals>
     <string name="component_diag_what">What Fluidify records</string>
-    <string name="component_diag_device">On this phone</string>
+    <string name="component_diag_device">On this device</string>
     <string name="component_diag_included">In the reports</string>
     <string name="component_diag_crashes">When the app crashes or freezes and where it happens in the code</string>
     <string name="component_diag_slow">Which screens stutter</string>
-    <string name="component_diag_versions">Your phone model and the versions of Android and Fluidify</string>
+    <string name="component_diag_versions">Your device model and the versions of Android and Fluidify</string>
     <string name="component_diag_excluded">Never included</string>
     <string name="component_diag_private">What you type, photos and files, your name and account, location and network address</string>
     <string name="component_diag_clear">Delete data</string>
-    <string name="component_diag_confirm">Delete the reports on this phone?</string>
+    <string name="component_diag_confirm">Delete the reports on this device?</string>
     <string name="component_diag_crash">The app crashed</string>
     <string name="component_diag_anr">The app stopped responding</string>
     <string name="component_diag_memory">Android closed the app to free up memory</string>
@@ -106,7 +106,7 @@
     <string name="component_data_saver">Data Saver is on</string>
     <string name="component_low_data">Low data mode is on</string>
     <string name="component_power_save">Battery Saver is on</string>
-    <string name="component_hot">Your phone is hot</string>
+    <string name="component_hot">Your device is hot</string>
 
     <!-- Problem report, including the preview -->
     <string name="component_report">Problem report</string>
@@ -124,7 +124,7 @@
     <string name="component_report_by">Reported by %1$s in %2$s</string>
     <string name="component_report_from">Reported in %1$s</string>
     <string name="component_report_credit">Reported by %1$s</string>
-    <string name="component_report_phone">Phone</string>
+    <string name="component_report_phone">Device</string>
     <string name="component_report_screen">Screen</string>
     <string name="component_report_appearance">Appearance</string>
     <string name="component_report_light">Light · text %1$d%%</string>
@@ -143,7 +143,7 @@
         <item quantity="one">- %1$s · %2$d recent event</item>
         <item quantity="other">- %1$s · %2$d recent events</item>
     </plurals>
-    <string name="component_report_privacy">The phone filtered personal data such as email addresses, phone numbers, keys and codes before creating the report.</string>
+    <string name="component_report_privacy">The device filtered personal data such as email addresses, phone numbers, keys and codes before creating the report.</string>
 
     <!-- Messages supplied by the R38 installer to the update sheet -->
     <string name="component_update_download_error">Couldn’t download the update.</string>

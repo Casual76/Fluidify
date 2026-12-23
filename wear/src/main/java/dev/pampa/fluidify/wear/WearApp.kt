@@ -142,6 +142,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             prefs = standalone.prefs,
             likedLookup = { uri -> library.isLiked(uri) },
             memory = standalone.queueMemory,
+            wait = standalone.wait,
         )
     }
 
@@ -183,6 +184,20 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
     override fun onPlaybackRefused(accountWide: Boolean) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             localControls.takeIf { it.isInitialized() }?.value?.playbackRefused(accountWide)
+        }
+    }
+
+    /** The songs left are not to be had with this account: said, as the phone says it. */
+    override fun onNothingPlayable() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            localControls.takeIf { it.isInitialized() }?.value?.nothingPlayable()
+        }
+    }
+
+    /** The phone shows the other device when this happens; the watch says it. */
+    override fun onMusicKeptElsewhere() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            localControls.takeIf { it.isInitialized() }?.value?.musicKeptElsewhere()
         }
     }
 

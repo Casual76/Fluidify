@@ -2202,25 +2202,6 @@ private fun MediaPlaybackSnapshot.progressPermille(): Int {
     .coerceIn(0, 1000)
 }
 
-private fun MediaPlaybackSnapshot.statusLabel(): String =
-  when (availability) {
-    MediaPlaybackAvailability.PermissionRequired -> "Accesso richiesto"
-    MediaPlaybackAvailability.AppMissing -> "App non installata"
-    MediaPlaybackAvailability.NoSession -> if (isFromCache) "Ultima sessione" else "Nessuna sessione"
-    MediaPlaybackAvailability.Active -> if (isPlaying) "In riproduzione" else "In pausa"
-  }
-
-private fun MediaWidgetInteraction.statusLabel(): String =
-  when (action) {
-    MediaControlAction.TogglePlayPause -> if (expectedPlaying == true) {
-      "Avvio riproduzione…"
-    } else {
-      "Metto in pausa…"
-    }
-    MediaControlAction.Next -> "Passo al brano successivo…"
-    MediaControlAction.Previous -> "Torno al brano precedente…"
-  }
-
 private fun MediaPlaybackSnapshot.artworkSignature(): String =
   "$trackKey|${artworkKey.ifBlank { artwork?.widgetContentSignature().orEmpty() }}|${artwork != null}"
 

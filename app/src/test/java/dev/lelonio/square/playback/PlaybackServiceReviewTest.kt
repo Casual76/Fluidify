@@ -64,6 +64,8 @@ class PlaybackServiceReviewTest {
         override val qualityIsAutomatic = false
         var nothingPlayable = 0
         override fun onNothingPlayable() { nothingPlayable++ }
+        var keptElsewhere = 0
+        override fun onMusicKeptElsewhere() { keptElsewhere++ }
     }
 
     private val context get() = RuntimeEnvironment.getApplication()
@@ -1657,6 +1659,7 @@ class PlaybackServiceReviewTest {
         failToLoad()
         assertTrue(local.playWhenReady)
         assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofSeconds(2))
         assertTrue("nobody is told what the song waits for", NetworkWait.waiting.value)
         networkHere = true
         ReflectionHelpers.setField(service, "networkWorks", true)
@@ -1776,7 +1779,45 @@ class PlaybackServiceReviewTest {
         networkHere = false
         ReflectionHelpers.setField(service, "networkWorks", false)
         failToLoad()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** «In attesa della rete» is for a silence: a song a moment late asks for nothing. */
+    @Test fun theNetworkIsNamedOnlyAfterACoupleOfSecondsOfSilence() {
+        // The service follows its player, as from its first moment on a phone.
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofMillis(1_800))
+        assertNull(NetworkWait.missing.value)
+        main.idleFor(Duration.ofMillis(300))
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** A song that is on the phone is not waiting for the network, however long it takes to open. */
+    @Test fun aSongOnThePhoneIsNeverSaidToWaitForTheNetwork() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofSeconds(5))
+        assertNull(NetworkWait.missing.value)
+        // Should the copy not open, it is the song that does not load, and not the network that is missing.
+        doesNotLoad()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        assertFalse(NetworkWait.waiting.value)
     }
 
     /** The wait of the song on screen has ended, with the service told of its player as from its first moment. */
@@ -2069,6 +2110,23 @@ class PlaybackServiceReviewTest {
         main.idle()
         assertEquals(2, local.currentMediaItemIndex)
         assertTrue(local.isPlaying)
+    }
+
+    /** The watch says why its Play did nothing; the phone shows the other device, and says nothing. */
+    @Test fun aPlayLeftToAnotherDeviceIsSaidToTheApp() {
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        local.pause()
+        local.onEvent("stopped", local.currentMediaItem!!.mediaId, 0L)
+        main.idle()
+        assertEquals(0, (context as Host).keptElsewhere)
+        connectOwner = "pc"
+        local.play()
+        main.idle()
+        assertFalse(local.playWhenReady)
+        assertEquals(1, (context as Host).keptElsewhere)
     }
 
     /** B-4: a PC took the music while the phone had no network. The account is asked anew, and the PC keeps it. */
@@ -4363,6 +4421,7 @@ class PlaybackServiceReviewTest {
     @Test fun aPcsSongThatDoesNotLoadIsWaitedForAsAnyOther() {
         aPcsSongIsLoadingWithItsListHere()
         assertFalse("music that is not there", local.isPlaying)
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         main.idleFor(Duration.ofSeconds(30))
         assertEquals("the time runs with no music", 0L, local.currentPosition)
@@ -4894,6 +4953,7 @@ class PlaybackServiceReviewTest {
         playingOnLibrespot()
         theNextIsLoading()
         theNextDoesNotLoad()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         local.togglePlay()
         assertPausedForGood()
@@ -5024,6 +5084,7 @@ class PlaybackServiceReviewTest {
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         main.idle()
         assertTrue(local.playWhenReady)
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
     }
 
@@ -5144,6 +5205,7 @@ class PlaybackServiceReviewTest {
         networkHere = false
         theAccountsSongIsTakenHere()
         theServiceIsTold()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         assertNotNull(shownTitle)
         main.idleFor(Duration.ofMinutes(5))

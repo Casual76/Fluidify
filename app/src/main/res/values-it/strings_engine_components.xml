@@ -32,20 +32,20 @@
     <!-- Diagnostics -->
     <string name="component_diag_title">Dati di diagnostica</string>
     <plurals name="component_diag_count">
-        <item quantity="one">%1$d rapporto sul telefono</item>
-        <item quantity="many">%1$d rapporti sul telefono</item>
-        <item quantity="other">%1$d rapporti sul telefono</item>
+        <item quantity="one">%1$d rapporto sul dispositivo</item>
+        <item quantity="many">%1$d rapporti sul dispositivo</item>
+        <item quantity="other">%1$d rapporti sul dispositivo</item>
     </plurals>
     <string name="component_diag_what">Cosa registra Fluidify</string>
-    <string name="component_diag_device">Sul telefono</string>
+    <string name="component_diag_device">Su questo dispositivo</string>
     <string name="component_diag_included">Nei rapporti</string>
     <string name="component_diag_crashes">Quando l’app si chiude da sola o si blocca e in che punto del codice</string>
     <string name="component_diag_slow">Quali schermate vanno a scatti</string>
-    <string name="component_diag_versions">Il modello del telefono e le versioni di Android e Fluidify</string>
+    <string name="component_diag_versions">Il modello del dispositivo e le versioni di Android e Fluidify</string>
     <string name="component_diag_excluded">Mai nei rapporti</string>
     <string name="component_diag_private">Quello che scrivi, foto e file, nome e account, posizione e indirizzo di rete</string>
-    <string name="component_diag_clear">Cancella i dati</string>
-    <string name="component_diag_confirm">Cancellare i rapporti sul telefono?</string>
+    <string name="component_diag_clear">Elimina i dati</string>
+    <string name="component_diag_confirm">Eliminare i rapporti su questo dispositivo?</string>
     <string name="component_diag_crash">L’app si è chiusa da sola</string>
     <string name="component_diag_anr">L’app non rispondeva</string>
     <string name="component_diag_memory">Android ha chiuso l’app per liberare memoria</string>
@@ -113,7 +113,7 @@
     <string name="component_data_saver">Risparmio dati attivo</string>
     <string name="component_low_data">Consumo dati ridotto attivo</string>
     <string name="component_power_save">Risparmio energetico attivo</string>
-    <string name="component_hot">Il telefono è caldo</string>
+    <string name="component_hot">Il dispositivo è caldo</string>
 
     <!-- Problem report, including the preview -->
     <string name="component_report">Segnalazione</string>
@@ -132,7 +132,7 @@
     <string name="component_report_by">Segnalazione di %1$s da %2$s</string>
     <string name="component_report_from">Segnalazione da %1$s</string>
     <string name="component_report_credit">Segnalazione di %1$s</string>
-    <string name="component_report_phone">Telefono</string>
+    <string name="component_report_phone">Dispositivo</string>
     <string name="component_report_screen">Schermo</string>
     <string name="component_report_appearance">Aspetto</string>
     <string name="component_report_light">Chiaro · testo %1$d%%</string>
@@ -152,7 +152,7 @@
         <item quantity="many">- %1$s · %2$d eventi recenti</item>
         <item quantity="other">- %1$s · %2$d eventi recenti</item>
     </plurals>
-    <string name="component_report_privacy">Il telefono ha filtrato i dati personali come indirizzi email, numeri di telefono, chiavi e codici prima di creare il rapporto.</string>
+    <string name="component_report_privacy">Il dispositivo ha filtrato i dati personali come indirizzi email, numeri di telefono, chiavi e codici prima di creare il rapporto.</string>
 
     <!-- Messages supplied by the R38 installer to the update sheet -->
     <string name="component_update_download_error">Non riesco a scaricare l’aggiornamento.</string>

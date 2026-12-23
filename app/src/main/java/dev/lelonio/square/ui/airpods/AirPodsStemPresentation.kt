@@ -12,7 +12,7 @@ import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 
 /** Read-modify-write requires a mask received in the current session. */
-internal data class StemPresentation(val observation: Int, val command: Int, val blockReason: Int?) {
+internal data class StemPresentation(val observation: Int, val command: Int?, val blockReason: Int?) {
     val editable get() = blockReason == null
 }
 internal fun AirPodsUiState.stemPresentation(): StemPresentation {
@@ -36,7 +36,7 @@ internal fun AirPodsUiState.stemPresentation(): StemPresentation {
             CommandOutcome.NOT_CONFIRMED -> R.string.airpods_stem_timeout
             CommandOutcome.SEND_FAILED -> R.string.airpods_stem_failed
             CommandOutcome.CLOSED -> R.string.airpods_stem_closed
-            null -> R.string.airpods_stem_no_command
+            null -> null
         }
     }
     return StemPresentation(when {
@@ -71,8 +71,10 @@ internal fun AirPodsState.usesHardwareStemCycle(): Boolean {
     Text(stringResource(R.string.airpods_stem_shared), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(view.observation), style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.testTag("airpods-stem-observation"))
-    Text(stringResource(view.command), style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.testTag("airpods-stem-command"))
+    view.command?.let {
+        Text(stringResource(it), style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("airpods-stem-command"))
+    }
     val reason = state.availability["gesture.LEFT"]?.reason ?: view.blockReason?.let { stringResource(it) }
     reason?.let { Text(it, style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.testTag("airpods-stem-reason")) }

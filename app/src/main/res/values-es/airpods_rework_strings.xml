@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="airpods_c4_save_failed">No se pudo guardar este ajuste en el teléfono.</string>
-    <string name="airpods_c4_partial_save">Guardado en este teléfono. No se pudo enviar a los AirPods.</string>
+    <string name="airpods_c4_save_failed">No se pudo guardar este ajuste en este dispositivo.</string>
+    <string name="airpods_c4_partial_save">Guardado en este dispositivo. No se pudo enviar a los AirPods.</string>
     <string name="airpods_c4_send_failed">No se pudo enviar a los AirPods.</string>
     <string name="airpods_c3_mute">Silenciar / activar micrófono</string>
     <string name="airpods_c3_end_call">Finalizar llamada</string>

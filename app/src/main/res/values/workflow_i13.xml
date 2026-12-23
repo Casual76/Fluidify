@@ -2,7 +2,7 @@
 <resources>
     <string name="wf_i13_follow_song">Follow song</string>
     <string name="wf_i13_translation_failed">Translation unavailable</string>
-    <string name="wf_i13_retry_translation">Retry translation</string>
+    <string name="wf_i13_retry_translation">Try translation again</string>
     <string name="wf_i13_translation_unchanged">No additional translation</string>
     <string name="wf_i13_translation_loading">Translating</string>
     <string name="wf_i13_on">On</string>

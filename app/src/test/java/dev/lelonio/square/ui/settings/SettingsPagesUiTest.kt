@@ -159,7 +159,8 @@ class SettingsPagesUiTest {
     @Test fun thePlaybackPageSaysWhenAChoiceTakesEffectAndHasNoEffectQuality() {
         show(SettingsPage.Playback)
         reach(word(R.string.download_quality_next))
-        reach(word(R.string.crossfade_restarts))
+        reach(word(R.string.crossfade_note))
+        reach(word(R.string.quality_from_next_song))
         compose.onNodeWithText("Effect quality", ignoreCase = true).assertDoesNotExist()
     }
 
