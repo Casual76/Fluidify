@@ -2,6 +2,14 @@
 
 Lista unica, per non perdere niente. Base di partenza: `t3/fluidify-4` dopo l'unione di «coerenza» e «lettore». Per ogni voce vale il rapporto indicato; le scelte sono in [DECISIONI.md](DECISIONI.md).
 
+**Partiti il 23/12 alle 06:1x** da `t3/fluidify-4` (`e08af88b`), sulla Cloud VM, account primario. Ognuno: revisione indipendente, correzioni, unione.
+
+| Lavoro | Ramo | Thread |
+|---|---|---|
+| Pagine: Home, Cerca, Libreria, playlist, artista (xhigh) | `t3/fluidify-pagine-23-12` | `mcp:launch:b79adc37c159fb942064192bc566fa9b241a32566e7d2cff12365e37679d72fb` |
+| Impostazioni, guida, AirPods, Soloist (high) | `t3/fluidify-impostazioni-23-12` | `mcp:launch:2fe5ef5e3dbb8cffe3501a6173513866508f7379b9d243f5bb34f85e7f9b1c4a` |
+| Libreria e Home senza rete (high) | `t3/fluidify-senza-rete-23-12` | `mcp:launch:b6aa6c7111b28a64dba8840b5c726e119917ac6714c4f60662ff171758050586` |
+
 ## Settimo lotto · Grafica delle pagine del telefono (Opus 5.6 xhigh)
 
 **Regole comuni, prima delle singole voci**
