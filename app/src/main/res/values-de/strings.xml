@@ -186,7 +186,6 @@
     <string name="minutes_ago">vor %1$d Min</string>
     <string name="hours_ago">vor %1$d Std</string>
     <string name="days_ago">vor %1$d T</string>
-    <string name="shared_song">GETEILTER SONG</string>
     <string name="spotify_links">Spotify-Links</string>
     <string name="spotify_links_note">Links zu Titeln, Alben, Playlists und Künstlern können sich hier öffnen. Android fragt einmal danach, auf seinem eigenen Bildschirm.</string>
     <string name="open_by_default">Standardmäßig öffnen</string>

@@ -13,4 +13,8 @@
     <string name="pagine_empty_albums_detail">Öffne ein Album und tippe auf +, um es hier zu behalten.</string>
     <string name="pagine_empty_downloads">Noch keine Downloads</string>
     <string name="pagine_empty_downloads_detail">Öffne eine Playlist oder ein Album und tippe auf den Pfeil: Das spielt auch ohne Netz.</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">Mehr zu %1$s</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">Geteilter Song</string>
 </resources>

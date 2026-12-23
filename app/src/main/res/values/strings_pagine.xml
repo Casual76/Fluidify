@@ -13,4 +13,8 @@
     <string name="pagine_empty_albums_detail">Open an album and tap + to keep it here.</string>
     <string name="pagine_empty_downloads">No downloads yet</string>
     <string name="pagine_empty_downloads_detail">Open a playlist or an album and tap the arrow: it plays without a connection too.</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">More for %1$s</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">Shared song</string>
 </resources>

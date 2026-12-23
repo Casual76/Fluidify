@@ -191,7 +191,6 @@
     <string name="minutes_ago">há %1$d min</string>
     <string name="hours_ago">há %1$d h</string>
     <string name="days_ago">há %1$d d</string>
-    <string name="shared_song">MÚSICA COMPARTILHADA</string>
     <string name="spotify_links">Links do Spotify</string>
     <string name="spotify_links_note">Links de músicas, álbuns, playlists e artistas podem abrir aqui. O Android pede permissão uma vez, na tela dele.</string>
     <string name="open_by_default">Abrir por padrão</string>

@@ -198,7 +198,6 @@
     <string name="minutes_ago">%1$d मिनट पहले</string>
     <string name="hours_ago">%1$d घंटे पहले</string>
     <string name="days_ago">%1$d दिन पहले</string>
-    <string name="shared_song">साझा किया गया गाना</string>
     <string name="spotify_links">Spotify लिंक</string>
     <string name="spotify_links_note">ट्रैक, ऐल्बम, प्लेलिस्ट और कलाकार के लिंक यहीं खुल सकते हैं। Android इसकी अनुमति अपनी स्क्रीन पर एक बार पूछता है।</string>
     <string name="open_by_default">डिफ़ॉल्ट रूप से खोलें</string>

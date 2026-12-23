@@ -64,7 +64,8 @@ internal fun TrackMenuButton(
     }
     FluidCapsuleAction(
         icon = PhosphorIcons.Regular.DotsThree,
-        contentDescription = stringResource(R.string.more),
+        // With its song: TalkBack stops here once for every row, and heard «More» and nothing else (A10).
+        contentDescription = stringResource(R.string.pagine_more_for, track.name),
         onClick = { if (menu == null) asked = true else menu.open() },
         tint = InkDim,
         size = 48.dp,

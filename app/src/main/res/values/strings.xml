@@ -204,7 +204,6 @@
     <string name="minutes_ago">%1$d min ago</string>
     <string name="hours_ago">%1$d h ago</string>
     <string name="days_ago">%1$d d ago</string>
-    <string name="shared_song">SHARED SONG</string>
     <string name="spotify_links">Spotify links</string>
     <string name="spotify_links_note">Links to songs, albums, playlists and artists can open here. Android asks you to allow it once, on its own screen.</string>
     <string name="open_by_default">Open by default</string>

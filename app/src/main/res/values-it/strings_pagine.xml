@@ -13,4 +13,8 @@
     <string name="pagine_empty_albums_detail">Apri un album e tocca + per ritrovarlo qui.</string>
     <string name="pagine_empty_downloads">Ancora nessun download</string>
     <string name="pagine_empty_downloads_detail">Apri una playlist o un album e tocca la freccia: si ascolta anche senza rete.</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">Altro per %1$s</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">Brano condiviso</string>
 </resources>

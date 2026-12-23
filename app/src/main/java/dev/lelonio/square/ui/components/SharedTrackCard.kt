@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
@@ -53,6 +52,7 @@ import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.lelonio.square.ui.theme.ReadableContrast
 import dev.lelonio.square.ui.theme.artworkPageReference
 import dev.lelonio.square.ui.theme.quietInkOver
+import androidx.compose.ui.platform.LocalConfiguration
 
 /**
  * One song, arriving from outside the app.
@@ -129,12 +129,11 @@ fun SharedTrackCard(
                 Modifier.padding(horizontal = 24.dp, vertical = if (low) 20.dp else 26.dp),
                 over = {
                     Text(
-                        stringResource(R.string.shared_song),
+                        stringResource(R.string.pagine_shared_song),
                         style = MaterialTheme.typography.labelSmall,
                         // The full ink, and quiet for its size: it stands where the record's light is strongest, and in
                         // the paler one it was at 2.6:1 under a black sleeve on paper (G1-35).
                         color = ink,
-                        letterSpacing = 1.6.sp,
                         modifier = Modifier.padding(bottom = if (low) 6.dp else 18.dp),
                     )
                 },
@@ -245,8 +244,12 @@ private fun LyingCard(
         Box(Modifier.size(SmallestCover), propagateMinConstraints = true) { cover() }
         Column(Modifier.weight(1f).padding(start = 18.dp)) { over(); under() }
     }
-    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // Side by side where there is the width of a phone on its side. Half of a split screen is as low and not as wide:
+    // there the longer of the two went one letter to a line, and took the room of the song's name (A3).
+    if (LocalConfiguration.current.screenWidthDp >= 560) Row(
+        Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) { answers(Modifier.weight(1f)) }
+    else Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { answers(Modifier) }
 }
 
 @Composable

@@ -13,4 +13,8 @@
     <string name="pagine_empty_albums_detail">कोई एल्बम खोलें और उसे यहाँ रखने के लिए + दबाएँ।</string>
     <string name="pagine_empty_downloads">अभी कोई डाउनलोड नहीं</string>
     <string name="pagine_empty_downloads_detail">कोई प्लेलिस्ट या एल्बम खोलें और तीर दबाएँ: बिना नेटवर्क के भी बजेगा।</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">%1$s के लिए और विकल्प</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">साझा किया गया गाना</string>
 </resources>

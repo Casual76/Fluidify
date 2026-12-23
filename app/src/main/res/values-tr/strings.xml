@@ -198,7 +198,6 @@
     <string name="minutes_ago">%1$d dk önce</string>
     <string name="hours_ago">%1$d sa önce</string>
     <string name="days_ago">%1$d g önce</string>
-    <string name="shared_song">PAYLAŞILAN PARÇA</string>
     <string name="spotify_links">Spotify bağlantıları</string>
     <string name="spotify_links_note">Parça, albüm, çalma listesi ve sanatçı bağlantıları burada açılabilir. Android bunu kendi ekranında bir kez sorar.</string>
     <string name="open_by_default">Varsayılan olarak aç</string>

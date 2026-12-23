@@ -24,8 +24,16 @@ internal class SongsNow(
     private val download: (CatalogTrack) -> DownloadState = { DownloadState.None },
     /** The song's menu, for the «…» and for the long press; null where there is no app behind the page. */
     private val actions: ((CatalogTrack) -> List<FluidContextAction>)? = null,
-    private val releaseDate: suspend (uri: String) -> String? = { null },
+    val releaseDate: suspend (uri: String) -> String? = { null },
 ) {
+    /** Asked in composition, as the rows do: only who asks is woken by a change. */
+    fun isCurrent(track: CatalogTrack): Boolean = track.uri == nowPlayingUri()
+    fun isPlaying(): Boolean = playing()
+
+    /** With no connection, and not on the phone. */
+    fun missing(track: CatalogTrack): Boolean =
+        trackUnavailable(track.uri, offline(), downloaded = download(track) == DownloadState.Done)
+
     /** What can be done with [track]; null where there is no app behind the page. */
     fun menu(track: CatalogTrack): (() -> List<FluidContextAction>)? = actions?.let { menu -> { menu(track) } }
 
@@ -45,10 +53,10 @@ internal class SongsNow(
             onClick = onClick,
             actions = menu(track),
             modifier = modifier,
-            isCurrent = track.uri == nowPlayingUri(),
+            isCurrent = isCurrent(track),
             playing = playing(),
             download = state,
-            unavailable = trackUnavailable(track.uri, offline(), downloaded = state == DownloadState.Done),
+            unavailable = missing(track),
             rank = rank,
             note = note,
             releaseDate = releaseDate,

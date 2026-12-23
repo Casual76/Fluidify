@@ -192,7 +192,6 @@
     <string name="minutes_ago">%1$d min fa</string>
     <string name="hours_ago">%1$d h fa</string>
     <string name="days_ago">%1$d g fa</string>
-    <string name="shared_song">BRANO CONDIVISO</string>
     <string name="spotify_links">Link Spotify</string>
     <string name="spotify_links_note">I link a brani, album, playlist e artisti possono aprirsi qui. Android chiede il permesso una volta, dalla sua schermata.</string>
     <string name="open_by_default">Apertura predefinita</string>

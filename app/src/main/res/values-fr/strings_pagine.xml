@@ -13,4 +13,8 @@
     <string name="pagine_empty_albums_detail">Ouvrez un album et touchez + pour le garder ici.</string>
     <string name="pagine_empty_downloads">Aucun téléchargement</string>
     <string name="pagine_empty_downloads_detail">Ouvrez une playlist ou un album et touchez la flèche : la musique passe aussi sans réseau.</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">Plus d’options pour %1$s</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">Titre partagé</string>
 </resources>

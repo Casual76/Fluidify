@@ -59,6 +59,11 @@ import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.pageWash
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import dev.lelonio.square.ui.theme.LocalAccentGrounds
+import dev.lelonio.square.ui.theme.ShapeContrast
+import dev.lelonio.square.ui.theme.readableColor
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.compositeOver
 
 /**
  * A song, wherever a list of songs is drawn: a playlist, Cerca, the history, the statistics, the player's queue.
@@ -134,22 +139,10 @@ internal fun TrackRow(
                 corner = TrackRowDefaults.CoverCorner,
                 decodeSize = TrackRowDefaults.Cover,
             )
-            if (isCurrent && playing) {
-                Box(
-                    Modifier
-                        .size(TrackRowDefaults.Cover)
-                        .clip(ContinuousCornerShape(TrackRowDefaults.CoverCorner))
-                        .background(pageWash(0.45f))
-                        .testTag("playing-wave"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Said by the row's own state, and not a second time by its picture.
-                    Icon(PhosphorIcons.Fill.Waveform, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
-                }
-            }
+            if (isCurrent && playing) PlayingWave(TrackRowDefaults.Cover, TrackRowDefaults.CoverCorner)
         },
         marks = {
-            TrackDownloadMark(download)
+            TrackDownloadMark(download, onFilm = isCurrent)
             if (explicit) {
                 ExplicitMark(
                     modifier = Modifier.padding(end = 6.dp),
@@ -160,6 +153,16 @@ internal fun TrackRow(
         },
         trailing = trailing,
     )
+}
+
+/** Over the cover of the song that is on now, while the music goes. */
+@Composable
+internal fun PlayingWave(size: Dp, corner: Dp) = Box(
+    Modifier.size(size).clip(ContinuousCornerShape(corner)).background(pageWash(0.45f)).testTag("playing-wave"),
+    contentAlignment = Alignment.Center,
+) {
+    // Said by the row's own state, and not a second time by its picture.
+    Icon(PhosphorIcons.Fill.Waveform, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
 }
 
 /**
@@ -307,7 +310,7 @@ private fun MediaRow(
             )
             .padding(contentPadding)
             // Only when it is actually dimmed: a layer of its own for every row is not free.
-            .then(if (unavailable) Modifier.alpha(0.42f) else Modifier),
+            .then(if (unavailable) Modifier.alpha(UnavailableInk) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (rank != null) {
@@ -337,7 +340,9 @@ private fun MediaRow(
                 marks?.invoke(this)
                 QuietLine(line, quiet)
             }
-            if (note != null) QuietLine(note, quiet, Modifier.padding(top = 1.dp))
+            // Two lines where it takes them: it is said nowhere else, and «23 dic 2026, 04:26 · Spotify» lost its end on a
+            // narrow phone with larger letters (A9).
+            if (note != null) QuietLine(note, quiet, Modifier.padding(top = 1.dp), lines = 2)
         }
 
         trailing?.invoke(this, openMenu)
@@ -345,11 +350,11 @@ private fun MediaRow(
 }
 
 @Composable
-private fun QuietLine(text: String, color: Color, modifier: Modifier = Modifier) = Text(
+private fun QuietLine(text: String, color: Color, modifier: Modifier = Modifier, lines: Int = 1) = Text(
     text,
     style = MaterialTheme.typography.bodySmall,
     color = color,
-    maxLines = 1,
+    maxLines = lines,
     overflow = TextOverflow.Ellipsis,
     modifier = modifier,
 )
@@ -377,6 +382,9 @@ internal object TrackRowDefaults {
     val CoverCorner = 8.dp
 }
 
+/** What is left of a song that cannot be heard now: no connection, and it is not on the phone. */
+internal const val UnavailableInk = 0.42f
+
 /** The playing row's film and rim, in the page's ink. */
 internal const val PlayingFilm = 0.08f
 private const val PlayingRim = 0.10f
@@ -391,16 +399,21 @@ private const val PlayingQuietInk = 0.8f
  * four hundred would otherwise sprout four hundred marks the instant the button is pressed.
  */
 @Composable
-internal fun TrackDownloadMark(state: DownloadState, modifier: Modifier = Modifier) {
+internal fun TrackDownloadMark(
+    state: DownloadState,
+    modifier: Modifier = Modifier,
+    /** In the row of the song that is playing, whose film takes the page a step towards the ink. */
+    onFilm: Boolean = false,
+) {
     val running = state as? DownloadState.Running
     if (state !is DownloadState.Done && state !is DownloadState.Failed && running == null) return
-    val accent = dev.lelonio.square.ui.theme.accentShape
+    val accent = rowSign(dev.lelonio.square.ui.theme.accentShape, onFilm)
     Box(modifier.padding(end = 6.dp).size(14.dp), contentAlignment = Alignment.Center) {
         when {
             state is DownloadState.Failed -> Icon(
                 PhosphorIcons.Regular.Warning,
                 contentDescription = stringResource(R.string.wf_i09_file_failed),
-                tint = MaterialTheme.colorScheme.error,
+                tint = rowSign(MaterialTheme.colorScheme.error, onFilm),
                 modifier = Modifier.size(14.dp),
             )
             state is DownloadState.Done -> Icon(
@@ -422,5 +435,18 @@ internal fun TrackDownloadMark(state: DownloadState, modifier: Modifier = Modifi
                 }
             }
         }
+    }
+}
+
+/**
+ * [colour] as a sign of a row has to be to be seen there: on the page and, in the row of the song that is playing, on
+ * the film over it as well, where the accent was at 2.75:1 (A8). The theme's red is made for neither.
+ */
+@Composable
+private fun rowSign(colour: Color, onFilm: Boolean): Color {
+    val grounds = LocalAccentGrounds.current?.shapes ?: return colour
+    val film = MaterialTheme.colorScheme.onSurface.copy(alpha = PlayingFilm)
+    return remember(colour, onFilm, grounds, film) {
+        readableColor(colour, if (onFilm) grounds.map(film::compositeOver) + grounds else grounds, ShapeContrast)
     }
 }
