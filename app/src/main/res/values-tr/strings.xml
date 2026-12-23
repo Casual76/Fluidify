@@ -237,14 +237,13 @@
     <string name="onboarding_step_client_id">Uygulamanın sayfasında “Settings”e bas: Client ID, “Basic Information” altındadır. Kopyala.</string>
     <string name="onboarding_step_secret">Client secret gerekmez: kopyalama ve hiçbir yere girme.</string>
     <string name="onboarding_paste_title">3. Client ID\'yi yapıştır</string>
-    <string name="onboarding_paste_done">Tamam: albümlerin ve sanatçıların geliyor.</string>
     <string name="onboarding_key_linked">Anahtar bağlandı</string>
     <string name="onboarding_paste_hint">Client ID\'yi buraya yapıştır ve Bağla\'ya bas. Onay için tarayıcı son bir kez açılır.</string>
     <string name="onboarding_paste_error">Tarayıcı hata gösterirse bir adım geri dön: neredeyse her zaman Redirect URI listeye eklenmemiştir.</string>
     <string name="onboarding_done_title">Her şey hazır</string>
     <string name="onboarding_done_1">Ana sayfada çalma listelerin var, büyüteç ise tüm katalogda arar.</string>
     <string name="onboarding_done_2">Oynatıcıda şarkı değiştirmek için kapağı kaydır. Sözler ve sıra tek dokunuş uzakta.</string>
-    <string name="onboarding_done_3">Bu rehberi, ana sayfada fotoğrafına dokunup Ayarlar\'dan yeniden görebilirsin.</string>
+    <string name="onboarding_done_3">Bu rehberi Ayarlar → Hesap bölümünden yeniden görebilirsin.</string>
 
     <!-- Auth -->
     <string name="browser_return">Uygulamaya dönebilirsin.</string>
@@ -263,7 +262,7 @@
     <string name="quality_high">Yüksek</string>
     <string name="quality_medium">Orta</string>
     <string name="quality_low">Düşük</string>
-    <string name="quality_restarts">Bunu değiştirmek çalan parçayı yeniden yükler.</string>
+    <string name="quality_from_next_song">Sonraki şarkıdan itibaren geçerli olur.</string>
     <string name="premium_required">Fluidify, Spotify Premium gerektirir.</string>
     <string name="playback_refused">Spotify şu anda şarkı çalmaya izin vermiyor. Birkaç dakika sonra tekrar dene. Devam ederse çıkış yapıp yeniden giriş yap.</string>
     <string name="playback_refused_account">Spotify bu hesabın Fluidify gibi uygulamalarda şarkı çalmasına izin vermiyor. Bu uygulamadan kaynaklanmıyor; başka bir Premium hesapla çalışabilir.</string>

@@ -207,10 +207,10 @@
     <string name="spotify_links_note">ट्रैक, ऐल्बम, प्लेलिस्ट और कलाकार के लिंक यहीं खुल सकते हैं। Android इसकी अनुमति अपनी स्क्रीन पर एक बार पूछता है।</string>
     <string name="open_by_default">डिफ़ॉल्ट रूप से खोलें</string>
     <string name="web_api_expired_title">सत्र समाप्त हो गया</string>
-    <string name="web_api_expired_body">हाल में सुने गए गाने आयात करने और प्लेलिस्ट के विवरण देखने के लिए निजी कुंजी से फिर साइन इन करें।</string>
-    <string name="web_api_expired_action">फिर से साइन इन करें</string>
+    <string name="web_api_expired_body">हाल में सुने गए गाने आयात करने और प्लेलिस्ट के विवरण देखने के लिए निजी कुंजी से फिर लॉग इन करें।</string>
+    <string name="web_api_expired_action">फिर से लॉग इन करें</string>
     <string name="web_api_regrant">गायब अनुमतियाँ दें</string>
-    <string name="web_api_regrant_why">Fluidify को नई अनुमतियाँ चाहिए। उन्हें देने के लिए फिर से साइन इन करें।</string>
+    <string name="web_api_regrant_why">Fluidify को नई अनुमतियाँ चाहिए। उन्हें देने के लिए फिर से लॉग इन करें।</string>
     <string name="later">बाद में</string>
 
     <!-- Web API setup -->
@@ -220,7 +220,7 @@
     <string name="onboarding_start">सुनना शुरू करें</string>
     <string name="onboarding_welcome_1">आपका Spotify संगीत, बोल, Canvas और कराओके के साथ।</string>
     <string name="onboarding_welcome_2">Spotify Premium खाता ज़रूरी है।</string>
-    <string name="onboarding_welcome_3">साइन इन करें और आप तैयार हैं। बाकी सब वैकल्पिक है।</string>
+    <string name="onboarding_welcome_3">लॉग इन करें और आप तैयार हैं। बाकी सब वैकल्पिक है।</string>
     <string name="onboarding_login_title">1. Spotify में लॉग इन करें</string>
     <string name="onboarding_login_1">ब्राउज़र Spotify के पेज पर खुलता है। आप अनुमति देते हैं और वह आपको यहाँ लौटा देता है।</string>
     <string name="onboarding_login_2">पासवर्ड आप सिर्फ़ Spotify के अपने पेज पर लिखते हैं: Fluidify उसे कभी नहीं देखता।</string>
@@ -237,14 +237,13 @@
     <string name="onboarding_step_client_id">ऐप के पेज पर “Settings” दबाएँ: Client ID “Basic Information” के नीचे है। उसे कॉपी करें।</string>
     <string name="onboarding_step_secret">Client secret की ज़रूरत नहीं: उसे न कॉपी करें और न कहीं डालें।</string>
     <string name="onboarding_paste_title">3. Client ID चिपकाएँ</string>
-    <string name="onboarding_paste_done">हो गया: आपके एल्बम और कलाकार आ रहे हैं।</string>
     <string name="onboarding_key_linked">कुंजी जुड़ गई</string>
     <string name="onboarding_paste_hint">Client ID यहाँ चिपकाएँ और कनेक्ट दबाएँ। पुष्टि के लिए ब्राउज़र आख़िरी बार खुलेगा।</string>
     <string name="onboarding_paste_error">अगर ब्राउज़र त्रुटि दिखाए तो एक कदम पीछे जाएँ: लगभग हमेशा Redirect URI सूची में जोड़ा नहीं गया होता।</string>
     <string name="onboarding_done_title">सब तैयार</string>
     <string name="onboarding_done_1">होम पर आपकी प्लेलिस्ट हैं, और लेंस पूरे कैटलॉग में खोजता है।</string>
     <string name="onboarding_done_2">प्लेयर में गाना बदलने के लिए कवर पर स्वाइप करें। बोल और कतार एक टैप पर हैं।</string>
-    <string name="onboarding_done_3">यह गाइड आप होम पर अपनी तस्वीर दबाकर सेटिंग से फिर देख सकते हैं।</string>
+    <string name="onboarding_done_3">यह गाइड सेटिंग → खाता में फिर देखी जा सकती है।</string>
 
     <!-- Auth -->
     <string name="browser_return">आप ऐप पर लौट सकते हैं।</string>
@@ -263,9 +262,9 @@
     <string name="quality_high">उच्च</string>
     <string name="quality_medium">मध्यम</string>
     <string name="quality_low">कम</string>
-    <string name="quality_restarts">इसे बदलने पर जो चल रहा है वह फिर से लोड होता है।</string>
+    <string name="quality_from_next_song">अगले गाने से लागू होता है।</string>
     <string name="premium_required">Fluidify को Spotify Premium चाहिए।</string>
-    <string name="playback_refused">Spotify अभी गाने चलाने नहीं दे रहा है। कुछ मिनट बाद फिर कोशिश करें। अगर ऐसा होता रहे, तो साइन आउट करके फिर से साइन इन करें।</string>
+    <string name="playback_refused">Spotify अभी गाने चलाने नहीं दे रहा है। कुछ मिनट बाद फिर कोशिश करें। अगर ऐसा होता रहे, तो लॉग आउट करके फिर से लॉग इन करें।</string>
     <string name="playback_refused_account">Spotify इस खाते को Fluidify जैसे ऐप में गाने चलाने नहीं देता। यह ऐप की वजह से नहीं है; किसी दूसरे Premium खाते से चल सकता है।</string>
     <string name="new_playlist">नई प्लेलिस्ट</string>
     <string name="rename">नाम बदलें</string>

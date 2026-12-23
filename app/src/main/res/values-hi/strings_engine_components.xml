@@ -25,8 +25,8 @@
     <string name="component_account_unavailable">ऐप के इस वर्शन में Pampa खाता उपलब्ध नहीं है।</string>
     <string name="component_account_store">Pampa खाते का इस्तेमाल करने के लिए Pampa Store ज़रूरी है।</string>
     <string name="component_account_update">अपने खाते का इस्तेमाल करने के लिए Pampa Store अपडेट करें।</string>
-    <string name="component_account_sign_in">Pampa Store से साइन इन करें</string>
-    <string name="component_account_recovery">रिकवरी कोड से साइन इन किया गया</string>
+    <string name="component_account_sign_in">Pampa Store से लॉग इन करें</string>
+    <string name="component_account_recovery">रिकवरी कोड से लॉग इन किया गया</string>
 
     <!-- Diagnostics -->
     <string name="component_diag_title">डायग्नोस्टिक डेटा</string>

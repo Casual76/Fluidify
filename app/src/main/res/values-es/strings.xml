@@ -228,14 +228,13 @@
     <string name="onboarding_step_client_id">En la página de la app pulsa «Settings»: bajo «Basic Information» está el Client ID. Cópialo.</string>
     <string name="onboarding_step_secret">El Client secret no hace falta: no lo copies ni lo introduzcas en ningún sitio.</string>
     <string name="onboarding_paste_title">3. Pega el Client ID</string>
-    <string name="onboarding_paste_done">Listo: tus álbumes y artistas están en camino.</string>
     <string name="onboarding_key_linked">Clave conectada</string>
     <string name="onboarding_paste_hint">Pega aquí el Client ID y pulsa Conectar. El navegador se abre una última vez para confirmar.</string>
     <string name="onboarding_paste_error">Si el navegador da error, vuelve al paso anterior: casi siempre el Redirect URI no se añadió a la lista.</string>
     <string name="onboarding_done_title">Todo listo</string>
     <string name="onboarding_done_1">En inicio están tus playlists, y con la lupa buscas en todo el catálogo.</string>
     <string name="onboarding_done_2">En el reproductor, desliza la portada para cambiar de canción. La letra y la cola están a un toque.</string>
-    <string name="onboarding_done_3">Puedes ver esta guía otra vez en Ajustes, tocando tu foto en inicio.</string>
+    <string name="onboarding_done_3">Puedes ver esta guía otra vez en Ajustes → Cuenta.</string>
 
     <string name="browser_return">Ya puedes volver a la app.</string>
     <string name="language">Idioma</string>
@@ -253,7 +252,7 @@
     <string name="quality_high">Alta</string>
     <string name="quality_medium">Media</string>
     <string name="quality_low">Baja</string>
-    <string name="quality_restarts">Al cambiarla, la canción en curso se vuelve a cargar.</string>
+    <string name="quality_from_next_song">Se aplica a partir de la próxima canción.</string>
     <string name="premium_required">Fluidify necesita Spotify Premium.</string>
     <string name="playback_refused">Spotify no permite reproducir canciones en este momento. Vuelve a intentarlo en unos minutos. Si sigue pasando, cierra sesión y vuelve a entrar.</string>
     <string name="playback_refused_account">Spotify no permite que esta cuenta reproduzca canciones en apps como Fluidify. No depende de la app; con otra cuenta Premium puede funcionar.</string>

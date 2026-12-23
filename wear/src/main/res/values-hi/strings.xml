@@ -73,15 +73,15 @@
     <string name="on_this_watch">इस घड़ी पर</string>
     <string name="connect_headphones">हेडफ़ोन जोड़ें</string>
     <string name="engine_starting">घड़ी पर शुरू हो रहा है…</string>
-    <string name="engine_needs_phone">घड़ी में साइन इन करने के लिए फ़ोन पर Fluidify खोलें</string>
-    <string name="engine_signed_out">पहले फ़ोन पर साइन इन करें</string>
+    <string name="engine_needs_phone">घड़ी में लॉग इन करने के लिए फ़ोन पर Fluidify खोलें</string>
+    <string name="engine_signed_out">पहले फ़ोन पर लॉग इन करें</string>
     <string name="engine_premium">घड़ी पर चलाने के लिए Spotify Premium चाहिए</string>
     <string name="engine_failed">घड़ी पर प्लेबैक शुरू नहीं हो सका</string>
     <string name="mobile_data">मोबाइल डेटा</string>
     <string name="mobile_data_summary">आपका डेटा प्लान इस्तेमाल होता है</string>
     <string name="speaker_allowed">घड़ी का स्पीकर</string>
     <string name="speaker_allowed_summary">हेडफ़ोन के बिना भी</string>
-    <string name="watch_account">घड़ी पर साइन इन</string>
+    <string name="watch_account">घड़ी पर लॉग इन</string>
     <string name="watch_account_none">अभी नहीं: पहली बार चलाने पर</string>
     <string name="cellular_question">मोबाइल डेटा इस्तेमाल करें?</string>
     <string name="cellular_question_body">इस घड़ी का अपना कनेक्शन है। Wi-Fi न होने पर Fluidify उसे इस्तेमाल कर सकता है, आपके डेटा प्लान से। और में बदल सकते हैं।</string>
@@ -177,7 +177,7 @@
     <string name="updated_to">%1$s पर अपडेट हुआ</string>
     <string name="updated_to_tap">नया क्या है देखें</string>
     <string name="update_downloading_wifi">वाई-फ़ाई से डाउनलोड हो रहा है…</string>
-    <string name="watch_downloads_legacy_note">पुराने डाउनलोड का स्वामी ज्ञात नहीं है। आप उन्हें बिना किसी खाते से जोड़े रख सकते हैं या इस घड़ी में साइन इन किए गए खाते से जोड़ सकते हैं।</string>
+    <string name="watch_downloads_legacy_note">पुराने डाउनलोड का स्वामी ज्ञात नहीं है। आप उन्हें बिना किसी खाते से जोड़े रख सकते हैं या इस घड़ी में लॉग इन किए गए खाते से जोड़ सकते हैं।</string>
     <string name="watch_downloads_legacy_assign">पुराने डाउनलोड को खाते से जोड़ें…</string>
     <string name="watch_downloads_legacy_confirm">पुष्टि करें: %1$s से जोड़ें</string>
     <string name="watch_downloads_legacy_later">खाते से जोड़े बिना रखें</string>

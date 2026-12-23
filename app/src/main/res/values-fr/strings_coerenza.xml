@@ -27,7 +27,7 @@
     <string name="log_out_keeps">Les téléchargements et l’historique restent. Les épinglés, l’ordre des playlists et les dernières écoutes de l’accueil sont effacés. La clé personnelle est aussi déconnectée, ainsi que la montre.</string>
     <string name="download_removal_watch">Retirer « %1$s » de la montre ? Pour écouter sans le téléphone, il faudra télécharger de nouveau.</string>
     <string name="disconnect_key_question">Déconnecter votre clé ?</string>
-    <string name="disconnect_key_keeps">Les écoutes récentes ne seront plus importées et certains détails, comme les descriptions des playlists, pourront manquer. La musique continue et vous pouvez la reconnecter.</string>
+    <string name="disconnect_key_keeps">Les écoutes récentes ne seront plus importées et certains détails, comme les descriptions des playlists, pourront manquer. La musique continue. Vous pouvez reconnecter la clé quand vous voulez.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Connexion à Spotify manquante</string>
     <string name="onboarding_missing_body">Fluidify en a besoin pour lire la musique. Vous pouvez aussi vous connecter plus tard, depuis l’accueil.</string>
@@ -36,14 +36,13 @@
     <string name="onboarding_key_skip">Passer cette étape</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Qualité du lecteur Fluidify</string>
-    <string name="crossfade_restarts">Changer la durée recharge le titre en cours.</string>
     <string name="download_quality_next">Vaut pour les prochains téléchargements.</string>
     <string name="download_clear_turns_off">« %1$s » sera aussi désactivé.</string>
     <string name="bar_folds_wide">Sans effet sur les écrans larges.</string>
     <string name="audio_light_when_off">Éteinte en économie d’énergie et sans animations.</string>
     <string name="permissions_main_sign_in">La connexion principale est à part : elle permet à Fluidify de lire de la musique, de voir ce que vous écoutez, de consulter et modifier votre bibliothèque et vos playlists, de suivre des personnes et des artistes, de lire votre nom, votre e-mail et votre abonnement, et de modifier les données de votre compte.</string>
     <string name="scope_follow_read">Artistes que vous suivez</string>
-    <string name="scope_follow_modify">Suivre des artistes ou non</string>
+    <string name="scope_follow_modify">Suivre ou ne plus suivre des artistes</string>
     <string name="scope_library_read">Titres likés et albums enregistrés</string>
     <string name="scope_library_modify">Modifier les Titres likés et les albums enregistrés</string>
     <string name="scope_playlists_private">Lire vos playlists privées</string>

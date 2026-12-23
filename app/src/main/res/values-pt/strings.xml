@@ -228,14 +228,13 @@
     <string name="onboarding_step_client_id">Na página do app toque em “Settings”: sob “Basic Information” está o Client ID. Copie-o.</string>
     <string name="onboarding_step_secret">O Client secret não é preciso: não copie e não digite em lugar nenhum.</string>
     <string name="onboarding_paste_title">3. Cole o Client ID</string>
-    <string name="onboarding_paste_done">Pronto: seus álbuns e artistas estão a caminho.</string>
     <string name="onboarding_key_linked">Chave conectada</string>
     <string name="onboarding_paste_hint">Cole aqui o Client ID e toque em Conectar. O navegador abre uma última vez para confirmar.</string>
     <string name="onboarding_paste_error">Se o navegador der erro, volte um passo: quase sempre o Redirect URI não foi acrescentado à lista.</string>
     <string name="onboarding_done_title">Tudo pronto</string>
     <string name="onboarding_done_1">No início ficam suas playlists, e com a lupa você busca em todo o catálogo.</string>
     <string name="onboarding_done_2">No player, deslize a capa para trocar de música. A letra e a fila ficam a um toque.</string>
-    <string name="onboarding_done_3">Dá para rever este guia nas Configurações, tocando na sua foto no início.</string>
+    <string name="onboarding_done_3">Dá para rever este guia em Configurações → Conta.</string>
 
     <string name="browser_return">Você já pode voltar ao app.</string>
     <string name="language">Idioma</string>
@@ -253,7 +252,7 @@
     <string name="quality_high">Alta</string>
     <string name="quality_medium">Média</string>
     <string name="quality_low">Baixa</string>
-    <string name="quality_restarts">Ao mudá-la, a faixa atual é recarregada.</string>
+    <string name="quality_from_next_song">Vale a partir da próxima música.</string>
     <string name="premium_required">O Fluidify precisa do Spotify Premium.</string>
     <string name="playback_refused">O Spotify não está deixando tocar músicas agora. Tente de novo em alguns minutos. Se continuar, saia e entre de novo na conta.</string>
     <string name="playback_refused_account">O Spotify não deixa esta conta tocar músicas em apps como o Fluidify. Isso não depende do app; com outra conta Premium pode funcionar.</string>

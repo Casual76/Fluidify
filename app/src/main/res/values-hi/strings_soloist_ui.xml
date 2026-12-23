@@ -8,7 +8,7 @@
 
     <string name="soloist_guide_key_title">आपकी Soloist कुंजी</string>
     <string name="soloist_guide_key_create">Spotify की साइट पर बनाएँ</string>
-    <string name="soloist_guide_key_create_text">अपने Premium खाते से साइन इन करें, कुंजी बनाएँ और कॉपी करें।</string>
+    <string name="soloist_guide_key_create_text">अपने Premium खाते से लॉग इन करें, कुंजी बनाएँ और कॉपी करें।</string>
     <string name="soloist_guide_key_kept">इसी डिवाइस पर रहती है</string>
     <string name="soloist_guide_key_kept_text">Fluidify कुंजी को एन्क्रिप्ट करता है और लॉग में नहीं लिखता।</string>
     <string name="soloist_guide_key_open_site">Spotify की साइट पर कुंजी बनाएँ</string>

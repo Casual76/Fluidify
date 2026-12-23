@@ -27,7 +27,7 @@
     <string name="log_out_keeps">İndirmeler ve dinleme geçmişi kalır. Sabitlemeler, listelerin sırası ve Ana sayfadaki son dinlenenler silinir. Kişisel anahtarın bağlantısı kesilir, saatte de oturum kapanır.</string>
     <string name="download_removal_watch">“%1$s” saatten kaldırılsın mı? Telefonsuz dinlemek için yeniden indirmen gerekir.</string>
     <string name="disconnect_key_question">Anahtarın bağlantısı kesilsin mi?</string>
-    <string name="disconnect_key_keeps">Son dinlenenler artık içe aktarılmaz ve çalma listesi açıklamaları gibi bazı ayrıntılar görünmeyebilir. Müzik çalmaya devam eder ve yeniden bağlayabilirsin.</string>
+    <string name="disconnect_key_keeps">Son dinlenenler artık içe aktarılmaz ve çalma listesi açıklamaları gibi bazı ayrıntılar görünmeyebilir. Müzik çalmaya devam eder. Anahtarı istediğin zaman yeniden bağlayabilirsin.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Spotify girişi eksik</string>
     <string name="onboarding_missing_body">Fluidify’ın müzik çalması için gerekli. Daha sonra Ana sayfadan da giriş yapabilirsin.</string>
@@ -36,7 +36,6 @@
     <string name="onboarding_key_skip">Bu adımı atla</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Fluidify oynatıcı kalitesi</string>
-    <string name="crossfade_restarts">Süreyi değiştirmek çalan parçayı yeniden yükler.</string>
     <string name="download_quality_next">Yeni indirmeler için geçerlidir.</string>
     <string name="download_clear_turns_off">“%1$s” de kapatılacak.</string>
     <string name="bar_folds_wide">Geniş ekranlarda kullanılmaz.</string>

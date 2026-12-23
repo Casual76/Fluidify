@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="airpods_ear_detection_pause_only">Mette in pausa l’audio quando le togli. La ripresa è spenta.</string>
-    <string name="airpods_head_play_pause_note">Dopo una pausa, il cenno può far ripartire per due minuti.</string>
+    <string name="airpods_head_play_pause_note">Dopo una pausa hai due minuti per riprendere con il cenno.</string>
     <string name="airpods_model_unsupported">Questo modello di cuffie non è ancora supportato.</string>
 </resources>

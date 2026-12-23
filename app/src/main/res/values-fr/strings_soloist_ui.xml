@@ -147,7 +147,7 @@
     <string name="soloist_cache_clear">Vider le cache de Soloist</string>
     <string name="soloist_cache_note">Seul le son stocké temporairement sera effacé. Les téléchargements et le lien avec le compte seront conservés. Une nouvelle écoute peut consommer plus de données.</string>
     <string name="soloist_cache_busy">Soloist est encore actif. Attendez son arrêt ou activez d’abord le mode hors connexion.</string>
-    <string name="soloist_cache_error">Impossible de vider le cache. Réessaie plus tard.</string>
+    <string name="soloist_cache_error">Impossible de vider le cache. Réessayez plus tard.</string>
     <string name="soloist_cache_clearing">Vidage du cache…</string>
     <string name="soloist_cache_cleared">Cache vidé. Vos téléchargements restent disponibles.</string>
 </resources>

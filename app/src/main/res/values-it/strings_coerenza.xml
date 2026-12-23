@@ -27,7 +27,7 @@
     <string name="log_out_keeps">I download e la cronologia restano. Si azzerano fissati, ordine delle playlist e ultimi ascolti della Home. Si scollega anche la chiave personale ed esce l’orologio.</string>
     <string name="download_removal_watch">Togliere «%1$s» dall’orologio? Per ascoltare lì senza telefono servirà scaricare di nuovo.</string>
     <string name="disconnect_key_question">Scollegare la chiave?</string>
-    <string name="disconnect_key_keeps">Non si importano più gli ascolti recenti e alcuni dettagli, come le descrizioni delle playlist, potrebbero sparire. La musica continua e puoi ricollegarla.</string>
+    <string name="disconnect_key_keeps">Non si importano più gli ascolti recenti e alcuni dettagli, come le descrizioni delle playlist, potrebbero sparire. La musica continua. Puoi ricollegare la chiave quando vuoi.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Manca l’accesso a Spotify</string>
     <string name="onboarding_missing_body">Serve a Fluidify per riprodurre la musica. Puoi accedere anche dopo, dalla Home.</string>
@@ -36,7 +36,6 @@
     <string name="onboarding_key_skip">Salta questo passaggio</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Qualità del player di Fluidify</string>
-    <string name="crossfade_restarts">Se cambi la durata, il brano in corso viene ricaricato.</string>
     <string name="download_quality_next">Vale per i prossimi download.</string>
     <string name="download_clear_turns_off">Si spegne anche «%1$s».</string>
     <string name="bar_folds_wide">Non vale sugli schermi larghi.</string>

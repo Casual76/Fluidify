@@ -986,8 +986,7 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
 
     Section(
         title = stringResource(R.string.crossfade),
-        footnote = stringResource(R.string.crossfade_note) + " " +
-            stringResource(R.string.crossfade_restarts),
+        footnote = stringResource(R.string.crossfade_note),
     ) {
         CrossfadeSteps.forEachIndexed { index, seconds ->
             if (index > 0) FluidListDivider()
@@ -1011,7 +1010,7 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boole
     Section(
         // Two sections in a row were called «Audio quality» while Soloist is on, whose own is just above (F-19).
         title = stringResource(if (soloistOn) R.string.quality_built_in else R.string.quality),
-        footnote = stringResource(R.string.quality_restarts),
+        footnote = stringResource(R.string.quality_from_next_song),
     ) {
         Quality.entries.forEachIndexed { index, quality ->
             if (index > 0) FluidListDivider()

@@ -5,6 +5,6 @@
     <string name="playlist_edit_delete_unconfirmed">“%1$s” मिटाने की पुष्टि नहीं हुई</string>
     <string name="playlist_edit_remove_unconfirmed">“%1$s” हटाने की पुष्टि नहीं हुई</string>
     <string name="playlist_edit_check_before_retry">Spotify ने पुष्टि नहीं की। फिर कोशिश करने से पहले लाइब्रेरी में देखें।</string>
-    <string name="playlist_edit_unavailable">अभी प्लेलिस्ट में बदलाव उपलब्ध नहीं हैं। फिर से कोशिश करने से पहले कनेक्शन और साइन इन किए गए खाते की जाँच करें।</string>
+    <string name="playlist_edit_unavailable">अभी प्लेलिस्ट में बदलाव उपलब्ध नहीं हैं। फिर से कोशिश करने से पहले कनेक्शन और लॉग इन किए गए खाते की जाँच करें।</string>
     <string name="playlist_edit_selection_changed">प्लेलिस्ट बदल गई है। गाना फिर से चुनें।</string>
 </resources>

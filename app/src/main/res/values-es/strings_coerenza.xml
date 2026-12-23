@@ -27,7 +27,7 @@
     <string name="log_out_keeps">Las descargas y el historial se quedan. Se borran los fijados, el orden de las playlists y lo último escuchado de Inicio. También se desconecta la clave personal y se cierra la sesión en el reloj.</string>
     <string name="download_removal_watch">¿Quitar «%1$s» del reloj? Para escuchar allí sin el teléfono habrá que descargar de nuevo.</string>
     <string name="disconnect_key_question">¿Desconectar tu clave?</string>
-    <string name="disconnect_key_keeps">Ya no se importarán las escuchas recientes y pueden faltar algunos detalles, como las descripciones de las playlists. La música sigue y puedes volver a conectarla.</string>
+    <string name="disconnect_key_keeps">Ya no se importarán las escuchas recientes y pueden faltar algunos detalles, como las descripciones de las playlists. La música sigue. Puedes volver a conectar la clave cuando quieras.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Falta iniciar sesión en Spotify</string>
     <string name="onboarding_missing_body">Fluidify lo necesita para reproducir música. También puedes hacerlo más tarde, desde Inicio.</string>
@@ -36,7 +36,6 @@
     <string name="onboarding_key_skip">Omitir este paso</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Calidad del reproductor de Fluidify</string>
-    <string name="crossfade_restarts">Al cambiar la duración se recarga lo que suena.</string>
     <string name="download_quality_next">Se aplica a las próximas descargas.</string>
     <string name="download_clear_turns_off">También se desactivará «%1$s».</string>
     <string name="bar_folds_wide">No se usa en pantallas anchas.</string>
