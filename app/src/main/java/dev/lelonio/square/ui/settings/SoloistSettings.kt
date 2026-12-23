@@ -23,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
@@ -36,8 +35,6 @@ import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.FluidAlert
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassSheet
-import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
-import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidSheetDetent
 import dev.antigravity.fluidengine.ui.fluid.lab.FluidExperimentsGroup
 import dev.antigravity.fluidengine.ui.fluid.lab.fluidLabLabels
@@ -67,6 +64,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import dev.lelonio.square.playback.soloist.SoloistGuideState
 
 /** Whether the Soloist rows are shown at all: a build that carries Soloist, and Soloist switched on in the Lab. */
 @Composable
@@ -90,10 +92,11 @@ private fun rememberSoloistPage(): SoloistPageState? {
 
 /** The Soloist page: who plays and why, lossless and bit-perfect, account and build, what to do, the log. */
 @Composable
-internal fun SoloistPageContent() {
+internal fun SoloistPageContent(
+    page: SoloistPageState? = rememberSoloistPage(),
+    guide: SoloistGuideState? = rememberSoloistGuideState(active = true),
+) {
     val context = LocalContext.current
-    val page = rememberSoloistPage()
-    val guide = rememberSoloistGuideState(active = true)
     var confirmForget by remember { mutableStateOf(false) }
     var showAccount by remember(page?.account) { mutableStateOf(false) }
 
@@ -113,7 +116,11 @@ internal fun SoloistPageContent() {
         FluidListDivider()
         InfoRow(
             stringResource(R.string.soloist_lossless),
-            if (page?.lossless == true) stringResource(R.string.soloist_yes) else stringResource(R.string.soloist_no),
+            when (page?.lossless) {
+                null -> "…"
+                true -> stringResource(R.string.soloist_yes)
+                false -> stringResource(R.string.soloist_no)
+            },
         )
         FluidListDivider()
         InfoRow(
@@ -128,15 +135,18 @@ internal fun SoloistPageContent() {
 
     Section(stringResource(R.string.soloist_section_account)) {
         val account = page?.account
+        // «…» until it has been read, on every row: it said «No», «—» and «Not downloaded» meanwhile (G3-25).
         when {
-            account == null && page?.pairedWhileIdle == true ->
+            page == null -> InfoRow(stringResource(R.string.soloist_account), "…")
+            account == null && page.pairedWhileIdle ->
                 InfoRow(stringResource(R.string.soloist_account), stringResource(R.string.soloist_guide_pair_title_connected))
             account == null -> InfoRow(stringResource(R.string.soloist_account), "—")
             showAccount -> InfoRow(stringResource(R.string.soloist_account), account)
-            else -> ActionRow(stringResource(R.string.soloist_show_account), destructive = false) { showAccount = true }
+            else -> ActionRow(stringResource(R.string.soloist_show_account)) { showAccount = true }
         }
         FluidListDivider()
-        InfoRow(stringResource(R.string.soloist_build), page?.buildSha ?: stringResource(R.string.soloist_build_none))
+        InfoRow(stringResource(R.string.soloist_build),
+            if (page == null) "…" else page.buildSha ?: stringResource(R.string.soloist_build_none))
         FluidListDivider()
         InfoRow(
             stringResource(R.string.soloist_days_left),
@@ -146,7 +156,7 @@ internal fun SoloistPageContent() {
                     days,
                     days,
                 )
-            } ?: "—",
+            } ?: if (page == null) "…" else "—",
         )
         page?.lastError?.let { error ->
             FluidListDivider()
@@ -154,41 +164,31 @@ internal fun SoloistPageContent() {
         }
     }
 
-    Section(null) {
-        var first = true
-        fun divider() {
-            first = false
+    // Only the ones there is a reason for, and no empty group when there is none (G3-25).
+    val toDo = buildList<@Composable () -> Unit> {
+        if (guide != null && !guide.complete) add {
+            ActionRow(stringResource(R.string.soloist_continue_setup)) { SoloistSetup.openGuide() }
         }
-        if (guide != null && !guide.complete) {
-            ActionRow(stringResource(R.string.soloist_continue_setup), destructive = false) { SoloistSetup.openGuide() }
-            divider()
+        if (page?.canRetry == true || guide?.problem != null) add {
+            ActionRow(stringResource(R.string.soloist_retry)) { SoloistSetup.retry(context) }
         }
-        if (page?.canRetry == true || guide?.problem != null) {
-            if (!first) FluidListDivider()
-            ActionRow(stringResource(R.string.soloist_retry), destructive = false) { SoloistSetup.retry(context) }
-            divider()
+        if ((page?.daysLeft ?: Int.MAX_VALUE) <= dev.lelonio.square.playback.soloist.SoloistRenewal.ASK_DAYS) add {
+            ActionRow(stringResource(R.string.soloist_update_now)) { SoloistSetup.updateNow(context) }
         }
-        if ((page?.daysLeft ?: Int.MAX_VALUE) <= dev.lelonio.square.playback.soloist.SoloistRenewal.ASK_DAYS) {
-            if (!first) FluidListDivider()
-            ActionRow(stringResource(R.string.soloist_update_now), destructive = false) { SoloistSetup.updateNow(context) }
-            divider()
-        }
-        if (page?.canForget == true) {
-            if (!first) FluidListDivider()
+        if (page?.canForget == true) add {
             ActionRow(stringResource(R.string.soloist_forget), destructive = true) { confirmForget = true }
+        }
+    }
+    if (toDo.isNotEmpty()) Section(null) {
+        toDo.forEachIndexed { index, row ->
+            if (index > 0) FluidListDivider()
+            row()
         }
     }
 
     SoloistCacheSection()
     SoloistQueueProbe.Row()
     SoloistLogSection()
-
-    Text(
-        stringResource(R.string.soloist_page_note),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-    )
 
     if (confirmForget) {
         FluidAlert(
@@ -274,10 +274,18 @@ private fun SoloistLogSection() {
             delay(3_000)
         }
     }
-    Section(stringResource(R.string.soloist_log)) {
-        ActionRow(stringResource(R.string.soloist_log_copy), destructive = false) {
+    // Said on the row for a moment: nothing answered the tap (M-6).
+    var copied by remember { mutableIntStateOf(0) }
+    LaunchedEffect(copied) { if (copied > 0) { delay(COPIED_MS); copied = 0 } }
+    // The note about what the log leaves out is the log's: it stood alone at the end of the page (G3-12).
+    Section(stringResource(R.string.soloist_log), footnote = stringResource(R.string.soloist_page_note)) {
+        ActionRow(
+            stringResource(if (copied > 0) R.string.settings_copied else R.string.soloist_log_copy),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
             val clipboard = context.getSystemService(ClipboardManager::class.java)
             clipboard?.setPrimaryClip(ClipData.newPlainText("Soloist", log))
+            copied++
         }
         FluidListDivider()
         Text(
@@ -285,10 +293,12 @@ private fun SoloistLogSection() {
             style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
     }
 }
+
+private const val COPIED_MS = 2_500L
 
 private fun reasonText(reason: FallbackReason): Int = when (reason) {
     FallbackReason.NOT_WANTED -> R.string.soloist_reason_not_wanted
@@ -346,10 +356,9 @@ internal fun SoloistLosslessRow(
             detents = setOf(FluidSheetDetent.Medium, FluidSheetDetent.Large),
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                // The reader's locale, as Section() does: Locale.ROOT drops the Turkish dotted İ.
-                FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
-                FluidExperimentsGroup(lab, modifier = Modifier.padding(vertical = 12.dp), labels = words)
-                FluidSectionFootnote(words.sectionFootnote)
+                SectionFrame(words.sectionTitle, footnote = words.sectionFootnote) {
+                    FluidExperimentsGroup(lab, labels = words)
+                }
             }
         }
     }
@@ -401,7 +410,7 @@ internal fun SoloistDownloadChoices(settings: SoloistSettings) {
         SoloistDownloads.ONLINE -> R.string.soloist_downloads_always_note
         SoloistDownloads.NEVER -> R.string.soloist_downloads_never_note
     }
-    Section(stringResource(R.string.soloist_downloads_prefer), footnote = stringResource(note)) {
+    Section(stringResource(R.string.soloist_downloads_prefer), footnote = stringResource(note), choices = true) {
         SoloistDownloads.entries.forEachIndexed { index, option ->
             if (index > 0) FluidListDivider()
             val label = when (option) {
@@ -416,26 +425,23 @@ internal fun SoloistDownloadChoices(settings: SoloistSettings) {
 
 @Composable
 private fun QualityGroup(title: Int, chosen: QualityChoice, network: Boolean, onChoose: (QualityChoice) -> Unit) {
-    Section(stringResource(title)) {
+    // What «Automatic» means on this network, said rather than guessed.
+    val auto = SoloistQualityPolicy.effective(
+        QualitySettings(),
+        dev.lelonio.square.playback.soloist.QualityNetwork(metered = network),
+    )
+    Section(
+        title = stringResource(title),
+        footnote = stringResource(
+            if (network) R.string.soloist_quality_mobile_note else R.string.soloist_quality_wifi_note,
+            stringResource(qualityLabel(auto)),
+        ),
+        choices = true,
+    ) {
         SoloistQualityChoices.forEachIndexed { index, choice ->
             if (index > 0) FluidListDivider()
             ChoiceRow(stringResource(qualityLabel(choice)), selected = choice == chosen) { onChoose(choice) }
         }
-        FluidListDivider()
-        // What «Automatic» means on this network, said rather than guessed.
-        val auto = SoloistQualityPolicy.effective(
-            QualitySettings(),
-            dev.lelonio.square.playback.soloist.QualityNetwork(metered = network),
-        )
-        Text(
-            stringResource(
-                if (network) R.string.soloist_quality_mobile_note else R.string.soloist_quality_wifi_note,
-                stringResource(qualityLabel(auto)),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 
@@ -448,11 +454,14 @@ private fun QualityGroup(title: Int, chosen: QualityChoice, network: Boolean, on
 internal fun SoloistLicencesSection() {
     if (!SoloistRuntime.packaged) return
     val uri = LocalUriHandler.current
-    Section(stringResource(R.string.soloist_licences)) {
+    // Every row goes to the browser, so every one has the arrow that says so.
+    Section(stringResource(R.string.soloist_licences), footnote = stringResource(R.string.soloist_licences_spotify)) {
         FluidListRow(
             title = "Square (Lelonio) — GPL-3.0-or-later",
             subtitle = stringResource(R.string.soloist_licences_square),
             onClick = { runCatching { uri.openUri(SOLOIST_LICENCE_URL) } },
+            badge = { LeavesArrow() },
+            disclosure = false,
             subtitleMaxLines = 3,
         )
         FluidListDivider()
@@ -460,6 +469,8 @@ internal fun SoloistLicencesSection() {
             title = "GNU C Library 2.41 (Debian) — LGPL-2.1-or-later",
             subtitle = stringResource(R.string.soloist_licences_glibc),
             onClick = { runCatching { uri.openUri(GLIBC_SOURCE_URL) } },
+            badge = { LeavesArrow() },
+            disclosure = false,
             subtitleMaxLines = 5,
         )
         FluidListDivider()
@@ -467,6 +478,8 @@ internal fun SoloistLicencesSection() {
             title = "GCC runtime (libgcc_s, libatomic) — GPL-3.0 + GCC RLE 3.1",
             subtitle = stringResource(R.string.soloist_licences_gcc),
             onClick = { runCatching { uri.openUri(GCC_SOURCE_URL) } },
+            badge = { LeavesArrow() },
+            disclosure = false,
             subtitleMaxLines = 4,
         )
         FluidListDivider()
@@ -483,20 +496,14 @@ internal fun SoloistLicencesSection() {
             subtitle = stringResource(SoloistSources.variant.text, SoloistSources.ADDRESS),
             onClick = openSources,
             subtitleMaxLines = 12,
-            disclosure = openSources != null,
+            badge = if (openSources != null) ({ LeavesArrow() }) else null,
+            disclosure = false,
         )
         // Google's code scanner for the Jam, only in the builds that carry it (S7 review, point 1).
         dev.lelonio.square.ui.player.JamScanner.licences.forEach { (name, licence) ->
             FluidListDivider()
             FluidListRow(title = name, subtitle = licence, disclosure = false, subtitleMaxLines = 2)
         }
-        FluidListDivider()
-        Text(
-            stringResource(R.string.soloist_licences_spotify),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-        )
     }
 }
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi di Impostazioni, guida, AirPods e Soloist (settimo lotto, 23/12/2026). -->
+<resources>
+    <string name="settings_behaviour">Comportamiento</string>
+    <string name="settings_keep_playing_note">La música sigue cuando quitas la app de las recientes.</string>
+    <string name="settings_offline_note">Solo suenan las canciones descargadas. Las descargas nuevas esperan.</string>
+    <string name="settings_watch_music">Música en el reloj</string>
+    <string name="settings_watch_install">Instalación</string>
+    <string name="settings_copied">Copiado</string>
+    <string name="settings_soloist_no_wifi">Este dispositivo no está conectado al wifi. Spotify no puede encontrar Soloist.</string>
+    <string name="settings_soloist_open_wifi">Conéctate al wifi</string>
+    <string name="settings_airpods_delete_question">¿Eliminar los diagnósticos?</string>
+    <string name="settings_airpods_delete_what">Se pierde lo recogido hasta ahora. Los AirPods y sus ajustes quedan como están.</string>
+    <string name="settings_airpods_anc_short">Reducir ruido</string>
+</resources>

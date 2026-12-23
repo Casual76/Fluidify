@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi di Impostazioni, guida, AirPods e Soloist (settimo lotto, 23/12/2026). -->
+<resources>
+    <string name="settings_behaviour">Behaviour</string>
+    <string name="settings_keep_playing_note">The music goes on when you swipe the app away.</string>
+    <string name="settings_offline_note">Plays only downloaded songs. New downloads wait.</string>
+    <string name="settings_watch_music">Music on the watch</string>
+    <string name="settings_watch_install">Installation</string>
+    <string name="settings_copied">Copied</string>
+    <string name="settings_soloist_no_wifi">This device is not on Wi-Fi. Spotify cannot find Soloist.</string>
+    <string name="settings_soloist_open_wifi">Connect to Wi-Fi</string>
+    <string name="settings_airpods_delete_question">Delete the diagnostics?</string>
+    <string name="settings_airpods_delete_what">What was collected so far is lost. The AirPods and their settings stay as they are.</string>
+    <string name="settings_airpods_anc_short">Reduce noise</string>
+</resources>

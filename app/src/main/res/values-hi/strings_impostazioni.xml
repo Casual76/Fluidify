@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi di Impostazioni, guida, AirPods e Soloist (settimo lotto, 23/12/2026). -->
+<resources>
+    <string name="settings_behaviour">व्यवहार</string>
+    <string name="settings_keep_playing_note">ऐप को हाल के ऐप से हटाने पर भी संगीत चलता रहता है।</string>
+    <string name="settings_offline_note">सिर्फ़ डाउनलोड किए गाने बजते हैं। नए डाउनलोड रुके रहते हैं।</string>
+    <string name="settings_watch_music">घड़ी पर संगीत</string>
+    <string name="settings_watch_install">इंस्टॉलेशन</string>
+    <string name="settings_copied">कॉपी हो गया</string>
+    <string name="settings_soloist_no_wifi">यह डिवाइस Wi-Fi से नहीं जुड़ा है। Spotify को Soloist नहीं मिलेगा।</string>
+    <string name="settings_soloist_open_wifi">Wi-Fi से जुड़ें</string>
+    <string name="settings_airpods_delete_question">जाँच की जानकारी मिटाएँ?</string>
+    <string name="settings_airpods_delete_what">अब तक जमा जानकारी मिट जाएगी। AirPods और उनकी सेटिंग वैसी ही रहेंगी।</string>
+    <string name="settings_airpods_anc_short">शोर कम करें</string>
+</resources>

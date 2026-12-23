@@ -37,7 +37,6 @@ import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
-import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.ui.Oklch
@@ -339,8 +338,7 @@ internal fun GlassPreferenceRow(
             )
             if (FluidAppearance.showsFollowShared(origin, hasCallback = true)) {
                 FluidListDivider()
-                FluidListRow(title = words.followShared, subtitle = "",
-                    onClick = control.onFollowShared, disclosure = false)
+                ActionRow(words.followShared, onClick = control.onFollowShared)
             }
         }
     }

@@ -43,7 +43,7 @@ internal fun I10WebApiAccess(
                     style = FluidButtonStyle.Plain)
             },
         ) {
-            if (!state.connected) WebApiSetup(state, onClientIdChange, onConnect, onCancel)
+            if (!state.connected) WebApiSetup(state, onClientIdChange, onConnect, onCancel, titled = kept.artist != null)
             else Text(stringResource(R.string.connected), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

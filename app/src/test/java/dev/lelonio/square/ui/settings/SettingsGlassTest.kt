@@ -397,20 +397,16 @@ class SettingsGlassTest {
         compose.setContent {
             Page(Sample(Theme.Dark, covers.first(), 1f)) {
                 Column {
-                    WatchUpdateGroup(allowInstall = true, installForm = {
+                    WatchInstallSection(allowInstall = true, installForm = {
                         check(!LocalFluidCanvasIsGlass.current)
                         check(LocalFluidCanvasBackdrop.current != null)
                         WatchInstallField("", {}, R.string.watch_install_address, R.string.watch_install_not_found)
                         WatchInstallField("", {}, R.string.watch_install_code, R.string.salto_watch_code_invalid)
-                    }) { open ->
-                        check(LocalFluidCanvasIsGlass.current)
-                        InfoRow("App", "Fluidify")
-                        if (open != null) ActionRow("Install", false, open)
-                    }
+                    })
                 }
             }
         }
-        compose.onNodeWithText("Install").performClick().assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.watch_install)).performClick().assertDoesNotExist()
         for (message in listOf(R.string.watch_install_not_found, R.string.salto_watch_code_invalid)) {
             compose.onNodeWithText(context.getString(message), useUnmergedTree = true).assertExists()
         }

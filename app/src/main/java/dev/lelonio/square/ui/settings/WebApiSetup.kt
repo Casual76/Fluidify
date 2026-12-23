@@ -26,6 +26,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.lelonio.square.R
 import dev.lelonio.square.ui.MainViewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
+import dev.antigravity.fluidengine.ui.fluid.FluidButtonDefaults
+import dev.antigravity.fluidengine.ui.fluid.FluidRadius
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Optional registered application used by the existing artist and personal-data readers.
@@ -38,14 +48,19 @@ internal fun WebApiSetup(
     onClientIdChange: (String) -> Unit,
     onConnect: () -> Unit,
     onCancel: () -> Unit = {},
+    /** Off where a title just above has said it already. */
+    titled: Boolean = true,
 ) {
-    Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
-        Text(stringResource(R.string.wf_i10_web_api_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        if (titled) Text(
+            stringResource(R.string.wf_i10_web_api_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+        )
         Text(
             stringResource(R.string.wf_i10_web_api_explainer),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
         )
 
         Text(
@@ -54,32 +69,65 @@ internal fun WebApiSetup(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 18.dp),
         )
-        Row(
-            Modifier.padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                state.redirectUri,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            // The account group and the setup sheet already provide the glass. In Search these rows
-            // stand on the page itself, so the button keeps its own.
-            val buttonStyle = if (LocalFluidCanvasIsGlass.current) FluidGlassButtonStyle.Glass(FluidGlass.Identity)
-                else LocalFluidGlassButtonStyle.current
-            CompositionLocalProvider(LocalFluidGlassButtonStyle provides buttonStyle) {
-                FluidCopyButton(
-                    text = { state.redirectUri },
-                    label = stringResource(R.string.copy),
-                    expireAfter = null,
-                    backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
-                )
-            }
-        }
+        AddressToCopy(state.redirectUri, Modifier.padding(top = 10.dp))
 
         WebApiSetupInline(state, onClientIdChange, onConnect, onCancel)
 
     }
+}
+
+/**
+ * The address Spotify has to be given, to the letter, with the button that copies it: one piece for the
+ * settings and for the guide, which showed it in a box here and as bare text there (G3-32).
+ */
+@Composable
+internal fun AddressToCopy(address: String, modifier: Modifier = Modifier) {
+    val box = modifier
+        .fillMaxWidth()
+        .clip(ContinuousCornerShape(FluidRadius.Control))
+        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    val copy = @Composable {
+        // A group and a sheet already provide the glass. In Search and in the guide these rows stand on the
+        // page itself, so the button keeps its own.
+        val style = if (LocalFluidCanvasIsGlass.current) FluidGlassButtonStyle.Glass(FluidGlass.Identity)
+            else LocalFluidGlassButtonStyle.current
+        CompositionLocalProvider(LocalFluidGlassButtonStyle provides style) {
+            FluidCopyButton(
+                text = { address },
+                label = stringResource(R.string.copy),
+                expireAfter = null,
+                backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
+            )
+        }
+    }
+    val words = @Composable { m: Modifier -> Text(address, style = MaterialTheme.typography.titleSmall, modifier = m) }
+    // Beside the button the address would be a column of a few letters at the largest sizes.
+    if (LocalDensity.current.fontScale >= 1.3f) Column(
+        box.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        words(Modifier.fillMaxWidth())
+        copy()
+    } else Row(
+        box.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        words(Modifier.weight(1f))
+        copy()
+    }
+}
+
+/** A text button whose words, and not whose invisible capsule, stand on the column's edge (G3b-07). */
+@Composable
+internal fun EdgeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FluidButton(
+        text = text,
+        onClick = onClick,
+        style = FluidButtonStyle.Plain,
+        modifier = modifier.offset(x = -FluidButtonDefaults.horizontalPadding(FluidButtonSize.Medium)),
+        size = FluidButtonSize.Medium,
+    )
 }
 
 /**
@@ -104,13 +152,12 @@ internal fun WebApiSetupInline(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
         )
-        FluidButton(
+        EdgeButton(
             text = stringResource(R.string.wf_i10_open_dashboard),
             onClick = {
                 // A real setup destination from every entry, including an artist result.
                 uriHandler.openUri("https://developer.spotify.com/dashboard")
             },
-            style = FluidButtonStyle.Plain,
         )
         FluidTextField(
             value = state.clientId,
@@ -121,7 +168,7 @@ internal fun WebApiSetupInline(
             glass = false,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp)
+                .padding(top = 8.dp)
                 .fluidNotificationFocusedField(),
         )
 
@@ -129,6 +176,7 @@ internal fun WebApiSetupInline(
             Text(
                 stringResource(R.string.spotify_login_browser_hint),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -153,11 +201,7 @@ internal fun WebApiSetupInline(
             modifier = Modifier.padding(top = 16.dp),
         )
         if (state.connecting) {
-            FluidButton(
-                text = stringResource(R.string.wf_i10_cancel_wait),
-                onClick = onCancel,
-                style = FluidButtonStyle.Plain,
-            )
+            EdgeButton(text = stringResource(R.string.wf_i10_cancel_wait), onClick = onCancel)
         }
     }
 }

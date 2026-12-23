@@ -1,9 +1,6 @@
 package dev.lelonio.square.ui.settings
 
-import dev.antigravity.fluidengine.ui.fluid.FluidDisclosureGroup
-import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
-import dev.antigravity.fluidengine.ui.fluid.rememberFluidDisclosureState
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import androidx.compose.foundation.layout.Column
@@ -91,11 +88,13 @@ internal fun WatchSection() {
 
     Column {
     val current = watch
-    Section(stringResource(R.string.page_watch)) {
+    // The watch itself, by its name, and no title: the page has just said «Watch» (G3-11).
+    Section(null) {
         if (current != null) {
-            InfoRow(
-                stringResource(R.string.watch_status),
-                current.name.ifBlank { stringResource(R.string.page_watch) },
+            FluidListRow(
+                title = current.name.ifBlank { stringResource(R.string.page_watch) },
+                subtitle = "",
+                disclosure = false,
             )
             FluidListDivider()
             InfoRow(stringResource(R.string.watch_version), current.hello.versionName)
@@ -104,40 +103,27 @@ internal fun WatchSection() {
         } else {
             // Nothing answered. Said, with the way to ask again, rather than left as a status
             // that looks final: the watch may simply have been out of Bluetooth range.
-            InfoRow(stringResource(R.string.watch_status), stringResource(R.string.watch_none))
-            FluidSectionFootnote(
-                text = stringResource(R.string.watch_none_hint),
-                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            FluidListRow(
+                title = stringResource(R.string.watch_none),
+                subtitle = stringResource(R.string.watch_none_hint),
+                disclosure = false,
             )
-            ActionRow(stringResource(R.string.retry), destructive = false) { attempt++ }
+            FluidListDivider()
+            ActionRow(stringResource(R.string.retry)) { attempt++ }
         }
+    }
 
-        FluidListDivider()
+    // A title for each thing the page is about (F-30): the channel's stood over the music and the installer too.
+    Section(stringResource(R.string.update_section_title)) {
         InfoRow(stringResource(R.string.watch_update), describe(state, outcome))
         // Not while one is under way: pressed again, it started the same transfer twice. After a
         // failure it says what it does, which is try again.
         if (current != null && canStartUpdate(state)) {
             FluidListDivider()
-            ActionRow(
-                stringResource(if (state is State.Failed) R.string.retry else R.string.watch_update_now),
-                destructive = false,
-            ) {
+            ActionRow(stringResource(if (state is State.Failed) R.string.retry else R.string.watch_update_now)) {
                 updates.checkAndPush()
             }
         }
-    }
-
-    // What the version being offered, sent or installed brings, when the release says.
-    whatsNew(state, outcome, current?.hello?.versionName)?.let { (version, notes) ->
-        WhatsNewRow(version, notes)
-    }
-
-    WatchUpdateGroup(
-        allowInstall = current == null || BuildConfig.BUILD_TYPE != "release",
-        installForm = { WatchInstallForm(app) },
-    ) { openInstaller ->
-        UpdateChannelRows()
-
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.watch_auto_update),
@@ -148,38 +134,48 @@ internal fun WatchSection() {
                 updates.autoUpdate = it
             },
         )
-
-        WatchDownloadsRows(app, watchKnown = current != null)
-
-        // Only while no watch has the app yet (or for reinstalling one in development).
-        if (openInstaller != null) {
-            FluidListDivider()
-            ActionRow(stringResource(R.string.watch_install), destructive = false, onClick = openInstaller)
-        }
-
-        // While developing: any build, straight from the phone, without a computer.
-        if (BuildConfig.BUILD_TYPE != "release" && current != null) {
-            FluidListDivider()
-            ActionRow(stringResource(R.string.watch_push_apk), destructive = false) {
-                picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
-            }
-        }
     }
+
+    // What the version being offered, sent or installed brings, when the release says.
+    whatsNew(state, outcome, current?.hello?.versionName)?.let { (version, notes) ->
+        WhatsNewRow(version, notes)
+    }
+
+    UpdateChannelSection()
+
+    WatchDownloadsSections(app, watchKnown = current != null)
+
+    WatchInstallSection(
+        // Only while no watch has the app yet (or for reinstalling one in development).
+        allowInstall = current == null || BuildConfig.BUILD_TYPE != "release",
+        installForm = { WatchInstallForm(app) },
+        // While developing: any build, straight from the phone, without a computer.
+        onPushApk = if (BuildConfig.BUILD_TYPE != "release" && current != null) ({
+            picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+        }) else null,
+    )
     }
 }
 
-/** The closed action belongs to the update group. The open form and its error pills sit on the page. */
+/** The way to put the app on a watch. The open form and its error pills sit on the page. */
 @Composable
-internal fun WatchUpdateGroup(
+internal fun WatchInstallSection(
     allowInstall: Boolean,
     installForm: @Composable () -> Unit,
-    rows: @Composable (openInstaller: (() -> Unit)?) -> Unit,
+    onPushApk: (() -> Unit)? = null,
 ) {
     var open by rememberSaveable(allowInstall) { mutableStateOf(false) }
-    Section(stringResource(R.string.update_channel)) {
-        rows(if (allowInstall && !open) ({ open = true }) else null)
+    val closed = allowInstall && !open
+    if (closed || onPushApk != null) Section(stringResource(R.string.settings_watch_install)) {
+        if (closed) ActionRow(stringResource(R.string.watch_install)) { open = true }
+        if (closed && onPushApk != null) FluidListDivider()
+        if (onPushApk != null) ActionRow(stringResource(R.string.watch_push_apk), onClick = onPushApk)
     }
-    if (allowInstall && open) installForm()
+    if (allowInstall && open) {
+        if (onPushApk == null) SettingsTitle(stringResource(R.string.settings_watch_install),
+            Modifier.padding(top = SettingsGroupGap / 2))
+        installForm()
+    }
 }
 
 /** Whether pressing "Update the watch" would start something, rather than collide with it. */
@@ -242,18 +238,15 @@ private fun describe(state: State, outcome: WatchUpdateCoordinator.Outcome?): St
 @Composable
 private fun WhatsNewRow(version: String, notes: String) {
     key(version) {
-        val state = rememberFluidDisclosureState(initiallyExpanded = false)
-        FluidDisclosureGroup(
+        ExpandingGroup(
             title = stringResource(R.string.watch_whats_new, version),
-            state = state,
-            labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
-            modifier = Modifier.padding(vertical = 6.dp),
+            modifier = Modifier.padding(vertical = SettingsGroupGap / 2),
         ) {
             Text(
                 notes,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
             )
         }
     }
@@ -290,25 +283,26 @@ internal fun rememberChooseUpdateChannel(): (UpdateChannel) -> Unit {
     }
 }
 
-/** The Watch page's two choice rows for the channel (About has the engine's own). */
+/** The Watch page's choice of the channel, with the same note as About's (which has the engine's own rows). */
 @Composable
-internal fun UpdateChannelRows() {
+internal fun UpdateChannelSection() {
     val context = LocalContext.current
     val app = remember(context) { context.applicationContext as SquareApplication }
     val chosen by app.preferences.updateChannel.collectAsStateWithLifecycle()
     val choose = rememberChooseUpdateChannel()
-    ChoiceRow(stringResource(R.string.update_channel_stable), selected = chosen == UpdateChannel.STABLE) {
-        choose(UpdateChannel.STABLE)
+    Section(
+        title = stringResource(R.string.update_channel),
+        footnote = stringResource(R.string.update_channel_note),
+        choices = true,
+    ) {
+        ChoiceRow(stringResource(R.string.update_channel_stable), selected = chosen == UpdateChannel.STABLE) {
+            choose(UpdateChannel.STABLE)
+        }
+        FluidListDivider()
+        ChoiceRow(stringResource(R.string.update_channel_beta), selected = chosen == UpdateChannel.BETA) {
+            choose(UpdateChannel.BETA)
+        }
     }
-    FluidListDivider()
-    ChoiceRow(stringResource(R.string.update_channel_beta), selected = chosen == UpdateChannel.BETA) {
-        choose(UpdateChannel.BETA)
-    }
-    FluidListDivider()
-    FluidSectionFootnote(
-        text = stringResource(R.string.update_channel_note),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-    )
 }
 
 /** [text] with how far along it is, when that is known. */
@@ -335,10 +329,14 @@ private fun ProgressRow(label: String) {
 /**
  * What the watch keeps for offline listening, from the phone: how much, how
  * full the watch is, and the two choices that decide how tracks get there.
+ *
+ * A change made while the watch is out of reach is kept and goes with its next hello (see
+ * WatchDownloadsRemote): the note says how many are waiting, since the list shows them as done.
+ *
  * The list itself is edited from each playlist's page ("Scarica sull'orologio").
  */
 @Composable
-private fun WatchDownloadsRows(app: SquareApplication, watchKnown: Boolean) {
+private fun WatchDownloadsSections(app: SquareApplication, watchKnown: Boolean) {
     val remote = app.wearBridge.watchDownloads
     val status by remote.status.collectAsStateWithLifecycle()
     val waiting by remote.waiting.collectAsStateWithLifecycle()
@@ -351,96 +349,87 @@ private fun WatchDownloadsRows(app: SquareApplication, watchKnown: Boolean) {
         remote.refresh()
         reading = false
     }
+    val title = stringResource(R.string.settings_watch_music)
+    val notYet = if (waiting > 0) pluralStringResource(R.plurals.watch_downloads_waiting, waiting, waiting) else null
     val current = status
     if (current == null) {
         // Nothing to draw for a phone with no watch at all. With one, a page that simply stops
         // after the update rows reads as a page with nothing to say, when the truth is that the
         // watch has not reported yet (or the read is still on its way).
-        if (watchKnown) {
-            FluidListDivider()
+        if (watchKnown) Section(title, footnote = notYet) {
             if (reading) {
                 ProgressRow(stringResource(R.string.watch_downloads_reading))
             } else {
                 InfoRow(stringResource(R.string.watch_downloads), stringResource(R.string.watch_downloads_unreported))
-                ActionRow(stringResource(R.string.retry), destructive = false) { attempt++ }
+                FluidListDivider()
+                ActionRow(stringResource(R.string.retry)) { attempt++ }
             }
+        } else if (notYet != null) {
+            SectionFrame(null, Modifier.padding(bottom = SettingsGroupGap / 2), notYet) {}
         }
-        WaitingNote(waiting)
         return
     }
 
-    FluidListDivider()
-    InfoRow(
-        stringResource(R.string.watch_downloads),
-        if (current.owners.isEmpty()) {
-            stringResource(R.string.watch_downloads_none)
-        } else {
-            val total = current.owners.sumOf { it.tracks }
-            pluralStringResource(
-                R.plurals.watch_downloads_summary,
-                total,
-                current.owners.sumOf { it.done },
-                total,
-                android.text.format.Formatter.formatShortFileSize(LocalContext.current, current.bytesUsed),
-                android.text.format.Formatter.formatShortFileSize(LocalContext.current, current.bytesFree),
-            )
-        },
-    )
-    current.owners.forEach { owner ->
-        FluidListDivider()
-        // A blank title is a playlist the watch has not been told the name of: not something to
-        // read out as a spotify: address.
-        InfoRow(owner.title.ifBlank { stringResource(R.string.unknown) }, "${owner.done}/${owner.tracks}")
-    }
-    current.paused?.let { reason ->
-        FluidListDivider()
+    Section(title, footnote = notYet) {
         InfoRow(
-            stringResource(R.string.watch_downloads_paused),
-            stringResource(if (reason == "storage") R.string.watch_downloads_paused_storage else R.string.watch_downloads_paused_offline),
+            stringResource(R.string.watch_downloads),
+            if (current.owners.isEmpty()) {
+                stringResource(R.string.watch_downloads_none)
+            } else {
+                val total = current.owners.sumOf { it.tracks }
+                pluralStringResource(
+                    R.plurals.watch_downloads_summary,
+                    total,
+                    current.owners.sumOf { it.done },
+                    total,
+                    android.text.format.Formatter.formatShortFileSize(LocalContext.current, current.bytesUsed),
+                    android.text.format.Formatter.formatShortFileSize(LocalContext.current, current.bytesFree),
+                )
+            },
+        )
+        current.owners.forEach { owner ->
+            FluidListDivider()
+            // A blank title is a playlist the watch has not been told the name of: not something to
+            // read out as a spotify: address.
+            InfoRow(owner.title.ifBlank { stringResource(R.string.unknown) }, "${owner.done}/${owner.tracks}")
+        }
+        current.paused?.let { reason ->
+            FluidListDivider()
+            InfoRow(
+                stringResource(R.string.watch_downloads_paused),
+                stringResource(if (reason == "storage") R.string.watch_downloads_paused_storage else R.string.watch_downloads_paused_offline),
+            )
+        }
+        FluidListDivider()
+        FluidToggleRow(
+            title = stringResource(R.string.watch_transfer_bluetooth),
+            subtitle = stringResource(R.string.watch_transfer_bluetooth_note),
+            checked = current.preference == TransferPreference.BLUETOOTH_FIRST,
+            onCheckedChange = { bluetooth ->
+                val access = remote.capture()
+                if (access != null)
+                scope.launch {
+                    remote.request(
+                        DownloadRequest(preference = if (bluetooth) TransferPreference.BLUETOOTH_FIRST else TransferPreference.WIFI_FIRST),
+                        access,
+                    )
+                }
+            },
         )
     }
 
-    FluidListDivider()
-    InfoRow(stringResource(R.string.watch_download_quality), stringResource(R.string.kbps_value, current.qualityKbps))
-    listOf(96, 160, 320).forEach { kbps ->
-        ChoiceRow(stringResource(R.string.kbps_value, kbps), selected = current.qualityKbps == kbps) {
-            val access = remote.capture() ?: return@ChoiceRow
-            scope.launch { remote.request(DownloadRequest(qualityKbps = kbps), access) }
+    // The same group as the phone's downloads have: the tick says which it is, with no row to repeat it (G3-26).
+    Section(
+        title = stringResource(R.string.watch_download_quality),
+        footnote = stringResource(R.string.download_quality_next),
+        choices = true,
+    ) {
+        listOf(96, 160, 320).forEachIndexed { index, kbps ->
+            if (index > 0) FluidListDivider()
+            ChoiceRow(stringResource(R.string.kbps_value, kbps), selected = current.qualityKbps == kbps) {
+                val access = remote.capture() ?: return@ChoiceRow
+                scope.launch { remote.request(DownloadRequest(qualityKbps = kbps), access) }
+            }
         }
     }
-    SectionNote(stringResource(R.string.download_quality_next))
-    FluidListDivider()
-    FluidToggleRow(
-        title = stringResource(R.string.watch_transfer_bluetooth),
-        subtitle = stringResource(R.string.watch_transfer_bluetooth_note),
-        checked = current.preference == TransferPreference.BLUETOOTH_FIRST,
-        onCheckedChange = { bluetooth ->
-            val access = remote.capture()
-            if (access != null)
-            scope.launch {
-                remote.request(
-                    DownloadRequest(preference = if (bluetooth) TransferPreference.BLUETOOTH_FIRST else TransferPreference.WIFI_FIRST),
-                    access,
-                )
-            }
-        },
-    )
-    WaitingNote(waiting)
 }
-
-/**
- * What the watch has not heard yet.
- *
- * A change made while the watch is out of reach is kept and goes with its next hello (see
- * WatchDownloadsRemote), and nothing on screen said so: the list showed the change at once, as if
- * it had been made, and the person had no way to know it was only waiting.
- */
-@Composable
-private fun WaitingNote(count: Int) {
-    if (count <= 0) return
-    FluidSectionFootnote(
-        text = pluralStringResource(R.plurals.watch_downloads_waiting, count, count),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-    )
-}
-

@@ -90,7 +90,7 @@ internal fun WatchInstallForm(app: SquareApplication) {
         connectTypedSince = connectTypedSince,
     )
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(
             stringResource(R.string.watch_install_steps),
             style = MaterialTheme.typography.bodyMedium,
@@ -164,7 +164,7 @@ internal fun WatchInstallForm(app: SquareApplication) {
     }
     val busy = step !is WatchInstaller.Step.Idle && step !is WatchInstaller.Step.Done && step !is WatchInstaller.Step.Failed
     if (!busy) Section(null) {
-        ActionRow(stringResource(R.string.watch_install_go), destructive = false) {
+        ActionRow(stringResource(R.string.watch_install_go)) {
             val host = shownAddress.substringBeforeLast(':').trim()
             val port = shownAddress.substringAfterLast(':', "").trim().toIntOrNull()
             // Said on the fields rather than silently doing nothing: the press that seemed to be
@@ -181,7 +181,7 @@ internal fun WatchInstallForm(app: SquareApplication) {
             }
         }
         FluidListDivider()
-        ActionRow(stringResource(R.string.watch_install_pick), destructive = false) {
+        ActionRow(stringResource(R.string.watch_install_pick)) {
             pickApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
         }
     }

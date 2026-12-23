@@ -136,7 +136,8 @@ internal fun localDiagnosticsLabels(): FluidDiagnosticsLabels = rememberAppWords
         dataTitle = getString(R.string.component_diag_title),
         dataCount = { getQuantityString(R.plurals.component_diag_count, it, it) },
         dataNone = getString(R.string.diagnostics_local_empty),
-        whatHeader = getString(R.string.component_diag_what),
+        // Straight above «consentSends» in the data page: two titles, one on the other (G3b-17). The one of the pair stays.
+        whatHeader = "",
         onPhoneHeader = getString(R.string.component_diag_device),
         consentSends = getString(R.string.component_diag_included),
         sendsCrashes = getString(R.string.component_diag_crashes),
