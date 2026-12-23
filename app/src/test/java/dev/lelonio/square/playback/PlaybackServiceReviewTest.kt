@@ -4575,6 +4575,27 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 6 true 0"), handback)
     }
 
+    /** Found by the sequences (23/12): music sent here that has not come yet is waited for with the headphones on, and not without. */
+    @Test fun headphonesTakenOffWhileAPcsSongIsWaitedForAreAPause() {
+        playingOnLibrespot()
+        // The PC had the music, and nothing of this phone holds the output any more.
+        local.onEvent("stopped", "", 0L)
+        main.idle()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idle()
+        assertTrue(local.playWhenReady)
+        handback.clear()
+        RuntimeEnvironment.getApplication().sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse("the button is still on Pause", local.playWhenReady)
+        local.onEvent("session", "", dev.lelonio.square.nativecore.NativeBridge.SESSION_CONNECTED)
+        main.idleFor(Duration.ofMinutes(5))
+        assertEquals("it starts from the loudspeaker", emptyList<String>(), handback)
+    }
+
     /** The same sequence, by the other road: its list is there while the engine, that says so once, is still trying. */
     @Test fun aPcsSongPausedWhileItLoadsHasItsButtonWhenItsListIsThere() {
         playingOnLibrespot()

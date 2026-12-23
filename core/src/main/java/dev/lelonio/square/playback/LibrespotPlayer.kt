@@ -2807,6 +2807,8 @@ class LibrespotPlayer(
         wantPlay = plays
         // Still loading, paused or not: nothing sounds, and of a Play or a Pause it will say nothing (E-1).
         playbackState = if (plays && !enginePlays || engineLoads == song) Player.STATE_BUFFERING else Player.STATE_READY
+        // It is waited for as one chosen here: the headphones taken off, a call, are heard of only by who has the focus.
+        if (plays && !enginePlays && (takeFocusOnEnginePlay || needsFocusOnEnginePlay)) focus.requestFocus(takeBack = false)
         // The account's last track has been answered: the queue behind it is
         // here, so this side can draw the whole of it again. Held until now
         // rather than let go at the first event, because between taking the
