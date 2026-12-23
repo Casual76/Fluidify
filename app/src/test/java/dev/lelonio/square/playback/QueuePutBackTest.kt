@@ -107,4 +107,28 @@ class QueuePutBackTest {
         assertEquals(QueuePutBack.GONE, undo(removed))
         assertEquals((0..5).toList(), ids())
     }
+
+    /** C-2: the removal did not get through, and the row is back by itself: «Undo» has nothing to put. */
+    @Test fun aRowThatNeverLeftIsNotPutBackTwice() {
+        play(6)
+        fun put(row: QueueRow) = runBlocking { putBackInto(player, row)() }.also { settle() }
+        fun row(copies: Int) = QueueRow(player.getMediaItemAt(3), 3, before = songs[2].uri, after = songs[4].uri, copies = copies)
+        assertEquals(QueuePutBack.IN_PLACE, put(row(copies = 1)))
+        assertEquals((0..5).toList(), ids())
+        // It had left one of two: the other is no reason to leave it out.
+        assertEquals(QueuePutBack.IN_PLACE, put(row(copies = 2)))
+        assertEquals(1, ids().count { it == 3 } - 1)
+    }
+
+    /** What the service itself refuses, whoever sends it: the account that took the song out is not this one. */
+    @Test fun aSongOfAnotherAccountIsNotPutBack() {
+        play(6)
+        val row = QueueRow(songs[9].toQueueItem(), 3, before = songs[2].uri, after = songs[3].uri,
+            epoch = PlaybackService.mediaAccountEpoch + 1)
+        val answer = scope.async { controller.putBack(row) }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!answer.isCompleted && System.nanoTime() < until) settle()
+        assertEquals(QueuePutBack.GONE, runBlocking { answer.await() })
+        assertEquals((0..5).toList(), ids())
+    }
 }

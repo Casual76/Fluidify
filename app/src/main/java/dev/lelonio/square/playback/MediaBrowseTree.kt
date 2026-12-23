@@ -918,7 +918,7 @@ class MediaBrowseTree private constructor(
                     return@withLock suspend { QueuePutBack.GONE }
                 }
                 val item = stripBrowseId(access, row.item)
-                putBackInto(session.player, QueueRow(item, row.index, row.before, row.after, row.selection, row.epoch)) { librespot ->
+                putBackInto(session.player, QueueRow(item, row.index, row.before, row.after, row.selection, row.epoch, row.copies)) { librespot ->
                     librespot.enqueueOnRemote(item.mediaId) { enter ->
                         accounts.use(access) { accounts.requireOnline(access); enter() }
                     }?.let { sent -> suspend { i06AddInOrder(1) { sent.await() } == 1 } }

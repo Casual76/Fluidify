@@ -42,6 +42,8 @@ internal class QueueRow(
     val after: String?,
     val selection: Long = QueueSelection.revision,
     val epoch: Long = PlaybackService.mediaAccountEpoch,
+    /** How many of that song the queue had, this one too: with as many again, it was never let go. */
+    val copies: Int = Int.MAX_VALUE,
 ) {
     fun toArgs() = i06QueueArgs(listOf(item)).apply {
         putInt("index", index)
@@ -49,12 +51,14 @@ internal class QueueRow(
         putString("after", after)
         putLong("selection", selection)
         putLong("epoch", epoch)
+        putInt("copies", copies)
     }
 
     companion object {
         fun from(args: Bundle): QueueRow? = i06QueueItems(args).singleOrNull()?.let { item ->
             QueueRow(item, args.getInt("index", -1), args.getString("before"), args.getString("after"),
-                args.getLong("selection", -1L), args.getLong("epoch", Long.MIN_VALUE))
+                args.getLong("selection", -1L), args.getLong("epoch", Long.MIN_VALUE),
+                args.getInt("copies", Int.MAX_VALUE))
         }
     }
 }
@@ -89,6 +93,7 @@ internal fun putBackInto(
 ): suspend () -> QueuePutBack {
     if (row.selection != QueueSelection.revision) return { QueuePutBack.GONE }
     val at = placeAgain(player, row) ?: return { QueuePutBack.GONE }
+    if (neverLeft(player, row)) return { QueuePutBack.IN_PLACE }
     var backend = player
     while (backend is ForwardingPlayer) backend = backend.wrappedPlayer
     (backend as? LibrespotPlayer)?.let(onRemote)?.let { sent ->
@@ -116,6 +121,19 @@ internal fun putBackInto(
     return {
         val held = withTimeoutOrNull(SoloistPlayer.ADD_ANSWER_MS + 1_000) { taken.await() } ?: 0
         if (held > 0) reached else QueuePutBack.NOT_NOW
+    }
+}
+
+/**
+ * The device did not let it go (no way to Spotify, or its queue was another by then), and the row came back by itself
+ * with the notice still on the screen: put back as well, the song was there twice (C-2). As many copies as there were,
+ * and one of them still to come, beside a song it stood beside.
+ */
+private fun neverLeft(player: Player, row: QueueRow): Boolean {
+    fun id(at: Int) = if (at in 0 until player.mediaItemCount) player.getMediaItemAt(at).mediaId else null
+    val here = (0 until player.mediaItemCount).filter { id(it) == row.item.mediaId }
+    return here.size >= row.copies && here.any {
+        it > player.currentMediaItemIndex && (id(it - 1) == row.before || id(it + 1) == row.after)
     }
 }
 

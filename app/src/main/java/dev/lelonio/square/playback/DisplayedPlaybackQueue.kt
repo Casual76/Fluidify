@@ -155,7 +155,8 @@ internal class DisplayedPlaybackQueue(
         if (!isCurrent() || entries.none { it.index == index && !it.isCurrent } || videoOwner == null && refusesEdits()) return null
         val item = from.getMediaItemAt(index)
         fun idAt(at: Int) = if (at in 0 until from.mediaItemCount) from.getMediaItemAt(at).mediaId else null
-        val row = QueueRow(item, index, before = idAt(index - 1), after = idAt(index + 1), epoch = epoch)
+        val row = QueueRow(item, index, before = idAt(index - 1), after = idAt(index + 1), epoch = epoch,
+            copies = (0 until from.mediaItemCount).count { idAt(it) == item.mediaId })
         from.removeMediaItem(index)
         videoOwner?.changed?.invoke()
         return RemovedQueueItem(item.mediaMetadata.title?.toString().orEmpty()) {

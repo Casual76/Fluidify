@@ -297,7 +297,7 @@ class PlaybackCoherenceTest {
         }
         // Moved, and there are two of it: not a guess.
         queue().let { (p, menu) ->
-            p.player.moveMediaItem(0, 5); settle()
+            p.player.moveMediaItem(1, 5); settle()
             assertFalse(menu.play(menu.entries[2])); settle()
             assertEquals(tracks[0].uri, p.player.currentMediaItem?.mediaId)
         }

@@ -266,6 +266,42 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** «Undo» on another device: it takes the song among those queued by hand, and that is what is said; or it does not. */
+    @Test fun aSongPutBackOnAnotherDeviceSaysWhereItIsOrThatItIsNot() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val sent = mutableListOf<String>()
+        var refuses = false
+        SpotifyNetworkPolicy.setManual(false)
+        SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}.use {
+            Harness(this, fixture).use { h ->
+                val player = LibrespotPlayer(org.robolectric.RuntimeEnvironment.getApplication(),
+                    Looper.getMainLooper(), PlayQueue(), fadeOutThen = { it() }, fadeIn = {}, refreshRemoteState = {},
+                    remoteQueueCommand = { _, body ->
+                        if (refuses) throw java.io.IOException("Synthetic refusal")
+                        sent += org.json.JSONObject(body).getJSONObject("command").getJSONObject("track").getString("uri")
+                    },
+                ).apply { shutdownEngineOnRelease = false }
+                val session = MediaLibrarySession.Builder(h.context,
+                    androidx.media3.common.ForwardingPlayer(player), h.tree).setId("undo-elsewhere").build()
+                try {
+                    player.showRemote(RemotePlayback("pc", "PC", "spotify:track:initial", "Song", "Artist",
+                        "Album", "", "", 0, 60_000, playing = true, shuffle = false,
+                        repeatContext = false, repeatTrack = false))
+                    val row = QueueRow(item("spotify:track:out"), 1, before = "spotify:track:initial", after = null, copies = 1)
+                    suspend fun undo() = h.tree.onCustomCommand(session, h.controller,
+                        SessionCommand(QUEUE_PUT_BACK, Bundle.EMPTY), row.toArgs()).await().extras
+                    assertEquals(QueuePutBack.ELSEWHERE.toResult().extras.toString(), undo().toString())
+                    assertEquals(listOf("spotify:track:out"), sent)
+                    refuses = true
+                    assertEquals(QueuePutBack.NOT_NOW.toResult().extras.toString(), undo().toString())
+                } finally {
+                    session.release()
+                    player.release()
+                }
+            }
+        }
+    }
+
     /** CB-8: the controller goes with the activity, and the addition does not: its answer is still to be had. */
     @Test fun theAnswerOutlivesTheControllerThatAsked() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
