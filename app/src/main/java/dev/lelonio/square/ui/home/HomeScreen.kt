@@ -7,7 +7,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSkeletonDefaults
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
@@ -46,11 +45,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.zIndex
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -87,9 +84,6 @@ import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.SpotifyLogo
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.Icon
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogPlaylist
@@ -108,11 +102,26 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.layout
 import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.lelonio.square.ui.components.menuTile
-import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.softShadow
-import java.util.Calendar
+import dev.lelonio.square.ui.components.PageFilters
+import dev.lelonio.square.ui.components.PageMargin
+import dev.lelonio.square.ui.components.PageMessage
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import dev.lelonio.square.ui.theme.DarkInk
+import com.adamglin.phosphoricons.regular.CloudSlash
+import com.adamglin.phosphoricons.regular.MusicNotes
+import com.adamglin.phosphoricons.regular.Plugs
+import com.adamglin.phosphoricons.regular.WarningCircle
 
 /**
  * What the feed is showing.
@@ -147,12 +156,6 @@ private enum class Feed(@StringRes val label: Int) {
  * accent-filled buttons.
  */
 /**
- * How long the filter dissolve takes.
- *
- * The same number as the library page, deliberately: they are the same gesture
- * on two screens and a listener moving between them should not feel a seam.
- */
-/**
  * What the header is seated on: the darkest point of the wash under it.
  *
  * Named because two places have to agree on it — the header's own gradient, and
@@ -168,6 +171,12 @@ private val headerSeat: Color
     @Composable get() =
         if (dev.lelonio.square.ui.theme.LocalLightTheme.current) HEADER_SEAT_LIGHT else HEADER_SEAT_DARK
 
+/**
+ * How long the filter dissolve takes.
+ *
+ * The same number as the library page, deliberately: they are the same gesture
+ * on two screens and a listener moving between them should not feel a seam.
+ */
 private const val FILTER_FADE_MS = 180
 
 @Composable
@@ -346,6 +355,7 @@ fun HomeScreen(
                     .sortedByRecentlyOpened(playlistOrder)
             }
             val listState = rememberLazyListState()
+            val chipsScroll = rememberScrollState()
 
             // Where the mark rests, and how far it has to go.
             //
@@ -550,6 +560,7 @@ fun HomeScreen(
                             highlighted = filter,
                             chips = chips,
                             topPadding = barHeight,
+                            chipsScroll = chipsScroll,
                             onFilter = { filterName = it.name },
                             onAirPodsRight = { airPodsRightPx = it },
                             onLockupPlaced = { top, height ->
@@ -597,8 +608,8 @@ fun HomeScreen(
                                 year = offer.year,
                                 onOpen = { wrappedOpen = true },
                                 modifier = Modifier.padding(
-                                    start = 20.dp,
-                                    end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+                                    start = PageMargin,
+                                    end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                                     top = 12.dp,
                                 ),
                             )
@@ -614,7 +625,7 @@ fun HomeScreen(
                     }
                     if (wrappedHub == null && wrappedHubLoading) {
                         item(contentType = "skeleton") {
-                            SkeletonSection(skeletonBreath, tileWidth = 152.dp, tileHeight = 152.dp)
+                            SkeletonSection(skeletonBreath, SkeletonKind.TILES)
                         }
                     }
                 }
@@ -633,7 +644,7 @@ fun HomeScreen(
                 if (showForYou && feed.topTracks.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.TOP_TRACKS] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(skeletonBreath, tileWidth = 152.dp, tileHeight = 152.dp)
+                        SkeletonSection(skeletonBreath, SkeletonKind.TILES)
                     }
                 }
 
@@ -649,7 +660,7 @@ fun HomeScreen(
                 if (showForYou && feed.jumpBackIn.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.RECENT_CONTEXTS] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(skeletonBreath, tileWidth = 152.dp, tileHeight = 152.dp)
+                        SkeletonSection(skeletonBreath, SkeletonKind.TILES)
                     }
                 }
 
@@ -662,7 +673,8 @@ fun HomeScreen(
                     }
                 }
 
-                if (showLibrary || (filter == Feed.ALL && shelves.isEmpty())) {
+                // Not the name alone over nothing, for an account with no playlist yet (G1-43).
+                if (playlists.isNotEmpty() && (showLibrary || (filter == Feed.ALL && shelves.isEmpty()))) {
                     item(contentType = Feed.LIBRARY.name) { Heading(stringResource(R.string.your_playlists)) }
                     item(contentType = Feed.LIBRARY.name) {
                         Carousel(
@@ -677,7 +689,7 @@ fun HomeScreen(
                 if (showReleases && feed.newReleases.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.RELEASES] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(skeletonBreath, tileWidth = 0.dp, tileHeight = 200.dp, card = true)
+                        SkeletonSection(skeletonBreath, SkeletonKind.CARD)
                     }
                 }
 
@@ -711,7 +723,7 @@ fun HomeScreen(
                 if (showArtists && feed.topArtists.isEmpty() &&
                     feed.sections[dev.lelonio.square.ui.requests.I07FeedSection.ARTISTS] == dev.lelonio.square.ui.requests.I07FeedStatus.LOADING) {
                     item(contentType = "skeleton") {
-                        SkeletonSection(skeletonBreath, tileWidth = 120.dp, tileHeight = 120.dp, round = true)
+                        SkeletonSection(skeletonBreath, SkeletonKind.ARTISTS)
                     }
                 }
 
@@ -730,7 +742,7 @@ fun HomeScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 8.dp, bottom = 8.dp),
+                                .padding(start = PageMargin, end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 8.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             row.forEach { artist ->
@@ -745,27 +757,11 @@ fun HomeScreen(
                     }
                 }
 
-                if (recent.isNotEmpty() && filter != Feed.ARTISTS && filter != Feed.WRAPPED) {
+                // Not under the releases either: what was played again is nothing that came out (G1-43).
+                if (recent.isNotEmpty() && filter != Feed.ARTISTS && filter != Feed.WRAPPED && filter != Feed.RELEASES) {
                     item(contentType = Feed.LIBRARY.name) { Heading(stringResource(R.string.play_again)) }
                     item(contentType = Feed.LIBRARY.name) {
-                        LazyRow(
-                            // Full-bleed, and the panel's room handed to the contents instead.
-                            // A margin on the row stopped it short of the panel, which left the
-                            // glass at the side with the page colour to bend and the last tile of
-                            // every shelf parked under it. As content padding the row runs to the
-                            // edge of the window, so the panel has a carousel to refract, and the
-                            // end of it can still be scrolled out from under the panel.
-                            contentPadding = PaddingValues(
-                                start = 20.dp,
-                                end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(top = 14.dp),
-                        ) {
-                            itemsIndexed(recent, key = { _, track -> track.uri }) { index, track ->
-                                TrackTile(track, trackActions) { onPlayRecent(recent, index) }
-                            }
-                        }
+                        TrackRow(recent, trackActions) { index -> onPlayRecent(recent, index) }
                     }
                 }
 
@@ -784,38 +780,32 @@ fun HomeScreen(
                 item(key = "soloist-dj", contentType = "soloist-dj") { dev.lelonio.square.ui.soloist.SoloistDjRow() }
 
                 if (notice != null) item(key = "filter-status", contentType = "status") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            stringResource(when (notice) {
-                                I10HomeNotice.LOADING -> R.string.wf_i10_home_loading
-                                I10HomeNotice.SETUP -> R.string.wf_i10_home_setup
-                                I10HomeNotice.OFFLINE -> R.string.wf_i10_home_offline
-                                I10HomeNotice.FAILED -> R.string.wf_i10_home_failed
-                                I10HomeNotice.PENDING -> R.string.wf_i10_home_pending
-                                I10HomeNotice.EMPTY -> R.string.wf_i10_home_empty
-                            }),
-                            style = MaterialTheme.typography.bodyMedium, color = InkDim,
-                            textAlign = TextAlign.Center,
-                        )
-                        if (notice == I10HomeNotice.SETUP || notice == I10HomeNotice.FAILED || notice == I10HomeNotice.PENDING) {
-                            dev.antigravity.fluidengine.ui.fluid.FluidButton(
-                                text = stringResource(if (notice == I10HomeNotice.SETUP) R.string.wf_i10_setup else R.string.wf_i07_feed_retry),
-                                onClick = if (notice == I10HomeNotice.SETUP) onSetupWebApi else onRetry,
-                                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
-                            )
-                        }
-                        if (filter != Feed.ALL) {
-                            dev.antigravity.fluidengine.ui.fluid.FluidButton(
-                                text = stringResource(R.string.wf_i10_show_all),
-                                onClick = { filterName = Feed.ALL.name },
-                                style = dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle.Plain,
-                            )
-                        }
-                    }
+                    val again = notice == I10HomeNotice.FAILED || notice == I10HomeNotice.PENDING
+                    PageMessage(
+                        title = stringResource(when (notice) {
+                            I10HomeNotice.LOADING -> R.string.wf_i10_home_loading
+                            I10HomeNotice.SETUP -> R.string.wf_i10_home_setup
+                            I10HomeNotice.OFFLINE -> R.string.wf_i10_home_offline
+                            I10HomeNotice.FAILED -> R.string.wf_i10_home_failed
+                            I10HomeNotice.PENDING -> R.string.wf_i10_home_pending
+                            I10HomeNotice.EMPTY -> R.string.wf_i10_home_empty
+                        }),
+                        icon = when (notice) {
+                            I10HomeNotice.OFFLINE -> PhosphorIcons.Regular.CloudSlash
+                            I10HomeNotice.FAILED -> PhosphorIcons.Regular.WarningCircle
+                            I10HomeNotice.SETUP -> PhosphorIcons.Regular.Plugs
+                            else -> PhosphorIcons.Regular.MusicNotes
+                        },
+                        // What would bring the rows, and the page that has some.
+                        action = when {
+                            notice == I10HomeNotice.SETUP -> stringResource(R.string.wf_i10_setup)
+                            again -> stringResource(R.string.retry)
+                            else -> null
+                        },
+                        onAction = if (notice == I10HomeNotice.SETUP) onSetupWebApi else onRetry,
+                        other = if (filter != Feed.ALL) stringResource(R.string.wf_i10_show_all) else null,
+                        onOther = { filterName = Feed.ALL.name },
+                    )
                 }
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }
                 }
@@ -1015,8 +1005,8 @@ private const val DockedLockupScale = 0.62f
 /** The mark's own height in the header, icon included. */
 private val LockupHeight = 44.dp
 
-/** Where the header's row starts, which is where the mark rests. */
-private val HeaderSidePadding = 24.dp
+/** Where the header's row starts, which is where the mark rests: at the margin of the tiles under it. */
+private val HeaderSidePadding = PageMargin
 
 /**
  * Name, picture and filters, at the top of the page.
@@ -1052,6 +1042,8 @@ private fun Header(
     highlighted: Feed,
     /** The chips there are today: the Wrapped's only in its season. */
     chips: List<Feed>,
+    /** Where the row of chips is, for both copies of this header while one page dissolves into the next. */
+    chipsScroll: androidx.compose.foundation.ScrollState,
     topPadding: Dp,
     onFilter: (Feed) -> Unit,
     onAirPodsRight: (Float) -> Unit = {},
@@ -1083,8 +1075,8 @@ private fun Header(
                 // The panel's room: without it the end of this row sat underneath
                 // the now-playing panel on every tablet where something was playing.
                 .padding(
-                    start = 24.dp,
-                    end = 24.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+                    start = HeaderSidePadding,
+                    end = HeaderSidePadding + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                 )
                 // Little, because the bar's own row is right above, with the account's picture in it.
                 .padding(top = 4.dp),
@@ -1163,41 +1155,26 @@ private fun Header(
 
         // The chips carry the header's bottom margin with them; without them
         // the list would start against the app's own name.
-        if (showFilters) FilterRow(highlighted, chips, onFilter) else Spacer(Modifier.height(16.dp))
+        if (showFilters) FilterRow(highlighted, chips, chipsScroll, onFilter) else Spacer(Modifier.height(16.dp))
     }
 }
 
 @Composable
-private fun FilterRow(selected: Feed, chips: List<Feed>, onSelect: (Feed) -> Unit) {
-    LazyRow(
-        // The panel's room to the contents, not to the row; see Carousel.
-        contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(top = 14.dp, bottom = 10.dp),
-    ) {
-        items(chips, key = { it.name }) { entry ->
-            // The engine's chip (3.0): a glass button where the page has a
-            // canvas, which this one does. The app drew its own flat copy here
-            // because five real panes in a row that scrolls had measured
-            // 8 ms a frame; whether the engine's is fine on the phone is for
-            // the phone to say (the engine has no flat option yet).
-            dev.antigravity.fluidengine.ui.fluid.FluidChip(
-                label = stringResource(entry.label),
-                selected = entry == selected,
-                onClick = { onSelect(entry) },
-                // The Wrapped's chip carries a mark of its own: an occasion, not one more filter.
-                leading = if (entry == Feed.WRAPPED) {
-                    { dev.lelonio.square.ui.wrapped.WrappedChipMark() }
-                } else {
-                    null
-                },
-            )
-        }
-    }
-}
+private fun FilterRow(
+    selected: Feed,
+    chips: List<Feed>,
+    scroll: androidx.compose.foundation.ScrollState,
+    onSelect: (Feed) -> Unit,
+) = PageFilters(
+    options = chips,
+    selected = selected,
+    onSelect = onSelect,
+    label = { stringResource(it.label) },
+    end = dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+    // The Wrapped's chip carries a mark of its own: an occasion, not one more filter.
+    leading = { if (it == Feed.WRAPPED) { { dev.lelonio.square.ui.wrapped.WrappedChipMark() } } else null },
+    scroll = scroll,
+)
 
 /**
  * One release, the full width of the page.
@@ -1210,9 +1187,15 @@ private fun FilterRow(selected: Feed, chips: List<Feed>, onSelect: (Feed) -> Uni
 @Composable
 private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) {
     val shape = ContinuousCornerShape(28.dp)
+    val tone by dev.lelonio.square.ui.theme.rememberArtworkTone(item.artworkUrl)
+    val veil by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = remember(tone) { releaseVeil(tone) },
+        animationSpec = FluidMotion.crossFade(420),
+        label = "release-veil",
+    )
     Box(
         Modifier
-            .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 8.dp, bottom = 8.dp)
+            .padding(start = PageMargin, end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 8.dp, bottom = 8.dp)
             .fillMaxWidth()
             .softShadow(shape, elevation = 26.dp, spot = 0.55f)
             .clip(shape)
@@ -1237,7 +1220,7 @@ private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContex
             corner = 0.dp,
             decodeSize = 24.dp,
         )
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.42f)))
+        Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black.copy(alpha = veil)) })
 
         Column(
             Modifier
@@ -1257,7 +1240,7 @@ private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContex
             Text(
                 item.title,
                 style = MaterialTheme.typography.headlineLarge,
-                color = Color.White,
+                color = DarkInk,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1267,7 +1250,7 @@ private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContex
                 Text(
                     item.subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.76f),
+                    color = DarkInk.copy(alpha = ReleaseQuietInk),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1277,6 +1260,19 @@ private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContex
         }
     }
 }
+
+/**
+ * How dark the picture under a release's words is: as it always was, and more only over a light cover, by as much as
+ * the artist's name asks for (G1-14, at 2.4:1 over a white one). The rule Alessio chose for the glass over a picture
+ * (FY-67): light as it is, and denser where the picture is light and nowhere else.
+ */
+internal fun releaseVeil(tone: dev.lelonio.square.ui.theme.PictureTone?): Float =
+    maxOf(ReleaseVeil, dev.lelonio.square.ui.theme.veilFloor(light = false, tone = tone, ink = ReleaseQuietInk))
+
+private const val ReleaseVeil = 0.42f
+
+/** The ink of the artist's name there. First the ink and then the veil: at 76% it asked for a darker picture. */
+internal const val ReleaseQuietInk = 0.90f
 
 /**
  * How many artists fit across the page without the names going to three lines.
@@ -1335,57 +1331,37 @@ private fun ArtistCell(
     }
 }
 
+/**
+ * A tile of a shelf: a cover, a name and who it is by. One size for all of them (S5, Alessio's choice): a song was
+ * 128 and a playlist 152, a shelf apart on the same page, with another corner and another shadow.
+ */
 @Composable
-private fun PlaylistTile(playlist: CatalogPlaylist, actions: (CatalogPlaylist) -> List<FluidContextAction>, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .width(152.dp)
-            .menuTile(onClick) { actions(playlist) },
-    ) {
-        PlaylistCover(
-            playlist = playlist,
-            modifier = Modifier
-                .size(152.dp)
-                .softShadow(ContinuousCornerShape(20.dp), elevation = 18.dp),
-            corner = 20.dp,
-        )
-        Text(
-            playlist.name,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun TrackTile(track: CatalogTrack, actions: (CatalogTrack) -> List<FluidContextAction>, onClick: () -> Unit) {
+private fun ShelfTile(
+    title: String,
+    /** Who it is by; null for a name that has the two lines to itself. */
+    line: String?,
+    onClick: () -> Unit,
+    actions: () -> List<FluidContextAction>,
+    cover: @Composable (Modifier) -> Unit,
+) {
+    val large = LocalDensity.current.fontScale >= 1.5f
     Column(
         // No clip on the column: it would cut off the artwork's drop shadow,
         // which spreads wider than the tile itself.
         Modifier
-            .width(128.dp)
-            .menuTile(onClick) { actions(track) },
+            .width(TileSize)
+            .menuTile(onClick, actions = actions),
     ) {
-        Artwork(
-            url = track.artworkUrl,
-            title = track.name,
-            modifier = Modifier
-                .size(128.dp)
-                .softShadow(ContinuousCornerShape(18.dp), elevation = 14.dp),
-            corner = 18.dp,
-            decodeSize = 128.dp,
-        )
+        cover(Modifier.size(TileSize).softShadow(TileShape, elevation = 18.dp))
         Text(
-            track.name,
+            title,
             style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
+            maxLines = if (line == null || large) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp),
+            modifier = Modifier.padding(top = TileGap, start = 2.dp, end = 2.dp),
         )
-        Text(
-            track.artist,
+        if (line != null) Text(
+            line,
             style = MaterialTheme.typography.bodySmall,
             color = InkDim,
             maxLines = 1,
@@ -1395,63 +1371,89 @@ private fun TrackTile(track: CatalogTrack, actions: (CatalogTrack) -> List<Fluid
     }
 }
 
-/** A row of tracks that play where they are tapped. */
+private val TileSize = 152.dp
+private val TileCorner = 20.dp
+private val TileShape = ContinuousCornerShape(TileCorner)
+private val TileGap = 10.dp
+
+@Composable
+private fun PlaylistTile(playlist: CatalogPlaylist, actions: (CatalogPlaylist) -> List<FluidContextAction>, onClick: () -> Unit) =
+    ShelfTile(playlist.name, line = null, onClick, { actions(playlist) }) { size ->
+        PlaylistCover(playlist = playlist, modifier = size, corner = TileCorner, decodeSize = TileSize)
+    }
+
+@Composable
+private fun TrackTile(track: CatalogTrack, actions: (CatalogTrack) -> List<FluidContextAction>, onClick: () -> Unit) =
+    ShelfTile(track.name, line = track.artist, onClick, { actions(track) }) { size ->
+        Artwork(url = track.artworkUrl, title = track.name, modifier = size, corner = TileCorner, decodeSize = TileSize)
+    }
+
+/** What a section will be made of. */
+internal enum class SkeletonKind { TILES, CARD, ARTISTS }
+
 /**
  * A section's shape, before the section has arrived.
  *
  * What it is for is the layout: holding the space means the rows that land
- * later land in the place they already occupied. It breathes, as the engine's
+ * later land in the place they already occupied. So its blocks are as tall as what they
+ * stand for, the names under a tile and the letters' own size included: they were not, and
+ * the page moved down under the finger when the rows came (G1-27). It breathes, as the engine's
  * placeholders do (Alessio's call, 14/12/2026) — an opacity that comes and goes,
  * never a sweep of light across the page — and every block on the page breathes
  * with the same breath ([SkeletonBreath]); with animations off it holds still.
  */
 @Composable
-internal fun SkeletonSection(
-    breath: SkeletonBreath,
-    tileWidth: Dp,
-    tileHeight: Dp,
-    round: Boolean = false,
-    card: Boolean = false,
-) {
+internal fun SkeletonSection(breath: SkeletonBreath, kind: SkeletonKind) {
     // Counted while it is on screen, so the breath runs only while there is a
     // placeholder to draw: an animation left going keeps the render thread awake.
     DisposableEffect(breath) {
         breath.users++
         onDispose { breath.users-- }
     }
-    Column(Modifier.padding(top = 22.dp)) {
+    val type = MaterialTheme.typography
+    val density = LocalDensity.current
+    fun line(style: androidx.compose.ui.text.TextStyle): Dp = with(density) { style.lineHeight.toDp() }
+    // The letters of a line, in the room of the line: a block as tall as that is a slab.
+    @Composable
+    fun Words(style: androidx.compose.ui.text.TextStyle, modifier: Modifier) =
+        SkeletonBlock(breath, modifier.padding(vertical = line(style) * 0.18f), line(style) * 0.64f, ContinuousCornerShape(6.dp))
+
+    val end = dev.lelonio.square.ui.theme.LocalPageEndInset.current
+    Column(Modifier.testTag("home-skeleton")) {
         // Stands in for the heading.
-        SkeletonBlock(
-            breath = breath,
-            modifier = Modifier
-                .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current)
-                .width(140.dp),
-            height = 20.dp,
-            shape = ContinuousCornerShape(6.dp),
-        )
-        if (card) {
-            SkeletonBlock(
+        Words(type.headlineLarge, Modifier.padding(start = PageMargin, top = HeadingTop).width(170.dp))
+        when (kind) {
+            SkeletonKind.CARD -> SkeletonBlock(
                 breath = breath,
                 modifier = Modifier
-                    .padding(start = 20.dp, end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 14.dp, bottom = 14.dp)
+                    .padding(start = PageMargin, end = PageMargin + end, top = 8.dp, bottom = 8.dp)
                     .fillMaxWidth(),
-                height = tileHeight,
+                height = COVER_SIZE + 61.dp + line(type.headlineLarge) + line(type.bodyMedium),
                 shape = ContinuousCornerShape(28.dp),
             )
-        } else {
-            Row(
-                Modifier
-                    .padding(start = 20.dp, top = 14.dp)
-                    .fillMaxWidth(),
+            SkeletonKind.ARTISTS -> Row(
+                Modifier.fillMaxWidth().padding(start = PageMargin, end = PageMargin + end, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                repeat(artistColumns) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        SkeletonBlock(breath, Modifier.fillMaxWidth().aspectRatio(1f), height = null, CircleShape)
+                        Words(type.bodyMedium, Modifier.padding(top = TileGap).fillMaxWidth(0.7f))
+                    }
+                }
+            }
+            SkeletonKind.TILES -> Row(
+                // As many as it takes to reach the edge, and cut by it as the shelf itself is.
+                Modifier.fillMaxWidth().clipToBounds().horizontalScroll(rememberScrollState(), enabled = false)
+                    .padding(start = PageMargin, top = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 repeat(SKELETON_TILES) {
-                    SkeletonBlock(
-                        breath = breath,
-                        modifier = Modifier.width(tileWidth),
-                        height = tileHeight,
-                        shape = if (round) CircleShape else ContinuousCornerShape(18.dp),
-                    )
+                    Column(Modifier.width(TileSize)) {
+                        SkeletonBlock(breath, Modifier.fillMaxWidth(), TileSize, TileShape)
+                        Words(type.titleMedium, Modifier.padding(top = TileGap).fillMaxWidth(0.8f))
+                        Words(type.bodySmall, Modifier.fillMaxWidth(0.55f))
+                    }
                 }
             }
         }
@@ -1525,13 +1527,14 @@ internal fun skeletonAlphaAt(level: Float): Float = if (level < 0f) {
 private fun SkeletonBlock(
     breath: SkeletonBreath,
     modifier: Modifier,
-    height: Dp,
+    /** Null for a block whose [modifier] says how tall it is. */
+    height: Dp?,
     shape: androidx.compose.ui.graphics.Shape,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     Box(
         modifier
-            .height(height)
+            .then(if (height == null) Modifier else Modifier.height(height))
             .drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 onDrawBehind {
@@ -1541,6 +1544,7 @@ private fun SkeletonBlock(
     )
 }
 
+/** A row of tracks that play where they are tapped. */
 @Composable
 private fun TrackRow(
     tracks: List<CatalogTrack>,
@@ -1550,8 +1554,8 @@ private fun TrackRow(
     LazyRow(
         // The panel's room to the contents, not to the row; see Carousel.
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+            start = PageMargin,
+            end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(top = 14.dp),
@@ -1564,37 +1568,10 @@ private fun TrackRow(
 
 /** An album or a playlist in a carousel: square art, name, who it is by. */
 @Composable
-private fun FeedTile(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) {
-    Column(
-        Modifier
-            .width(152.dp)
-            .menuTile(onClick) { actions(item) },
-    ) {
-        Artwork(
-            url = item.artworkUrl,
-            title = item.title,
-            modifier = Modifier
-                .size(152.dp)
-                .softShadow(ContinuousCornerShape(20.dp), elevation = 18.dp),
-            corner = 20.dp,
-        )
-        Text(
-            item.title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp),
-        )
-        Text(
-            item.subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = InkDim,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, end = 2.dp),
-        )
+private fun FeedTile(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) =
+    ShelfTile(item.title, line = item.subtitle, onClick, { actions(item) }) { size ->
+        Artwork(url = item.artworkUrl, title = item.title, modifier = size, corner = TileCorner, decodeSize = TileSize)
     }
-}
 
 @Composable
 private fun <T> Carousel(
@@ -1610,8 +1587,8 @@ private fun <T> Carousel(
         // edge of the window, so the panel has a carousel to refract, and the
         // end of it can still be scrolled out from under the panel.
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+            start = PageMargin,
+            end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(top = 14.dp),
@@ -1622,12 +1599,19 @@ private fun <T> Carousel(
 
 @Composable
 private fun Heading(text: String) {
+    // 28, as Alessio chose for this page (DECISIONI.md); 17 on every other, see `SectionTitle`.
     Text(
         text,
         style = MaterialTheme.typography.headlineLarge,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 30.dp),
+        modifier = Modifier
+            // Out from under the now-playing panel, as the row it names (B-08).
+            .padding(start = PageMargin, end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = HeadingTop)
+            .semantics { heading() },
     )
 }
+
+/** The air over a section of this page. */
+private val HeadingTop = 30.dp
 
 /** A glass pill, for the handful of places that need a button at all. */
 @Composable
@@ -1642,19 +1626,15 @@ private fun GlassAction(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun Centered(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // In the middle while there is room, and scrolling where there is not: a phone on its side, letters of twice
+    // the size (G1-43).
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) { content() }
     }
-}
-
-@StringRes
-private fun greeting(): Int = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 5..12 -> R.string.good_morning
-    in 13..17 -> R.string.good_afternoon
-    else -> R.string.good_evening
 }
 
 /** Comfortably under the 640px Spotify serves, so it is never upscaled. */
