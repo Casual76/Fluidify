@@ -8,7 +8,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
@@ -64,7 +63,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
@@ -117,6 +115,13 @@ import com.adamglin.phosphoricons.regular.ArrowCircleDown
 import com.adamglin.phosphoricons.regular.MusicNotes
 import com.adamglin.phosphoricons.regular.User
 import com.adamglin.phosphoricons.regular.VinylRecord
+import dev.lelonio.square.ui.components.PageFailure
+import dev.lelonio.square.ui.components.Round
+import dev.lelonio.square.ui.components.Shelf
+import dev.lelonio.square.ui.components.TileCorner
+import dev.lelonio.square.ui.components.TileShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 
 /** How long one filter dissolves into the next. */
 private const val FILTER_FADE_MS = 180
@@ -268,25 +273,8 @@ fun LibraryScreen(
             GlassAction(stringResource(R.string.settings), onOpenSettings)
         }
 
-        is MainViewModel.UiState.Failed -> Centered {
-            // The error's own sentence, centred and quiet, as it was.
-            Text(
-                state.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkDim,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp),
-            )
-            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
-            else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
-            // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
-            // no way back in. The settings have it, with a question first (F-14, G1-06).
-            FluidButton(
-                text = stringResource(R.string.settings),
-                onClick = onOpenSettings,
-                style = FluidButtonStyle.Plain,
-            )
-        }
+        // No «Log out» here either: see Home's (F-14, G1-06).
+        is MainViewModel.UiState.Failed -> Centered { PageFailure(state.message, signedIn, onRetry, onLogIn, onOpenSettings) }
 
         is MainViewModel.UiState.Ready -> {
             // Both are the listener's own decision about their library rather
@@ -496,6 +484,8 @@ fun LibraryScreen(
                     Filter.ALBUMS -> albumsMissing
                     else -> false
                 }
+                // Whether there is a line to say over the rows: what [LibraryNotices] is handed below, and nothing else.
+                val noticed = state.offline || needsKey
                 // `downloaded` and `downloadedSongs` belong in here as much
                 // as in the outer one: without them the Downloads chip went on
                 // showing the list it had when it was opened, and a download
@@ -527,8 +517,9 @@ fun LibraryScreen(
                         columns = LibraryColumns,
                         state = gridState,
                         contentPadding = listPadding,
+                        // Down the page every piece brings its own air, as in the list: with an air of the grid's as
+                        // well, the same sections stood further apart here than there.
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .fluidOverscrollEdge(overscroll)
@@ -560,7 +551,8 @@ fun LibraryScreen(
                         }
 
                         // Only when there is one: an item with nothing in it still takes the grid's air twice.
-                        if (state.offline || needsKey) item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
+                        if (noticed) item(span = { GridItemSpan(maxLineSpan) }, key = "notice-air") { Spacer(Modifier.height(NoticeAir)) }
+                        if (noticed) item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
                             LibraryNotices(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
@@ -572,13 +564,17 @@ fun LibraryScreen(
 
                         onOpenListeningHistory?.let { openHistory ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "listening-history") {
-                                dev.lelonio.square.ui.library.history.ListeningHistoryLibraryEntry(openHistory)
+                                dev.lelonio.square.ui.library.history.ListeningHistoryLibraryEntry(
+                                    openHistory, Modifier.padding(top = EntryGap),
+                                )
                             }
                         }
 
                         onOpenListeningStats?.let { openStats ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "listening-stats") {
-                                dev.lelonio.square.ui.library.stats.ListeningStatsLibraryEntry(openStats)
+                                dev.lelonio.square.ui.library.stats.ListeningStatsLibraryEntry(
+                                    openStats, Modifier.padding(top = EntryGap),
+                                )
                             }
                         }
 
@@ -593,6 +589,9 @@ fun LibraryScreen(
                         // An empty search says so inside the glass that opened under the bar
                         // (I09CollectionSearch), not in a line of its own among the tiles.
 
+                        if (playlists.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "air") {
+                            Spacer(Modifier.height(CoversGap))
+                        }
                         items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             GridTile(
                                 playlist,
@@ -633,7 +632,8 @@ fun LibraryScreen(
                             )
                         }
 
-                        if (state.offline || needsKey) item(key = "notice") {
+                        if (noticed) item(key = "notice-air") { Spacer(Modifier.height(NoticeAir)) }
+                        if (noticed) item(key = "notice") {
                             LibraryNotices(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
@@ -646,19 +646,15 @@ fun LibraryScreen(
                         onOpenListeningHistory?.let { openHistory ->
                             item(key = "listening-history") {
                                 dev.lelonio.square.ui.library.history.ListeningHistoryLibraryEntry(
-                                    openHistory, Modifier.padding(top = 18.dp),
+                                    openHistory, Modifier.padding(top = EntryGap),
                                 )
                             }
                         }
 
                         onOpenListeningStats?.let { openStats ->
                             item(key = "listening-stats") {
-                                // The rows of this layout bring their own air; a pane does not,
-                                // and touched the chips above and the shelf title below. The
-                                // eighteen are the grid's own spacing.
                                 dev.lelonio.square.ui.library.stats.ListeningStatsLibraryEntry(
-                                    openStats,
-                                    Modifier.padding(top = 18.dp, bottom = 10.dp),
+                                    openStats, Modifier.padding(top = EntryGap),
                                 )
                             }
                         }
@@ -671,6 +667,9 @@ fun LibraryScreen(
 
                         // An empty search says so inside the glass that opened under the bar.
 
+                        if (playlists.isNotEmpty()) item(key = "air") {
+                            Spacer(Modifier.height(CoversGap - RowAir))
+                        }
                         items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             ListRow(
                                 playlist,
@@ -920,12 +919,12 @@ private fun GridTile(
 ) {
     // An artist is a face, and round as in every other list of them: here they were the squares of an album (G1-26).
     val round = playlist.isArtist
-    val shape = if (round) CircleShape else ContinuousCornerShape(20.dp)
+    val shape = if (round) CircleShape else TileShape
     // The engine's context menu: a long press lifts this very tile in place
     // and grows the actions from its nearest corner. The anchor form, because
     // the tile already answers taps of its own.
     Column(
-        Modifier.menuTile(onClick = onClick, actions = contextActions),
+        Modifier.padding(bottom = 18.dp).menuTile(onClick = onClick, actions = contextActions),
         horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         PlaylistCover(
@@ -934,7 +933,7 @@ private fun GridTile(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .softShadow(shape, elevation = 18.dp),
-            corner = if (round) 200.dp else 20.dp,
+            corner = if (round) Round else TileCorner,
             decodeSize = 220.dp,
         )
         Row(
@@ -973,6 +972,18 @@ private fun kindOf(item: CatalogPlaylist): String? = when (CollectionKind.of(ite
     CollectionKind.ARTIST -> R.string.artist
     CollectionKind.FIXTURE, CollectionKind.OTHER -> null
 }?.let { stringResource(it) }
+
+/** Between the filters and the two doors under them, and between the doors. */
+private val EntryGap = 18.dp
+
+/** Over a notice, with the little the filters leave under them. */
+private val NoticeAir = 8.dp
+
+/** From whatever is over them to the first covers, tiles or rows as they may be. */
+private val CoversGap = 20.dp
+
+/** What a row has of that already, over its cover. */
+private val RowAir = 13.dp
 
 /** As many tiles as fit, and never one alone: two is what a phone has, also the narrowest. */
 private val LibraryColumns = object : GridCells {
@@ -1024,7 +1035,7 @@ private fun ListRow(
     margin = TrackRowDefaults.InPage,
     trailing = if (pinned) ({ PinMark(Modifier.padding(start = 8.dp)) }) else null,
 ) { size, corner ->
-    PlaylistCover(playlist = playlist, modifier = Modifier.size(size), corner = if (playlist.isArtist) size / 2 else corner, decodeSize = size)
+    PlaylistCover(playlist = playlist, modifier = Modifier.size(size), corner = if (playlist.isArtist) Round else corner, decodeSize = size)
 }
 
 /** The quiet mark on a pinned row. Small: the position is the message. */
@@ -1144,14 +1155,10 @@ private fun ArtistShelf(
     /** The room of the now-playing panel, which the shelf runs under. */
     panel: Dp,
 ) {
-    Column(Modifier.padding(bottom = 14.dp)) {
+    Column {
         SectionTitle(stringResource(R.string.artists_you_follow), margin = 0.dp)
-        LazyRow(
-            // To the edges of the page, as every shelf in Home: it ended at the margin, in the middle of a face (G1-30).
-            modifier = Modifier.padding(top = 4.dp).toTheEdges(end = PageMargin + panel),
-            contentPadding = PaddingValues(start = PageMargin, end = PageMargin + panel),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        // To the edges of the page, as every shelf in Home: it ended at the margin, in the middle of a face (G1-30).
+        Shelf(Modifier.toTheEdges(end = PageMargin + panel), end = panel) {
             items(artists.distinctBy { it.uri }, key = { it.uri }) { artist ->
                 Column(
                     Modifier
@@ -1164,7 +1171,7 @@ private fun ArtistShelf(
                         title = artist.title,
                         // The cover clips itself: clipped out here too, its own shadow was cut away with it.
                         modifier = Modifier.size(72.dp).softShadow(CircleShape, elevation = 10.dp),
-                        corner = 36.dp,
+                        corner = Round,
                         decodeSize = 72.dp,
                     )
                     Text(
