@@ -118,6 +118,8 @@ internal fun TrackRow(
     val nowPlaying = stringResource(R.string.now_playing)
     // Paler is all the eye is told, and TalkBack read a row that did nothing as any other.
     val offline = stringResource(R.string.lettore_not_offline)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notHere = stringResource(R.string.track_not_on_phone)
     val spoken = listOfNotNull(nowPlaying.takeIf { isCurrent }, offline.takeIf { unavailable }, state).joinToString(", ")
     Row(
         modifier = modifier
@@ -139,8 +141,9 @@ internal fun TrackRow(
             }
             .then(if (actions.isEmpty()) Modifier else Modifier.fluidContextMenuAnchor(menu))
             .fluidPressable(
-                // Inert rather than disabled: `enabled = false` would take the long press with it.
-                onClick = onClick?.let { play -> { if (!unavailable) play() } },
+                // Says why, as a playlist does (D-4), and is not disabled: `enabled = false` would take the long
+                // press with it.
+                onClick = onClick?.let { play -> { if (!unavailable) play() else dev.lelonio.square.ui.AppNotices.say(context, notHere) } },
                 onLongClick = openMenu.takeIf { actions.isNotEmpty() },
                 pressedScale = if (unavailable) 1f else 0.985f,
                 // The menu says Open when it opens; nothing else on the hold.

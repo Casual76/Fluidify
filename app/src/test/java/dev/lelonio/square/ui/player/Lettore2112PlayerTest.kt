@@ -756,6 +756,8 @@ class Lettore2112PlayerTest {
         for (number in 1..3) row(number).performClick()
         compose.waitForIdle()
         assertEquals(listOf(1, 3), played)
+        // Pressed, it says why, and not only when it is held (D-4).
+        assertEquals(context.getString(R.string.track_not_on_phone), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     // ------------------------------------------------------------------ dopo l'unione: la coda ferma, l'attesa
