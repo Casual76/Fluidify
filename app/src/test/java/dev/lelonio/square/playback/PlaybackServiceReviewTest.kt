@@ -196,6 +196,7 @@ class PlaybackServiceReviewTest {
         local.release()
         RemoteConnect.clear()
         store.clear()
+        NetworkWait.set(null)
         ReflectionHelpers.setStaticField(PlaybackService::class.java, "activeService", null)
         try {
             // Cancellation resumes the trial cleanup on Main. Keep the fake
@@ -1819,6 +1820,68 @@ class PlaybackServiceReviewTest {
         assertFalse(NetworkWait.waiting.value)
     }
 
+    /** The wait of the song on screen has ended, with the service told of its player as from its first moment. */
+    private fun theWaitEnds() {
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        failToLoadWithNoNetwork()
+        assertEquals(NetworkWait.Line.NETWORK, NetworkWait.line.value)
+        main.idleFor(Duration.ofMillis(NetworkWait.LIMIT_MS).plusSeconds(5))
+        assertFalse(local.isLocalPlaybackRequested)
+        assertEquals(NetworkWait.Line.NETWORK_OVER, NetworkWait.line.value)
+    }
+
+    /** How it ended is said by whoever shows the song, for hours and with the network back, until somebody presses Play. */
+    @Test fun howTheWaitEndedIsSaidUntilPlay() {
+        theWaitEnds()
+        networkHere = true
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        main.idleFor(Duration.ofHours(2))
+        assertEquals(NetworkWait.Line.NETWORK_OVER, NetworkWait.line.value)
+        local.play()
+        main.idle()
+        assertFalse("${NetworkWait.line.value}", NetworkWait.line.value?.over == true)
+        local.onEvent("playing", local.currentMediaItem!!.mediaId, 1_000L)
+        main.idle()
+        assertNull(NetworkWait.line.value)
+        local.pause()
+        main.idle()
+        assertNull("it is only paused now", NetworkWait.line.value)
+    }
+
+    /** Or until another song is there, paused too. A queue still on its way is no other song: a service that starts again. */
+    @Test fun howTheWaitEndedIsNotSaidOfAnotherSong() {
+        theWaitEnds()
+        local.clearMediaItems()
+        main.idle()
+        assertEquals("nothing there yet", NetworkWait.Line.NETWORK_OVER, NetworkWait.line.value)
+        choose()
+        main.idle()
+        assertEquals("the same song, back", NetworkWait.Line.NETWORK_OVER, NetworkWait.line.value)
+        choose(2)
+        main.idle()
+        assertNull("another", NetworkWait.line.value)
+    }
+
+    /** Nor over the video of that very song. */
+    @Test fun howTheWaitEndedIsNotSaidOverItsVideo() {
+        theWaitEnds()
+        videoInFront()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "onNetworkWorks",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+        main.idle()
+        assertNull(NetworkWait.line.value)
+    }
+
+    @Test fun howTheWaitEndedGoesWithTheAccount() {
+        theWaitEnds()
+        try {
+            PlaybackService.disconnectAccount()
+            assertNull(NetworkWait.line.value)
+            main.idle()
+        } finally { PlaybackService.authenticatedAccount() }
+    }
+
     /** Ten minutes awake, then a sleep in which the wait should have ended: the timers of a phone stand still meanwhile. */
     private fun sleepThroughTheEnd() {
         main.idleFor(Duration.ofMinutes(10).plusSeconds(1))
@@ -2495,6 +2558,7 @@ class PlaybackServiceReviewTest {
     private fun assertSoloistStaysSilent(line: Int = dev.lelonio.square.R.string.rete_non_tornata) {
         assertFalse(front.playWhenReady)
         assertNull(NetworkWait.missing.value)
+        assertEquals("the same, for the app", line, NetworkWait.line.value?.words)
         assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
         networkIs(mobile)
         pass(30, sounding = false)
@@ -2502,6 +2566,7 @@ class PlaybackServiceReviewTest {
         assertTrue("$handback", handback.none { "true" in it })
         assertEquals(tracks[1].uri, front.currentMediaItem!!.mediaId)
         assertTrue("$shownTitle", shownTitle.orEmpty().startsWith(theLine(line)))
+        assertEquals(line, NetworkWait.line.value?.words)
     }
 
     /** The same when the phone has slept through the end, whether the screen or the network wakes it. */
@@ -3744,6 +3809,26 @@ class PlaybackServiceReviewTest {
             main.idle()
             accountMutex.unlock()
             session.release()
+        }
+    }
+
+    /**
+     * Five minutes after a wait has ended with nobody looking the service goes too. The card, and an app opened later,
+     * still say why the song is not playing.
+     */
+    @Test fun aServiceThatEndsLeavesHowTheWaitEnded() {
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "redrawNotificationWhenItsWordsChange")
+        theWaitEnds()
+        assertEquals("on the card", NetworkWait.Line.NETWORK_OVER, told("wait"))
+        assertTrue(accountMutex.tryLock())
+        try {
+            service.onDestroy()
+            assertEquals("for an app opened later", NetworkWait.Line.NETWORK_OVER, NetworkWait.line.value)
+            assertEquals("and on the card", NetworkWait.Line.NETWORK_OVER, told("wait"))
+        } finally {
+            ReflectionHelpers.getStaticField<kotlinx.coroutines.Job?>(PlaybackService::class.java, "nativeTeardownWork")?.cancel()
+            main.idle()
+            accountMutex.unlock()
         }
     }
 

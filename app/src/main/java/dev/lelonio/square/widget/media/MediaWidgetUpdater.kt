@@ -54,7 +54,6 @@ import dev.lelonio.square.ui.theme.artworkAccentPreset
 import dev.lelonio.square.ui.MainActivity
 import dev.lelonio.square.R
 import dev.lelonio.square.playback.NetworkWait
-import dev.lelonio.square.playback.words
 
 import kotlin.math.abs
 import kotlin.math.max
@@ -82,10 +81,10 @@ private fun widgetCornerDp(context: Context): Float =
 private const val BackgroundMinSidePx = 220
 private const val BackgroundMaxSidePx = 384
 
-/** The card's one word about the music: what it is waiting for, where there is something to wait for (B-20). */
+/** The card's one word about the music: what it is waiting for, or why it no longer is, before anything else (B-20). */
 private fun statusWords(snapshot: MediaPlaybackSnapshot): Int = when {
   snapshot.availability != MediaPlaybackAvailability.Active -> R.string.widget_v2_empty
-  snapshot.waitingFor != null -> snapshot.waitingFor.words
+  snapshot.wait != null -> snapshot.wait.words
   // A song paused before it had loaded is not loading: nobody asked for it (L-4).
   snapshot.isBuffering && snapshot.isPlaying -> R.string.widget_v2_loading
   snapshot.isPlaying -> R.string.widget_v2_playing
@@ -93,13 +92,13 @@ private fun statusWords(snapshot: MediaPlaybackSnapshot): Int = when {
 }
 
 /** The time stands still during a wait, and the wait's words need its room: the bar goes on saying where the song is. */
-private fun showsTime(snapshot: MediaPlaybackSnapshot): Boolean = snapshot.waitingFor == null &&
+private fun showsTime(snapshot: MediaPlaybackSnapshot): Boolean = snapshot.wait == null &&
   snapshot.availability == MediaPlaybackAvailability.Active && snapshot.durationMs > 0L && snapshot.positionKnown
 
 /** The song as a card of this size tells it: with no line for its state, a wait is said in the artist's (B-20). */
 private fun MediaPlaybackSnapshot.on(layout: MediaWidgetLayoutSpec, context: Context): MediaPlaybackSnapshot =
-  if (waitingFor == null || layout.showMeta || availability != MediaPlaybackAvailability.Active) this
-  else copy(artist = context.getString(waitingFor.words))
+  if (wait == null || layout.showMeta || availability != MediaPlaybackAvailability.Active) this
+  else copy(artist = context.getString(wait.words))
 
 /**
  * A button that has just been pressed, drawn before the player has answered.
@@ -1238,7 +1237,7 @@ private data class MediaWidgetStyle(
       val visualSettings = settings.copy(fallbackAccent = paletteSettings)
       val key = "${artwork?.generationId}:${artwork?.hashCode()}:${visualSettings}:$layout:${context.resources.configuration}:" +
         "${snapshot.availability}:${snapshot.canPlayPause}:${snapshot.canSkipPrevious}:${snapshot.canSkipNext}:" +
-        "$textKey:${snapshot.isPlaying}:${snapshot.isBuffering}:${snapshot.waitingFor}:$glassControls:$timeWidthKey:photo-v4.2:$systemContrast"
+        "$textKey:${snapshot.isPlaying}:${snapshot.isBuffering}:${snapshot.wait}:$glassControls:$timeWidthKey:photo-v4.2:$systemContrast"
       synchronized(cache) { cache.get(key)?.let { return it } }
       val foregroundIdentity = if (photo) "photo-v4.2:${artwork?.generationId}:${artwork?.hashCode()}:$visualSettings:$layout:" +
         "${context.resources.configuration}:$textKey:${snapshot.availability}:$systemContrast" else null
@@ -1927,9 +1926,8 @@ private data class MediaWidgetStyle(
         }
       }
       val status = context.getString(statusWords(snapshot))
-      val canonicalMeta = if (!stableClock) 0f else listOf(R.string.widget_v2_empty, R.string.widget_v2_loading,
-        R.string.widget_v2_playing, R.string.widget_v2_paused, NetworkWait.Missing.NETWORK.words,
-        NetworkWait.Missing.SONG.words).maxOf {
+      val canonicalMeta = if (!stableClock) 0f else (listOf(R.string.widget_v2_empty, R.string.widget_v2_loading,
+        R.string.widget_v2_playing, R.string.widget_v2_paused) + NetworkWait.Line.entries.map { it.words }).maxOf {
         run(context.getString(it), layout.metaSp, "sans-serif-medium", tracking = -0.02f).heightDp
       }
       return SceneTextMetrics(stack, run(status, layout.metaSp, "sans-serif-medium", tracking = -0.02f,

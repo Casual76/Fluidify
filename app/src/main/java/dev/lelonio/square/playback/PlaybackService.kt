@@ -112,7 +112,7 @@ class PlaybackService : MediaLibraryService() {
             player.mediaMetadata.artworkUri, player.playWhenReady, player.isPlaying, player.playbackState,
             player.hasNextMediaItem(), PreviousSong.available(player), player.duration, player.playbackParameters.speed,
             player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
-            player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM), NetworkWait.missing.value)
+            player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM), NetworkWait.line.value)
         if (!anyway && key == widgetKey) return
         widgetKey = key
         runCatching { dev.lelonio.square.widget.media.NowPlayingWidgetBridge.push(this, player) }
@@ -550,7 +550,7 @@ class PlaybackService : MediaLibraryService() {
                     .build()
                     .apply { setSmallIcon(dev.lelonio.square.R.drawable.ic_notification) },
                 localOnly = { container.wearBridge.phoneMediaLocalOnly },
-                status = { waitWords(NetworkWait.missing.value) },
+                status = { NetworkWait.line.value?.let(::wordsOf) },
             ),
         )
 
@@ -1580,7 +1580,7 @@ class PlaybackService : MediaLibraryService() {
      * lets nothing through kept it awake for good (A-12). And it has an end
      * ([NetworkWait.LIMIT_MS]), past which even music that does come is late.
      */
-    private fun noteWaiting() {
+    private fun noteWaiting(last: NetworkWait.Ended? = NetworkWait.ended) {
         if (endOverdueWait()) return
         val front = player
         val wanted = when (front) {
@@ -1609,14 +1609,21 @@ class PlaybackService : MediaLibraryService() {
         // The network is named only after a silence: a song a moment late asks for nothing. Said once, it stays.
         if (missing == NetworkWait.Missing.NETWORK && NetworkWait.missing.value == null &&
             (waitingSince == 0L || quietLeft() > 0)) missing = null
-        gaveUp = gaveUp?.takeIf { !wanted && it.song == front.currentMediaItem?.mediaId }
-        val line = waitWords(missing)
+        // Music of another kind: a file, the song's video, the same song on a PC.
+        val other = when (front) {
+            is SoloistPlayer -> false
+            is LibrespotPlayer -> front.isRemotePlayback && front.isPlaying
+            else -> front.playWhenReady
+        }
+        // With no song at all the queue is still on its way: a service that has just started again (see [NetworkWait.ended]).
+        val ended = last?.takeIf { !wanted && !other && front.currentMediaItem?.mediaId.let { song -> song == null || song == it.song } }
+        val line = NetworkWait.lineOf(missing, ended)?.let(::wordsOf)
         parkedSpotify?.statusLine = null
         when (front) {
             is SoloistPlayer -> front.statusLine = line
             is LibrespotPlayer -> front.statusLine = line
         }
-        NetworkWait.set(missing)
+        NetworkWait.set(missing, ended)
     }
 
     private fun missingNow(): NetworkWait.Missing {
@@ -1641,11 +1648,6 @@ class PlaybackService : MediaLibraryService() {
 
     /** Looks again once the silence is long enough to be named. */
     private var waitSay: Job? = null
-
-    /** The wait that ended by its limit, and the song it left there with Play to press: why, in the place of the
-     * wait's own words, until that Play or another song. */
-    private class GaveUp(val song: String?, val missing: NetworkWait.Missing)
-    private var gaveUp: GaveUp? = null
 
     /** Since when the music wanted has not come, on the clock that goes on while the phone sleeps; 0 when it has. */
     private var waitingSince = 0L
@@ -1695,21 +1697,12 @@ class PlaybackService : MediaLibraryService() {
         val missing = NetworkWait.missing.value ?: missingNow()
         endWait()
         pauseApplicationPlayer()
-        gaveUp = GaveUp(player.currentMediaItem?.mediaId, missing)
-        noteWaiting()
+        noteWaiting(NetworkWait.Ended(player.currentMediaItem?.mediaId, missing))
         return true
     }
 
-    /** The one line about the wait, for the notification and the locked screen: the wait's, or how it ended. */
-    private fun waitWords(missing: NetworkWait.Missing?): String? {
-        val ended = gaveUp?.missing
-        val words = when (ended) {
-            null -> missing?.words ?: return null
-            NetworkWait.Missing.NETWORK -> dev.lelonio.square.R.string.rete_non_tornata
-            NetworkWait.Missing.SONG -> dev.lelonio.square.R.string.rete_brano_non_caricato
-        }
-        return container.language.wrap(this).getString(words)
-    }
+    /** The one line about the wait, for the notification and the locked screen. */
+    private fun wordsOf(line: NetworkWait.Line): String = container.language.wrap(this).getString(line.words)
 
     /**
      * What the notification and the widget say changes with nothing changing in the player: a
@@ -1720,7 +1713,7 @@ class PlaybackService : MediaLibraryService() {
     private fun redrawNotificationWhenItsWordsChange() {
         scope.launch { container.wearBridge.notificationRefresh.collect { triggerNotificationUpdate() } }
         scope.launch {
-            NetworkWait.missing.drop(1).collect {
+            NetworkWait.line.drop(1).collect {
                 triggerNotificationUpdate()
                 pushWidget()
             }
@@ -2093,7 +2086,7 @@ class PlaybackService : MediaLibraryService() {
                 accountLifecycle.runCurrent(ticket) { bringEngineForward(engine, uri) }
             }
         }
-        engine.onWaitingForSong = ::noteWaiting
+        engine.onWaitingForSong = { noteWaiting() }
         engine.waitIsOver = ::endOverdueWait
         engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
@@ -3614,7 +3607,8 @@ class PlaybackService : MediaLibraryService() {
         detachAirPodsPlayer()
         stopObservingForSaving()
         endWait()
-        NetworkWait.set(null)
+        // Nothing is waited for any more. Why the last wait ended is still so, and the app may be opened on it later.
+        NetworkWait.set(null, NetworkWait.ended)
         stayAwake(0)
         phoneVolume.close()
         listeningRecorder?.close()
@@ -3718,6 +3712,8 @@ class PlaybackService : MediaLibraryService() {
         internal fun disconnectAccount(): Deferred<Unit> {
             activeService?.closeNativePolicyBinding()
             accountLifecycle.invalidate()
+            // The song it was about goes with the account.
+            NetworkWait.set(NetworkWait.missing.value)
             activeService?.localDataNativeVerified = false
             activeService?.container?.accountLocalData?.revoke()
             activeService?.container?.downloadQueue?.stop()

@@ -867,8 +867,12 @@ class Lettore2112PlayerTest {
         assertEquals("and the next one is moved as ever", 1, moved.size)
     }
 
-    private fun waits(missing: dev.lelonio.square.playback.NetworkWait.Missing?) {
-        compose.runOnIdle { dev.lelonio.square.playback.NetworkWait.set(missing) }
+    /** What the music is waited for; or, with the wait [over], what had not come. */
+    private fun waits(missing: dev.lelonio.square.playback.NetworkWait.Missing?, over: Boolean = false) {
+        compose.runOnIdle {
+            if (over) dev.lelonio.square.playback.NetworkWait.set(null, dev.lelonio.square.playback.NetworkWait.Ended(song.mediaId, missing!!))
+            else dev.lelonio.square.playback.NetworkWait.set(missing)
+        }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
@@ -899,14 +903,18 @@ class Lettore2112PlayerTest {
                 val line = (bar.bottom - 9f * size).toInt() until bar.bottom.toInt()
                 val times = (0 until rest.width).filter { x -> line.any { y -> androidx.core.graphics.ColorUtils.calculateLuminance(rest.getPixel(x, y)) > 0.1 } }
                 assertTrue("the two times are there: $times", times.size > 20)
-                for ((missing, id) in listOf(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK to R.string.rete_in_attesa,
-                    dev.lelonio.square.playback.NetworkWait.Missing.SONG to R.string.rete_brano_riprovo)) {
-                    waits(missing)
+                for ((over, missing, id) in listOf(
+                    Triple(false, dev.lelonio.square.playback.NetworkWait.Missing.NETWORK, R.string.rete_in_attesa),
+                    Triple(false, dev.lelonio.square.playback.NetworkWait.Missing.SONG, R.string.rete_brano_riprovo),
+                    // And why it is not waited for any more, in the same place.
+                    Triple(true, dev.lelonio.square.playback.NetworkWait.Missing.NETWORK, R.string.rete_non_tornata),
+                    Triple(true, dev.lelonio.square.playback.NetworkWait.Missing.SONG, R.string.rete_brano_non_caricato))) {
+                    waits(missing, over)
                     val words = compose.onNodeWithText(context.getString(id))
                     words.assertIsDisplayed()
                     assertTrue("TalkBack is told by itself", words.fetchSemanticsNode().config.contains(SemanticsProperties.LiveRegion))
                     val place = words.box()
-                    val waiting = picture("$size-$missing")
+                    val waiting = picture("$size-$missing-$over")
                     if (place.top >= bar.bottom - 0.5f) assertTrue("room for all of it: $place", place.left >= 0f && place.right <= 330f)
                     else {
                         val clear = times.filter { it < bar.center.x }.max() + 6 to times.filter { it > bar.center.x }.min() - 6
@@ -921,7 +929,40 @@ class Lettore2112PlayerTest {
                     if (size == 1f) assertTrue("no line of its own with letters as they are: $place", place.bottom <= bar.bottom + 0.5f)
                 }
                 waits(null)
-                compose.onNodeWithText(context.getString(R.string.rete_brano_riprovo)).assertDoesNotExist()
+                compose.onNodeWithText(context.getString(R.string.rete_brano_non_caricato)).assertDoesNotExist()
+            }
+        } finally { dev.lelonio.square.playback.NetworkWait.set(null) }
+    }
+
+    /**
+     * TalkBack is told by itself how a wait has ended when it ends, in the player and in the bar. Not by a player opened on
+     * it later: it may be there for hours, and is read there like everything else.
+     */
+    @Test fun howAWaitEndedIsToldOnce() {
+        val opened = mutableStateOf(0)
+        val small = mutableStateOf(false)
+        compose.setContent { Host(360, 200, motion = 0f) { androidx.compose.runtime.key(opened.value) {
+            val position = remember { mutableLongStateOf(82_000) }
+            if (small.value) FloatingMiniPlayer(state = song, positionMs = position, onClick = {}, onTogglePlay = {}, onNext = {},
+                onPrevious = {}, onSeek = {})
+            else PlaybackScrubber(position, 214_000, {})
+        } } }
+        fun told(id: Int) = compose.onNodeWithText(context.getString(id), useUnmergedTree = true).fetchSemanticsNode()
+            .config.contains(SemanticsProperties.LiveRegion)
+        try {
+            for (bar in listOf(false, true)) {
+                compose.runOnIdle { small.value = bar }
+                waits(null)
+                waits(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK)
+                assertTrue("bar $bar: what it waits for", told(R.string.rete_in_attesa))
+                waits(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK, over = true)
+                assertTrue("bar $bar: when it ends", told(R.string.rete_non_tornata))
+                compose.runOnIdle { opened.value++ }
+                compose.waitForIdle()
+                assertFalse("bar $bar: opened on it", told(R.string.rete_non_tornata))
+                waits(null)
+                waits(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK, over = true)
+                assertTrue("bar $bar: and the next time it ends", told(R.string.rete_non_tornata))
             }
         } finally { dev.lelonio.square.playback.NetworkWait.set(null) }
     }
@@ -939,10 +980,15 @@ class Lettore2112PlayerTest {
             waits(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK)
             compose.onNodeWithText(context.getString(R.string.rete_in_attesa), useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithText("Aurora Viola", useUnmergedTree = true).assertDoesNotExist()
+            waits(dev.lelonio.square.playback.NetworkWait.Missing.NETWORK, over = true)
+            compose.onNodeWithText(context.getString(R.string.rete_non_tornata), useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Aurora Viola", useUnmergedTree = true).assertDoesNotExist()
+            waits(dev.lelonio.square.playback.NetworkWait.Missing.SONG, over = true)
+            compose.onNodeWithText(context.getString(R.string.rete_brano_non_caricato), useUnmergedTree = true).assertIsDisplayed()
             compose.runOnIdle { on.value = "PC" }
             compose.waitForIdle()
             compose.onNodeWithText("PC", useUnmergedTree = true).assertIsDisplayed()
-            compose.onNodeWithText(context.getString(R.string.rete_in_attesa), useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithText(context.getString(R.string.rete_brano_non_caricato), useUnmergedTree = true).assertDoesNotExist()
         } finally { dev.lelonio.square.playback.NetworkWait.set(null) }
     }
 
