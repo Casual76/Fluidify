@@ -56,7 +56,7 @@ class WatchPlaybackService : MediaSessionService() {
      */
     private var lease: kotlinx.coroutines.Deferred<Boolean>? = null
 
-    /** Which context and track were adopted last, so a repeat of the same event does nothing. */
+    /** Which context and track are being read, so a repeat of the same event does nothing. Sent again later, they are again. */
     private var adopted: String? = null
     private var lightPlayer: dev.lelonio.square.playback.AudioReactivePlayer? = null
 
@@ -185,6 +185,9 @@ class WatchPlaybackService : MediaSessionService() {
             for (i in 0 until (array?.length() ?: 0)) add(array!!.getString(i))
         }.ifEmpty { contextUri?.let { runCatching { Catalog.contextTrackUris(it) }.getOrNull() }.orEmpty() }
         val tracks = runCatching { Catalog.tracks(uris.ifEmpty { listOf(uri) }) }.getOrDefault(emptyList())
+        // Another song has been sent since, and its list is the one that counts.
+        if (adopted != key) return
+        adopted = null
         val index = tracks.indexOfFirst { it.uri == uri }
         if (index < 0) return
         // Something else was chosen while the list was being read.
