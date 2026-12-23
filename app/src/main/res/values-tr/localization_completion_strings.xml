@@ -205,7 +205,6 @@
     <string name="airpods_ui_information">Cihaz bilgileri</string>
     <string name="airpods_ui_quick_preference">Tercih edilen hızlı mod</string>
     <string name="airpods_ui_forget_confirm">Yalnızca Fluidify kurulumu ve tercihleri kaldırılsın mı? Android eşleştirmesi ve diğer uygulamalar korunur.</string>
-    <string name="airpods_ui_cancel">Vazgeç</string>
     <string name="airpods_ui_missing">--</string>
     <string name="airpods_ui_choose_action">Eylem seç</string>
     <string name="airpods_ui_digital_assistant">Dijital asistan</string>

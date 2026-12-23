@@ -205,7 +205,6 @@
     <string name="airpods_ui_information">डिवाइस की जानकारी</string>
     <string name="airpods_ui_quick_preference">पसंदीदा त्वरित मोड</string>
     <string name="airpods_ui_forget_confirm">सिर्फ़ Fluidify का सेटअप और प्राथमिकताएँ हटाएँ? Android की पेयरिंग और दूसरे ऐप बने रहेंगे।</string>
-    <string name="airpods_ui_cancel">रद्द करें</string>
     <string name="airpods_ui_missing">--</string>
     <string name="airpods_ui_choose_action">कार्रवाई चुनें</string>
     <string name="airpods_ui_digital_assistant">डिजिटल असिस्टेंट</string>

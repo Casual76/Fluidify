@@ -22,7 +22,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.Locale
 
 /** Prepared real-composition regressions; NOT EXECUTED. No backend or device access. */
 @RunWith(AndroidJUnit4::class)
@@ -54,12 +53,12 @@ class SearchDownloadScopeTest {
             artists = listOf(SearchItem("artist", "Fixture Artist", "", null)))
         state.value = state.value.copy(results = online)
         show()
-        compose.onNodeWithText(word(R.string.artists)).performClick()
+        chip(R.string.artists).performClick()
         compose.runOnIdle {
             state.value = state.value.copy(resultScope = SearchResultScope.DOWNLOADS,
                 results = SearchResults(tracks = tracks))
         }
-        compose.onNodeWithText(word(R.string.search_downloads_scope).uppercase(Locale.getDefault())).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.search_downloads_scope)).assertIsDisplayed()
         compose.onNodeWithText("Song 0").assertIsDisplayed()
         compose.onNodeWithText(word(R.string.artists)).assertDoesNotExist()
         compose.runOnIdle { state.value = state.value.copy(resultScope = SearchResultScope.ONLINE, results = online) }
@@ -79,7 +78,7 @@ class SearchDownloadScopeTest {
         state.value = state.value.copy(results = SearchResults(tracks = tracks,
             artists = listOf(SearchItem("artist", "Fixture Artist", "", null))))
         show()
-        compose.onNodeWithText(word(R.string.artists)).performClick()
+        chip(R.string.artists).performClick()
         compose.runOnIdle { state.value = state.value.copy(query = "New song") }
         compose.onNodeWithText(word(R.string.feed_all)).assertIsSelected()
         compose.onNodeWithText("Song 0").assertIsDisplayed()
@@ -109,9 +108,12 @@ class SearchDownloadScopeTest {
         state.value = state.value.copy(query = "", resultScope = SearchResultScope.DOWNLOADS)
         show(history = tracks.take(1).map { SearchHistoryEntry.of(it) })
         compose.onNodeWithText("Song 0").assertIsDisplayed()
-        compose.onNodeWithText(word(R.string.search_downloads_scope).uppercase(Locale.getDefault())).assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.search_downloads_scope)).assertDoesNotExist()
         compose.onNodeWithText(word(R.string.search_downloads_empty, "")).assertDoesNotExist()
     }
+
+    /** The filter, and not the section of the same name under it. */
+    private fun chip(id: Int) = compose.onNode(hasText(word(id)) and hasClickAction())
 
     private fun word(id: Int, vararg args: Any): String =
         RuntimeEnvironment.getApplication().getString(id, *args)

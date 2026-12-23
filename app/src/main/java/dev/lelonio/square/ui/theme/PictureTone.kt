@@ -37,7 +37,7 @@ data class PictureTone(val darkest: Color, val lightest: Color) {
 internal val LocalPictureBehind = androidx.compose.runtime.compositionLocalOf<PictureTone?> { null }
 
 /**
- * How far the page's own blur reaches, as a share of the picture: `BackdropBlur`, fourteen points of the hundred and
+ * How far the page's own blur reaches, as a share of the picture: `CoverBlur`, fourteen points of the hundred and
  * twenty-eight a cover is read at. The glass over a photograph blurs less, and is never told less than there is.
  */
 private const val WashReach = 14f / 128f

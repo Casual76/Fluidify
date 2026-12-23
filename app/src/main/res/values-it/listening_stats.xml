@@ -19,7 +19,6 @@
     </plurals>
     <string name="listening_stats_tracks">Brani più ascoltati</string>
     <string name="listening_stats_artists">Artisti più ascoltati</string>
-    <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Un brano di più artisti conta per ciascuno.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Ascolto</item>
@@ -52,7 +51,6 @@
     <string name="listening_stats_settings_detail">Registrazione, importazione manuale ed eliminazione nelle Impostazioni</string>
     <string name="listening_stats_partial_short">Riepilogo parziale</string>
     <string name="listening_stats_details">Come leggere il riepilogo</string>
-    <string name="listening_stats_details_subtitle">Fonti e significato dei numeri</string>
     <string name="listening_stats_show_details">Mostra dettagli</string>
     <string name="listening_stats_hide_details">Nascondi dettagli</string>
 </resources>

@@ -161,7 +161,7 @@ class I09CollectionSearchUiTest {
         compose.runOnIdle { assertSame(distant, selections.last()); assertEquals("spotify:track:t", input.value.trackUri) }
         search("wf_i09_picker_search").performTextClearance()
         search("wf_i09_picker_search").performTextInput("no match")
-        compose.onNodeWithText(context.getString(R.string.wf_i09_no_results)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.pagine_no_playlist_found)).assertExists()
         compose.runOnIdle { input.value = input.value.copy(trackUri = "spotify:track:new", trackTitle = "New captured track") }
         // A different request clears the old query and restores all destinations.
         compose.onNodeWithText("Preferiti").assertExists()

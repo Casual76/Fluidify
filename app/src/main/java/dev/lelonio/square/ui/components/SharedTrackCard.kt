@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
@@ -46,6 +45,14 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.theme.rememberArtworkPalette
 import dev.lelonio.square.ui.theme.softShadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.compositeOver
+import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.lelonio.square.ui.theme.ReadableContrast
+import dev.lelonio.square.ui.theme.artworkPageReference
+import dev.lelonio.square.ui.theme.quietInkOver
+import androidx.compose.ui.platform.LocalConfiguration
 
 /**
  * One song, arriving from outside the app.
@@ -58,9 +65,8 @@ import androidx.compose.ui.res.stringResource
  * things anybody does with a song someone sent them — hear it, or keep it — are
  * the only buttons.
  *
- * Drawn at app level like the track menu (`RootTrackMenu` in `RootMenus.kt`, the
- * engine's popover), and for the same reason: it belongs over the tab bar and the
- * now-playing bar, not inside a screen.
+ * Drawn at app level, by `RootSharedTrack` in `RootMenus.kt`: it belongs over the tab
+ * bar and the now-playing bar, not inside a screen.
  */
 @Composable
 fun SharedTrackCard(
@@ -80,6 +86,18 @@ fun SharedTrackCard(
         onDismissRequest = onDismiss,
         paneTitle = track?.name,
     ) {
+        val low = lowWindow
+        val ink = dev.lelonio.square.ui.theme.Ink
+        // What the card stands on: the page as the engine's scrim leaves it, under the glass of its panes.
+        val pane = GlassDefaults.floatingTint().overlay
+            .compositeOver(Color.Black.copy(alpha = 0.12f).compositeOver(artworkPageReference()))
+        val light = remember(palette, ink, pane) { palette.firstOrNull()?.let { sharedLight(it, ink, pane) } ?: 0f }
+        // The theme's quiet ink, and more of it only over a light it is not read on.
+        val dark = dev.lelonio.square.ui.theme.onDarkPage
+        val quiet = remember(palette, light, ink, pane, low, dark) {
+            val lit = palette.firstOrNull()?.copy(alpha = light * if (low) 0.65f else 0.33f)?.compositeOver(pane)
+            ink.copy(alpha = quietInkOver(ink, listOfNotNull(pane, lit), dark))
+        }
         // A box, as the panel was: the record's light sits behind the card.
         Box {
             // The record's own light, thrown on the panel behind it. Blurred
@@ -94,8 +112,8 @@ fun SharedTrackCard(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    palette.first().copy(alpha = 0.55f),
-                                    palette.getOrElse(1) { palette.first() }.copy(alpha = 0.18f),
+                                    palette.first().copy(alpha = light),
+                                    palette.getOrElse(1) { palette.first() }.copy(alpha = light * 0.33f),
                                     Color.Transparent,
                                 ),
                             ),
@@ -103,15 +121,20 @@ fun SharedTrackCard(
                 )
             }
 
+            // On a phone on its side the cover and the two answers left no room for the name: there they stand side by
+            // side, the cover with the words and one answer with the other (G1-02).
+            val words = if (low) TextAlign.Start else TextAlign.Center
             CardLayout(
-                Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
+                low,
+                Modifier.padding(horizontal = 24.dp, vertical = if (low) 20.dp else 26.dp),
                 over = {
                     Text(
-                        stringResource(R.string.shared_song),
+                        stringResource(R.string.pagine_shared_song),
                         style = MaterialTheme.typography.labelSmall,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.55f),
-                        letterSpacing = 1.6.sp,
-                        modifier = Modifier.padding(bottom = 18.dp),
+                        // The full ink, and quiet for its size: it stands where the record's light is strongest, and in
+                        // the paler one it was at 2.6:1 under a black sleeve on paper (G1-35).
+                        color = ink,
+                        modifier = Modifier.padding(bottom = if (low) 6.dp else 18.dp),
                     )
                 },
                 cover = {
@@ -129,17 +152,17 @@ fun SharedTrackCard(
                         track?.name.orEmpty(),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = dev.lelonio.square.ui.theme.Ink,
-                        textAlign = TextAlign.Center,
+                        color = ink,
+                        textAlign = words,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 22.dp),
+                        modifier = Modifier.padding(top = if (low) 0.dp else 22.dp),
                     )
                     Text(
                         track?.artist.orEmpty(),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.72f),
-                        textAlign = TextAlign.Center,
+                        color = quiet,
+                        textAlign = words,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp),
@@ -150,8 +173,8 @@ fun SharedTrackCard(
                         Text(
                             album,
                             style = MaterialTheme.typography.bodySmall,
-                            color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.45f),
-                            textAlign = TextAlign.Center,
+                            color = quiet,
+                            textAlign = words,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp),
@@ -159,18 +182,20 @@ fun SharedTrackCard(
                     }
                 },
                 // One over the other: «Add to a playlist» does not fit in half a card in every language.
-                answers = {
+                answers = { each ->
                     CardButton(
                         label = stringResource(R.string.play),
                         icon = PhosphorIcons.Fill.Play,
                         filled = true,
                         onClick = onPlay,
+                        modifier = each,
                     )
                     CardButton(
                         label = stringResource(R.string.add_to_playlist),
                         icon = PhosphorIcons.Regular.Plus,
                         filled = false,
                         onClick = onAddToPlaylist,
+                        modifier = each,
                     )
                 },
             )
@@ -179,12 +204,56 @@ fun SharedTrackCard(
 }
 
 /**
+ * How much of the record's [light] is thrown on the top of the card: [FullLight], and less only for a cover the [ink]
+ * would not be read under there, a black one on paper or a white one by night.
+ */
+internal fun sharedLight(light: Color, ink: Color, pane: Color): Float =
+    (20 downTo 1).map { FullLight * it / 20f }.firstOrNull { share ->
+        dev.lelonio.square.ui.Oklch.contrast(ink, light.copy(alpha = share).compositeOver(pane)) >= ReadableContrast
+    } ?: 0f
+
+private const val FullLight = 0.55f
+
+/**
  * The card, in whatever height the window has. The two answers are always there, whole: the cover is what gives
  * way, down to [SmallestCover], and past that the cover and the words scroll above the answers (D-1). On a phone of
  * 780 dp the second answer was not on the screen at all, and lying down or on a tablet neither was.
  */
 @Composable
 private fun CardLayout(
+    /** In a window lower than the card is tall: see [LyingCard]. */
+    low: Boolean,
+    modifier: Modifier,
+    over: @Composable () -> Unit,
+    cover: @Composable () -> Unit,
+    under: @Composable () -> Unit,
+    /** Handed what each of them is to be measured with. */
+    answers: @Composable (each: Modifier) -> Unit,
+) = if (low) LyingCard(modifier, over, cover, under, answers) else StandingCard(modifier, over, cover, under) { answers(Modifier) }
+
+/** The cover at the start with the words beside it, and the two answers side by side; the words scroll if they must. */
+@Composable
+private fun LyingCard(
+    modifier: Modifier,
+    over: @Composable () -> Unit,
+    cover: @Composable () -> Unit,
+    under: @Composable () -> Unit,
+    answers: @Composable (each: Modifier) -> Unit,
+) = Column(modifier) {
+    Row(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(SmallestCover), propagateMinConstraints = true) { cover() }
+        Column(Modifier.weight(1f).padding(start = 18.dp)) { over(); under() }
+    }
+    // Side by side where there is the width of a phone on its side. Half of a split screen is as low and not as wide:
+    // there the longer of the two went one letter to a line, and took the room of the song's name (A3).
+    if (LocalConfiguration.current.screenWidthDp >= 560) Row(
+        Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) { answers(Modifier.weight(1f)) }
+    else Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { answers(Modifier) }
+}
+
+@Composable
+private fun StandingCard(
     modifier: Modifier,
     over: @Composable () -> Unit,
     cover: @Composable () -> Unit,

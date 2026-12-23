@@ -13,14 +13,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.lelonio.square.ui.theme.artworkGroupColors
 import dev.lelonio.square.data.ListeningRepository
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.ui.components.SongsNow
 
 /** Local reads only; account authority and imports remain with the existing application container. */
 @Composable
-fun ListeningHistoryRoute(
+internal fun ListeningHistoryRoute(
     repository: ListeningRepository,
     onBack: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
     onPlayTrack: ((CatalogTrack) -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
+    songs: SongsNow = SongsNow(),
 ) {
     val source = remember(repository) { RepositoryListeningHistorySource(repository) }
     val model: ListeningHistoryViewModel = viewModel(factory = remember(source) {
@@ -39,6 +42,8 @@ fun ListeningHistoryRoute(
             onPlay = onPlayTrack?.let { play -> { entry ->
                 model.trackForPlayback(visible.request, entry.event.id)?.let(play)
             } },
+            onSettings = onSettings,
+            songs = songs,
         )
     }
 }

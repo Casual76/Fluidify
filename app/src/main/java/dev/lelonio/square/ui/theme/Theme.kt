@@ -295,8 +295,14 @@ fun ArtworkAccentTheme(
 
     val base = MaterialTheme.colorScheme
     val preference = dev.antigravity.fluidengine.ui.fluid.LocalFluidGlassPreference.current
-    val quiet = remember(base.onSurfaceVariant, ground, light, amoled, tone, preference) {
-        if (ground != null || tone == null) base.onSurfaceVariant else quietInk(tone, !light, amoled, preference)
+    val quiet = remember(base.onSurface, base.onSurfaceVariant, ground, light, amoled, tone, preference) {
+        when {
+            // On a page of its own paint by that paint: a black sleeve makes a grey page by day, and there the quiet
+            // words were at 4.2 (A8).
+            ground != null -> base.onSurface.copy(alpha = quietInkOver(base.onSurface, listOf(ground.copy(alpha = 1f)), !light))
+            tone == null -> base.onSurfaceVariant
+            else -> quietInk(tone, !light, amoled, preference)
+        }
     }
     val scheme = remember(base, animatedAccent, ground, light, amoled, tone, quiet) {
         if (base.primary == animatedAccent && ground == null && tone == null) return@remember base
@@ -636,18 +642,6 @@ fun inkOn(background: Color): Color =
     if (background.luminance() > 0.42f) LightInk else DarkInk
 
 /**
- * The wash behind a sheet, and the one wash in the app that does *not* turn over.
- *
- * [pageWash] exists to carry ink over a picture, so it follows the side. This one exists to push a
- * page away — to say "what you were reading is behind this now" — and pushing away is darkening on
- * both sides. A light page washed lighter does not recede, it merely goes flat.
- *
- * Written out by hand at four call sites, all agreeing, which is three opportunities for the next
- * person to notice the inconsistency and "fix" it. The decision belongs somewhere it can be read.
- */
-fun sheetScrim(alpha: Float): Color = Color.Black.copy(alpha = alpha)
-
-/**
  * A page that paints its own ground, and therefore has to say so.
  *
  * A record's header is the case: a cover is full-bleed and unveiled behind it, so the side that
@@ -736,7 +730,10 @@ val InkInverse: Color
 
 /** The same, for what is said quietly. */
 val InkDim: Color
-    @Composable get() = LocalInkOverride.current?.copy(alpha = QuietInk) ?: MaterialTheme.colorScheme.onSurfaceVariant
+    // As much of the ink as the page it is on asks for, which the scheme knows; see [ArtworkAccentTheme].
+    @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant.let { quiet ->
+        LocalInkOverride.current?.copy(alpha = quiet.alpha.coerceAtLeast(QuietInk)) ?: quiet
+    }
 
 /**
  * The wide, soft, low-opacity drop shadow this design leans on.

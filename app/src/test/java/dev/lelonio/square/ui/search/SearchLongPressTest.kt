@@ -107,7 +107,7 @@ class SearchLongPressTest {
     /** The three of G1-01 and G1-20: the dots raise the very list of the long press, and all of it can be reached. */
     @Test fun theDotsRaiseTheSameMenu() {
         show(MainViewModel.SearchState(query = "Fixture", results = SearchResults(tracks = listOf(song))))
-        compose.onNodeWithContentDescription(word(R.string.more)).performClick()
+        compose.onNodeWithContentDescription(word(R.string.pagine_more_for, song.name)).performClick()
         actions(song).forEach { compose.onNodeWithText(it.label).assertExists() }
         compose.onNodeWithText(word(R.string.add_to_queue)).performClick()
         compose.runOnIdle { assertEquals(listOf("queue"), done); assertEquals(0, played) }
@@ -117,14 +117,14 @@ class SearchLongPressTest {
     @Test fun theLastEntryIsReachedWithThePhoneOnItsSide() {
         val three = song.copy(artists = (1..3).map { CatalogArtist("Artist $it", "spotify:artist:$it") })
         show(MainViewModel.SearchState(query = "Fixture", results = SearchResults(tracks = listOf(three))))
-        compose.onNodeWithContentDescription(word(R.string.more)).performClick()
+        compose.onNodeWithContentDescription(word(R.string.pagine_more_for, song.name)).performClick()
         compose.onNodeWithText(word(R.string.copy_link)).performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("link"), done) }
     }
 
     @Test fun theDotsOfARecentSongCanTakeItOut() {
         show(MainViewModel.SearchState(), listOf(SearchHistoryEntry.of(song)))
-        compose.onNodeWithContentDescription(word(R.string.more)).performClick()
+        compose.onNodeWithContentDescription(word(R.string.pagine_more_for, song.name)).performClick()
         compose.onNodeWithText(word(R.string.remove_from_recent_searches)).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(listOf("forget"), done) }
     }

@@ -19,7 +19,6 @@
     </plurals>
     <string name="listening_stats_tracks">En çok dinlenen şarkılar</string>
     <string name="listening_stats_artists">En çok dinlenen sanatçılar</string>
-    <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Birden çok sanatçılı bir şarkı her biri için sayılır.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Kayıtlı dinleme</item>
@@ -52,7 +51,6 @@
     <string name="listening_stats_settings_detail">Ayarlar’da kayıt, elle içe aktarma ve silme</string>
     <string name="listening_stats_partial_short">Kısmi özet</string>
     <string name="listening_stats_details">Bu özet hakkında</string>
-    <string name="listening_stats_details_subtitle">Kaynaklar ve sayıların anlamı</string>
     <string name="listening_stats_show_details">Ayrıntıları göster</string>
     <string name="listening_stats_hide_details">Ayrıntıları gizle</string>
 </resources>

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.antigravity.fluidengine.ui.fluid.FluidMotionPolicy
 import dev.antigravity.fluidengine.ui.fluid.FluidSkeletonDefaults
@@ -48,7 +47,7 @@ class SkeletonBreathComposeTest {
                 breath = rememberSkeletonBreath()
                 Column {
                     repeat(sections.value) {
-                        SkeletonSection(breath, tileWidth = 40.dp, tileHeight = 40.dp)
+                        SkeletonSection(breath, SkeletonKind.TILES)
                     }
                 }
             }

@@ -42,9 +42,18 @@ data class ListeningHistoryState(
     val next: HistoryArchiveCursor? = null,
     val loadingMore: Boolean = false,
     val moreFailed: Boolean = false,
+    /** These rows answer the request before this one, of the same account: the answer to it is on its way. */
+    val refreshing: Boolean = false,
 )
 
-/** Every result and rendered snapshot is fenced by account generation, archive revision and query. */
+/**
+ * Every result and rendered snapshot is fenced by account generation, archive revision and query.
+ *
+ * What the fence hides is another account's, or an archive that was deleted (which revokes the generation). A song
+ * heard in the meantime is neither, and it emptied the page and took it back to its top, also under the finger that
+ * had just started that song (G1-07): now the rows stay, and the new one arrives among them. The same while another
+ * word is being typed (G1-09).
+ */
 class ListeningHistoryViewModel(private val source: ListeningHistorySource) : ViewModel() {
     private data class Selection(val query: String = "", val reload: Long = 0)
     private val selection = MutableStateFlow(Selection())
@@ -52,6 +61,8 @@ class ListeningHistoryViewModel(private val source: ListeningHistorySource) : Vi
     val changes = source.changes
     private val mutable = MutableStateFlow(pending(request()))
     val state = mutable.asStateFlow()
+    /** What the rows on the page are the answer to. */
+    private var answered: ListeningHistoryRequest? = null
     private var firstPage: Job? = null
     private var more: Job? = null
 
@@ -62,16 +73,26 @@ class ListeningHistoryViewModel(private val source: ListeningHistorySource) : Vi
             }.collect { requested ->
                 firstPage?.cancel()
                 more?.cancel()
-                mutable.value = pending(requested)
+                val shown = mutable.value.under(requested)
+                mutable.value = shown
                 val access = requested.session.access ?: return@collect
                 // Do not join a cancelled provider: even a late non-cooperative result is fenced.
                 firstPage = launch {
                     try {
-                        if (requested.query.isNotBlank()) delay(250)
-                        val page = source.page(access, requested.query, null, requested.revision)
-                        if (request() == requested) mutable.value = ListeningHistoryState(
-                            requested, ListeningHistoryPhase.READY, page.entries, page.next,
-                        )
+                        if (requested.query.isNotBlank() && requested.query != answered?.query) delay(250)
+                        var page = source.page(access, requested.query, null, requested.revision)
+                        var entries = page.entries
+                        // As far down as the page had been read, or the row under the finger would not be there.
+                        val reach = if (requested.query == answered?.query) shown.entries.size else 0
+                        while (entries.size < reach) {
+                            val next = page.next ?: break
+                            page = source.page(access, requested.query, next, requested.revision)
+                            entries = (entries + page.entries).distinctBy { it.event.id }
+                        }
+                        if (request() == requested) {
+                            answered = requested
+                            mutable.value = ListeningHistoryState(requested, ListeningHistoryPhase.READY, entries, page.next)
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -83,7 +104,7 @@ class ListeningHistoryViewModel(private val source: ListeningHistorySource) : Vi
     }
 
     /** Called before rendering too: no stale frame while a session collector is still queued. */
-    fun visibleState(): ListeningHistoryState = mutable.value.takeIf { it.request == request() } ?: pending(request())
+    fun visibleState(): ListeningHistoryState = mutable.value.under(request())
 
     /** A row from an old query, account or deleted archive cannot become a new playback request. */
     fun trackForPlayback(expected: ListeningHistoryRequest, eventId: String): CatalogTrack? {
@@ -95,7 +116,7 @@ class ListeningHistoryViewModel(private val source: ListeningHistorySource) : Vi
     fun search(query: String) {
         if (query == selection.value.query) return
         selection.value = selection.value.copy(query = query)
-        mutable.value = pending(request())
+        mutable.value = mutable.value.under(request())
     }
 
     fun reload() {
@@ -107,7 +128,7 @@ class ListeningHistoryViewModel(private val source: ListeningHistorySource) : Vi
         val current = visibleState()
         val access = current.request.session.access ?: return
         val cursor = current.next ?: return
-        if (current.phase != ListeningHistoryPhase.READY || current.loadingMore) return
+        if (current.phase != ListeningHistoryPhase.READY || current.loadingMore || current.refreshing) return
         mutable.value = current.copy(loadingMore = true, moreFailed = false)
         more = viewModelScope.launch {
             try {
@@ -126,6 +147,14 @@ class ListeningHistoryViewModel(private val source: ListeningHistorySource) : Vi
 
     private fun request() = selection.value.let {
         ListeningHistoryRequest(source.session.value, it.query, source.changes.value, it.reload)
+    }
+    /** This, for [request]: itself, its rows while they are still this account's, or nothing yet. */
+    private fun ListeningHistoryState.under(request: ListeningHistoryRequest): ListeningHistoryState = when {
+        this.request == request -> this
+        phase == ListeningHistoryPhase.READY && request.session.access != null &&
+            this.request.session.access == request.session.access && this.request.reload == request.reload ->
+            copy(request = request, refreshing = true, loadingMore = false, moreFailed = false)
+        else -> pending(request)
     }
     private fun pending(request: ListeningHistoryRequest) = ListeningHistoryState(request,
         if (request.session.access == null) ListeningHistoryPhase.NO_ACCOUNT else ListeningHistoryPhase.LOADING)

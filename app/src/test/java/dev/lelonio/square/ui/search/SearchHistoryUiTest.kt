@@ -32,12 +32,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.text.ExperimentalTextApi
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -74,6 +70,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
+import androidx.compose.ui.test.onNodeWithContentDescription
 
 /** Recent searches with artists, albums and playlists among the songs (Alessio, 4/12). Synthetic data. */
 @RunWith(AndroidJUnit4::class)
@@ -227,21 +224,13 @@ class SearchHistoryUiTest {
         }
     }
 
-    @OptIn(ExperimentalTextApi::class)
+    /** Before the artist, on the same line, said by TalkBack in words: the sign every other list has. */
     @Test fun theExplicitMarkIsBesideTheArtistInsteadOfTheMenu() {
         show(listOf(SearchHistoryEntry.of(first.copy(explicit = true))))
-        val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(first.artist, substring = true, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val layout = layouts.single()
-        val text = layout.layoutInput.text
-        val mark = text.text.indexOf('E')
-        val name = text.text.indexOf(first.artist)
-        assertTrue(mark in 0 until name)
-        assertEquals(0, layout.getLineForOffset(name))
-        assertTrue(layout.getBoundingBox(mark).right <= layout.getBoundingBox(name).left)
-        assertEquals(VerbatimTtsAnnotation(word(R.string.explicit_content)),
-            text.getTtsAnnotations(mark, mark + 1).single().item)
+        val mark = compose.onNodeWithContentDescription(word(R.string.explicit_content), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val name = compose.onNodeWithText(first.artist, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$mark, $name", mark.right <= name.left && mark.center.y in name.top..name.bottom)
         compose.onNodeWithText(first.name).performClick()
         compose.runOnIdle { assertEquals(first.uri, played?.first?.first()?.uri) }
     }

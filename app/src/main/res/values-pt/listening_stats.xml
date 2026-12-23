@@ -19,7 +19,6 @@
     </plurals>
     <string name="listening_stats_tracks">Músicas mais ouvidas</string>
     <string name="listening_stats_artists">Artistas mais ouvidos</string>
-    <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">Uma música de vários artistas conta para cada um deles.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Escuta salva</item>
@@ -52,7 +51,6 @@
     <string name="listening_stats_settings_detail">Gravação, importação manual e exclusão nas Configurações</string>
     <string name="listening_stats_partial_short">Resumo parcial</string>
     <string name="listening_stats_details">Sobre este resumo</string>
-    <string name="listening_stats_details_subtitle">Fontes e significado dos números</string>
     <string name="listening_stats_show_details">Mostrar detalhes</string>
     <string name="listening_stats_hide_details">Ocultar detalhes</string>
 </resources>

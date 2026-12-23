@@ -19,7 +19,6 @@
     </plurals>
     <string name="listening_stats_tracks">शीर्ष गाने</string>
     <string name="listening_stats_artists">शीर्ष कलाकार</string>
-    <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">कई कलाकारों वाला गाना हर कलाकार के लिए गिना जाता है।</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">सहेजी गई सुनने की संख्या</item>
@@ -52,7 +51,6 @@
     <string name="listening_stats_settings_detail">सेटिंग में रिकॉर्डिंग, मैन्युअल आयात और मिटाना</string>
     <string name="listening_stats_partial_short">आंशिक सारांश</string>
     <string name="listening_stats_details">इस सारांश के बारे में</string>
-    <string name="listening_stats_details_subtitle">स्रोत और आँकड़ों का अर्थ</string>
     <string name="listening_stats_show_details">विवरण दिखाएँ</string>
     <string name="listening_stats_hide_details">विवरण छिपाएँ</string>
 </resources>

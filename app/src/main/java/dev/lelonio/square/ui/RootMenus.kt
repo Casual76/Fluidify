@@ -19,6 +19,8 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.components.SharedTrackCard
 import dev.lelonio.square.ui.components.FriendsPanel
 import dev.lelonio.square.ui.player.AddToPlaylistSheet
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 /*
  * The menus, sheets and alerts the app draws above everything, out of the root.
@@ -31,7 +33,11 @@ import dev.lelonio.square.ui.player.AddToPlaylistSheet
  */
 
 /** A name being asked for: null playlist means one that does not exist yet. */
-internal data class NamingRequest(val playlist: CatalogPlaylist?)
+internal data class NamingRequest(
+    val playlist: CatalogPlaylist?,
+    /** What to do with the playlist once it is there: the sheet that asked for it puts its songs in (M2). */
+    val then: ((CatalogPlaylist) -> Unit)? = null,
+)
 
 /** What a song's menu is asked about: the song, and where its row is. */
 internal data class TrackMenuRequest(
@@ -177,6 +183,7 @@ internal fun RootPlaylistAlerts(
 ) {
     val context = LocalContext.current
     val res = context.resources
+    val scope = rememberCoroutineScope()
 
     val cancel = stringResource(R.string.cancel)
     DeletePlaylistAlert(menus, onDelete = viewModel::deletePlaylist)
@@ -193,7 +200,16 @@ internal fun RootPlaylistAlerts(
             cancelLabel = cancel,
             onConfirm = { name ->
                 val playlist = request.playlist
-                if (playlist == null) viewModel.createPlaylist(name) else viewModel.renamePlaylist(playlist.uri, name)
+                if (playlist != null) viewModel.renamePlaylist(playlist.uri, name)
+                else {
+                    val before = viewModel.libraryPlaylists().map { it.uri }.toSet()
+                    val made = viewModel.createPlaylist(name)
+                    request.then?.let { then -> scope.launch {
+                        made.join()
+                        // The one that was not there. Nothing when it could not be made, which the app says by itself.
+                        viewModel.libraryPlaylists().firstOrNull { it.uri !in before && it.name == name.trim() }?.let(then)
+                    } }
+                }
                 menus.naming.value = null
             },
             onDismissRequest = { menus.naming.value = null },
@@ -328,7 +344,7 @@ internal fun RootSharedTrack(
  * so the sheet opening and every playlist it writes to wake this and not the app.
  */
 @Composable
-internal fun RootAddToPlaylist(viewModel: MainViewModel) {
+internal fun RootAddToPlaylist(menus: RootMenus, viewModel: MainViewModel) {
     val state by viewModel.addToPlaylist.collectAsStateWithLifecycle()
     val batch by viewModel.collectionBatch.collectAsStateWithLifecycle()
     MenuFirstFrame(RootMenus.ADD_TO_PLAYLIST, state.open)
@@ -340,7 +356,45 @@ internal fun RootAddToPlaylist(viewModel: MainViewModel) {
         batch = batch,
         onStopBatch = viewModel::stopCollectionBatch,
         onResumeBatch = viewModel::resumeCollectionBatch,
+        onCreate = if (!viewModel.canEditPlaylists) null else { { menus.askName(viewModel.newPlaylistRequest()) } },
     )
+}
+
+private fun MainViewModel.libraryPlaylists(): List<CatalogPlaylist> =
+    (state.value as? MainViewModel.UiState.Ready)?.playlists.orEmpty()
+
+/**
+ * The name of a playlist that does not exist yet, and into it what the sheet is for now: at the tap, and not once the
+ * playlist is there. Opened for another song in the meantime, it was that one that went in (A5).
+ */
+internal fun MainViewModel.newPlaylistRequest(): NamingRequest {
+    val opened = addToPlaylist.value
+    return NamingRequest(null, then = { made -> addToNewPlaylist(opened, made) })
+}
+
+/**
+ * Puts what the sheet was [opened] for in the playlist just [made] from it. The sheet is asked again, because what it
+ * lists was read as it opened. Closed in the meantime, or for something else by now, it is left as it is found: the
+ * songs go in all the same, or the new playlist would be there with nothing in it and nobody to say why.
+ */
+private fun MainViewModel.addToNewPlaylist(opened: MainViewModel.AddToPlaylistState, made: CatalogPlaylist) {
+    val now = addToPlaylist.value
+    val same = now.open && now.trackUri == opened.trackUri && now.batch == opened.batch
+    askAgain(opened, made, shown = same)
+    addToPlaylist(made)
+    if (same) return
+    if (now.open) askAgain(now, made, shown = true) else closeAddToPlaylist()
+}
+
+/** The «add» sheet for what [state] was for, with [made] among its playlists. */
+private fun MainViewModel.askAgain(state: MainViewModel.AddToPlaylistState, made: CatalogPlaylist, shown: Boolean) {
+    val songs = state.batch ?: return openAddToPlaylist(state.trackUri, state.trackTitle, asSheet = shown)
+    // The list the songs come from is the one the sheet does not offer.
+    val offered = state.playlists.map { it.uri }.toSet()
+    val source = libraryPlaylists().firstOrNull {
+        (it.editable == true || it.uri.endsWith(":collection")) && it.uri !in offered && it.uri != made.uri
+    }
+    openAddAllToPlaylist(songs.map { CatalogTrack(it, "", "") }, state.trackTitle, source?.uri)
 }
 
 /** The radio being asked for, collected here and not in the root. */

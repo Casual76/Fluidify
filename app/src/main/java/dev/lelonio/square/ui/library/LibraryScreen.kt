@@ -8,8 +8,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassSize
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
@@ -33,7 +31,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,12 +45,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
-import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,14 +63,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -93,14 +84,10 @@ import dev.lelonio.square.ui.components.PlaylistCover
 import dev.lelonio.square.ui.components.menuTile
 import dev.lelonio.square.ui.components.accountButton
 import dev.lelonio.square.ui.components.panelRoom
-import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.softShadow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.fill.PushPin
@@ -112,6 +99,29 @@ import com.adamglin.phosphoricons.regular.ListBullets
 import com.adamglin.phosphoricons.regular.Plugs
 import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.SquaresFour
+import dev.lelonio.square.ui.components.CollectionKind
+import dev.lelonio.square.ui.components.CollectionRow
+import dev.lelonio.square.ui.components.PageFilters
+import dev.lelonio.square.ui.components.PageMargin
+import dev.lelonio.square.ui.components.PageMessage
+import dev.lelonio.square.ui.components.SectionTitle
+import dev.lelonio.square.ui.components.TrackRowDefaults
+import dev.lelonio.square.ui.components.toTheEdges
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
+import com.adamglin.phosphoricons.regular.ArrowCircleDown
+import com.adamglin.phosphoricons.regular.MusicNotes
+import com.adamglin.phosphoricons.regular.User
+import com.adamglin.phosphoricons.regular.VinylRecord
+import dev.lelonio.square.ui.components.PageFailure
+import dev.lelonio.square.ui.components.Round
+import dev.lelonio.square.ui.components.Shelf
+import dev.lelonio.square.ui.components.TileCorner
+import dev.lelonio.square.ui.components.TileShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 
 /** How long one filter dissolves into the next. */
 private const val FILTER_FADE_MS = 180
@@ -204,6 +214,9 @@ fun LibraryScreen(
     /** Asked for and not had: only then would a key help. The account's own sign-in reads them first (CA-7). */
     artistsMissing: Boolean = false,
     albumsMissing: Boolean = false,
+    /** False until the answer is in: a list nobody has read yet is not an empty one. */
+    artistsRead: Boolean = true,
+    albumsRead: Boolean = true,
     onConnectWebApi: () -> Unit = {},
     /**
      * The shelf of songs downloaded on their own, or null when there are none.
@@ -260,25 +273,8 @@ fun LibraryScreen(
             GlassAction(stringResource(R.string.settings), onOpenSettings)
         }
 
-        is MainViewModel.UiState.Failed -> Centered {
-            // The error's own sentence, centred and quiet, as it was.
-            Text(
-                state.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = InkDim,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp),
-            )
-            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
-            else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
-            // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
-            // no way back in. The settings have it, with a question first (F-14, G1-06).
-            FluidButton(
-                text = stringResource(R.string.settings),
-                onClick = onOpenSettings,
-                style = FluidButtonStyle.Plain,
-            )
-        }
+        // No «Log out» here either: see Home's (F-14, G1-06).
+        is MainViewModel.UiState.Failed -> Centered { PageFailure(state.message, signedIn, onRetry, onLogIn, onOpenSettings) }
 
         is MainViewModel.UiState.Ready -> {
             // Both are the listener's own decision about their library rather
@@ -388,6 +384,7 @@ fun LibraryScreen(
             // shorter than it takes to notice.
             val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
             val rowsState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val chipsScroll = rememberScrollState()
             // Read once for both backdrops below, and read here so the lambdas
             // they are given stay cheap.
             val scrolling by remember {
@@ -425,12 +422,13 @@ fun LibraryScreen(
                     else rowsState.canScrollForward || rowsState.canScrollBackward
                 })
 
+            val panel = dev.lelonio.square.ui.theme.LocalPageEndInset.current
             val listPadding = PaddingValues(
-                    start = 20.dp,
+                    start = PageMargin,
                     // The panel, when there is one. Content padding, so the page
                     // goes on drawing under it and only what you reach stops
                     // short; see LocalPageEndInset.
-                    end = 20.dp + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+                    end = PageMargin + panel,
                     top = FluidScreenDefaults.topBarHeight(),
                     bottom = contentPadding.calculateBottomPadding(),
                 )
@@ -440,7 +438,8 @@ fun LibraryScreen(
                 // fades, instead of the contents snapping under a chip that
                 // did animate.
                 androidx.compose.animation.AnimatedContent(
-                    targetState = filter,
+                    // The shape as well as the filter: the grid became the list at a stroke (G1-29).
+                    targetState = filter to layout,
                     // A dissolve, and nothing else.
                     //
                     // It used to slide in from a fourteenth of the page below
@@ -476,7 +475,7 @@ fun LibraryScreen(
                         // sliding for the length of the fling, under a blur
                         // heavy enough that it does not read as stopping.
                         .glassBackdropSource(bodyGlass, frozen = { scrolling }),
-                ) { shownFilter ->
+                ) { (shownFilter, shownLayout) ->
                 // Only where it is the answer to what is on screen: a list that is there, or is still
                 // being read, has no need of a key, and a standing warning that does not apply is how
                 // people learn to stop reading them.
@@ -485,6 +484,8 @@ fun LibraryScreen(
                     Filter.ALBUMS -> albumsMissing
                     else -> false
                 }
+                // Whether there is a line to say over the rows: what [LibraryNotices] is handed below, and nothing else.
+                val noticed = state.offline || needsKey
                 // `downloaded` and `downloadedSongs` belong in here as much
                 // as in the outer one: without them the Downloads chip went on
                 // showing the list it had when it was opened, and a download
@@ -494,7 +495,15 @@ fun LibraryScreen(
                     playlistOrder, pinned, order, descending,
                     downloaded, downloadedSongs, downloadedCollections, query,
                 ) { sortedFor(shownFilter) }
-                when (layout) {
+                // Nothing under this filter, and it is known: said, instead of a count of nothing over a blank page
+                // (G1-24). While searching the glass of the search says it.
+                val empty = playlists.isEmpty() && query.isBlank() && !needsKey && when (shownFilter) {
+                    Filter.ALL -> matchingArtists.isEmpty() && artistsRead && albumsRead
+                    Filter.ARTISTS -> artistsRead
+                    Filter.ALBUMS -> albumsRead
+                    else -> true
+                }
+                when (shownLayout) {
                     Layout.GRID -> LazyVerticalGrid(
                         // By tile size, not by a count.
                         //
@@ -505,11 +514,12 @@ fun LibraryScreen(
                         // gives the same two on a phone and as many as fit on
                         // anything larger, which is the answer a grid is supposed
                         // to give.
-                        columns = GridCells.Adaptive(minSize = 168.dp),
+                        columns = LibraryColumns,
                         state = gridState,
                         contentPadding = listPadding,
+                        // Down the page every piece brings its own air, as in the list: with an air of the grid's as
+                        // well, the same sections stood further apart here than there.
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .fluidOverscrollEdge(overscroll)
@@ -531,14 +541,18 @@ fun LibraryScreen(
                                 descending = descending,
                                 onToggleDescending = onToggleDescending,
                                 onFilter = { filter = it },
+                                chipsScroll = chipsScroll,
                                 query = query,
                                 onQueryChange = { query = it },
+                                panel = panel,
                                 matches = playlists.size +
                                     if (shownFilter == Filter.ALL) matchingArtists.size else 0,
                             )
                         }
 
-                        item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
+                        // Only when there is one: an item with nothing in it still takes the grid's air twice.
+                        if (noticed) item(span = { GridItemSpan(maxLineSpan) }, key = "notice-air") { Spacer(Modifier.height(NoticeAir)) }
+                        if (noticed) item(span = { GridItemSpan(maxLineSpan) }, key = "notice") {
                             LibraryNotices(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
@@ -550,25 +564,34 @@ fun LibraryScreen(
 
                         onOpenListeningHistory?.let { openHistory ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "listening-history") {
-                                dev.lelonio.square.ui.library.history.ListeningHistoryLibraryEntry(openHistory)
+                                dev.lelonio.square.ui.library.history.ListeningHistoryLibraryEntry(
+                                    openHistory, Modifier.padding(top = EntryGap),
+                                )
                             }
                         }
 
                         onOpenListeningStats?.let { openStats ->
                             item(span = { GridItemSpan(maxLineSpan) }, key = "listening-stats") {
-                                dev.lelonio.square.ui.library.stats.ListeningStatsLibraryEntry(openStats)
+                                dev.lelonio.square.ui.library.stats.ListeningStatsLibraryEntry(
+                                    openStats, Modifier.padding(top = EntryGap),
+                                )
                             }
                         }
 
                         if (matchingArtists.isNotEmpty() && shownFilter == Filter.ALL) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "artists") {
-                                ArtistShelf(matchingArtists, artistActions, onOpenArtist)
+                                ArtistShelf(matchingArtists, artistActions, onOpenArtist, panel)
                             }
                         }
+
+                        if (empty) item(span = { GridItemSpan(maxLineSpan) }, key = "empty") { NothingHere(shownFilter) }
 
                         // An empty search says so inside the glass that opened under the bar
                         // (I09CollectionSearch), not in a line of its own among the tiles.
 
+                        if (playlists.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "air") {
+                            Spacer(Modifier.height(CoversGap))
+                        }
                         items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             GridTile(
                                 playlist,
@@ -582,7 +605,6 @@ fun LibraryScreen(
                     Layout.LIST -> LazyColumn(
                         state = rowsState,
                         contentPadding = listPadding,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .fluidOverscrollEdge(overscroll)
@@ -601,14 +623,17 @@ fun LibraryScreen(
                                 descending = descending,
                                 onToggleDescending = onToggleDescending,
                                 onFilter = { filter = it },
+                                chipsScroll = chipsScroll,
                                 query = query,
                                 onQueryChange = { query = it },
+                                panel = panel,
                                 matches = playlists.size +
                                     if (shownFilter == Filter.ALL) matchingArtists.size else 0,
                             )
                         }
 
-                        item(key = "notice") {
+                        if (noticed) item(key = "notice-air") { Spacer(Modifier.height(NoticeAir)) }
+                        if (noticed) item(key = "notice") {
                             LibraryNotices(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
@@ -621,30 +646,30 @@ fun LibraryScreen(
                         onOpenListeningHistory?.let { openHistory ->
                             item(key = "listening-history") {
                                 dev.lelonio.square.ui.library.history.ListeningHistoryLibraryEntry(
-                                    openHistory, Modifier.padding(top = 8.dp, bottom = 14.dp),
+                                    openHistory, Modifier.padding(top = EntryGap),
                                 )
                             }
                         }
 
                         onOpenListeningStats?.let { openStats ->
                             item(key = "listening-stats") {
-                                // The rows of this layout sit four apart because each brings
-                                // its own inset; a pane does not, and at four it touched the
-                                // chips above and the shelf title below. This gives it the
-                                // eighteen the grid's own spacing already leaves around it.
                                 dev.lelonio.square.ui.library.stats.ListeningStatsLibraryEntry(
-                                    openStats,
-                                    Modifier.padding(top = 8.dp, bottom = 14.dp),
+                                    openStats, Modifier.padding(top = EntryGap),
                                 )
                             }
                         }
 
                         if (matchingArtists.isNotEmpty() && shownFilter == Filter.ALL) {
-                            item(key = "artists") { ArtistShelf(matchingArtists, artistActions, onOpenArtist) }
+                            item(key = "artists") { ArtistShelf(matchingArtists, artistActions, onOpenArtist, panel) }
                         }
+
+                        if (empty) item(key = "empty") { NothingHere(shownFilter) }
 
                         // An empty search says so inside the glass that opened under the bar.
 
+                        if (playlists.isNotEmpty()) item(key = "air") {
+                            Spacer(Modifier.height(CoversGap - RowAir))
+                        }
                         items(playlists, key = { libraryRowKey(it) }) { playlist ->
                             ListRow(
                                 playlist,
@@ -750,10 +775,14 @@ private fun Header(
     collapse: FluidTitleCollapse,
     onOrder: (Order) -> Unit,
     onFilter: (Filter) -> Unit,
+    /** Where the row of chips is, for both copies of this header while one list dissolves into the next. */
+    chipsScroll: androidx.compose.foundation.ScrollState,
     query: String,
     onQueryChange: (String) -> Unit,
     /** What the search leaves on the page, said inside the glass that opens under it. */
     matches: Int,
+    /** The room of the now-playing panel, which the filters run under. */
+    panel: Dp,
 ) {
     // Counting whatever the chips are showing, and saying so: the same number labelled
     // "playlists" under the albums chip is a line that contradicts the screen it sits on. While
@@ -765,32 +794,42 @@ private fun Header(
         FluidCollapsingTitle(title, collapse)
 
         // The count and the sort share a line: the count says how many, the select in what
-        // order, and the switch at the end which way round.
-        Row(
-            Modifier.fillMaxWidth().padding(top = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                countLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = InkDim,
-                modifier = Modifier.testTag("library-count"),
-            )
-            // On the ground, not on the page: these controls live inside the recording the
-            // page's own glass is made from, and glass that samples a layer it is drawn into
-            // recurses until the process dies.
-            androidx.compose.runtime.CompositionLocalProvider(
-                dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop provides
-                    (dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
-                        ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()),
-            ) {
-                LibrarySortSelect(
-                    order = order,
-                    onOrder = onOrder,
-                    modifier = Modifier.weight(1f).testTag("library-sort-select"),
+        // order, and the switch at the end which way round. Where they do not fit, with a narrow window or large
+        // letters, the count has a line of its own: the order read «Aperte di rec…», and «A…» at 320 (B-05).
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+            val apart = maxWidth / LocalDensity.current.fontScale < SortRoom
+            val countLine: @Composable () -> Unit = {
+                Text(
+                    countLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkDim,
+                    modifier = Modifier.testTag("library-count"),
                 )
-                LibraryDirectionSwitch(descending, onToggleDescending)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (apart) countLine()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!apart) countLine()
+                    // On the ground, not on the page: these controls live inside the recording the
+                    // page's own glass is made from, and glass that samples a layer it is drawn into
+                    // recurses until the process dies.
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop provides
+                            (dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+                                ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()),
+                    ) {
+                        LibrarySortSelect(
+                            order = order,
+                            onOrder = onOrder,
+                            modifier = Modifier.weight(1f).testTag("library-sort-select"),
+                        )
+                        LibraryDirectionSwitch(descending, onToggleDescending)
+                    }
+                }
             }
         }
 
@@ -798,32 +837,25 @@ private fun Header(
         I09CollectionSearch(
             query = query, onQueryChange = onQueryChange,
             matches = matches, matchesLabel = matchesLabel,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                 .testTag("wf_i09_library_search"),
         )
 
-        // The chips say what is being shown. Scrollable, because there are five of them and
-        // "Scaricati" does not fit across a phone beside the other four.
-        val chipScroll = rememberScrollState()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)
-                .fadingSides(chipScroll)
-                .horizontalScroll(chipScroll),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Filter.entries.forEach { entry ->
-                dev.antigravity.fluidengine.ui.fluid.FluidChip(
-                    label = stringResource(entry.label),
-                    selected = entry == filter,
-                    onClick = { onFilter(entry) },
-                )
-            }
-        }
+        // The chips say what is being shown, out of the list's margins to the edges of the page.
+        PageFilters(
+            options = Filter.entries,
+            selected = filter,
+            onSelect = onFilter,
+            label = { stringResource(it.label) },
+            end = panel,
+            modifier = Modifier.toTheEdges(end = PageMargin + panel),
+            scroll = chipsScroll,
+        )
     }
 }
+
+/** What the count, the order and its direction take on one line, with letters of the usual size. */
+private val SortRoom = 340.dp
 
 /**
  * The number under the title: the collections shown, or, while searching, everything the search
@@ -878,54 +910,6 @@ private fun LibraryDirectionSwitch(descending: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/**
- * Softens whichever end of a scrolling row still has something past it.
- *
- * `horizontalScroll` clips at its own bounds, and here that bound is the sort
- * button rather than the edge of the screen — so a chip running past it was cut
- * clean down the middle, in the middle of the page. A hard edge there reads as a
- * mistake; a soft one reads as what it is, which is more to come.
- *
- * Keyed on the scroll position rather than always on: at either end there is
- * nothing past it to suggest, and fading the last chip there would only make it
- * look dim for no reason.
- */
-private fun Modifier.fadingSides(state: androidx.compose.foundation.ScrollState, width: Dp = 28.dp) =
-    this
-        // The mask is a blend against what this row has already drawn, so the
-        // row needs a buffer of its own to blend into. Without it the DstIn
-        // would punch through everything underneath as well.
-        .graphicsLayer {
-            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-        }
-        .drawWithContent {
-            drawContent()
-            val edge = width.toPx()
-            if (state.value > 0) {
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.Black),
-                        startX = 0f,
-                        endX = edge,
-                    ),
-                    size = androidx.compose.ui.geometry.Size(edge, size.height),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                )
-            }
-            if (state.value < state.maxValue) {
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(Color.Black, Color.Transparent),
-                        startX = size.width - edge,
-                        endX = size.width,
-                    ),
-                    topLeft = androidx.compose.ui.geometry.Offset(size.width - edge, 0f),
-                    size = androidx.compose.ui.geometry.Size(edge, size.height),
-                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
-                )
-            }
-        }
-
 @Composable
 private fun GridTile(
     playlist: CatalogPlaylist,
@@ -933,19 +917,23 @@ private fun GridTile(
     onClick: () -> Unit,
     contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
 ) {
+    // An artist is a face, and round as in every other list of them: here they were the squares of an album (G1-26).
+    val round = playlist.isArtist
+    val shape = if (round) CircleShape else TileShape
     // The engine's context menu: a long press lifts this very tile in place
     // and grows the actions from its nearest corner. The anchor form, because
     // the tile already answers taps of its own.
     Column(
-        Modifier.menuTile(onClick = onClick, actions = contextActions),
+        Modifier.padding(bottom = 18.dp).menuTile(onClick = onClick, actions = contextActions),
+        horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         PlaylistCover(
             playlist = playlist,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .softShadow(ContinuousCornerShape(20.dp), elevation = 18.dp, spot = 0.4f),
-            corner = 20.dp,
+                .softShadow(shape, elevation = 18.dp),
+            corner = if (round) Round else TileCorner,
             decodeSize = 220.dp,
         )
         Row(
@@ -958,10 +946,78 @@ private fun GridTile(
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = if (round) TextAlign.Center else TextAlign.Start,
+            )
+        }
+        kindOf(playlist)?.let { kind ->
+            Text(
+                kind,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp),
             )
         }
     }
 }
+
+private val CatalogPlaylist.isArtist: Boolean get() = CollectionKind.of(uri) == CollectionKind.ARTIST
+
+/** What a thing of the library is, under its name (M5); nothing for the app's own shelves, whose name says it. */
+@Composable
+private fun kindOf(item: CatalogPlaylist): String? = when (CollectionKind.of(item.uri)) {
+    CollectionKind.PLAYLIST -> R.string.playlist
+    CollectionKind.ALBUM -> R.string.album
+    CollectionKind.ARTIST -> R.string.artist
+    CollectionKind.FIXTURE, CollectionKind.OTHER -> null
+}?.let { stringResource(it) }
+
+/** Between the filters and the two doors under them, and between the doors. */
+private val EntryGap = 18.dp
+
+/** Over a notice, with the little the filters leave under them. */
+private val NoticeAir = 8.dp
+
+/** From whatever is over them to the first covers, tiles or rows as they may be. */
+private val CoversGap = 20.dp
+
+/** What a row has of that already, over its cover. */
+private val RowAir = 13.dp
+
+/** As many tiles as fit, and never one alone: two is what a phone has, also the narrowest. */
+private val LibraryColumns = object : GridCells {
+    private val fits = GridCells.Adaptive(minSize = 168.dp)
+    private val two = GridCells.Fixed(2)
+    override fun androidx.compose.ui.unit.Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> =
+        with(fits) { calculateCrossAxisCellSizes(availableSize, spacing) }.takeIf { it.size >= 2 }
+            ?: with(two) { calculateCrossAxisCellSizes(availableSize, spacing) }
+}
+
+/** Why there is nothing under a filter, and how something gets there. */
+@Composable
+private fun NothingHere(filter: Filter) = PageMessage(
+    title = stringResource(when (filter) {
+        Filter.ALL -> R.string.pagine_empty_library
+        Filter.PLAYLISTS -> R.string.pagine_empty_playlists
+        Filter.ARTISTS -> R.string.pagine_empty_artists
+        Filter.ALBUMS -> R.string.pagine_empty_albums
+        Filter.DOWNLOADS -> R.string.pagine_empty_downloads
+    }),
+    detail = stringResource(when (filter) {
+        Filter.ALL -> R.string.pagine_empty_library_detail
+        Filter.PLAYLISTS -> R.string.pagine_empty_playlists_detail
+        Filter.ARTISTS -> R.string.pagine_empty_artists_detail
+        Filter.ALBUMS -> R.string.pagine_empty_albums_detail
+        Filter.DOWNLOADS -> R.string.pagine_empty_downloads_detail
+    }),
+    icon = when (filter) {
+        Filter.ALL, Filter.PLAYLISTS -> PhosphorIcons.Regular.MusicNotes
+        Filter.ARTISTS -> PhosphorIcons.Regular.User
+        Filter.ALBUMS -> PhosphorIcons.Regular.VinylRecord
+        Filter.DOWNLOADS -> PhosphorIcons.Regular.ArrowCircleDown
+    },
+)
 
 @Composable
 private fun ListRow(
@@ -969,27 +1025,17 @@ private fun ListRow(
     pinned: Boolean,
     onClick: () -> Unit,
     contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
-) {
-    FluidListRow(
-        title = playlist.name,
-        subtitle = "",
-        titleMaxLines = 1,
-        leading = {
-            PlaylistCover(
-                playlist = playlist,
-                modifier = Modifier
-                    .size(52.dp)
-                    .softShadow(ContinuousCornerShape(14.dp), elevation = 10.dp),
-                corner = 14.dp,
-                decodeSize = 52.dp,
-            )
-        },
-        leadingTile = false,
-        disclosure = false,
-        badge = if (pinned) ({ PinMark() }) else null,
-        onClick = onClick,
-        contextActions = contextActions,
-    )
+) = CollectionRow(
+    title = playlist.name,
+    line = kindOf(playlist).orEmpty(),
+    onClick = onClick,
+    actions = contextActions,
+    // The list has the page's margin already, and the row's film goes past it.
+    modifier = Modifier.toTheEdges(TrackRowDefaults.Inset, TrackRowDefaults.Inset),
+    margin = TrackRowDefaults.InPage,
+    trailing = if (pinned) ({ PinMark(Modifier.padding(start = 8.dp)) }) else null,
+) { size, corner ->
+    PlaylistCover(playlist = playlist, modifier = Modifier.size(size), corner = if (playlist.isArtist) Round else corner, decodeSize = size)
 }
 
 /** The quiet mark on a pinned row. Small: the position is the message. */
@@ -1083,10 +1129,12 @@ private fun GlassAction(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun Centered(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // In the middle while there is room, and scrolling where there is not: see Home's (G1-43).
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) { content() }
     }
 }
@@ -1104,15 +1152,13 @@ private fun ArtistShelf(
     artists: List<dev.lelonio.square.data.SearchItem>,
     actions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     onOpen: (dev.lelonio.square.data.SearchItem) -> Unit,
+    /** The room of the now-playing panel, which the shelf runs under. */
+    panel: Dp,
 ) {
-    Column(Modifier.padding(bottom = 18.dp)) {
-        Text(
-            stringResource(R.string.artists_you_follow),
-            style = MaterialTheme.typography.titleSmall,
-            color = Ink,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column {
+        SectionTitle(stringResource(R.string.artists_you_follow), margin = 0.dp)
+        // To the edges of the page, as every shelf in Home: it ended at the margin, in the middle of a face (G1-30).
+        Shelf(Modifier.toTheEdges(end = PageMargin + panel), end = panel) {
             items(artists.distinctBy { it.uri }, key = { it.uri }) { artist ->
                 Column(
                     Modifier
@@ -1123,11 +1169,9 @@ private fun ArtistShelf(
                     Artwork(
                         url = artist.artworkUrl,
                         title = artist.title,
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .softShadow(CircleShape, elevation = 10.dp),
-                        corner = 36.dp,
+                        // The cover clips itself: clipped out here too, its own shadow was cut away with it.
+                        modifier = Modifier.size(72.dp).softShadow(CircleShape, elevation = 10.dp),
+                        corner = Round,
                         decodeSize = 72.dp,
                     )
                     Text(

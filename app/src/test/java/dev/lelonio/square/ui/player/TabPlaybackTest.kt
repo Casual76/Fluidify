@@ -37,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.onNodeWithTag
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -102,7 +103,8 @@ class TabPlaybackTest {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             return layouts.single().layoutInput.style.fontWeight
         }
-        val meter = control(R.string.now_playing)
+        // The row says it is the one playing; the wave is for the eye, and only while the music goes.
+        val meter = compose.onNodeWithTag("playing-wave", useUnmergedTree = true)
         meter.assertExists()
         assertEquals(FontWeight.Bold, weight(first))
         compose.runOnIdle { playback = paused.copy(mediaId = first.uri) }

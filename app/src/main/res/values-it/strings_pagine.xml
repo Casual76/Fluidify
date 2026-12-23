@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Le pagine principali: ricerca nel foglio «Aggiungi», filtri della Libreria senza niente dentro. -->
+    <string name="pagine_search_playlists">Cerca playlist</string>
+    <string name="pagine_no_playlist_found">Nessuna playlist trovata</string>
+    <string name="pagine_empty_library">Ancora niente</string>
+    <string name="pagine_empty_library_detail">Qui trovi le playlist, gli album e gli artisti che salvi.</string>
+    <string name="pagine_empty_playlists">Ancora nessuna playlist</string>
+    <string name="pagine_empty_playlists_detail">Creane una con + in alto, o salva quella che ti piace.</string>
+    <string name="pagine_empty_artists">Non segui ancora nessun artista</string>
+    <string name="pagine_empty_artists_detail">Apri un artista e tocca «Segui».</string>
+    <string name="pagine_empty_albums">Ancora nessun album salvato</string>
+    <string name="pagine_empty_albums_detail">Apri un album e tocca + per ritrovarlo qui.</string>
+    <string name="pagine_empty_downloads">Ancora nessun download</string>
+    <string name="pagine_empty_downloads_detail">Apri una playlist o un album e tocca la freccia: si ascolta anche senza rete.</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">Altro per %1$s</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">Brano condiviso</string>
+</resources>
