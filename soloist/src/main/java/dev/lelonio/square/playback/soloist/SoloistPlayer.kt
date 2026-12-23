@@ -2740,7 +2740,9 @@ class SoloistPlayer(
         if (queue.hasPending || starting != null) return held()
         verified = false
         changed = true
-        // The check under way knows nothing of this edit, and would put the queue back as it was: another follows.
+        // The check under way knows nothing of this edit, and would put the queue back as it was: another follows. Of
+        // an edit that does not go through nothing comes of it: what Soloist had said is to come still is.
+        val awaited = plan?.window
         plan = null
         if (managed || remade || removed.isNotEmpty() || unsettled && added.isNotEmpty()) {
             unsettled = true
@@ -2768,15 +2770,15 @@ class SoloistPlayer(
             if (added.isEmpty()) queue.undo(before, unsent) else queue.withdraw(unsent)
             invalidateState()
         }
-        fun follow() {
-            if (listGeneration == generation && starting == null && plays) check()
+        fun follow(window: List<String>? = null) {
+            if (listGeneration == generation && starting == null && plays) check(window)
         }
         if (edits.size < rows.size) {
             // Soloist has not said its rows yet, and all these were queued by hand: the check puts them in their order.
             if (reordered && rows.all(::isManual)) return check()
             count?.told?.set(0)
             undo(rows)
-            return follow()
+            return follow(awaited)
         }
         commands.trySend {
             // Not of the list that plays now: its own first check carries the songs added.
@@ -2803,7 +2805,7 @@ class SoloistPlayer(
                         if (ticket != engine.controlTicket() && engine.controlTicket() != null) follow() else giveWhenBack()
                     else -> {
                         undo(rows.drop(sent))
-                        follow()
+                        follow(awaited.takeIf { sent == 0 })
                     }
                 }
             }

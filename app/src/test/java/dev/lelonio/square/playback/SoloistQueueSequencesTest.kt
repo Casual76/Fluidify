@@ -736,6 +736,27 @@ class SoloistQueueSequencesTest {
         rig.goesOnAs(*(shown - "1").toTypedArray())
     }
 
+    /** And a row moved just after the shuffle goes off, which Soloist cannot take: its new order never came to the screen,
+     * with a Connect still at the one before. */
+    @Test fun theOrderAfterAShuffleIsShownWhateverIsMovedMeanwhile() {
+        for (lag in listOf(0L, 1_500L, 2_500L)) for (wait in listOf(100L, 1_000L, 1_700L, 2_300L)) rig(lag) { rig ->
+            rig.plays()
+            rig.player.shuffleModeEnabled = true
+            rig.time(10_000)
+            // The first songs of the playlist are past once it goes in its order again: they are no rows of Soloist's.
+            fun past() = rig.coming().firstOrNull { it < rig.current()!! }
+            while (past() == null) { rig.songEnds(); rig.time(6_000) }
+            val row = rig.shown().indexOf(past())
+            rig.player.shuffleModeEnabled = false
+            rig.time(wait)
+            rig.player.moveMediaItem(row, if (row == rig.now + 1) row + 1 else rig.now + 1)
+            rig.time(15_000)
+            val said = "lag $lag, moved after $wait"
+            assertEquals(said, rig.device.future.map { it.substringAfterLast(':') }, rig.coming())
+            assertEquals(said, rig.rest(), rig.listen())
+        }
+    }
+
     private fun Rig.keeps(songs: List<String>, ms: Long) = repeat((ms / 500).toInt()) {
         time(500)
         assertEquals("after ${it * 500} ms", songs, coming().filter(songs::contains))
@@ -1145,7 +1166,7 @@ class SoloistQueueSequencesTest {
         311L, 324L, 356L, 367L, 382L, 393L, 413L, 428L, 429L, 432L, 456L, 460L, 468L, 490L, 493L, 513L, 528L, 538L,
         553L, 555L, 564L,
     ), undo = false, left = 5)
-    @Test fun queueSequencesOnAWorseSoloist() = sequences((1L..20L) + listOf(210333L, 210741L, 211137L, 211471L), nasty = true, left = 5)
+    @Test fun queueSequencesOnAWorseSoloist() = sequences((1L..20L) + listOf(210333L, 210741L, 211137L, 211471L, 214385L), nasty = true, left = 5)
 
     /** Any other, by its number: `-Dsequence`, and `-Dnasty`. */
     @Test fun anotherQueueSequence() {
