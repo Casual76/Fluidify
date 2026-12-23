@@ -66,6 +66,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 
 /**
  * The pages' buttons in the host's one bar (docs/piano-4.0/MORPH-TASTI.md): the account's picture
@@ -168,7 +170,9 @@ class PageBarMorphTest {
      * header, which hides them from the eye, the finger and TalkBack but not from a test's finder.
      */
     private val placed = SemanticsMatcher("is placed") { it.layoutInfo.isPlaced }
-    private fun button(id: Int): SemanticsNodeInteraction = compose.onNode(hasContentDescription(label(id)) and placed)
+    // Of the bar and the cover: every song of the list has a «…» of its own.
+    private fun button(id: Int): SemanticsNodeInteraction =
+        compose.onNode(hasContentDescription(label(id)) and placed and !hasAnyAncestor(hasTestTag("playlist-track-list")))
     private fun bounds(id: Int): Rect = button(id).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
     private val px get() = context.resources.displayMetrics.density
 
