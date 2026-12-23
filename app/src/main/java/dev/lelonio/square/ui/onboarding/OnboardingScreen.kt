@@ -109,7 +109,8 @@ fun OnboardingScreen(
     onCancelWebApi: () -> Unit = {},
 ) {
     var step by remember { mutableIntStateOf(0) }
-    val loggedIn = state is MainViewModel.UiState.Ready
+    // Not whether the library is there: read again, or not loaded, it asked whoever is in to sign in (D-3).
+    val loggedIn = signedIn
 
     val leaveStep = {
         if (loginWaiting) onCancelLogIn()
