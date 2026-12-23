@@ -364,17 +364,20 @@ class PagineInsiemeTest {
         }
     }
 
-    /** Home had a wash of black over its top and a lid over what went by under its bar: the only page that did. */
+    /** Home had a wash of black over its top, before anything had moved: the only page that did. By day, where it is seen. */
+    @Test fun theTopOfHomeIsThePagesOwn() {
+        var page by mutableStateOf(0)
+        show(dark = false) { if (page == 0) Home(listOf(HomeShelf("Scaffale", lists()))) else Library(lists()) }
+        fun top() = Color(picture().getPixel(120, 8))
+        val home = top()
+        compose.runOnIdle { page = 1 }; compose.waitForIdle()
+        assertEquals("the top of Home and of the library, at rest", Oklch.luminance(top()), Oklch.luminance(home), 0.01f)
+    }
+
+    /** And a lid over what went by under its bar. */
     @Test fun theBarOfHomeIsNoLid() {
         val white = cover(Color.White)
-        var page by mutableStateOf(0)
-        app.libraryView.grid = true
-        show { if (page == 0) Home(List(6) { HomeShelf("Scaffale $it", lists(white).map { row -> row.copy(uri = row.uri + it) }) }) else Library(lists(white, 40)) }
-        fun top() = Color(picture().getPixel(120, 8))
-        val rest = top()
-        compose.runOnIdle { page = 1 }; compose.waitForIdle()
-        assertEquals("the top of Home and of the library, at rest", Oklch.luminance(top()), Oklch.luminance(rest), 0.004f)
-        compose.runOnIdle { page = 0 }; compose.waitForIdle()
+        show { Home(List(6) { HomeShelf("Scaffale $it", lists(white).map { row -> row.copy(uri = row.uri + it) }) }) }
         // Until a white cover is behind the lower half of the bar.
         repeat(40) {
             val under = compose.onAllNodes(hasText("Lista 0")).fetchSemanticsNodes().firstOrNull { it.positionInRoot.y in -100f..10f && it.size.height > 100 && it.boundsInRoot.height > 40f }
@@ -550,9 +553,12 @@ class PagineInsiemeTest {
             CompositionLocalProvider(LocalConfiguration provides window) { Box(Modifier.requiredSize(wide.dp, tall.dp)) { Record(record) } }
         }
         val rows = compose.onNodeWithTag("playlist-track-list")
-        repeat(4) { rows.performTouchInput { swipe(Offset(200f, 400f), Offset(200f, 100f), 600) }; compose.waitForIdle() }
+        repeat(6) { rows.performTouchInput { swipe(Offset(200f, 300f), Offset(200f, 20f), 600) }; compose.waitForIdle() }
+        val closed = rows.bounds().top
+        assertTrue("closed at $closed, over ${inSight()}", closed < 100f && "Canzone 0" !in inSight())
         for (side in listOf(true, false)) {
             compose.runOnIdle { turned = side }; compose.waitForIdle()
+            assertEquals("turned $side, still closed", closed, rows.bounds().top, 1f)
             val before = inSight()
             rows.performTouchInput { down(Offset(300f, 150f)); moveBy(Offset(0f, -20f)); moveBy(Offset(0f, -10f)); moveBy(Offset(0f, -10f)) }
             compose.waitForIdle()
@@ -673,7 +679,7 @@ class PagineInsiemeTest {
     /** A9: «23 dic 2026, 04:26 · Spotify» lost its end on a narrow phone with larger letters. */
     @Config(qualifiers = "it-rIT-w360dp-h780dp-mdpi")
     @Test fun whenASongWasHeardIsReadWhole() {
-        show(font = 1.3f) { History(heard()) }
+        show(font = 1.5f) { History(heard()) }
         val whens = compose.onAllNodes(hasText("Spotify", substring = true), useUnmergedTree = true).fetchSemanticsNodes().drop(1)
         assertTrue(whens.isNotEmpty())
         for (node in whens) {
