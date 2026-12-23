@@ -10,8 +10,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
 import dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop
 import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
-import dev.antigravity.fluidengine.ui.theme.FluidListGroup
-import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidTone
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -53,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
@@ -75,15 +72,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
-import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBackIos
+import dev.antigravity.fluidengine.ui.fluid.icons.ArrowBackIosNew
 import dev.antigravity.fluidengine.ui.fluid.FluidIcon
 import dev.antigravity.fluidengine.ui.fluid.icons.FluidIcons
 import dev.lelonio.square.ui.actionAccent
 import dev.lelonio.square.ui.settings.AddressToCopy
 import dev.lelonio.square.ui.settings.EdgeButton
-import dev.lelonio.square.ui.settings.LeavesArrow
 import dev.lelonio.square.ui.settings.SettingsMargin
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
+import dev.antigravity.fluidengine.ui.fluid.fluidScreenPadding
+import dev.lelonio.square.ui.settings.settingsColumn
+import dev.lelonio.square.ui.settings.DashboardLink
 
 /**
  * What a new install has to be told before it can play anything.
@@ -175,18 +177,19 @@ fun OnboardingScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .fluidReadingWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    // Where every other page has its bar: the arrow at the window's edge, on a tablet too.
+                    .heightIn(min = FluidScreenDefaults.ControlRowHeight)
+                    .padding(horizontal = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (step > 0) {
                     FluidGlassIconButton(
                         onClick = { back() },
-                        size = 48.dp,
                         backdrop = LocalFluidCanvasBackdrop.current ?: currentGlassBackdrop(),
                     ) {
-                        // The point every other page goes back with, not an arrow with a tail (G3b-21).
-                        FluidIcon(FluidIcons.ArrowBackIos, contentDescription = stringResource(R.string.back))
+                        // The point every other page goes back with, in the middle of its circle: `ArrowBackIos` is not (G3b-21).
+                        FluidIcon(FluidIcons.ArrowBackIosNew, contentDescription = stringResource(R.string.back),
+                            tint = Ink, size = 25.dp)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -220,7 +223,7 @@ fun OnboardingScreen(
                         // Words cut in half under the bar and over the buttons looked like a mistake (G3b-09).
                         .fadeWhereItScrolls(scroll, dev.lelonio.square.ui.theme.pageFloor)
                         .verticalScroll(scroll)
-                        .fluidReadingWidth()
+                        .settingsColumn()
                         .padding(horizontal = SettingsMargin),
                 ) {
                     when (current) {
@@ -279,7 +282,7 @@ fun OnboardingScreen(
                 )
             }
             Column(
-                Modifier.fillMaxWidth().fluidReadingWidth().padding(horizontal = SettingsMargin, vertical = 16.dp),
+                Modifier.fillMaxWidth().settingsColumn().padding(horizontal = SettingsMargin, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -380,21 +383,12 @@ private fun LogInButton(connecting: Boolean, error: String?, onCancel: () -> Uni
 
 @Composable
 private fun Dashboard(redirectUri: String, connected: Boolean, onSkip: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
 
     StepTitle(stringResource(R.string.onboarding_key_title))
     if (!connected) KeyIsOptional(onSkip)
     Body(stringResource(R.string.onboarding_key_intro))
 
-    FluidListGroup(Modifier.padding(top = 16.dp)) {
-        FluidListRow(
-            title = stringResource(R.string.onboarding_open_dashboard),
-            subtitle = DASHBOARD_URL.removePrefix("https://"),
-            badge = { LeavesArrow() },
-            disclosure = false,
-            onClick = { uriHandler.openUri(DASHBOARD_URL) },
-        )
-    }
+    DashboardLink(Modifier.padding(top = 16.dp))
 
     Numbered(1, stringResource(R.string.onboarding_step_login))
     Numbered(2, stringResource(R.string.onboarding_step_create))
@@ -477,18 +471,21 @@ private fun Done() {
  */
 @Composable
 private fun LanguageChips(language: String, onLanguage: (String) -> Unit) {
+    // From the window and not from the column, which on a tablet ends well before it.
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val side = fluidScreenPadding(window, SettingsMargin, FluidScreenDefaults.ContentMaxWidth)
     Row(
         Modifier
             .padding(top = 14.dp)
             // To the edges of the page, and with room for the chips' shadow: inside the page's margin the row was
             // cut before the edge, and the shadow ended in a grey rectangle (G3b-10).
             .layout { measurable, constraints ->
-                val margin = SettingsMargin.roundToPx()
+                val margin = side.roundToPx()
                 val row = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + margin * 2))
                 layout(constraints.maxWidth, row.height) { row.place(-margin, 0) }
             }
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = SettingsMargin, vertical = 8.dp),
+            .padding(horizontal = side, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppLanguages.forEach { (tag, name) ->
@@ -508,7 +505,7 @@ private fun StepTitle(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.displayLarge,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
     )
 }
 
@@ -579,4 +576,4 @@ private fun DoneRow(label: String) {
     }
 }
 
-private const val DASHBOARD_URL = "https://developer.spotify.com/dashboard"
+

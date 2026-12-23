@@ -454,7 +454,8 @@ private fun QualityGroup(title: Int, chosen: QualityChoice, network: Boolean, on
 internal fun SoloistLicencesSection() {
     if (!SoloistRuntime.packaged) return
     val uri = LocalUriHandler.current
-    // Every row goes to the browser, so every one has the arrow that says so.
+    // Every row goes to the browser, so every one has the arrow that says so. No limit of lines: with large text the
+    // rows ended in «…» just where they say where the sources are.
     Section(stringResource(R.string.soloist_licences), footnote = stringResource(R.string.soloist_licences_spotify)) {
         FluidListRow(
             title = "Square (Lelonio) — GPL-3.0-or-later",
@@ -462,7 +463,7 @@ internal fun SoloistLicencesSection() {
             onClick = { runCatching { uri.openUri(SOLOIST_LICENCE_URL) } },
             badge = { LeavesArrow() },
             disclosure = false,
-            subtitleMaxLines = 3,
+            subtitleMaxLines = Int.MAX_VALUE,
         )
         FluidListDivider()
         FluidListRow(
@@ -471,7 +472,7 @@ internal fun SoloistLicencesSection() {
             onClick = { runCatching { uri.openUri(GLIBC_SOURCE_URL) } },
             badge = { LeavesArrow() },
             disclosure = false,
-            subtitleMaxLines = 5,
+            subtitleMaxLines = Int.MAX_VALUE,
         )
         FluidListDivider()
         FluidListRow(
@@ -480,7 +481,7 @@ internal fun SoloistLicencesSection() {
             onClick = { runCatching { uri.openUri(GCC_SOURCE_URL) } },
             badge = { LeavesArrow() },
             disclosure = false,
-            subtitleMaxLines = 4,
+            subtitleMaxLines = Int.MAX_VALUE,
         )
         FluidListDivider()
         // Where the source of the two libraries above can be had, in whichever of the two
@@ -495,14 +496,14 @@ internal fun SoloistLicencesSection() {
             title = stringResource(R.string.soloist_licences_sources_title),
             subtitle = stringResource(SoloistSources.variant.text, SoloistSources.ADDRESS),
             onClick = openSources,
-            subtitleMaxLines = 12,
+            subtitleMaxLines = Int.MAX_VALUE,
             badge = if (openSources != null) ({ LeavesArrow() }) else null,
             disclosure = false,
         )
         // Google's code scanner for the Jam, only in the builds that carry it (S7 review, point 1).
         dev.lelonio.square.ui.player.JamScanner.licences.forEach { (name, licence) ->
             FluidListDivider()
-            FluidListRow(title = name, subtitle = licence, disclosure = false, subtitleMaxLines = 2)
+            FluidListRow(title = name, subtitle = licence, disclosure = false, subtitleMaxLines = Int.MAX_VALUE)
         }
     }
 }

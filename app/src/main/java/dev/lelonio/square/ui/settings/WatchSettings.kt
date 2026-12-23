@@ -424,9 +424,11 @@ private fun WatchDownloadsSections(app: SquareApplication, watchKnown: Boolean) 
         footnote = stringResource(R.string.download_quality_next),
         choices = true,
     ) {
-        listOf(96, 160, 320).forEachIndexed { index, kbps ->
+        // The phone's own three, by the same names and in the same order.
+        dev.lelonio.square.data.DownloadQuality.entries.forEachIndexed { index, entry ->
+            val kbps = entry.kbps
             if (index > 0) FluidListDivider()
-            ChoiceRow(stringResource(R.string.kbps_value, kbps), selected = current.qualityKbps == kbps) {
+            ChoiceRow(stringResource(entry.label), selected = current.qualityKbps == kbps) {
                 val access = remote.capture() ?: return@ChoiceRow
                 scope.launch { remote.request(DownloadRequest(qualityKbps = kbps), access) }
             }

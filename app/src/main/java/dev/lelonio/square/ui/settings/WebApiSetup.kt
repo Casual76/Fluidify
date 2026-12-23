@@ -36,6 +36,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonDefaults
 import dev.antigravity.fluidengine.ui.fluid.FluidRadius
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 
 /**
  * Optional registered application used by the existing artist and personal-data readers.
@@ -87,11 +88,8 @@ internal fun AddressToCopy(address: String, modifier: Modifier = Modifier) {
         .clip(ContinuousCornerShape(FluidRadius.Control))
         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
     val copy = @Composable {
-        // A group and a sheet already provide the glass. In Search and in the guide these rows stand on the
-        // page itself, so the button keeps its own.
-        val style = if (LocalFluidCanvasIsGlass.current) FluidGlassButtonStyle.Glass(FluidGlass.Identity)
-            else LocalFluidGlassButtonStyle.current
-        CompositionLocalProvider(LocalFluidGlassButtonStyle provides style) {
+        // The box is the button's ground wherever this stands: in the guide it had a white capsule of its own (G3-32).
+        CompositionLocalProvider(LocalFluidGlassButtonStyle provides FluidGlassButtonStyle.Glass(FluidGlass.Identity)) {
             FluidCopyButton(
                 text = { address },
                 label = stringResource(R.string.copy),
@@ -117,6 +115,25 @@ internal fun AddressToCopy(address: String, modifier: Modifier = Modifier) {
         copy()
     }
 }
+
+/**
+ * The way to Spotify's site for developers: one row for the settings and for the guide, which called it by two
+ * names and drew it in two ways (M-5). In a group it has the box of [AddressToCopy], since a glass on a glass is
+ * not a thing; on the page it is a group of its own.
+ */
+@Composable
+internal fun DashboardLink(modifier: Modifier = Modifier) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val row = @Composable {
+        ActionRow(stringResource(R.string.wf_i10_open_dashboard), subtitle = DASHBOARD_URL.removePrefix("https://"),
+            leaves = true) { runCatching { uri.openUri(DASHBOARD_URL) } }
+    }
+    if (LocalFluidCanvasIsGlass.current) Column(modifier.fillMaxWidth().clip(ContinuousCornerShape(FluidRadius.Control))
+        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) { row() }
+    else FluidListGroup(modifier, glass = true) { row() }
+}
+
+private const val DASHBOARD_URL = "https://developer.spotify.com/dashboard"
 
 /** A text button whose words, and not whose invisible capsule, stand on the column's edge (G3b-07). */
 @Composable
@@ -144,7 +161,6 @@ internal fun WebApiSetupInline(
     onConnect: () -> Unit,
     onCancel: () -> Unit = {},
 ) {
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     Column {
         Text(
             stringResource(R.string.wf_i10_same_account),
@@ -152,13 +168,8 @@ internal fun WebApiSetupInline(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
         )
-        EdgeButton(
-            text = stringResource(R.string.wf_i10_open_dashboard),
-            onClick = {
-                // A real setup destination from every entry, including an artist result.
-                uriHandler.openUri("https://developer.spotify.com/dashboard")
-            },
-        )
+        // A real setup destination from every entry, including an artist result.
+        DashboardLink(Modifier.padding(top = 10.dp))
         FluidTextField(
             value = state.clientId,
             onValueChange = onClientIdChange,
