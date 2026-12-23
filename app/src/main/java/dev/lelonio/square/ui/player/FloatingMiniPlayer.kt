@@ -319,12 +319,12 @@ fun FloatingMiniPlayer(
                 } else if (wait != null) {
                     // In the artist's place, for as long as there is no music of theirs to hear (B-20).
                     Text(
-                        text = wait,
+                        text = wait.text,
                         style = secondLine,
                         color = contentColor.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = if (interactive) Modifier.saidByItself() else Modifier,
+                        modifier = if (interactive) wait.said() else Modifier,
                     )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {

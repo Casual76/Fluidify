@@ -163,13 +163,14 @@ object NowPlayingWidgetBridge {
 
     /**
      * The same song where it is, not playing any more: for a player on its way out, which nobody listens to (B-5).
-     * With nothing in it any more, the card stays on what it was told last, as far on as it has counted.
+     * With nothing in it any more, the card stays on what it was told last, as far on as it has counted. Nor is anything
+     * waited for; but why the last wait ended is what there is to say for as long as the song is left there.
      */
     internal fun still(context: Context, player: Player) {
         val told = last ?: return
         if (told.availability != MediaPlaybackAvailability.Active) return
         val now = if (player.mediaItemCount > 0) read(context, player) else told.at(android.os.SystemClock.elapsedRealtime())
-        render(context, now.copy(isPlaying = false, isBuffering = false, playbackSpeed = 0f, waitingFor = null,
+        render(context, now.copy(isPlaying = false, isBuffering = false, playbackSpeed = 0f, wait = now.wait?.takeIf { it.over },
             artwork = told.artwork.takeIf { told.artworkUri == now.artworkUri }))
     }
 
@@ -220,9 +221,9 @@ object NowPlayingWidgetBridge {
             lastPositionUpdateTimeMs = android.os.SystemClock.elapsedRealtime(),
             // What the clock on the card runs at: nothing while the song is being fetched.
             playbackSpeed = if (player.isPlaying) player.playbackParameters.speed else 0f,
-            waitingFor = if (hasItem && player.playWhenReady && !player.isPlaying) {
-                dev.lelonio.square.playback.NetworkWait.missing.value
-            } else null,
+            // What is waited for goes with a song that is wanted, and why it is not any more with one that is not.
+            wait = dev.lelonio.square.playback.NetworkWait.line.value
+                ?.takeIf { hasItem && !player.isPlaying && it.over != player.playWhenReady },
         )
     }
 
