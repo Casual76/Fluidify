@@ -134,7 +134,9 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
 
 ## L'unione col ramo principale (22 dicembre)
 
-Portato dentro `t3/fluidify-4` con orologio, AirPods, riproduzione e lettore. Conflitti in dodici file.
+Portato dentro `t3/fluidify-4` con orologio, AirPods, riproduzione e lettore: conflitti in dodici file. Poi la base
+definitiva (`76386b12`), con gli ultimi giri di lettore e riproduzione: due conflitti, `PlaybackService` e
+`LibrespotPlayer`.
 
 - **Vale la base** per la musica su un altro dispositivo, il widget, la pausa detta dal lettore quando il motore tace e la
   ripartenza di Soloist.
@@ -144,7 +146,8 @@ Portato dentro `t3/fluidify-4` con orologio, AirPods, riproduzione e lettore. Co
   «Aggiunto»; Soloist lo riceve al ritorno, una volta sola. Con la lista di Soloist si aspetta il ritorno per 4,5 secondi:
   dopo, l'app dice che non è riuscito, e il brano non parte più tardi per conto suo.
 - **Orologio.** Tolto il costruttore provvisorio di `LibrespotPlayer`. La presenza della rete è quella dell'orologio
-  (`app.standalone.network.route`): su un Wi-Fi chiesto apposta, un brano non caricato si richiede subito.
+  (`app.standalone.network.route`): su un Wi-Fi chiesto apposta, un brano non caricato si richiede subito, e se
+  proprio non arriva si passa al successivo. Prova: `aSongThatWillNotLoadIsLeftForTheNextOverAWifiOfTheWatchsOwn`.
 - **Menu nella coda (F-9).** La pressione lunga su un brano della coda apre lo stesso menu di ogni lista, nel lettore e nel
   pannello del tablet. «Riproduci» va a quella riga, senza sostituire la coda. «Vai all'album» e «Vai all'artista»
   chiudono prima il lettore. La riga non ha «…»: in fondo ci sono già la X e la maniglia.
@@ -188,12 +191,38 @@ Tutte dalla coda condivisa della VM, il 21 e 22 dicembre.
 | Rossa, in una copia a parte | 185 prove, 41 cadute, come doveva |
 | Dopo la prima revisione: classi nuove o toccate | 96 prove, 2 cadute per errore della prova; corrette, 9 passate su 9 |
 | Dopo la seconda revisione: classi nuove o toccate, `:wear`, `checkReleaseManifestComponents` | 320 prove, 1 caduta per errore della prova; corretta, 35 passate su 35 nelle due classi cambiate |
+| Dopo l'unione (`e98a5677`): tutto `:app` in tre gruppi, `:core`, `:soloist`, `:wear`, `:wear-protocol` | 4994 prove, tutte passate |
+| Lo stesso codice con Soloist nella versione: `:soloist` e le prove di Soloist in `:app` | 688 prove, tutte passate |
+| Con la base definitiva: riproduzione e AirPods | 1996 prove, tutte passate |
+| Con la base definitiva: `ui/player`, orologio lato telefono, `:core`, `:soloist`, `:wear` | 1161 prove, tutte passate |
+| Con la base definitiva e Soloist nella versione | 691 prove, tutte passate |
+| Sequenze a caso, numeri mai usati | 1400: 500 con Soloist, 200 con un PC, 400 sul solo integrato, 300 sull'integrato con un PC. **Una caduta**, che c'è anche nella base |
+| Rossa delle due revisioni e dell'unione, in una copia a parte | 48 prove cadute, come dovevano |
+
+`checkReleaseManifestComponents` è passato in tutte le corse dopo l'unione, tranne in quella rossa (dove è caduto, come
+doveva) e nelle sequenze a caso, dove non c'era. `:wear-protocol` non è stato rifatto con la base definitiva: non è cambiato.
+
+**La sequenza che cade.** `pcAndLibrespot(60009)`: «a touch of the button did nothing». Un PC ha avviato qui un brano che non
+si è caricato. Dopo una pausa si preme Play, e subito dopo la rete non porta più niente: il tasto resta su Play. **Non viene
+dall'unione**: sul codice della base (`76386b12`) cade allo stesso modo, cinque volte su cinque. È della riproduzione, e qui
+non l'ho toccata.
 
 **La corsa rossa.** Quasi tutte le prove nuove usano funzioni che prima non c'erano, quindi non si potevano eseguire sul
 codice di partenza. Ho rimesso il comportamento di prima sotto le funzioni nuove, una modifica per voce, e ho controllato
 che cadessero. Non sono state viste cadere per conto loro: le note di F-23, F-28, F-35 e F-36 (nella corsa rossa la pagina
 non si apriva proprio, per F-24), il menu in orizzontale di G1-01, il nome del riquadro di F-26, le frasi degli errori di
 F-10 e la prova di F-33.
+
+**La seconda corsa rossa.** Stesso metodo, per le due revisioni e per i commit dopo l'unione. La prima volta è stata fermata
+dal limite di tempo: una mia prova, senza risposta, aspettava per sempre. Ora in quel caso cade. Ha anche mostrato che la prova
+di `networkPresent` mancava dal file: l'ho scritta, e senza `networkPresent` cade.
+
+- **Passa anche senza la correzione** `aSongOfTheListGoesBackToItsPlace`: con il lettore integrato il brano va già al posto
+  giusto. La correzione la provano quella col brano messo in coda a mano e quella con Soloist.
+- **Non viste cadere** le prove che controllano soltanto che un caso già giusto resti giusto: per esempio il messaggio di
+  un'aggiunta riuscita, o nessun «Esci» per chi non è dentro.
+- **Senza prova propria:** CB-5, gli avvisi in `MainActivity` (CB-4, CB-8), il collegamento di CA-2 in `MainViewModel` e
+  quello del menu della coda in `SquareApp`. Del menu sono provate la riga e la richiesta.
 
 **F-33.** La correzione era già nel ramo di partenza (`3386126f`). Controllato nel manifest unito e nelle risorse finali:
 debug e dev sono `dev.pampa.fluidify.e4` e le tre scorciatoie puntano lì; release è `dev.pampa.fluidify` e punta a sé
