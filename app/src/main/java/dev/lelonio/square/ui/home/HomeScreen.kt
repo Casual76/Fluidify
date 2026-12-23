@@ -1147,9 +1147,11 @@ internal fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidConte
     val cover by rememberSoftCover(item.artworkUrl)
     val place = remember { WordsPlace() }
     // Read as the words are drawn, which is after they are laid out: the first frame with the cover has its ink, and
-    // none of it is composed again for that.
-    val words = remember(cover) {
-        derivedStateOf { cover?.wordsAt(place.card, place.top, place.bottom) ?: CoverWords.Waiting }
+    // none of it is composed again for that. Of the cover this card is composed with, and not of the newest there is: a
+    // draw that comes between the two had the ink of a cover that was not under it yet.
+    val behind = cover
+    val words = remember(behind) {
+        derivedStateOf { behind?.wordsAt(place.card, place.top, place.bottom) ?: CoverWords.Waiting }
     }
     val air = 20.dp
     val edge = with(LocalDensity.current) { air.toPx() }
@@ -1173,7 +1175,7 @@ internal fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidConte
         // Really soft: read at 24 dp and enlarged fifteen times, as it was, it was no blur
         // but a small picture made large, with the drawing and even the name on it still
         // there behind the words.
-        when (val behind = cover) {
+        when (behind) {
             null -> Artwork(url = null, title = item.title, modifier = Modifier.matchParentSize(), corner = 0.dp)
             else -> Image(
                 bitmap = behind.image,

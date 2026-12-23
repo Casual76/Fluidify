@@ -242,6 +242,9 @@ class ReleaseCardTest {
         repeat(14) {
             Thread.sleep(20)
             shadowOf(Looper.getMainLooper()).idle()
+            // Between the cover that has come and the frame it is composed in: something else has the screen drawn.
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            seen += line(TITLE)
             compose.mainClock.advanceTimeByFrame()
             seen += line(TITLE)
         }
