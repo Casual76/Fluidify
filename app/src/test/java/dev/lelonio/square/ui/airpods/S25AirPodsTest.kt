@@ -227,7 +227,7 @@ class S25AirPodsTest {
                     word = dev.lelonio.square.ui.actionAccent(word = true)
                     shape = dev.lelonio.square.ui.actionAccent(word = false)
                     SetupButton(uiFixture().copy(availability = mapOf("setup.INFORMATION" to UiAvailability(true))),
-                        SetupAction.INFORMATION, R.string.airpods_feature_connect) {}
+                        SetupAction.INFORMATION, R.string.airpods_feature_connect, dispatch = {})
                 }
             }
         }

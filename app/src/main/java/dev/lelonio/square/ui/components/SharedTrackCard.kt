@@ -7,11 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,9 +22,18 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adamglin.PhosphorIcons
@@ -95,86 +103,144 @@ fun SharedTrackCard(
                 )
             }
 
-            Column(
+            CardLayout(
                 Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(R.string.shared_song),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.55f),
-                    letterSpacing = 1.6.sp,
-                )
-
-                Artwork(
-                    url = track?.artworkUrl,
-                    title = track?.name.orEmpty(),
-                    modifier = Modifier
-                        .padding(top = 18.dp)
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .softShadow(ContinuousCornerShape(22.dp), elevation = 24.dp, spot = 0.45f),
-                    corner = 22.dp,
-                )
-
-                Text(
-                    track?.name.orEmpty(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = dev.lelonio.square.ui.theme.Ink,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 22.dp),
-                )
-                Text(
-                    track?.artist.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.72f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                // The album, quietly. It is what tells two versions of the same
-                // song apart, which is exactly the doubt a link raises.
-                track?.album?.takeIf { it.isNotEmpty() && it != track.name }?.let { album ->
+                over = {
                     Text(
-                        album,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.45f),
+                        stringResource(R.string.shared_song),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.55f),
+                        letterSpacing = 1.6.sp,
+                        modifier = Modifier.padding(bottom = 18.dp),
+                    )
+                },
+                cover = {
+                    Artwork(
+                        url = track?.artworkUrl,
+                        title = track?.name.orEmpty(),
+                        modifier = Modifier
+                            .testTag("shared-cover")
+                            .softShadow(ContinuousCornerShape(22.dp), elevation = 24.dp, spot = 0.45f),
+                        corner = 22.dp,
+                    )
+                },
+                under = {
+                    Text(
+                        track?.name.orEmpty(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = dev.lelonio.square.ui.theme.Ink,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 22.dp),
+                    )
+                    Text(
+                        track?.artist.orEmpty(),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.72f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
-                }
-
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                    // The album, quietly. It is what tells two versions of the same
+                    // song apart, which is exactly the doubt a link raises.
+                    track?.album?.takeIf { it.isNotEmpty() && it != track.name }?.let { album ->
+                        Text(
+                            album,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.45f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                },
+                // One over the other: «Add to a playlist» does not fit in half a card in every language.
+                answers = {
                     CardButton(
                         label = stringResource(R.string.play),
                         icon = PhosphorIcons.Fill.Play,
                         filled = true,
                         onClick = onPlay,
-                        modifier = Modifier.weight(1f),
                     )
                     CardButton(
-                        label = stringResource(R.string.save),
+                        label = stringResource(R.string.add_to_playlist),
                         icon = PhosphorIcons.Regular.Plus,
                         filled = false,
                         onClick = onAddToPlaylist,
-                        modifier = Modifier.weight(1f),
                     )
-                }
-            }
+                },
+            )
         }
     }
 }
+
+/**
+ * The card, in whatever height the window has. The two answers are always there, whole: the cover is what gives
+ * way, down to [SmallestCover], and past that the cover and the words scroll above the answers (D-1). On a phone of
+ * 780 dp the second answer was not on the screen at all, and lying down or on a tablet neither was.
+ */
+@Composable
+private fun CardLayout(
+    modifier: Modifier,
+    over: @Composable () -> Unit,
+    cover: @Composable () -> Unit,
+    under: @Composable () -> Unit,
+    answers: @Composable () -> Unit,
+) = Layout(
+    content = {
+        Layout(
+            contents = listOf<@Composable () -> Unit>(
+                { Column(horizontalAlignment = Alignment.CenterHorizontally) { over() } },
+                cover,
+                { Column(horizontalAlignment = Alignment.CenterHorizontally) { under() } },
+            ),
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            measurePolicy = CoverGivesWay,
+        )
+        Column(Modifier.padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { answers() }
+    },
+    modifier = modifier,
+) { (face, buttons), constraints ->
+    val width = constraints.maxWidth
+    val below = buttons.measure(Constraints.fixedWidth(width))
+    val whole = face.maxIntrinsicHeight(width)
+    val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - below.height).coerceAtLeast(0) else whole
+    // The least height is how the face hears of the room it has: a scroll hands that on, and not the most.
+    val above = face.measure(Constraints(width, width, minOf(whole, room), room))
+    layout(width, above.height + below.height) {
+        above.place(0, 0)
+        below.place(0, above.height)
+    }
+}
+
+/** What is over the cover, the cover, and the words under it. As tall as it is given at least, by the cover. */
+private object CoverGivesWay : MultiContentMeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
+        val width = constraints.maxWidth
+        val (over, cover, under) = measurables.map { it.single() }
+        val words = Constraints(maxWidth = width)
+        val top = over.measure(words)
+        val bottom = under.measure(words)
+        val left = constraints.minHeight - top.height - bottom.height
+        val side = left.coerceIn(minOf(SmallestCover.roundToPx(), width), width)
+        val art = cover.measure(Constraints.fixed(side, side))
+        return layout(width, maxOf(constraints.minHeight, top.height + side + bottom.height)) {
+            top.place((width - top.width) / 2, 0)
+            art.place((width - side) / 2, top.height)
+            bottom.place((width - bottom.width) / 2, top.height + side)
+        }
+    }
+
+    /** With all the room there is the cover is as wide as the card. */
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<List<IntrinsicMeasurable>>, width: Int): Int =
+        measurables[0].single().maxIntrinsicHeight(width) + width + measurables[2].single().maxIntrinsicHeight(width)
+}
+
+private val SmallestCover = 96.dp
 
 /**
  * One of the two answers.

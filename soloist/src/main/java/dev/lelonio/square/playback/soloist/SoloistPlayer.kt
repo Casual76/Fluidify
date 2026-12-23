@@ -17,6 +17,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -294,6 +295,10 @@ class SoloistPlayer(
     // a choice, as the device's queue does.
     private val marks = java.util.IdentityHashMap<MediaItem, ManualRow>()
     private val gone = mutableListOf<GoneRow>()
+
+    /** Songs let go before the device had shown them, by their URI; see [comesBack]. */
+    private val unseen = mutableMapOf<String, Unseen>()
+    private class Unseen(val at: Long, val generation: Long, val over: QueueSnapshot?)
     private var reordered = false
 
     /** The items made here from a bare URI, with the extras they were given. They
@@ -874,7 +879,27 @@ class SoloistPlayer(
     /** [item] is not to come any more: its row on the device goes at the next check. */
     private fun forget(item: MediaItem) {
         val row = marks.remove(item) ?: return
-        gone += GoneRow(row.uid.takeUnless { row.state == ManualRow.State.SENT }, row.uri)
+        val sent = row.state == ManualRow.State.SENT
+        gone += GoneRow(row.uid.takeUnless { sent }, row.uri)
+        if (sent) unseen[row.uri] = Unseen(SystemClock.elapsedRealtime(), playGeneration, engine.writtenOver)
+    }
+
+    /**
+     * [item] is to come, new or put back. True when the device has it already.
+     *
+     * A song given to `add_to_queue` and let go before the device had shown it is known there by its URI alone. Its
+     * removal, still to be done, took away the one put back meanwhile, which was never heard; or was thought done, and
+     * the song was there twice (C-3). It is not to be done any more. With no queue written since, the row it was for
+     * is there or on its way, and is this one again; otherwise it went, and the song goes as a new one.
+     */
+    private fun comesBack(item: MediaItem): Boolean {
+        val was = unseen.remove(item.mediaId)
+        if (was != null) gone.indexOfLast { it.uid == null && it.uri == item.mediaId }.takeIf { it >= 0 }?.let(gone::removeAt)
+        val now = SystemClock.elapsedRealtime()
+        val there = was != null && was.generation == playGeneration && was.over === engine.writtenOver &&
+            now - was.at < UNSEEN_MS && queue.shownInApp && starting == null && !queue.hasPending
+        if (there) marks[item] = mark(item).copy(state = ManualRow.State.SENT, sentAt = now) else isNew(item)
+        return there
     }
 
     /** A song known only by its URI, with what the catalogue and Soloist say of it. */
@@ -942,6 +967,7 @@ class SoloistPlayer(
             }).also { marks[it] = user.row }
         }
         marks.keys.retainAll { item -> rows.any { it === item } }
+        users.forEach { unseen.remove(it.row.uri) }
         if (rows.size != local.size || rows.zip(local).any { (a, b) -> a !== b }) {
             queue.updateUsers(rows)
             completeNames()
@@ -2468,26 +2494,64 @@ class SoloistPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    /** Soloist can be told something now: its channel is up. */
+    val reachable: Boolean get() = engine.controlTicket() != null
+
+    /** Told how many of the songs being added were taken; see [enqueue]. */
+    private var counting: Added? = null
+
+    private class Added(val told: SettableFuture<Int>) {
+        /** Past this whoever asked has been told that the rest did not go: it must not go later. */
+        val by = SystemClock.elapsedRealtime() + ADD_ANSWER_MS
+        val open get() = SystemClock.elapsedRealtime() < by
+    }
+
+    /**
+     * Adds [mediaItems] and says how many were taken: at once when the list is the app's, and otherwise as many
+     * as Soloist's channel was given. The rows are no proof: of its own list Soloist tells the first ten, and an
+     * album of fourteen that had all gone was called a failure (CB-3).
+     */
+    fun enqueue(mediaItems: List<MediaItem>, index: Int = mediaItemCount): ListenableFuture<Int> {
+        val added = Added(SettableFuture.create())
+        counting = added
+        try {
+            addMediaItems(index, mediaItems)
+        } finally {
+            // The command was not available: none was taken.
+            if (counting === added) added.told.set(0)
+            counting = null
+        }
+        return added.told
+    }
+
     override fun handleAddMediaItems(index: Int, mediaItems: MutableList<MediaItem>): ListenableFuture<*> {
         val ticket = engine.controlTicket()
+        val count = counting
+        counting = null
         if (ticket == null && !queue.shownInApp) {
             // Soloist's own list shows a song added when Soloist says so. Whoever adds one is told that it was
             // not after EDIT_WAIT_MS, and adds it again: past that this one is let go, or it was there twice (A-10).
             val songs = mediaItems.toMutableList()
             val by = SystemClock.elapsedRealtime() + EDIT_WAIT_MS
             whenBack += {
-                if (engine.controlTicket() != null && SystemClock.elapsedRealtime() < by) handleAddMediaItems(index, songs)
+                if (engine.controlTicket() != null && SystemClock.elapsedRealtime() < by) {
+                    counting = count
+                    handleAddMediaItems(index, songs)
+                } else count?.told?.set(0)
                 invalidateState()
             }
             return Futures.immediateVoidFuture()
         }
         val before = queue.Kept()
-        val songs = mediaItems.map { occurrence(manualItem(it)) }.onEach(::isNew)
+        val songs = mediaItems.map { occurrence(manualItem(it)) }
+        // One that is there is not sent again: the next check finds it.
+        if (songs.map(::comesBack).any { it }) unsettled = true
         val edits = queue.add(index, songs)
-        if (ticket != null) edited(before, edits, ticket, added = songs)
+        if (ticket != null) edited(before, edits, ticket, added = songs, count = count)
         else {
             // The list is the app's: the song is in it at once, and goes wherever the list goes, to librespot too.
             // Soloist is told of it when the channel is back, unless another list has been chosen meanwhile.
+            count?.told?.set(songs.size)
             changed = true
             val generation = playGeneration
             whenBack += {
@@ -2536,16 +2600,30 @@ class SoloistPlayer(
 
     private fun edited(before: SoloistQueue<MediaItem>.Kept, edits: List<SoloistCommand>, ticket: Long,
                        moved: List<MediaItem> = emptyList(), added: List<MediaItem> = emptyList(),
-                       removed: List<MediaItem> = emptyList(), remade: Boolean = false) {
+                       removed: List<MediaItem> = emptyList(), remade: Boolean = false, count: Added? = null) {
         // Whatever the moment: the next check tells the device.
         removed.forEach(::forget)
         if (queue.shown().size == 0) {
+            count?.told?.set(0)
             clearSelection()
             return
         }
-        if (!queue.shownInApp) return send(edits, ticket)
+        if (!queue.shownInApp) {
+            if (count == null) return send(edits, ticket)
+            val generation = playGeneration
+            commands.trySend {
+                count.told.set(edits.takeWhile { count.open && playGeneration == generation &&
+                    runCatching { run(it, ticket) }.getOrDefault(false) }.size)
+            }
+            return
+        }
+        // From here the list is the app's, and holds them already; only a real context can still refuse, below.
+        fun held() { count?.told?.set(added.size) }
         // Held until play, or on its way: the whole list, or the first check, carries it.
-        if (edits.any { it is SoloistCommand.Play }) return send(edits, ticket)
+        if (edits.any { it is SoloistCommand.Play }) {
+            held()
+            return send(edits, ticket)
+        }
         starting?.let { start ->
             start.queueChanged = true
             if (start.item != null && queue.appItem !== start.item &&
@@ -2557,11 +2635,12 @@ class SoloistPlayer(
                 position = still(0L)
             }
         }
-        if (queue.hasPending || starting != null) return
+        if (queue.hasPending || starting != null) return held()
         verified = false
         changed = true
         if (managed || remade || removed.isNotEmpty() || unsettled && added.isNotEmpty()) {
             unsettled = true
+            held()
             check()
             return
         }
@@ -2577,10 +2656,17 @@ class SoloistPlayer(
             if (added.isEmpty()) queue.undo(before, unsent) else queue.withdraw(unsent)
             invalidateState()
         }
-        if (edits.size < rows.size) return undo(rows)
+        if (edits.size < rows.size) {
+            count?.told?.set(0)
+            return undo(rows)
+        }
         commands.trySend {
-            if (playGeneration != generation) return@trySend
-            val sent = edits.takeWhile { runCatching { run(it, ticket) }.getOrDefault(false) }.size
+            if (playGeneration != generation) {
+                count?.told?.set(0)
+                return@trySend
+            }
+            val sent = edits.takeWhile { count?.open != false && runCatching { run(it, ticket) }.getOrDefault(false) }.size
+            count?.told?.set(sent)
             main.launch {
                 if (added.isNotEmpty()) rows.take(sent).forEach { item ->
                     marks[item] = mark(item).copy(state = ManualRow.State.SENT, sentAt = SystemClock.elapsedRealtime())
@@ -2824,6 +2910,12 @@ class SoloistPlayer(
 
         /** The list is that context in its own order (`EXTRA_CONTEXT_ORDERED` of :core, same value). */
         const val APP_CONTEXT_ORDERED_EXTRA = "dev.lelonio.square.CONTEXT_ORDERED"
+
+        /** How long the songs of an [enqueue] have to leave: whoever asked is waiting to say how it went. */
+        const val ADD_ANSWER_MS = 5_000L
+
+        /** How long a song let go unseen may still turn up on the device; «Undo» is offered for five seconds. */
+        private const val UNSEEN_MS = 15_000L
 
         private const val APP_CONTEXT_LABEL_EXTRA = "dev.lelonio.square.CONTEXT_LABEL"
 

@@ -227,4 +227,32 @@ class WatchPlaybackServiceTest {
         assertEquals("b", song())
         assertEquals("the same service", 2, services.size)
     }
+
+    /**
+     * Whether there is a network is the watch's own route, and not Android's active network: over a Wi-Fi the watch
+     * has asked for that one can be missing. A song that will not come is left for the next only with a network:
+     * without one it is no song's fault, and the list is not run through in silence.
+     */
+    @Test fun aSongThatWillNotLoadIsLeftForTheNextOverAWifiOfTheWatchsOwn() {
+        val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val wifi = connectivity.allNetworks.first()
+        val itCarries = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
+            shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            shadowOf(it).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+        shadowOf(connectivity).setActiveNetworkInfo(null)
+        assertEquals(null, connectivity.activeNetwork)
+        playTheList(at = "b")
+        assertEquals(Route.NONE, app.standalone.network.route.value)
+        fun doesNotCome() = listOf("loading", "unavailable").forEach { NativeBridgeShadow.events!!.onEvent(it, "spotify:track:b", 0L) }
+        repeat(2) { doesNotCome(); settle() }
+        assertEquals("nobody to have it from", "b", song())
+
+        shadowOf(connectivity).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(wifi, itCarries) }
+        assertEquals(Route.WIFI, app.standalone.network.route.value)
+        assertEquals("Android still has none of its own", null, connectivity.activeNetwork)
+        doesNotCome()
+        settle()
+        assertEquals("the next one", "c", song())
+    }
 }

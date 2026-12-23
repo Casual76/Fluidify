@@ -76,7 +76,7 @@ class C14LibraryDuplicatesTest {
                 LibraryScreen(
                     MainViewModel.UiState.Ready("Synthetic", listOf(twice, other, twice)),
                     PaddingValues(top = 24.dp, bottom = 80.dp), rememberGlassBackdrop(),
-                    onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                    onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                     playlistOrder = emptyList(),
                     artists = listOf(artist, artist),
                     albums = listOf(album, album),

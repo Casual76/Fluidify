@@ -10,6 +10,18 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** How a request ended, for whoever still has to say something of it. */
+internal enum class I06Outcome {
+    /** It ran, or its failure has been said. */
+    DONE,
+    /** It never ran, and nobody has been told: the app went behind another one, or the account changed. */
+    UNSENT,
+    /** It was cut while it ran. */
+    STOPPED,
+    /** Another selection took its place. */
+    SUPERSEDED,
+}
+
 /** Main-thread ingress. A new selection supersedes pending work; additions after it stay FIFO. */
 internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
     private val scope: CoroutineScope,
@@ -18,7 +30,7 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
     private val connectionTimeoutMs: Long = 4_000L,
 ) {
     private class Request<O, C>(val owner: O, val lifetime: Long, val selection: Long,
-        val onFinished: () -> Unit, val apply: suspend (C, () -> Boolean) -> Unit)
+        val onFinished: (I06Outcome) -> Unit, val apply: suspend (C, () -> Boolean) -> Unit)
     private val pending = ArrayDeque<Request<Owner, Controller>>()
     private var ready = CompletableDeferred<Controller?>()
     private var active = true // onCreate intents may precede onStart; execution still waits for connect.
@@ -45,10 +57,10 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
         worker = null
     }
 
-    fun submit(owner: Owner, replacesQueue: Boolean = false, onFinished: () -> Unit = {},
+    fun submit(owner: Owner, replacesQueue: Boolean = false, onFinished: (I06Outcome) -> Unit = {},
         apply: suspend (Controller, () -> Boolean) -> Unit) {
         if (!active || !isOwnerCurrent(owner)) {
-            onFinished()
+            onFinished(I06Outcome.UNSENT)
             return
         }
         if (replacesQueue) {
@@ -62,8 +74,11 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
     }
 
     private fun discardPending() {
-        while (pending.isNotEmpty()) pending.removeFirst().onFinished()
+        while (pending.isNotEmpty()) pending.removeFirst().let { it.onFinished(outcome(it, I06Outcome.UNSENT)) }
     }
+
+    private fun outcome(request: Request<Owner, Controller>, reached: I06Outcome) =
+        if (request.selection != selection) I06Outcome.SUPERSEDED else reached
 
     private fun drain() {
         if (worker != null) return
@@ -75,20 +90,30 @@ internal class I06PlaybackIntents<Owner : Any, Controller : Any>(
                         active && request.lifetime == lifetime && request.selection == selection &&
                             isOwnerCurrent(request.owner)
                     }
+                    var reached = I06Outcome.UNSENT
+                    fun failed(failure: Throwable) {
+                        if (!current()) return
+                        onFailure(failure)
+                        reached = I06Outcome.DONE
+                    }
                     try {
                         val controller = withTimeoutOrNull(connectionTimeoutMs) { ready.await() }
                         if (!current()) continue
-                        if (controller == null) onFailure(IllegalStateException("Playback connection unavailable"))
-                        else request.apply(controller, current)
+                        if (controller == null) failed(IllegalStateException("Playback connection unavailable"))
+                        else {
+                            reached = I06Outcome.STOPPED
+                            request.apply(controller, current)
+                            reached = I06Outcome.DONE
+                        }
                     } catch (cancelled: CancellationException) {
                         currentCoroutineContext().ensureActive()
                         if (!active || request.lifetime != lifetime) throw cancelled
                         // An account/selection revocation is not a request to replay on the next owner.
-                        if (current()) onFailure(cancelled)
+                        failed(cancelled)
                     } catch (failure: Exception) {
-                        if (current()) onFailure(failure)
+                        failed(failure)
                     } finally {
-                        request.onFinished()
+                        request.onFinished(outcome(request, reached))
                     }
                 }
             } finally {

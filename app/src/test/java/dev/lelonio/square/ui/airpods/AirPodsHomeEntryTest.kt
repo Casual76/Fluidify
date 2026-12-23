@@ -46,7 +46,7 @@ class AirPodsHomeEntryTest {
                     Box(Modifier.requiredSize(w.dp,h.dp).testTag("home-fixture")) {
                         HomeScreen(state=MainViewModel.UiState.Ready("Fixture",emptyList()),
                             contentPadding=PaddingValues(0.dp),ground=ground,
-                            onLogIn={},onRetry={},onLogOut={},onOpenPlaylist={},playlistOrder=emptyList(),
+                            onLogIn={},onRetry={},onOpenPlaylist={},playlistOrder=emptyList(),
                             recent=emptyList(),onPlayRecent={_,_->},onPlayFeed={_,_,_->},
                             feed=MainViewModel.FeedState(newReleases=List(8) {
                                 dev.lelonio.square.data.SearchItem("fixture:album:$it","Album $it","Fixture",null)
@@ -159,7 +159,7 @@ class AirPodsHomeEntryTest {
             SquareTheme(darkTheme=false,amoled=false,systemBars=false) {
                 HomeScreen(state=MainViewModel.UiState.LoggedOut,
                     contentPadding=PaddingValues(0.dp),ground=ground,
-                    onLogIn={},onRetry={},onLogOut={},onOpenPlaylist={},playlistOrder=emptyList(),
+                    onLogIn={},onRetry={},onOpenPlaylist={},playlistOrder=emptyList(),
                     recent=emptyList(),onPlayRecent={_,_->},onPlayFeed={_,_,_->},
                     feed=MainViewModel.FeedState(),onOpenItem={},onOpenSettings={opened++},
                     airPods=AirPodsUiBinding(uiFixture().copy(productGatePassed=false),{},{}))

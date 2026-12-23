@@ -163,24 +163,23 @@ class Gateway(private val keys: PathfinderKeys) {
      * "Artists" chip reads them from the library. Null when the gateway will
      * not answer, and the caller goes to the Web API then. Square `314ec10a`.
      */
-    suspend fun followedArtists(): List<SearchItem>? =
-        libraryPages("Artists", GatewayLibrary::parseArtists)
+    suspend fun followedArtists(most: Int = LIBRARY_MAX, cut: () -> Unit = {}): List<SearchItem>? =
+        libraryPages("Artists", most, cut, GatewayLibrary::parseArtists)
 
     /** The albums the account has saved, all of them; the same way as [followedArtists]. */
-    suspend fun savedAlbums(): List<CatalogPlaylist>? =
-        libraryPages("Albums", GatewayLibrary::parseAlbums)
+    suspend fun savedAlbums(most: Int = LIBRARY_MAX, cut: () -> Unit = {}): List<CatalogPlaylist>? =
+        libraryPages("Albums", most, cut, GatewayLibrary::parseAlbums)
 
     private suspend fun <T : Any> libraryPages(
         filter: String,
+        most: Int,
+        cut: () -> Unit,
         parse: (String) -> GatewayLibrary.Page<T>?,
     ): List<T>? {
         if (SpotifyNetworkPolicy.manual.value) return null
         keys.refresh()
-        val gathered = mutableListOf<T>()
-        var offset = 0
-        while (true) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val raw = runCatching {
+        return gatherLibrary(LIBRARY_PAGE, most, cut) { offset ->
+            runCatching {
                 query(
                     operation = "libraryV3",
                     hash = keys.libraryContents,
@@ -194,13 +193,8 @@ class Gateway(private val keys: PathfinderKeys) {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     android.util.Log.i(TAG, "library $filter unavailable: ${it.message}")
                 }
-                .getOrNull() ?: return null
-            val page = parse(raw) ?: return null
-            gathered += page.items
-            offset += LIBRARY_PAGE
-            if (page.rows == 0 || offset >= page.total || offset >= LIBRARY_MAX) break
+                .getOrNull()?.let(parse)
         }
-        return gathered
     }
 
     /**
@@ -455,5 +449,30 @@ class Gateway(private val keys: PathfinderKeys) {
         /** Rows of a browse page, and cards of each, as the web player asks. */
         const val BROWSE_SECTIONS = 10
         const val BROWSE_ITEMS = 10
+    }
+}
+
+/**
+ * The library, [size] rows at a time and no more than [most]: null when a page of it is missing, since half of a
+ * library is not the library. [cut] hears that it was not the first: Spotify does answer, and lost one on the way.
+ */
+internal suspend fun <T : Any> gatherLibrary(
+    size: Int,
+    most: Int,
+    cut: () -> Unit = {},
+    read: suspend (offset: Int) -> GatewayLibrary.Page<T>?,
+): List<T>? {
+    val gathered = mutableListOf<T>()
+    var offset = 0
+    while (true) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        val page = read(offset)
+        if (page == null) {
+            if (offset > 0) cut()
+            return null
+        }
+        gathered += page.items
+        offset += size
+        if (page.rows == 0 || offset >= page.total || offset >= most) return gathered
     }
 }

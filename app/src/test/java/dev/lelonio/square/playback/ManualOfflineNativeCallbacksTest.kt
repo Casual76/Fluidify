@@ -20,8 +20,8 @@ class ManualOfflineNativeCallbacksTest {
         SpotifyNetworkPolicy.setManual(false)
         val queue = PlayQueue()
         val p = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {}, loadQueueCommand = { _, _, _, _, _, _, _ -> },
+            fadeOutThen = { it() }, fadeIn = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> },
             refreshRemoteState = {})
         p.shutdownEngineOnRelease = false
         var sessions = 0; p.onSession = { sessions++ }

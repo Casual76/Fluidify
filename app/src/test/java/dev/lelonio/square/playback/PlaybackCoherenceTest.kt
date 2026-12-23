@@ -27,6 +27,7 @@ import dev.lelonio.square.ui.player.QueueList
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.After
 import org.junit.Assert.*
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,21 +48,23 @@ class PlaybackCoherenceTest {
     private val tracks = (0 until 500).map {
         CatalogTrack("spotify:track:$it", "Song $it", "Artist", durationMs = 180_000)
     }
-    private data class Producer(val player: LibrespotPlayer, val queue: PlayQueue, val loads: MutableList<Pair<Int, Int>>, val active: MutableList<Boolean>)
+    private data class Producer(val player: LibrespotPlayer, val queue: PlayQueue, val loads: MutableList<Pair<Int, Int>>,
+        /** What the engine was told, in order: the tap itself, and not the confirmation the test gives after it. */
+        val transport: MutableList<String>)
 
     private fun producer(items: List<CatalogTrack> = tracks.take(5), index: Int = 1): Producer {
         val q = PlayQueue()
         val loads = mutableListOf<Pair<Int, Int>>()
-        val active = mutableListOf<Boolean>()
+        val transport = mutableListOf<String>()
         val p = LibrespotPlayer(context, Looper.getMainLooper(), q,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = { active += it }, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, i, _, pos, _, _, _ -> loads += i to pos },
+            playCommand = { transport += "play" }, pauseCommand = { transport += "pause" },
             refreshRemoteState = {}, airPodsPauseCommand = {}, airPodsPlayCommand = {})
         p.shutdownEngineOnRelease = false
         players += p
         restore(p, SavedPlayback(items, index = index, positionMs = 12_345))
-        return Producer(p, q, loads, active)
+        return Producer(p, q, loads, transport)
     }
 
     private fun restore(p: LibrespotPlayer, state: SavedPlayback) {
@@ -95,7 +98,7 @@ class PlaybackCoherenceTest {
                         contentPadding = PaddingValues(0.dp), nowPlayingUri = tracks[1].uri,
                         onBack = {}, onPlay = actions::select, onPlayPrimary = actions::primary,
                         onEnqueue = {}, shuffleOn = false, onToggleShuffle = {}, playingThis = current,
-                        onAddToPlaylist = {}, onTrackMenu = {})
+                        onAddToPlaylist = {})
                 }
             }
         }
@@ -118,21 +121,21 @@ class PlaybackCoherenceTest {
         p.player.onEvent("playing", tracks[1].uri, 12_345)
         shadowOf(Looper.getMainLooper()).idle()
         playlist(p, current = true)
-        p.active.clear()
+        p.transport.clear()
         compose.onAllNodesWithText(context.getString(R.string.pause)).onFirst().performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle {
-            assertEquals(false, p.active.last())
+            assertEquals("the tap reached the engine", listOf("pause"), p.transport)
             p.player.onEvent("paused", tracks[1].uri, 12_345)
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(p.player.playWhenReady)
             assertEquals(1, p.queue.currentIndex)
             assertEquals(12_345L, p.player.currentPosition)
         }
-        p.active.clear()
+        p.transport.clear()
         // JNI is replaced, so confirmations above and below enter the real native-event parser.
         compose.onAllNodesWithText(context.getString(R.string.pause)).onFirst().performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle {
-            assertEquals(true, p.active.last())
+            assertEquals(listOf("play"), p.transport)
             p.player.onEvent("playing", tracks[1].uri, 12_345)
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(p.player.playWhenReady); assertEquals(1, p.queue.currentIndex)
@@ -200,6 +203,122 @@ class PlaybackCoherenceTest {
             assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
             assertEquals(1, video.mediaItemCount)
         }
+    }
+
+    /**
+     * F-9: holding a song of the queue opens the menu it has everywhere else, on the album and the artist the queue
+     * knows. «Play» goes to that row: from a list it starts a list of its own, and here it would have thrown away
+     * the queue it was pressed in.
+     */
+    @Test fun aSongOfTheQueueHasTheMenuOfEveryListAndPlayGoesToItsRow() {
+        val p = producer()
+        p.player.restore(tracks.take(5).map { PlayQueue.Track(it.uri, it.name, it.artist, artistUri = "spotify:artist:a",
+            albumUri = "spotify:album:r", durationMs = it.durationMs, artworkUri = null) }, null, 1, 12_345, 0, null, false, "")
+        shadowOf(Looper.getMainLooper()).idle()
+        val opened = mutableListOf<String>()
+        var gone = 0
+        var asked = 0
+        p.transport.clear()
+        fun menu(asked: dev.lelonio.square.ui.TrackMenuRequest) = dev.lelonio.square.ui.components.trackContextActions(
+            track = asked.track, word = { id, name -> if (name == null) context.getString(id) else context.getString(id, name) },
+            kept = false, onPlay = asked.playHere ?: { fail("a list of one song in place of the queue") },
+            onQueue = {}, onAddToPlaylist = {}, onOpen = { opened += it.uri }, onFindAlbum = { opened += "looked up" },
+            onDownload = {}, onShare = {}, onCopyLink = {})
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                val modal = rememberFluidGlassModalHostState()
+                val displayed = rememberDisplayedPlaybackQueue(p.player)
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides modal,
+                    LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
+                    dev.lelonio.square.ui.player.LocalQueueActions provides { entry ->
+                        asked++
+                        menu(dev.lelonio.square.ui.queueMenuRequest(displayed, entry) { gone++ })
+                    }) {
+                    androidx.compose.foundation.layout.Box {
+                        QueueList(displayed.entries, displayed::select, { displayed.remove(it) }, displayed::move)
+                        FluidGlassModalHost(modal, backdrop)
+                    }
+                }
+            }
+        }
+        compose.runOnIdle { assertEquals("a menu nobody has opened (D-12)", 0, asked) }
+        compose.onNodeWithText("Song 3").performTouchInput { longClick() }
+        compose.onNodeWithText(context.getString(R.string.go_to_album)).performClick()
+        compose.runOnIdle { assertEquals(listOf("spotify:album:r"), opened) }
+        compose.onNodeWithText("Song 3").performTouchInput { longClick() }
+        compose.onNodeWithText(context.getString(R.string.play)).performClick()
+        compose.runOnIdle {
+            assertEquals(3, p.queue.currentIndex)
+            assertEquals("the queue is the one it was", tracks.take(5).map { it.uri }, p.queue.items.map { it.uri })
+            // It was paused: the same word starts the music in every other list (D-2).
+            assertTrue("«Play» left it silent", p.player.playWhenReady)
+            assertEquals(3, p.loads.last().first)
+            assertEquals(0, gone)
+        }
+    }
+
+    /** C-5: the menu open, and the queue under it goes on, is put in another order, or loses the song. */
+    @Test fun playFindsTheSongInTheQueueAsItIsNow() {
+        val twice = listOf(tracks[0], tracks[1], tracks[2], tracks[3], tracks[2], tracks[5])
+        fun queue(): Pair<Producer, DisplayedPlaybackQueue> {
+            val p = producer(twice, index = 0)
+            return p to DisplayedPlaybackQueue(p.player, videoOwner = null)
+        }
+        fun settle() = shadowOf(Looper.getMainLooper()).idle()
+
+        // Of two copies the one that was held, and it plays.
+        queue().let { (p, menu) ->
+            assertTrue(menu.play(menu.entries[4])); settle()
+            assertEquals(4, p.queue.currentIndex)
+            assertTrue(p.player.playWhenReady)
+        }
+        // The song in front has ended meanwhile: the rows are where they were.
+        queue().let { (p, menu) ->
+            p.player.seekTo(1, 0L); settle()
+            assertFalse(menu.isCurrent())
+            assertTrue(menu.play(menu.entries[4])); settle()
+            assertEquals(4, p.queue.currentIndex)
+            assertTrue(p.player.playWhenReady)
+        }
+        // Moved: the song, and not whatever has its place now.
+        queue().let { (p, menu) ->
+            p.player.moveMediaItem(3, 1); settle()
+            assertTrue(menu.play(menu.entries[3])); settle()
+            assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Moved, and there are two of it: not a guess.
+        queue().let { (p, menu) ->
+            p.player.moveMediaItem(1, 5); settle()
+            assertFalse(menu.play(menu.entries[2])); settle()
+            assertEquals(tracks[0].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Gone from it: it is said, and nothing is played in its place.
+        queue().let { (p, menu) ->
+            var gone = 0
+            val asked = dev.lelonio.square.ui.queueMenuRequest(menu, menu.entries[5]) { gone++ }
+            p.player.removeMediaItem(5); settle()
+            asked.playHere!!(); settle()
+            assertEquals("silence, and not a word", 1, gone)
+            assertEquals(0, p.queue.currentIndex)
+            assertFalse(p.player.playWhenReady)
+        }
+        // Another account's queue is not touched.
+        val p = producer(twice, index = 0)
+        var epoch = 7L
+        val menu = DisplayedPlaybackQueue(p.player, videoOwner = null, epoch = 7L, currentEpoch = { epoch })
+        epoch = 8L
+        assertFalse(menu.play(menu.entries[3]))
+        assertEquals(0, p.queue.currentIndex)
+    }
+
+    /** With no connection «Play» on a song that is not here says why; the one in front is being heard, and is not «not here». */
+    @Test fun theSongInFrontIsNeverCalledNotDownloaded() {
+        val p = producer()
+        val displayed = DisplayedPlaybackQueue(p.player, videoOwner = null)
+        assertEquals(listOf(true, false, false, false),
+            displayed.entries.map { dev.lelonio.square.ui.queueMenuRequest(displayed, it) {}.let { asked ->
+                asked.playable(offline = true, downloaded = false) } })
     }
 
     @Test fun videoQueueRemovalChangesSpotifyAndRefreshesTheDisplayedRows() {
@@ -338,6 +457,63 @@ class PlaybackCoherenceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
         assertEquals(3, p.queue.currentIndex)
+    }
+
+    /** F-15: a song swiped out of the queue goes back where it was, though the queue has moved meanwhile. */
+    @Test fun aSongTakenOutGoesBackWhereItWas() {
+        val p = producer()
+        val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(3))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Song 3", removed.title)
+        assertEquals(listOf(0, 1, 2, 4).map { tracks[it].uri }, p.queue.items.map { it.uri })
+        DisplayedPlaybackQueue(p.player).move(3, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(QueuePutBack.IN_PLACE, runBlocking { removed.putBack() })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("before the song it stood before", listOf(0, 1, 3, 4, 2).map { tracks[it].uri }, p.queue.items.map { it.uri })
+    }
+
+    /** Soloist reconnecting takes nothing out: it is refused here, and the app says so instead of nothing. */
+    @Test fun aQueueThatCannotBeEditedNowAnswersThatNothingWasTakenOut() {
+        val p = producer()
+        var refuses = true
+        fun displayed() = DisplayedPlaybackQueue(p.player, refusesEdits = { refuses })
+        assertNull(displayed().remove(3))
+        displayed().move(3, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals((0..4).map { tracks[it].uri }, p.queue.items.map { it.uri })
+        refuses = false
+        assertNotNull(displayed().remove(3))
+    }
+
+    /** One queued by hand asks to play next: put back, it must not jump the others. */
+    @Test fun aSongQueuedByHandGoesBackToItsOwnPlace() {
+        val p = producer(tracks.take(3), index = 0)
+        listOf(10, 11, 12).forEach {
+            p.player.addMediaItem(tracks[it].toQueueItem(playNext = true))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val queued = p.queue.items.map { it.uri }
+        val at = queued.indexOf(tracks[10].uri)
+        val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(at))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(QueuePutBack.IN_PLACE, runBlocking { removed.putBack() })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(queued, p.queue.items.map { it.uri })
+    }
+
+    @Test fun aSongIsNotPutBackIntoAnotherQueueOrAnotherAccount() {
+        val p = producer()
+        val removed = checkNotNull(DisplayedPlaybackQueue(p.player).remove(3))
+        restore(p.player, SavedPlayback(tracks.drop(100).take(5), index = 1, positionMs = 0))
+        assertEquals(QueuePutBack.GONE, runBlocking { removed.putBack() })
+        assertEquals(5, p.queue.items.size)
+
+        var epoch = 7L
+        val again = checkNotNull(DisplayedPlaybackQueue(p.player, null, epoch, { epoch }, { null }).remove(3))
+        epoch = 8L
+        assertEquals(QueuePutBack.GONE, runBlocking { again.putBack() })
+        assertEquals(4, p.queue.items.size)
     }
 
     /**

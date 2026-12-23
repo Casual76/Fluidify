@@ -146,12 +146,14 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
         val enabled = parentEnabled && state.allowed("local.$toggle") && (!childInactive || revokeConsent)
         val reason = state.availability["local.$toggle"]?.reason
             ?: parentReason?.takeUnless { parentEnabled }?.let { stringResource(it) }
-            ?: if (childInactive || (masterOff && toggle == LocalToggle.AUTOMATIONS))
-                stringResource(R.string.airpods_reason_automations_off) else null
+            ?: if (childInactive) stringResource(R.string.airpods_reason_automations_off) else null
         FluidToggleRow(stringResource(toggleLabels.getValue(toggle)), saved,
             { dispatch(AirPodsUiAction.Toggle(toggle, it)) }, enabled = enabled,
             subtitle = if (toggle == LocalToggle.OTHER_APPS) listOfNotNull(
                 stringResource(R.string.airpods_ui_other_apps_consent), reason).joinToString("\n")
+            // The switch itself said «turn on automations first», that is, itself: it says what it is for (F-25).
+            else if (toggle == LocalToggle.AUTOMATIONS) listOfNotNull(
+                stringResource(R.string.airpods_automations_what), reason).joinToString("\n")
             else reason.orEmpty())
     }
 }

@@ -53,8 +53,6 @@ data class PlaybackState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     /** Tempo, 1.0 being the track as recorded. */
     val speed: Float = 1f,
-    /** Pitch, independent of [speed]. */
-    val pitch: Float = 1f,
     /**
      * Where this queue came from, ready to read: "Playlist · Estate 2025".
      *
@@ -322,7 +320,6 @@ fun rememberPlaybackState(
                 shuffleEnabled = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode,
                 speed = player.playbackParameters.speed,
-                pitch = player.playbackParameters.pitch,
                 source = metadata.extras?.getString(EXTRA_CONTEXT_LABEL).orEmpty(),
                 artistUri = credit.uri,
                 artists = credit.artists,

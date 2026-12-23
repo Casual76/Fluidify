@@ -42,18 +42,8 @@ import dev.lelonio.square.BuildConfig
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.wear.WatchUpdateCoordinator.State
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * A request, from outside the settings (the watch-update notification), to open them on the Watch
- * page.
- *
- * A flag the settings screen takes and clears, not an argument threaded through the activity and
- * the navigation: the screen may not exist yet when the notification is tapped (it is composed once
- * the route is reached), and a flag set before then is still there when it is.
- */
+/** The watch's notifications, and their tap: the settings on the Watch page. */
 internal object WatchPageRequest {
     /**
      * The intent action that asks the main activity to open the settings on the Watch page.
@@ -63,16 +53,7 @@ internal object WatchPageRequest {
      */
     const val ACTION = "dev.pampa.fluidify.WATCH_UPDATES"
 
-    private val _pending = MutableStateFlow(false)
-    val pending: StateFlow<Boolean> = _pending.asStateFlow()
-
-    fun request() {
-        _pending.value = true
-    }
-
-    fun consume() {
-        _pending.value = false
-    }
+    fun request() = SettingsPageRequest.request(SettingsPage.Watch)
 }
 
 /**
@@ -427,6 +408,7 @@ private fun WatchDownloadsRows(app: SquareApplication, watchKnown: Boolean) {
             scope.launch { remote.request(DownloadRequest(qualityKbps = kbps), access) }
         }
     }
+    SectionNote(stringResource(R.string.download_quality_next))
     FluidListDivider()
     FluidToggleRow(
         title = stringResource(R.string.watch_transfer_bluetooth),

@@ -60,6 +60,10 @@ internal class PlaylistEntries {
     val activeState: MutableStateFlow<PlaylistState> get() = selected?.state ?: empty
     val activeId: String? get() = selected?.id
 
+    /** Every page of [uri] there is, the ones under another page too. */
+    @Synchronized fun showing(uri: String): List<MutableStateFlow<PlaylistState>> =
+        entries.values.map { it.state }.filter { it.value.uri == uri }
+
     @Synchronized fun entry(id: String, descriptor: CatalogPlaylist): Entry =
         entries.getOrPut(id) { Entry(id, descriptor) }
 

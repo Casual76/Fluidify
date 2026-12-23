@@ -255,16 +255,16 @@ object SoloistPage {
 
 /**
  * The player's quality badge while Soloist plays (Square d04a8883 had «FLAC»
- * and «OGG» in its player). Lossless says so («FLAC 24/44.1»), and whether it
- * reaches the DAC untouched; anything else is just «Soloist», which is also
- * why the effects are gone.
+ * and «OGG» in its player). Lossless says so («FLAC 24/44.1»); anything else is
+ * just «Soloist», which is also why the effects are gone. Not whether it reaches
+ * the DAC untouched: Android does not open Soloist's output that way, and the
+ * settings say so and why (F-5).
  */
 data class SoloistBadge(
     val lossless: Boolean,
     /** 16 or 24 when the lattice test proved it, else null. */
     val bits: Int?,
     val rateHz: Int,
-    val bitPerfect: Boolean,
 )
 
 object SoloistBadges {
@@ -272,12 +272,8 @@ object SoloistBadges {
     fun lossless(status: SoloistStatus, audio: SoloistAudioState): Boolean =
         status.codec?.contains("flac", ignoreCase = true) == true || audio.lattice != null
 
-    /**
-     * Null while nothing plays through Soloist. Bit-perfect only when the
-     * stream is lossless, proven so by the lattice test, untouched by the
-     * normalisation ([normalize]) and opened bit-perfect on the DAC.
-     */
-    fun of(status: SoloistStatus, audio: SoloistAudioState, front: Boolean, normalize: Boolean): SoloistBadge? {
+    /** Null while nothing plays through Soloist. */
+    fun of(status: SoloistStatus, audio: SoloistAudioState, front: Boolean): SoloistBadge? {
         if (!front || !status.running) return null
         val lossless = lossless(status, audio)
         val bits = when (audio.lattice) {
@@ -285,8 +281,7 @@ object SoloistBadges {
             "16-bit" -> 16
             else -> null
         }
-        val bitPerfect = lossless && audio.bitPerfect && !normalize && audio.lattice != null
-        return SoloistBadge(lossless = lossless, bits = bits.takeIf { lossless }, rateHz = audio.rate, bitPerfect = bitPerfect)
+        return SoloistBadge(lossless = lossless, bits = bits.takeIf { lossless }, rateHz = audio.rate)
     }
 
     /**

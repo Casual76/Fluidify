@@ -182,11 +182,10 @@ class SoloistScreensTest {
     // ------------------------------------------------------------------ badge
 
     @Test
-    fun `the badge says FLAC with bits and rate, and bit-perfect`() {
-        val badge = SoloistBadges.of(playing, float.copy(bitPerfect = true), front = true, normalize = false)!!
+    fun `the badge says FLAC with bits and rate`() {
+        val badge = SoloistBadges.of(playing, float, front = true)!!
         assertTrue(badge.lossless)
         assertEquals(24, badge.bits)
-        assertTrue(badge.bitPerfect)
         assertEquals("FLAC 24/44.1", SoloistBadges.format(badge, Locale.ENGLISH))
         assertEquals("FLAC 24/44,1", SoloistBadges.format(badge, Locale.ITALIAN))
         assertEquals("FLAC 16/48", SoloistBadges.format(badge.copy(bits = 16, rateHz = 48_000), Locale.ENGLISH))
@@ -195,26 +194,16 @@ class SoloistScreensTest {
 
     @Test
     fun `no lossless no FLAC, and nothing in front no badge`() {
-        val ogg = SoloistBadges.of(playing.copy(codec = "vorbis"), float.copy(lattice = null), front = true, normalize = false)!!
+        val ogg = SoloistBadges.of(playing.copy(codec = "vorbis"), float.copy(lattice = null), front = true)!!
         assertFalse(ogg.lossless)
-        assertFalse(ogg.bitPerfect)
         assertNull(SoloistBadges.format(ogg, Locale.ENGLISH))
-        assertNull(SoloistBadges.of(playing, float, front = false, normalize = false))
-        assertNull(SoloistBadges.of(playing.copy(running = false), float, front = true, normalize = false))
-    }
-
-    @Test
-    fun `bit-perfect needs the normalisation off and the lattice proof`() {
-        val dac = float.copy(bitPerfect = true)
-        assertFalse(SoloistBadges.of(playing, dac, front = true, normalize = true)!!.bitPerfect)
-        assertTrue(SoloistBadges.of(playing, dac, front = true, normalize = false)!!.bitPerfect)
-        // FLAC said by the log, but the samples not proven: not bit-perfect yet.
-        assertFalse(SoloistBadges.of(playing, dac.copy(lattice = null), front = true, normalize = false)!!.bitPerfect)
+        assertNull(SoloistBadges.of(playing, float, front = false))
+        assertNull(SoloistBadges.of(playing.copy(running = false), float, front = true))
     }
 
     @Test
     fun `samples proven on the lattice count as lossless without the codec line`() {
-        val badge = SoloistBadges.of(playing.copy(codec = null), float.copy(lattice = "16-bit"), front = true, normalize = false)!!
+        val badge = SoloistBadges.of(playing.copy(codec = null), float.copy(lattice = "16-bit"), front = true)!!
         assertTrue(badge.lossless)
         assertEquals(16, badge.bits)
     }

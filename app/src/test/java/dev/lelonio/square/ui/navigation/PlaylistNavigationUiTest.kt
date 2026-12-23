@@ -156,7 +156,7 @@ class PlaylistNavigationUiTest {
                             PlaylistScreen(state, PaddingValues(0.dp), null, onBack = { nav.popBackStack() },
                                 onPlay = { tracks, _, _ -> consumer.playedOrder = tracks.map { it.name } },
                                 onEnqueue = {}, shuffleOn = false,
-                                onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {},
+                                onToggleShuffle = {}, onAddToPlaylist = {},
                                 pageMemory = slot.memory,
                                 storedSort = consumer.storedSort, storedSortDescending = consumer.storedDescending,
                                 onSortChange = { consumer.storedSort = it },

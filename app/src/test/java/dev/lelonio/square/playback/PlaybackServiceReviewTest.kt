@@ -141,8 +141,7 @@ class PlaybackServiceReviewTest {
         )))
         ReflectionHelpers.setField(app.spotifyBackend, "queue", queue)
         local = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { uris, index, play, at, _, _, nonce ->
                 check(!engineMissing) { "the engine is not running" }
                 handback += "load $index $play $at"
@@ -1326,8 +1325,7 @@ class PlaybackServiceReviewTest {
     private fun restartWithoutSoloist(): Pair<PlayQueue, LibrespotPlayer> {
         val queue = PlayQueue()
         val player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> }, playCommand = {}, pauseCommand = {},
             refreshRemoteState = {}, queueIsAdopted = { true }, nativeQueueSnapshot = { "{}" },
             elsewhereCommand = { false }, elsewhereDevice = { null }, takeOverCommand = {},
@@ -4021,7 +4019,7 @@ class PlaybackServiceReviewTest {
     @Test fun theLastSongIsOverOnlyWhenItIsOver() {
         val queue = PlayQueue()
         val player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> }, playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
             queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { false },
             elsewhereDevice = { null }, takeOverCommand = {},
@@ -4045,7 +4043,7 @@ class PlaybackServiceReviewTest {
     private fun withoutADevice(test: (LibrespotPlayer, MutableList<String>) -> Unit) {
         val asked = mutableListOf<String>()
         val player = LibrespotPlayer(context, Looper.getMainLooper(), PlayQueue(),
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, index, play, at, _, _, _ -> asked += "load $index $play $at" },
             playCommand = {}, pauseCommand = {}, refreshRemoteState = {},
             queueIsAdopted = { false }, nativeQueueSnapshot = { "{}" }, elsewhereCommand = { connectOwner != null },

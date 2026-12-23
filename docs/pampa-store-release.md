@@ -122,8 +122,8 @@ cd "C:\VibeCoded Projects\Fluidify"
 ```
 
 That drops `app\build\outputs\apk\release\app-release.apk`. It needs the NDK at
-`28.2.13676358`, `cargo-ndk`, the `aarch64-linux-android` rustup target, and a
-network for the Bungee clone. Check the APK is the signed one — if
+`28.2.13676358`, `cargo-ndk` and the `aarch64-linux-android` rustup target.
+Check the APK is the signed one — if
 `keystore.properties` was missing, Gradle warned about it near the top of the
 build.
 

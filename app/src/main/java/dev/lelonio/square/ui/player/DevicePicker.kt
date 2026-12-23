@@ -218,7 +218,7 @@ private fun DeviceRow(
         // the phone in your hand.
         device.isThisPhone && playingAway -> stringResource(R.string.play_here)
         device.isThisPhone -> stringResource(R.string.this_device)
-        else -> device.type
+        else -> stringResource(deviceKindName(device.type))
     }
 
     Column {
@@ -343,11 +343,29 @@ private const val MAX_VOLUME = 65_535
 /** The coarsest a device's own scale is: sixteen steps, as a phone has. */
 private const val VOLUME_STEP = MAX_VOLUME / 32
 
+/** What Spotify calls the device («CastVideo», «AVR»), in the listener's words (F-22). */
+@androidx.annotation.StringRes
+internal fun deviceKindName(type: String): Int = when (deviceKind(type)) {
+    "computer", "chromebook" -> R.string.device_kind_computer
+    "smartphone" -> R.string.device_kind_phone
+    "tablet" -> R.string.device_kind_tablet
+    "speaker", "avr", "audiodongle", "castaudio", "homething" -> R.string.device_kind_speaker
+    // STB is the box under the television.
+    "tv", "castvideo", "stb" -> R.string.device_kind_tv
+    "automobile", "carthing" -> R.string.device_kind_car
+    "smartwatch" -> R.string.device_kind_watch
+    "gameconsole" -> R.string.device_kind_console
+    else -> R.string.device_kind_other
+}
+
+/** The engine spells it CAST_VIDEO, the Web API CastVideo. */
+private fun deviceKind(type: String) = type.lowercase().replace("_", "")
+
 /** Spotify's device types, as far as they map onto icons worth telling apart. */
-private fun iconFor(type: String): androidx.compose.ui.graphics.vector.ImageVector =
-    when (type.lowercase()) {
+internal fun iconFor(type: String): androidx.compose.ui.graphics.vector.ImageVector =
+    when (deviceKind(type)) {
         "computer" -> PhosphorIcons.Regular.Desktop
         "smartphone", "tablet" -> PhosphorIcons.Regular.DeviceMobile
-        "tv", "castvideo" -> PhosphorIcons.Regular.Television
+        "tv", "castvideo", "stb" -> PhosphorIcons.Regular.Television
         else -> PhosphorIcons.Regular.SpeakerHifi
     }

@@ -71,7 +71,7 @@ class ListeningStatsNavigationScreenshots {
                                 CatalogPlaylist("demo:playlist-two", "DEMO · Viaggi immaginari"))),
                             contentPadding = PaddingValues(top = 24.dp, bottom = 80.dp),
                             ground = rememberGlassBackdrop(),
-                            onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                            onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                             playlistOrder = emptyList(),
                             onOpenListeningStats = if (after) ({ stack = stack + "stats" }) else null,
                         ) else ListeningStatsPage(ListeningStatsFixtures.ready, ListeningStatsFixtures.period.month,

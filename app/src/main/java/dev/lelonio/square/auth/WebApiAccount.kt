@@ -49,9 +49,13 @@ class WebApiAccount internal constructor(
         }
     }
 
+    /** Which authorization is the latest: an older one, or one given up on, never gets to write. */
+    private val attempt = java.util.concurrent.atomic.AtomicLong()
+
     fun setClientId(value: String) {
         val trimmed = value.trim().ifEmpty { null }
         if (trimmed == _clientId.value) return
+        attempt.incrementAndGet()
         tokens.invalidate {
             check(prefs.edit().putString(KEY_CLIENT_ID, trimmed).putString(KEY_ACCOUNT, null).commit())
             _clientId.value = trimmed
@@ -59,13 +63,18 @@ class WebApiAccount internal constructor(
     }
 
     fun disconnect() {
+        attempt.incrementAndGet()
         check(tokens.invalidate { check(prefs.edit().putString(KEY_ACCOUNT, null).commit()) }) {
             "Could not discard the previous Web API grant"
         }
     }
 
     /** Candidate /me is read before saving any credential or publishing connected/personal data.
-     * Native lineage, client and generation are rechecked after both asynchronous answers.
+     * Native lineage, client and attempt are rechecked after both asynchronous answers.
+     *
+     * A grant already verified for this account and this client stays in use until the new one takes its
+     * place: giving up in the browser used to cost the key that was working (F-13). Anything else that is
+     * stored (another account's, one never verified) goes first, so a failure cannot present it as connected.
      */
     internal suspend fun authorizeIfCurrent(
         identify: suspend (String) -> String,
@@ -73,10 +82,11 @@ class WebApiAccount internal constructor(
     ): Boolean {
         val native = authority.binding() ?: throw NativeAccountRequired()
         val client = _clientId.value ?: error("Web API client missing")
-        // A failed regrant must not leave an older grant presented as connected.
-        disconnect()
-        val expected = tokens.generation
-        fun current() = authority.binding() == native && _clientId.value == client && tokens.generation == expected
+        if (!isReady) disconnect()
+        val mine = attempt.incrementAndGet()
+        // Not the tokens' generation: the old grant is still in use, and its refresh being refused meanwhile
+        // (the very reason to ask for a new one) must not throw the new one away.
+        fun current() = authority.binding() == native && _clientId.value == client && attempt.get() == mine
         val answer = authorize()
         currentCoroutineContext().ensureActive()
         if (!current()) return false
@@ -85,7 +95,7 @@ class WebApiAccount internal constructor(
         return authority.locked {
             if (!current()) return@locked false
             if (candidate.isBlank() || candidate != native.canonical) throw IdentityMismatch()
-            tokens.saveIfCurrent(expected, answer) {
+            tokens.saveIfCurrent(tokens.generation, answer) {
                 check(prefs.edit().putString(KEY_ACCOUNT, candidate).commit())
             }
         }

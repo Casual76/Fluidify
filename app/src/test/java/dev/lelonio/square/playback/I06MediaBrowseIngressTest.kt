@@ -15,6 +15,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import dev.lelonio.square.R
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HistoryAccess
@@ -24,6 +25,7 @@ import dev.lelonio.square.ui.EXTRA_PLAY_NEXT
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -76,10 +78,9 @@ class I06MediaBrowseIngressTest {
         fun set(items: List<MediaItem>, index: Int = 0, position: Long = 0) =
             tree.onSetMediaItems(session, controller, items.toMutableList(), index, position)
         fun add(items: List<MediaItem>) = tree.onAddMediaItems(session, controller, items.toMutableList())
-        fun addConfirmed(item: MediaItem, destination: MediaLibrarySession = session) = tree.onCustomCommand(destination, controller,
-            SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), Bundle().apply {
-                putBundle(I06_QUEUE_ITEM, item.toBundle())
-            })
+        fun addConfirmed(item: MediaItem, destination: MediaLibrarySession = session) = addConfirmed(listOf(item), destination)
+        fun addConfirmed(items: List<MediaItem>, destination: MediaLibrarySession = session) = tree.onCustomCommand(
+            destination, controller, SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY), i06QueueArgs(items))
         fun widget(action: String, epoch: Long = PlaybackService.mediaAccountEpoch,
             who: MediaSession.ControllerInfo = controller) = tree.onCustomCommand(session, who,
                 SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY), Bundle().apply {
@@ -110,6 +111,31 @@ class I06MediaBrowseIngressTest {
             assertEquals(2, h.player.mediaItemCount)
             assertEquals(song.mediaId, h.player.getMediaItemAt(1).mediaId)
         }
+    }
+
+    /** F-10: an album is one addition, and it is confirmed only when all of it is there. */
+    @Test fun aWholeBlockIsConfirmedOnceAllOfItIsInTheQueue() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            h.player.setMediaItem(item("spotify:track:a"))
+            val block = (1..300).map { item("spotify:track:b$it") } + item("spotify:track:a")
+            var pending = emptyList<MediaItem>()
+            h.interceptAdd = { pending = it; h.player.addMediaItems(it.take(3)) }
+            val receipt = h.addConfirmed(block)
+            runCurrent()
+            assertFalse("three of them are not the album", receipt.isDone)
+            h.player.addMediaItems(pending.drop(3))
+            runCurrent()
+            assertEquals(SessionResult.RESULT_SUCCESS, receipt.get().resultCode)
+            assertEquals(1 + block.size, h.player.mediaItemCount)
+        }
+    }
+
+    @Test fun anAdditionThatFailsIsNotBlamedOnTheConnection() {
+        assertEquals(R.string.wf_root_queue_failed, i06FailureMessage(I06EnqueueRejected()))
+        assertEquals(R.string.rete_coda_spotify_davanti, i06FailureMessage(I06QueueSourceMismatch(), "spotify:track:a"))
+        assertEquals(R.string.rete_coda_file_davanti, i06FailureMessage(I06QueueSourceMismatch(), "local:track:1"))
+        assertEquals(R.string.wf_i06_connection_failed, i06FailureMessage(IllegalStateException()))
     }
 
     /** The watch's way in: the same confirmed road, and an answer that is true in all three cases. */
@@ -177,8 +203,8 @@ class I06MediaBrowseIngressTest {
             Harness(this, fixture).use { h ->
                 val player = LibrespotPlayer(org.robolectric.RuntimeEnvironment.getApplication(),
                     Looper.getMainLooper(), PlayQueue(),
-                    onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-                    onPlaybackActive = {}, onDuckReverb = {}, refreshRemoteState = {},
+                    fadeOutThen = { it() }, fadeIn = {},
+                    refreshRemoteState = {},
                     remoteQueueCommand = { device, body -> sent += device to body },
                 ).apply { shutdownEngineOnRelease = false }
                 val session = MediaLibrarySession.Builder(h.context,
@@ -187,10 +213,12 @@ class I06MediaBrowseIngressTest {
                     player.showRemote(RemotePlayback("pc", "PC", "spotify:track:initial", "Song", "Artist",
                         "Album", "", "", 0, 60_000, playing = true, shuffle = false,
                         repeatContext = false, repeatTrack = false))
-                    val receipt = h.addConfirmed(item("spotify:track:queued"), session).await()
+                    val receipt = h.addConfirmed(listOf(item("spotify:track:queued"), item("spotify:track:then")), session).await()
                     assertEquals(SessionResult.RESULT_SUCCESS, receipt.resultCode)
                     assertEquals(1, player.mediaItemCount)
-                    val (device, body) = sent.single()
+                    assertEquals("one song at a time, in order", listOf("spotify:track:queued", "spotify:track:then"),
+                        sent.map { org.json.JSONObject(it.second).getJSONObject("command").getJSONObject("track").getString("uri") })
+                    val (device, body) = sent.first()
                     assertEquals("pc", device)
                     val command = org.json.JSONObject(body).getJSONObject("command")
                     assertEquals("add_to_queue", command.getString("endpoint"))
@@ -203,9 +231,112 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** CB-4: the fifth fails and the first four stay there. It was a plain «couldn't add», and trying again doubled them. */
+    @Test fun anAlbumHalfTakenByAnotherDeviceSaysHowMuchOfItIsThere() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val sent = mutableListOf<String>()
+        SpotifyNetworkPolicy.setManual(false)
+        SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}.use {
+            Harness(this, fixture).use { h ->
+                val player = LibrespotPlayer(org.robolectric.RuntimeEnvironment.getApplication(),
+                    Looper.getMainLooper(), PlayQueue(), fadeOutThen = { it() }, fadeIn = {}, refreshRemoteState = {},
+                    remoteQueueCommand = { _, body ->
+                        if (sent.size == 4) throw java.io.IOException("Synthetic refusal")
+                        sent += org.json.JSONObject(body).getJSONObject("command").getJSONObject("track").getString("uri")
+                    },
+                ).apply { shutdownEngineOnRelease = false }
+                val session = MediaLibrarySession.Builder(h.context,
+                    androidx.media3.common.ForwardingPlayer(player), h.tree).setId("half-an-album").build()
+                try {
+                    player.showRemote(RemotePlayback("pc", "PC", "spotify:track:initial", "Song", "Artist",
+                        "Album", "", "", 0, 60_000, playing = true, shuffle = false,
+                        repeatContext = false, repeatTrack = false))
+                    val album = (1..14).map { item("spotify:track:$it") }
+                    // Awaited as it comes: the other device answers from a thread of its own, not on the test's clock.
+                    val half = h.addConfirmed(album, session).also { it.awaitDone() }
+                    assertEquals(4, i06AwaitEnqueueReply(half, album.size))
+                    assertEquals((1..4).map { "spotify:track:$it" }, sent)
+                    // Asked again from there and still refused: none, which is a failure like any other.
+                    assertTrue(failure(h.addConfirmed(album.drop(4), session).also { runCurrent(); it.awaitDone() }) is IllegalStateException)
+                } finally {
+                    session.release()
+                    player.release()
+                }
+            }
+        }
+    }
+
+    /** «Undo» on another device: it takes the song among those queued by hand, and that is what is said; or it does not. */
+    @Test fun aSongPutBackOnAnotherDeviceSaysWhereItIsOrThatItIsNot() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val sent = mutableListOf<String>()
+        var refuses = false
+        SpotifyNetworkPolicy.setManual(false)
+        SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}.use {
+            Harness(this, fixture).use { h ->
+                val player = LibrespotPlayer(org.robolectric.RuntimeEnvironment.getApplication(),
+                    Looper.getMainLooper(), PlayQueue(), fadeOutThen = { it() }, fadeIn = {}, refreshRemoteState = {},
+                    remoteQueueCommand = { _, body ->
+                        if (refuses) throw java.io.IOException("Synthetic refusal")
+                        sent += org.json.JSONObject(body).getJSONObject("command").getJSONObject("track").getString("uri")
+                    },
+                ).apply { shutdownEngineOnRelease = false }
+                val session = MediaLibrarySession.Builder(h.context,
+                    androidx.media3.common.ForwardingPlayer(player), h.tree).setId("undo-elsewhere").build()
+                try {
+                    player.showRemote(RemotePlayback("pc", "PC", "spotify:track:initial", "Song", "Artist",
+                        "Album", "", "", 0, 60_000, playing = true, shuffle = false,
+                        repeatContext = false, repeatTrack = false))
+                    val row = QueueRow(item("spotify:track:out"), 1, before = "spotify:track:initial", after = null, copies = 1)
+                    suspend fun undo() = h.tree.onCustomCommand(session, h.controller,
+                        SessionCommand(QUEUE_PUT_BACK, Bundle.EMPTY), row.toArgs()).await().extras
+                    assertEquals(QueuePutBack.ELSEWHERE.toResult().extras.toString(), undo().toString())
+                    assertEquals(listOf("spotify:track:out"), sent)
+                    refuses = true
+                    assertEquals(QueuePutBack.NOT_NOW.toResult().extras.toString(), undo().toString())
+                } finally {
+                    session.release()
+                    player.release()
+                }
+            }
+        }
+    }
+
+    /** CB-8: the controller goes with the activity, and the addition does not: its answer is still to be had. */
+    @Test fun theAnswerOutlivesTheControllerThatAsked() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            h.player.setMediaItem(item("spotify:track:a"))
+            val receipt = I06QueueReceipt.open()
+            h.tree.onCustomCommand(h.session, h.controller, SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY),
+                i06QueueArgs(listOf(item("spotify:track:b"), item("spotify:track:c")), receipt))
+            runCurrent()
+            assertEquals(2, receipt.await(2))
+
+            val refused = I06QueueReceipt.open()
+            h.tree.onCustomCommand(h.session, h.controller, SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY),
+                i06QueueArgs(listOf(item("local:track:1")), refused))
+            runCurrent()
+            assertEquals(0, refused.await(1))
+        }
+    }
+
+    private suspend fun ListenableFuture<*>.awaitDone() { runCatching { await() } }
+
+    /** CB-4: nothing goes on arriving after whoever asked has been told it did not. */
+    @Test fun aSlowDeviceStopsBeingAskedBeforeTheAnswerIsDue() = runTest {
+        val asked = mutableListOf<Int>()
+        val taken = i06AddInOrder(14, clock = { testScheduler.currentTime }) { at -> asked += at; delay(10_000); true }
+        assertEquals("said as it is", asked.size, taken)
+        assertTrue("$taken", taken in 1..13)
+        assertTrue(testScheduler.currentTime < I06_ENQUEUE_REPLY_TIMEOUT_MS + 13 * I06_ENQUEUE_REPLY_PER_ITEM_MS)
+        assertEquals("the one that fails is where it is asked from again", 5, i06AddInOrder(14, { 0L }) { it != 5 })
+        assertEquals(2, i06AddInOrder(3, { 0L }) { if (it == 2) error("unreachable device") else true })
+    }
+
     @Test fun controllerWaitExpiresAndCancelsTheOutstandingRequest() = runTest {
         val reply = SettableFuture.create<SessionResult>()
-        assertFalse(i06AwaitEnqueueReply(reply))
+        assertEquals(0, i06AwaitEnqueueReply(reply))
         assertTrue(reply.isCancelled)
         assertEquals(I06_ENQUEUE_REPLY_TIMEOUT_MS, testScheduler.currentTime)
     }
