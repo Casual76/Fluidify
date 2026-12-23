@@ -25,10 +25,12 @@ import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.CatalogPlaylist
+import dev.lelonio.square.playback.OfflineMode
 import dev.lelonio.square.playback.OfflineMode.Reason
 import dev.lelonio.square.ui.MainViewModel.FeedState
 import dev.lelonio.square.ui.MainViewModel.UiState
 import dev.lelonio.square.ui.SquareAppPlayerTest
+import dev.lelonio.square.ui.components.OfflineNotice
 import dev.lelonio.square.ui.components.PagesLine
 import dev.lelonio.square.ui.components.pagesLine
 import dev.lelonio.square.ui.components.rememberPagesLine
@@ -86,7 +88,7 @@ class OfflineWordsUiTest {
         val stale = live.copy(stale = true)
         val downloads = live.copy(offline = true)
         assertNull(pagesLine(live))
-        assertEquals(PagesLine.NO_NETWORK, pagesLine(live, network = false))
+        assertNull("up to date, whatever Android thinks of the network", pagesLine(live, network = false))
         assertEquals(PagesLine.LAST_SEEN, pagesLine(stale, Reason.NO_SESSION, network = false))
         assertEquals("a network, and nobody at the other end", PagesLine.SILENT, pagesLine(stale, Reason.NO_SESSION))
         assertEquals(PagesLine.SLOW, pagesLine(stale, Reason.SLOW))
@@ -131,6 +133,78 @@ class OfflineWordsUiTest {
     }
     @Test fun homeSaysItAfterAMomentAndTakesItBack() = aDoorwaySaysNothing(library = false)
     @Test fun theLibraryToo() = aDoorwaySaysNothing(library = true)
+
+    /** Android's word comes back first, and the engine's session seconds later: that is not Spotify being silent. */
+    private fun theNetworkComesBackAndNothingIsSaidOfSpotify(library: Boolean) {
+        show(library)
+        compose.mainClock.autoAdvance = false
+        goes()
+        compose.mainClock.advanceTimeBy(4_000)
+        assertThere(R.string.senza_rete_ultima)
+        fun androidOnly() = compose.runOnUiThread { Snapshot.withMutableSnapshot { network = true }; Snapshot.sendApplyNotifications() }
+        androidOnly()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertNotThere(R.string.senza_rete_ultima)
+        assertNotThere(R.string.senza_rete_non_risponde)
+        compose.mainClock.advanceTimeBy(5_000)
+        assertNotThere(R.string.senza_rete_non_risponde)
+        comes()
+        compose.mainClock.advanceTimeBy(10_000)
+        assertNotThere(R.string.senza_rete_non_risponde)
+        // And if it really is silent, it is said then.
+        goes()
+        compose.mainClock.advanceTimeBy(4_000)
+        androidOnly()
+        compose.mainClock.advanceTimeBy(7_500)
+        assertNotThere(R.string.senza_rete_non_risponde)
+        compose.mainClock.advanceTimeBy(1_500)
+        assertThere(R.string.senza_rete_non_risponde)
+    }
+    @Test fun homeDoesNotBlameSpotifyWhenTheNetworkComesBack() = theNetworkComesBackAndNothingIsSaidOfSpotify(library = false)
+    @Test fun norDoesTheLibrary() = theNetworkComesBackAndNothingIsSaidOfSpotify(library = true)
+
+    /** The page of a playlist says what the Library says, when it says it. */
+    @Test fun anOpenPlaylistSaysTheSame() {
+        var kept by mutableStateOf(true)
+        var incomplete by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalGlassBackdrop provides rememberGlassBackdrop(), LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                    OfflineNotice(network = network, kept = kept, incomplete = incomplete, onTurnOff = { done += "online" }, onRetry = { done += "retry" })
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        fun now(up: Boolean, why: Reason?, songs: Boolean = true, half: Boolean = false) {
+            compose.runOnUiThread {
+                Snapshot.withMutableSnapshot { network = up; kept = songs; incomplete = half }
+                OfflineMode.setManual(why == Reason.MANUAL); OfflineMode.setNoSession(why == Reason.NO_SESSION); OfflineMode.setSlow(why == Reason.SLOW)
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeBy(1_000)
+        }
+        try {
+            now(up = false, why = Reason.NO_SESSION)
+            assertNotThere(R.string.senza_rete_ultima)
+            compose.mainClock.advanceTimeBy(2_000)
+            assertThere(R.string.senza_rete_ultima)
+            now(up = true, why = Reason.NO_SESSION)
+            assertNotThere(R.string.senza_rete_ultima)
+            assertNotThere(R.string.senza_rete_non_risponde)
+            compose.mainClock.advanceTimeBy(8_000)
+            assertThere(R.string.senza_rete_non_risponde)
+            compose.onNodeWithText(text(R.string.retry), useUnmergedTree = true).performClick()
+            now(up = false, why = Reason.NO_SESSION, half = true)
+            assertThere(R.string.senza_rete_incompleto)
+            now(up = false, why = Reason.NO_SESSION, songs = false)
+            compose.mainClock.advanceTimeBy(9_000)
+            assertNotThere(R.string.senza_rete_ultima)
+            now(up = true, why = Reason.MANUAL)
+            assertThere(R.string.offline_banner_manual)
+            compose.onNodeWithText(text(R.string.senza_rete_torna_online), useUnmergedTree = true).performClick()
+            compose.runOnUiThread { assertEquals(listOf("retry", "online"), done) }
+        } finally { now(up = true, why = null) }
+    }
 
     /** «In attesa della rete» is the music's, and the music may be playing from the phone. */
     @Test fun thePagesNeverSpeakForTheMusic() {

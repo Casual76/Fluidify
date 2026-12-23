@@ -32,7 +32,8 @@ import dev.lelonio.square.ui.MainViewModel
 import kotlinx.coroutines.delay
 
 /**
- * A line saying the app is offline, and why.
+ * A line saying the app is offline, and why, on the page of a playlist, an album or an artist: in the same words, and
+ * at the same moment, as Home and the Library ([PagesLine]).
  *
  * Present rather than modal on purpose. Offline is a state the listener browses
  * in for as long as it lasts, not an error to acknowledge, and a dialog in the
@@ -44,36 +45,50 @@ import kotlinx.coroutines.delay
  * them to guess which one they are in.
  */
 @Composable
-fun OfflineNotice(modifier: Modifier = Modifier, onTurnOff: () -> Unit = {}) {
+internal fun OfflineNotice(
+    modifier: Modifier = Modifier,
+    /** Android's word; see `networkPresence`. */
+    network: Boolean = true,
+    /** There are songs of Spotify's on the page: with none, it says by itself why. */
+    kept: Boolean = true,
+    /** The songs are the first ones and not all of them. */
+    incomplete: Boolean = false,
+    onTurnOff: () -> Unit = {},
+    onRetry: () -> Unit = {},
+) {
     val reason by OfflineMode.reason.collectAsStateWithLifecycle()
+    val line = rememberPagesLine(when {
+        reason == OfflineMode.Reason.MANUAL -> PagesLine.MANUAL
+        incomplete -> PagesLine.INCOMPLETE
+        reason == OfflineMode.Reason.SLOW -> PagesLine.SLOW
+        reason == null || !kept -> null
+        else -> if (network) PagesLine.SILENT else PagesLine.LAST_SEEN
+    })
     // The song on now waits for the network and starts again by itself: said first, it is what is
     // happening to the music the listener is not hearing. In the words, and at the moment, of the player.
     val said by NetworkWait.line.collectAsStateWithLifecycle()
     val waiting = said == NetworkWait.Line.NETWORK
 
+    val shown = line?.takeIf { it == PagesLine.MANUAL || !waiting }
+    // What is on its way out keeps its words while it goes.
+    var last by remember { mutableStateOf(shown) }
+    if (shown != null || waiting) last = shown
     AnimatedVisibility(
-        visible = reason != null || waiting,
+        visible = shown != null || waiting,
         enter = fadeIn(FluidMotion.fadeIn()) + expandVertically(FluidMotion.intSize()),
         exit = fadeOut(FluidMotion.fadeOut()) + shrinkVertically(FluidMotion.intSize()),
         modifier = modifier,
     ) {
-        val manual = reason == OfflineMode.Reason.MANUAL
+        val now = last
         // The engine's inline message. Only touchable when there is something a tap can do:
         // offline because the network is gone is not something to be talked out of.
         FluidInlineMessage(
             glass = true,
-            message = stringResource(
-                when {
-                    manual -> R.string.offline_banner_manual
-                    waiting -> NetworkWait.Line.NETWORK.words
-                    reason == OfflineMode.Reason.SLOW -> R.string.offline_banner_slow
-                    else -> R.string.offline_banner_no_network
-                },
-            ),
+            message = stringResource(now?.words ?: NetworkWait.Line.NETWORK.words),
             tone = FluidTone.Neutral,
             // How to undo it is said, and not only possible: the notice took the tap and nobody knew.
-            action = if (manual) stringResource(R.string.senza_rete_torna_online) else null,
-            onClick = if (manual) onTurnOff else null,
+            action = now?.action?.let { stringResource(it) },
+            onClick = now?.tap(onRetry, onTurnOff),
             leading = {
                 Icon(PhosphorIcons.Regular.CloudSlash, contentDescription = null, modifier = Modifier.size(16.dp))
             },
@@ -92,20 +107,26 @@ enum class PagesLine(@StringRes val words: Int, @StringRes val action: Int? = nu
     /** The listener's own switch, and the way back from it. */
     MANUAL(R.string.offline_banner_manual, R.string.senza_rete_torna_online),
     SLOW(R.string.offline_banner_slow),
-    /** The rows are all here and up to date: it is only that nothing new will come. */
-    NO_NETWORK(R.string.offline_banner_no_network),
     LAST_SEEN(R.string.senza_rete_ultima),
     /** There is a network, and Spotify is not at the other end of it. */
     SILENT(R.string.senza_rete_non_risponde, R.string.retry),
     /** Nothing was kept of the library: the downloads stand in for it. */
     DOWNLOADS(R.string.library_offline, R.string.library_offline_action),
+    /** Only of an open playlist: the reading stopped half way, and starts again by itself when it can. */
+    INCOMPLETE(R.string.senza_rete_incompleto),
     ;
 
     /** A doorway is over before there is anything to say; «Spotify is not answering» needs longer to be true. */
     internal val graceMs: Long get() = when (this) {
-        MANUAL, SLOW, DOWNLOADS -> 0L
-        NO_NETWORK, LAST_SEEN -> 2_000L
+        MANUAL, SLOW, DOWNLOADS, INCOMPLETE -> 0L
+        LAST_SEEN -> 2_000L
         SILENT -> 8_000L
+    }
+
+    internal fun tap(onRetry: () -> Unit, onLeaveOffline: () -> Unit): (() -> Unit)? = when (this) {
+        MANUAL -> onLeaveOffline
+        SILENT, DOWNLOADS -> onRetry
+        else -> null
     }
 }
 
@@ -120,23 +141,30 @@ internal fun pagesLine(
         reason == OfflineMode.Reason.MANUAL -> PagesLine.MANUAL
         ready.offline -> PagesLine.DOWNLOADS
         reason == OfflineMode.Reason.SLOW -> PagesLine.SLOW
-        !network -> if (ready.stale) PagesLine.LAST_SEEN else PagesLine.NO_NETWORK
-        ready.stale -> PagesLine.SILENT
-        else -> null
+        // With rows as Spotify has them there is nothing to say, whatever Android thinks of the network.
+        !ready.stale -> null
+        network -> PagesLine.SILENT
+        else -> PagesLine.LAST_SEEN
     }
 }
 
 /** [pagesLine], once it has been true for long enough to be worth saying. */
 @Composable
-internal fun rememberPagesLine(state: MainViewModel.UiState, reason: OfflineMode.Reason?, network: Boolean): PagesLine? {
-    val line = pagesLine(state, reason, network)
+internal fun rememberPagesLine(state: MainViewModel.UiState, reason: OfflineMode.Reason?, network: Boolean): PagesLine? =
+    rememberPagesLine(pagesLine(state, reason, network))
+
+@Composable
+private fun rememberPagesLine(line: PagesLine?): PagesLine? {
     var said by remember { mutableStateOf(line?.takeIf { it.graceMs == 0L }) }
     LaunchedEffect(line) {
-        // One line giving way to another does not leave a gap between them.
+        // One line giving way to another does not leave a gap between them; «Spotify is not answering» does. Android's
+        // word comes back seconds before the engine has its session again: «no network» is over by then, and that
+        // Spotify is silent is not true yet.
+        if (line == PagesLine.SILENT) said = null
         if (line != null && said == null) delay(line.graceMs)
         said = line
     }
-    return said.takeIf { line != null }
+    return said.takeIf { line != null && (it == line || line != PagesLine.SILENT) }
 }
 
 /** The line itself, part of the page: it scrolls with it and covers nothing. */
@@ -157,11 +185,7 @@ internal fun PagesNotice(line: PagesLine?, onRetry: () -> Unit, onLeaveOffline: 
             message = stringResource(shown.words),
             action = shown.action?.let { stringResource(it) },
             tone = FluidTone.Neutral,
-            onClick = when (shown) {
-                PagesLine.MANUAL -> onLeaveOffline
-                PagesLine.SILENT, PagesLine.DOWNLOADS -> onRetry
-                else -> null
-            },
+            onClick = shown.tap(onRetry, onLeaveOffline),
             leading = {
                 Icon(PhosphorIcons.Regular.CloudSlash, contentDescription = null, modifier = Modifier.size(18.dp))
             },

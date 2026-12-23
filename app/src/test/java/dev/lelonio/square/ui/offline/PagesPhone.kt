@@ -49,11 +49,17 @@ internal class PagesPhone(
         private set
     /** Every state the Library and Home were drawn from since the app was opened. */
     val seen = java.util.Collections.synchronizedList(mutableListOf<MainViewModel.UiState>())
+    /** What a test found missing in one of them. */
+    val lost = java.util.concurrent.CopyOnWriteArrayList<String>()
     /** Called at each of them, on the thread that published it. */
     var onState: (MainViewModel.UiState) -> Unit = {}
 
     init {
         MadeUpSpotify.reset()
+        SquareApplication::class.java.getDeclaredField("readTurns").run {
+            isAccessible = true
+            if (get(app) !is MadeUpSpotify.Turns) set(app, MadeUpSpotify.Turns())
+        }
         SpotifyNetworkPolicy.setManual(false)
         OfflineMode.setManual(false); OfflineMode.setNoSession(false); OfflineMode.setSlow(false)
         EnginePages.connected = { account.nativeReady && MadeUpSpotify.reachable }
@@ -137,6 +143,17 @@ internal class PagesPhone(
         access { account.accounts.capture() }
         turn()
         if (told) noSession()
+    }
+
+    /** What Android says of the network, whatever Spotify does. */
+    fun android(works: Boolean) {
+        val manager = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val said = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        if (works) shadowOf(said).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val on = checkNotNull(manager.activeNetwork)
+        shadowOf(manager).setNetworkCapabilities(on, said)
+        shadowOf(manager).networkCallbacks.toList().forEach { it.onCapabilitiesChanged(on, said) }
+        turn()
     }
 
     fun noSession() { OfflineMode.setNoSession(true); turn() }

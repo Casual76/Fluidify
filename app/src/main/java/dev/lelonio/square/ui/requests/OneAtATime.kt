@@ -11,10 +11,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * next one began while the last was still waiting for its answer. It waits for its turn instead, for as long as
  * [patienceMs] and no longer: a call stuck in the engine does not hold the page for good.
  */
-internal class OneAtATime(private val patienceMs: Long = 20_000L) {
+internal open class OneAtATime(private val patienceMs: Long = 20_000L) {
     private val turn = Mutex()
 
-    suspend fun <T> run(read: suspend () -> T): T {
+    open suspend fun <T> run(read: suspend () -> T): T {
         var mine = false
         try {
             withTimeoutOrNull(patienceMs) { turn.lock(); mine = true }
@@ -30,10 +30,10 @@ internal class OneAtATime(private val patienceMs: Long = 20_000L) {
  * still have a question waiting in the engine. By account too: nobody waits for what was asked for somebody else, and
  * the same account out and in again does, since it is the same list.
  */
-internal class ReadTurns {
+internal open class ReadTurns {
     private val turns = java.util.concurrent.ConcurrentHashMap<Pair<Any, String>, OneAtATime>()
 
-    fun of(owner: Any, what: String): OneAtATime = turns.getOrPut(accountOf(owner) to what) { OneAtATime() }
+    open fun of(owner: Any, what: String): OneAtATime = turns.getOrPut(accountOf(owner) to what) { OneAtATime() }
 
-    private fun accountOf(owner: Any): Any = (owner as? I07RequestProof.Owner)?.account ?: owner
+    protected fun accountOf(owner: Any): Any = (owner as? I07RequestProof.Owner)?.account ?: owner
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.ui.components
 
+import androidx.annotation.StringRes
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Export
@@ -52,8 +53,8 @@ internal data class CollectionStanding(
     val pinned: Boolean = false,
     /** The library can be written to now: a source that allows it, and a connection. */
     val writable: Boolean = false,
-    /** It could be, and there is no network to do it over: the same entries, spent. */
-    val waiting: Boolean = false,
+    /** It could be, and Spotify cannot be asked: the same entries, spent, and these words are why. */
+    @StringRes val waiting: Int? = null,
 ) {
     /**
      * With what the open page knows of itself on top. Where the page knows nothing the library's word stands:
@@ -81,7 +82,7 @@ internal fun collectionStandingOf(
     artist: Boolean?,
     pinned: Boolean,
     writable: Boolean,
-    waiting: Boolean = false,
+    @StringRes waiting: Int? = null,
 ): CollectionStanding {
     val row = playlists?.firstOrNull { it.uri == uri }
     val known = playlists != null && (whole || row != null)
@@ -127,15 +128,16 @@ internal fun collectionContextActions(
     val kind = CollectionKind.of(uri)
     val album = kind == CollectionKind.ALBUM
     fun entry(id: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, destructive: Boolean = false, enabled: Boolean = true, act: () -> Unit) =
-        add(FluidContextAction(label = word(id), icon = icon, destructive = destructive, enabled = enabled, onClick = act))
+        add(FluidContextAction(label = word(id), icon = icon, destructive = destructive, enabled = enabled,
+            disabledReason = standing.waiting?.takeIf { !enabled }?.let(word), onClick = act))
     // What has to reach Spotify is there with no network too, but spent: the menu does not change shape under the finger.
-    val changes = standing.writable || standing.waiting
+    val changes = standing.writable || standing.waiting != null
 
     if (onQueue != null) {
         entry(if (album) R.string.wf_root_enqueue_album else R.string.wf_root_enqueue_collection, PhosphorIcons.Regular.Queue, act = onQueue)
     }
     if (onAddAll != null) {
-        entry(if (album) R.string.add_album_to_playlist else R.string.add_playlist_to_playlist, PhosphorIcons.Regular.Plus, enabled = !standing.waiting, act = onAddAll)
+        entry(if (album) R.string.add_album_to_playlist else R.string.add_playlist_to_playlist, PhosphorIcons.Regular.Plus, enabled = standing.waiting == null, act = onAddAll)
     }
     val saved = standing.saved
     // Deleted with its page still open it is not in the library any more: there is nothing to rename there (D-11).

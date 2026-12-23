@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home, Libreria e playlist senza rete (23/12/2026). -->
 <resources>
-    <string name="senza_rete_ultima">No network. This is the last version.</string>
-    <string name="senza_rete_non_risponde">Spotify isn’t answering. This is the last version.</string>
+    <string name="senza_rete_ultima">No network. Showing the last saved copy.</string>
+    <string name="senza_rete_non_risponde">Spotify isn’t answering. Showing the last saved copy.</string>
     <string name="senza_rete_prima_volta">No network. Home and Library will load when it’s back.</string>
     <string name="senza_rete_accesso">You need a network to log in.</string>
     <string name="senza_rete_azione">You need a network for this.</string>
     <string name="senza_rete_torna_online">Go online</string>
+    <string name="senza_rete_incompleto">Incomplete list</string>
 </resources>

@@ -17,6 +17,7 @@ import dev.lelonio.square.ui.navigation.PlaylistReadTicket
 import dev.lelonio.square.ui.requests.AccountAccessTransitions
 import dev.lelonio.square.ui.requests.PagesFreshness
 import dev.lelonio.square.ui.requests.RequestOwnership
+import dev.lelonio.square.ui.requests.SameSignIn
 import dev.lelonio.square.ui.requests.SearchRequestCoordinator
 import dev.lelonio.square.ui.requests.I07FeedRequests
 import dev.lelonio.square.ui.requests.I07FeedSection
@@ -145,6 +146,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * must not.
          */
         val loadingMore: Boolean = false,
+        /** The reading stopped half way: these are the first songs and not all of them, until it is read again. */
+        val incomplete: Boolean = false,
         val error: String? = null,
         val kind: DetailKind = DetailKind.PLAYLIST,
         /** What the source says the list is about; empty when it says nothing. */
@@ -222,20 +225,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
-    /** Whether the phone has a network that works; for the words, never for a request. */
-    val network: StateFlow<Boolean> = dev.lelonio.square.data.networkPresence(app)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    /**
+     * Whether the phone has a network that works; for the words, never for a request. Android may fail to verify one
+     * that works all the same (a hotel's, a VPN): a session with Spotify says more than its word does.
+     */
+    val network: StateFlow<Boolean> = combine(dev.lelonio.square.data.networkPresence(app), container.accountLocalData.access) { seen, _ ->
+        seen || container.accountLocalData.captureOnline() != null
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** What of the pages has been read, and since when Spotify cannot be asked; see [PagesFreshness]. */
     private val freshness = PagesFreshness(android.os.SystemClock::elapsedRealtime)
 
-    /**
-     * Whose the pages on screen are. The network going and coming back makes another access of the same account,
-     * and the pages stay; anything else blanks them. One for each of the two that hear of a change, in no order
-     * ([AccountAccessTransitions]).
-     */
-    @Volatile private var pagesOf: Any? = null
-    private var answeredFor: Any? = null
+    /** Whose the pages on screen are. One for each of the two that hear of a change, in no order ([AccountAccessTransitions]). */
+    private val pagesOf = SameSignIn()
+    private val answeredFor = SameSignIn()
 
     /** What is on the phone of the pages on screen: not written again until they change. */
     private var lastKept: dev.lelonio.square.data.KeptPages? = null
@@ -1388,7 +1391,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val page = _playlist.value
                 if (page.uri == uri) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
             },
-            onlineAllowed = { !dev.lelonio.square.playback.OfflineMode.active.value },
+            // A slow network is no reason to refuse a rename.
+            onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             logFailure = { android.util.Log.e(TAG, "playlist edit unconfirmed: ${chain(it)}", it) },
         )
     }
@@ -2119,7 +2123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // this rebuilds is the one they all read.
         viewModelScope.launch {
             dev.lelonio.square.playback.OfflineMode.reason.drop(1).collect { reason ->
-                if (!container.spotifySignedIn) return@collect
+                if (!container.spotifySignedIn) return@collect forgetIfNobodyIsIn()
                 if (reason != null) {
                     feedRequests.unavailable(I07FeedAvailability.OFFLINE)
                     homeShelfRequests.invalidate()
@@ -2351,18 +2355,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         !dev.lelonio.square.playback.OfflineMode.active.value && container.accountLocalData.captureOnline() != null
 
     /**
-     * What to say of anything that has to reach Spotify, when it cannot: adding, renaming, following. Null when it can.
-     * One answer, wherever it is asked for.
+     * What to say of anything that has to reach Spotify, when it cannot: adding, renaming, following, downloading. Null
+     * when it can. One answer, wherever it is asked for, and the true one: no network is not the only reason.
      */
     @StringRes internal fun withoutNetwork(): Int? = when {
-        canAsk -> null
-        dev.lelonio.square.playback.OfflineMode.reason.value == dev.lelonio.square.playback.OfflineMode.Reason.SLOW ->
-            R.string.offline_banner_slow
+        canWrite -> null
+        SpotifyNetworkPolicy.manual.value -> R.string.offline_banner_manual
+        network.value -> R.string.cannot_connect
         else -> R.string.senza_rete_azione
     }
 
-    /** A download needs a session and nothing else: a slow network is still one. */
-    internal val canDownload: Boolean get() =
+    /** A change, or a download, needs a session and nothing else: a slow network is still one. */
+    private val canWrite: Boolean get() =
         !SpotifyNetworkPolicy.manual.value && container.accountLocalData.captureOnline() != null
 
     /**
@@ -2371,6 +2375,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun connectionChanged() {
         val reading = libraryReading
+        askingAgain?.cancel()
         if (canAsk) {
             if (inFlight?.isActive == true && reading != null && container.accountLocalData.isOnlineCurrent(reading)) return
             feedRequests.available()
@@ -2383,8 +2388,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         inFlight = launchRefresh(returning = true)
     }
 
-    /** @param returning only what has not been read yet, or is too old by now, is asked for. */
-    private fun launchRefresh(returning: Boolean = false): Job {
+    /**
+     * @param returning only what has not been read yet, or is too old by now, is asked for.
+     * @param quiet nobody asked for it: what the page says stays until there is an answer.
+     */
+    private fun launchRefresh(returning: Boolean = false, quiet: Boolean = false): Job {
         val access = container.accountLocalData.capture()
         val attempt = accountGeneration
         val editVersion = playlistEdits.readVersion()
@@ -2428,13 +2436,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             libraryReading = access
+            freshness.reading(PagesFreshness.Part.LIBRARY)
             try {
                 // Recovery of the open page does not depend on an unrelated library read succeeding.
                 recoverPlaylistIfAvailable()
                 // What is on screen, or was the last time, stays there while the new one is read.
-                if (showLastPages(access)) container.downloads.read(access) { markStale(false) }
-                else if (_state.value !is UiState.Ready) _state.value = UiState.Loading
-                val ready = cachedProfile(access, playlists(), offline = false)
+                // Old until the answer is here: a reading that hangs says so by itself, after a while (PagesLine.SILENT).
+                if (!showLastPages(access) && _state.value !is UiState.Ready && !quiet) _state.value = UiState.Loading
+                val read = playlists()
+                // A cover asked for on its own (the rootlist only has those chosen by hand) stays until the new one is
+                // here: every start took them all off the screen, and off the phone.
+                val covers = (_state.value as? UiState.Ready)?.takeIf { !it.offline }?.playlists.orEmpty().associate { it.uri to it.artworkUrl }
+                val ready = cachedProfile(access, read.map { it.copy(artworkUrl = it.artworkUrl ?: covers[it.uri]) }, offline = false)
                 currentCoroutineContext().ensureActive()
                 container.accountLocalData.requireOnline(access)
                 container.downloads.read(access) {
@@ -2442,7 +2455,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 freshness.arrived(PagesFreshness.Part.LIBRARY)
                 libraryReading = null
+                timesFailed = 0
                 loadProfile()
+                coversToAsk = read.filter { it.artworkUrl == null }.map { it.uri }.toSet()
                 loadMissingCovers()
                 loadHomeShelves()
                 loadFeed()
@@ -2454,6 +2469,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
+                askAgain(access)
                 if (showLastPages(access)) return@launch
                 val offline = offlineLibrary(access)
                 currentCoroutineContext().ensureActive()
@@ -2467,8 +2483,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var askingAgain: Job? = null
+    private var timesFailed = 0
+
+    /**
+     * The session is alive and a reading failed: no change of the network will come to ask for it again. A little
+     * later each time, for as long as it goes on. Main thread.
+     */
+    private fun askAgain(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access) {
+        val wait = minOf(ASK_AGAIN_MS shl minOf(timesFailed++, 4), ASK_AGAIN_MOST_MS)
+        askingAgain?.cancel()
+        askingAgain = viewModelScope.launch {
+            delay(wait)
+            if (!canAsk || !container.accountLocalData.isOnlineCurrent(access)) return@launch
+            recoverPlaylistIfAvailable()
+            val state = _state.value
+            if ((state as? UiState.Ready)?.let { !it.stale && !it.offline } == true || inFlight?.isActive == true) return@launch
+            inFlight = launchRefresh(quiet = true)
+        }
+    }
+
     /** The parts a short hole cut in half, and only those. */
     private fun readWhatIsMissing() {
+        loadMissingCovers()
         val sections = _feed.value.sections
         if (sections.isEmpty() || sections.values.any { it == dev.lelonio.square.ui.requests.I07FeedStatus.NOT_REQUESTED }) loadFeed()
         if (!freshness.has(PagesFreshness.Part.SHELVES)) loadHomeShelves()
@@ -2508,7 +2545,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun restorePages(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access, kept: dev.lelonio.square.data.KeptPages) {
         val id = access.account.id
         fun rows(rows: List<dev.lelonio.square.data.KeptPages.Row>) = rows.map { it.toPlaylist(id) }
-        fun items(rows: List<dev.lelonio.square.data.KeptPages.Row>) = rows.map { it.toItem() }
+        fun items(rows: List<dev.lelonio.square.data.KeptPages.Row>) = rows.map { it.toItem(id) }
         kept.albums?.let { keptAlbums.restore(rows(it)) }
         kept.artists?.let { keptArtists.restore(items(it)) }
         if (_homeShelves.value.isEmpty()) _homeShelves.value = kept.shelves.map { HomeShelf(it.title, rows(it.items)) }
@@ -2516,6 +2553,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             newReleases = items(kept.feed.releases), topArtists = items(kept.feed.artists), topTracks = kept.feed.tracks,
             allTimeTracks = kept.feed.allTime, fromYourArtists = items(kept.feed.fromArtists), jumpBackIn = items(kept.feed.back)))
         lastKept = kept
+        coversToAsk = coversToAsk + kept.playlists.filter { it.art == null }.map { it.toPlaylist(id).uri }
         _state.value = cachedProfile(access, withLocalFiles(rows(kept.playlists).map {
             // The app's own name for it, in the language the app speaks now.
             if (it.uri.endsWith(":collection")) it.copy(name = string(R.string.liked_songs)) else it
@@ -2526,12 +2564,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun pagesToKeep(): Pair<dev.lelonio.square.data.AccountLocalDataCoordinator.Access, dev.lelonio.square.data.KeptPages>? =
         container.accountLocalData.locked {
             val access = container.accountLocalData.capture() ?: return@locked null
-            if (I07RequestProof.ownerOf(access) != pagesOf) return@locked null
+            if (!pagesOf.holds(access)) return@locked null
             val ready = (_state.value as? UiState.Ready)?.takeIf { !it.offline } ?: return@locked null
             val id = access.account.id
             fun rows(rows: List<CatalogPlaylist>) = rows.filter { it.uri.startsWith("spotify:") }
                 .map { dev.lelonio.square.data.KeptPages.row(it, id) }
-            fun items(rows: List<SearchItem>) = rows.map { dev.lelonio.square.data.KeptPages.row(it) }
+            fun items(rows: List<SearchItem>) = rows.map { dev.lelonio.square.data.KeptPages.row(it, id) }
             val feed = _feed.value
             access to dev.lelonio.square.data.KeptPages(
                 version = dev.lelonio.square.data.KeptPages.VERSION,
@@ -2546,14 +2584,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-    /** A moment after the last change, so a page that fills in a row at a time is written once. */
+    /**
+     * A moment after the last change, so a page that fills in a row at a time is not written a row at a time; and
+     * all the same every few seconds while it goes on: the covers can take ten, and the app may be closed before.
+     */
     private fun keepPages() = viewModelScope.launch {
+        var since: Long? = null
         combine(_state, keptAlbums.items, keptArtists.items, _feed, _homeShelves) { _, _, _, _, _ -> Unit }.collectLatest {
-            delay(KEEP_PAGES_AFTER_MS)
-            val (access, pages) = pagesToKeep() ?: return@collectLatest
-            if (pages != lastKept && container.keptPages.write(container.accountLocalData, access, pages)) lastKept = pages
+            val now = android.os.SystemClock.elapsedRealtime()
+            val first = since ?: now.also { since = it }
+            delay((first + KEEP_PAGES_WITHIN_MS - now).coerceIn(0, KEEP_PAGES_AFTER_MS))
+            withContext(kotlinx.coroutines.NonCancellable) {
+                since = null
+                val (access, pages) = pagesToKeep() ?: return@withContext
+                if (pages != lastKept && container.keptPages.write(container.accountLocalData, access, pages)) lastKept = pages
+            }
         }
     }
+
+    /** Out without «Log out», as when Spotify itself puts the account out. */
+    private fun forgetIfNobodyIsIn() { if (!container.spotifySignedIn) forgetKeptPages() }
 
     /** Signed out: the next one in, or nobody, finds nothing of this account's pages. */
     private fun forgetKeptPages() {
@@ -2693,26 +2743,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * after the page is already on screen, and a failure just leaves the
      * generated tile in place.
      */
-    private fun loadMissingCovers() = viewModelScope.launch {
-        val ready = _state.value as? UiState.Ready ?: return@launch
-        val missing = ready.playlists.filter { it.artworkUrl == null }
-        if (missing.isEmpty()) return@launch
+    private fun loadMissingCovers() {
+        coversJob?.cancel()
+        coversJob = viewModelScope.launch {
+            for (uri in coversToAsk) {
+                // The network is gone: those left are asked for when it is back (readWhatIsMissing).
+                if (coverCache[uri] == null && container.accountLocalData.captureOnline() == null) return@launch
+                val cover = coverCache[uri] ?: Catalog.playlistCover(uri)
+                if (cover.isNullOrEmpty()) {
+                    // Nothing came because there is none, and not because nobody could be asked: not asked for again.
+                    if (container.accountLocalData.captureOnline() != null) coversToAsk = coversToAsk - uri
+                    continue
+                }
+                coverCache[uri] = cover
+                coversToAsk = coversToAsk - uri
 
-        missing.forEach { playlist ->
-            val cover = coverCache[playlist.uri] ?: Catalog.playlistCover(playlist.uri)
-            if (cover.isNullOrEmpty()) return@forEach
-            coverCache[playlist.uri] = cover
-
-            // Re-read each time: the list can have been replaced by a refresh
-            // while these were being fetched, one at a time.
-            val current = _state.value as? UiState.Ready ?: return@launch
-            _state.value = current.copy(
-                playlists = current.playlists.map {
-                    if (it.uri == playlist.uri) it.copy(artworkUrl = cover) else it
-                },
-            )
+                // Re-read each time: the list can have been replaced by a refresh
+                // while these were being fetched, one at a time.
+                val current = _state.value as? UiState.Ready ?: return@launch
+                _state.value = current.copy(playlists = current.playlists.map { if (it.uri == uri) it.copy(artworkUrl = cover) else it })
+            }
         }
     }
+
+    private var coversJob: Job? = null
+
+    /** The playlists whose cover the last reading did not bring: what they show meanwhile is the one of before. */
+    private var coversToAsk: Set<String> = emptySet()
 
     private fun loadProfile(): Job? {
         val access = container.accountLocalData.captureOnline() ?: return null
@@ -2774,7 +2831,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * it anywhere (F-7): a tile in Home or a result of Cerca carries its address and little else.
      */
     internal fun collectionStanding(uri: String): dev.lelonio.square.ui.components.CollectionStanding {
-        val online = canAsk
+        val why = withoutNetwork()
         val ready = _state.value as? UiState.Ready
         return dev.lelonio.square.ui.components.collectionStandingOf(
             uri = uri,
@@ -2784,8 +2841,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             album = keptAlbums.holds(uri),
             artist = keptArtists.holds(uri),
             pinned = container.pinnedPlaylists.isPinned(uri),
-            writable = online && canEditPlaylists,
-            waiting = !online && canEditPlaylists,
+            writable = why == null && canEditPlaylists,
+            waiting = why.takeIf { canEditPlaylists },
         )
     }
 
@@ -3027,7 +3084,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         say(R.string.action_failed, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning)
 
     private fun sayNeedsNetwork() =
-        say(R.string.senza_rete_azione, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+        say(withoutNetwork() ?: R.string.senza_rete_azione, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
 
     private fun say(text: Int, tone: dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone) =
         AppNotices.say(getApplication(), string(text), tone)
@@ -3317,7 +3374,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         playlistJob?.cancel()
         val open = _playlist.value
         if (open.uri == playlist.uri && open.tracks.isNotEmpty()) {
-            publishPlaylist(open.copy(loading = false, loadingMore = false, error = null))
+            publishPlaylist(cutShort(open))
             if (playlistEntries.unfinished) playlistSelection.awaitAvailability()
             return
         }
@@ -3355,6 +3412,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** [page] with nothing more coming. Songs still on their way when it stopped are missing, and it says so. */
+    private fun cutShort(page: PlaylistState) = page.copy(loading = false, loadingMore = false, error = null,
+        incomplete = page.incomplete || page.loadingMore && page.kind != DetailKind.ARTIST)
 
     /** What the Library knows of [uri]: a page opened from a link or from the player brings little of its own. */
     private fun knownRow(uri: String): CatalogPlaylist? =
@@ -3467,10 +3528,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val remembered = contextCache[cacheKey]
         // The page is already there, and is only being brought up to date: nothing of it leaves the screen for that.
         val shown = _playlist.value.takeIf { it.uri == playlist.uri && it.tracks.isNotEmpty() }
-        publishPlaylist(shown?.copy(loading = false, loadingMore = false, error = null,
+        // Downloaded and whole: its songs are here, and there is nothing to wait for before showing them.
+        val onPhone = if (shown != null || remembered != null || kind == DetailKind.ARTIST ||
+            playlist.uri in container.downloads.incompleteOwners.value) emptyList()
+        else container.downloads.read(access) { container.downloads.tracksForOwner(playlist.uri) }
+        publishPlaylist(shown?.let(::cutShort)?.copy(
             name = base.name.ifEmpty { shown.name }, mine = base.mine, editable = base.editable) ?: base.copy(
-            tracks = remembered?.tracks.orEmpty(),
-            loading = remembered == null,
+            tracks = remembered?.tracks ?: onPhone,
+            loading = remembered == null && onPhone.isEmpty(),
             loadingMore = kind == DetailKind.ARTIST,
         ))
 
@@ -3532,10 +3597,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ensurePlaylistRequest(ticket)
                 contextCache[cacheKey] = it
                 rememberMembership(playlist.uri, it.tracks)
-                if (shown == null) publishRequestedPlaylist(ticket, base.copy(tracks = it.tracks, loading = false,
+                if (shown == null && onPhone.isEmpty()) publishRequestedPlaylist(ticket, base.copy(tracks = it.tracks, loading = false,
                     loadingMore = kind == DetailKind.ARTIST))
             }
-            val cached = entry?.tracks ?: shown?.tracks.orEmpty()
+            val cached = entry?.tracks ?: shown?.tracks ?: onPhone
 
             runCatching {
                 inTurn(playlist.uri) {
@@ -3583,11 +3648,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     android.util.Log.e(TAG, "detail load failed: ${chain(it)}", it)
                     // Only when there is nothing to show. A refresh that fails
                     // over a list already on screen should leave the list.
+                    // And one that stopped half way leaves the songs that had come.
+                    val now = _playlist.value.takeIf { page -> page.uri == playlist.uri && page.tracks.isNotEmpty() }
                     publishRequestedPlaylist(ticket, when {
-                        cached.isEmpty() -> base.copy(error = describe(it))
-                        shown != null -> _playlist.value.copy(loading = false, loadingMore = false)
-                        else -> base.copy(tracks = cached)
+                        shown != null -> cutShort(_playlist.value)
+                        cached.isNotEmpty() -> base.copy(tracks = cached)
+                        now != null && kind != DetailKind.ARTIST -> cutShort(now)
+                        else -> base.copy(error = describe(it))
                     })
+                    if (_playlist.value.let { page -> page.uri == playlist.uri && page.incomplete }) {
+                        playlistSelection.awaitAvailability()
+                        askAgain(access)
+                    }
                 }
         }
     }
@@ -3787,7 +3859,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val access = container.accountLocalData.capture() ?: return
         // Capture the producer synchronously with the page/selection; never attach a later read.
         val source = collectionDownloadReads.current(uri, access)
-        val sourceComplete = !page.loading && !page.loadingMore && page.error == null
+        val sourceComplete = !page.loading && !page.loadingMore && !page.incomplete && page.error == null
         viewModelScope.launch {
             container.downloads.read(access) { Unit }
             if (container.downloads.owners.value.containsKey(uri)) {
@@ -3796,7 +3868,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         _downloadRemoval.value = DownloadRemoval(access, uri, page.name)
                     }
                 }
-            } else if (!canDownload) {
+            } else if (!canWrite) {
                 sayNeedsNetwork()
             } else if (page.kind == DetailKind.ARTIST) {
                 askAboutArtist(page, access)
@@ -3890,7 +3962,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun confirmArtistDownload() {
         val asked = _artistDownload.value ?: return
         _artistDownload.value = null
-        if (!canDownload) return sayNeedsNetwork()
+        if (!canWrite) return sayNeedsNetwork()
         viewModelScope.launch {
             container.downloads.setOwner(
                 access = asked.access,
@@ -3992,7 +4064,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (container.downloads.isCurrent(access) && container.downloads.pending().isNotEmpty()) {
                     DownloadService.start(getApplication())
                 }
-            } else if (!canDownload && !container.downloads.isDownloaded(track.uri)) {
+            } else if (!canWrite && !container.downloads.isDownloaded(track.uri)) {
                 sayNeedsNetwork()
             } else {
                 container.downloads.addSingle(access, track)
@@ -5211,9 +5283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val localDataObservation = localDataTransitions.observe { observed, answered ->
         // The network going makes a new access of the same account, and so does its coming back: what is on
         // screen is still that account's, and stays (B-02). Only what was being read is over.
-        val owner = observed?.let(I07RequestProof::ownerOf)
-        val same = owner != null && owner == pagesOf
-        pagesOf = owner
+        val same = pagesOf.still(observed)
         _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.revokeCollectionPicker(
             shown, observed?.requestSession, string(R.string.wf_root_collection_unconfirmed)) }
         // L5: a batch belongs to the account it was started for.
@@ -5278,14 +5348,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             localDataTransitions.collect { access ->
-                val owner = access?.let(I07RequestProof::ownerOf)
-                val same = owner != null && owner == answeredFor
-                answeredFor = owner
-                if (same) {
+                if (answeredFor.still(access)) {
                     sameAccountAgain(access)
                     return@collect
                 }
                 freshness.forget()
+                // What was written before is another sign-in's, or has just been thrown away.
+                lastKept = null
+                coversJob?.cancel()
+                coversToAsk = emptySet()
+                timesFailed = 0
+                askingAgain?.cancel()
                 invalidateWebPersonalData()
                 _webApi.value = _webApi.value.copy(connected = container.webApi.isReady,
                     connecting = false, error = webApiIdentityMessage())
@@ -5309,7 +5382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     resumeDownloads()
                     askLegacyDownloads()
                 } else {
-                    if (!container.spotifySignedIn) container.keptPages.forget()
+                    forgetIfNobodyIsIn()
                     connectionChanged()
                 }
             }
@@ -5424,6 +5497,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Nothing has changed on screen for this long: then what is there is written down. */
         const val KEEP_PAGES_AFTER_MS = 1_000L
+        const val KEEP_PAGES_WITHIN_MS = 3_000L
+
+        /** Between a reading that failed, with the session alive, and the next: doubled each time, up to the most. */
+        const val ASK_AGAIN_MS = 30_000L
+        const val ASK_AGAIN_MOST_MS = 300_000L
 
         /** librespot's volume scale, which is the one the cluster speaks. */
         const val MAX_VOLUME = 65_535

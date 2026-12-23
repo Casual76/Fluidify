@@ -32,7 +32,9 @@ import org.robolectric.annotation.Config
  *  - nothing on screen, or left on the phone, belongs to an account that is not in;
  *  - rows and songs that were on screen never give their place to a spinner, an error or nothing: that is what loses
  *    the filter, the search and the place in the list;
- *  - the same thing is never being read twice at the same moment;
+ *  - a cover that was on a row does not go away;
+ *  - what is on the phone is whole, and speaks only of the account whose name it has;
+ *  - the same thing is never being read twice at the same moment by the same account;
  *  - with the network back, everything ends up as Spotify has it, and nothing is left loading.
  *
  * The numbers are fixed. For others: `OFFLINE_SEEDS=1000..1400`.
@@ -47,11 +49,13 @@ class OfflinePagesSequenceTest {
         val asked = System.getenv("OFFLINE_SEEDS")?.split("..")?.map { it.toInt() }
         val seeds = if (asked == null) 1..SEEDS else asked[0]..asked[1]
         val account = dev.lelonio.square.data.AccountLocalDataFixture()
+        var crossed = 0
         val fallen = seeds.mapNotNull { seed ->
             Run(ApplicationProvider.getApplicationContext(), account, seed).use { run ->
-                runCatching { run.go() }.exceptionOrNull()?.let { "seed $seed: ${it.message ?: it}\n  ${run.trace.joinToString(" · ")}" }
+                runCatching { run.go() }.also { crossed += MadeUpSpotify.acrossAccounts.size }.exceptionOrNull()?.let { "seed $seed: ${it.message ?: it}\n  ${run.trace.joinToString(" · ")}" }
             }
         }
+        println("SEQUENZE $seeds: cadute ${fallen.size}; domande uguali di due account nello stesso istante: $crossed")
         check(fallen.isEmpty()) { "${fallen.size} of ${seeds.count()} fell\n" + fallen.take(8).joinToString("\n") + "\n" +
             fallen.joinToString("\n") { it.substringBefore(" — ").substringBefore("\n").take(200) } }
     }
@@ -70,6 +74,7 @@ class OfflinePagesSequenceTest {
         /** And stayed there long enough to be written down: from here on the app may be closed. */
         private var kept = false
         private val had = CopyOnWriteArrayList<String>()
+        private val drawn = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         private var page: String? = null
         private var pageOf: CatalogPlaylist? = null
         @Volatile private var pageHadSongs = false
@@ -85,7 +90,9 @@ class OfflinePagesSequenceTest {
         }
 
         fun go() {
-            MadeUpSpotify.slowMs = listOf(0L, 10L, 40L, 80L).random(random)
+            MadeUpSpotify.slowMs = listOf(0L, 10L, 40L, 80L, 200L).random(random)
+            if (random.nextBoolean()) { MadeUpSpotify.bare = true; MadeUpSpotify.coverMs = listOf(0L, 5L, 20L).random(random) }
+            if (random.nextBoolean()) MadeUpSpotify.songsAtOnce = 2
             step("sign in alba") { signInAs("alba") }
             step("open") { open() }
             repeat(STEPS) { act() }
@@ -94,6 +101,7 @@ class OfflinePagesSequenceTest {
 
         private fun step(name: String, action: () -> Unit) {
             trace += name
+            if (full) fillUp()
             phone.elsewhere = random.nextInt(3) == 0
             action()
             phone.settle(random.nextInt(0, 4))
@@ -101,8 +109,31 @@ class OfflinePagesSequenceTest {
         }
 
         private fun fail() {
+            onThePhone()
             wrong += MadeUpSpotify.twiceAtOnce.distinct().map { "read twice at once: $it" }
             check(wrong.isEmpty()) { wrong.distinct().take(3).joinToString("; ") + " — " + (if (phone.running) phone.describe() else "closed") }
+        }
+
+        private var full = false
+        private fun fileOf(id: String) = dev.lelonio.square.data.localAccountKey(dev.lelonio.square.data.HistoryAccount(id)) + ".json"
+        private val dir get() = File(app.noBackupFilesDir, KeptPagesStore.DIR_NAME)
+
+        /** Really full: the new file is /dev/full, which answers «no space left» to every write. */
+        private fun fillUp() {
+            dir.mkdirs()
+            for (id in listOf("alba", "bruno")) runCatching {
+                java.nio.file.Files.createSymbolicLink(File(dir, fileOf(id) + ".tmp").toPath(), java.nio.file.Paths.get("/dev/full"))
+            }
+        }
+
+        private fun onThePhone() {
+            for (id in listOf("alba", "bruno")) {
+                val text = runCatching { File(dir, fileOf(id)).takeIf { it.isFile }?.readText() }.getOrNull() ?: continue
+                if (phone.signedIn == null) wrong += "nobody is in, and the pages of $id are on the phone"
+                if (other(id) in text) wrong += "something of ${other(id)} in the pages of $id"
+                if ("spotify:user:$id" in text) wrong += "the name of $id is in the file"
+                if (runCatching { kotlinx.serialization.json.Json.parseToJsonElement(text) }.isFailure) wrong += "half a file, of $id"
+            }
         }
 
         private fun MutableList<Pair<String, () -> Unit>>.can(name: String, action: () -> Unit) { add(name to action) }
@@ -131,10 +162,22 @@ class OfflinePagesSequenceTest {
                 can("offline by hand", { app.downloadSettings.setOfflineMode(true); phone.turn() })
                 repeat(2) { can("online by hand", { app.downloadSettings.setOfflineMode(false); phone.turn() }) }
                 can("close", ::shut)
+                can(if (full) "room again" else "the disk is full", { full = !full })
                 val me = phone.signedIn
                 if (me != null) {
                     if (random.nextInt(3) == 0) can("sign out", ::signOut)
                     if (random.nextInt(3) == 0) can("sign in ${other(me)}", { signInAs(other(me)) })
+                    if (random.nextInt(2) == 0) can("${other(me)}, with nobody out", { becomes(other(me)) })
+                    if (random.nextInt(2) == 0) can("$me again, with nobody out", { becomes(me) })
+                    if (random.nextInt(2) == 0) can("${other(me)} and $me again", { becomes(other(me)); becomes(me) })
+                    if (random.nextInt(2) == 0) can("out and in at once", { signOut(); signInAs(me) })
+                    if (connected) can("the library does not answer", {
+                        MadeUpSpotify.failing = setOf("library"); phone.model.retryPages(); phone.settle(3); MadeUpSpotify.failing = emptySet()
+                    })
+                    can("closed while writing", {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(1_001, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        shut()
+                    })
                     val server = MadeUpSpotify.account(me)
                     can("Spotify gains one", { server.addPlaylist("n${random.nextInt(1000)}") })
                     if (server.playlists.size > 2) can("Spotify loses one", { server.playlists.removeAt(server.playlists.indices.random(random)) })
@@ -164,8 +207,17 @@ class OfflinePagesSequenceTest {
         private fun signInAs(id: String) {
             // What the sign-in does with the account of before: it is over before the new one begins.
             if (phone.running && phone.signedIn != null) signOut()
-            signIn++; shown = false; kept = false; had.clear(); leftPage()
+            signIn++; shown = false; kept = false; had.clear(); drawn.clear(); leftPage()
             app.downloadSettings.setOfflineMode(false)
+            MadeUpSpotify.reachable = true
+            phone.signIn(id)
+            connected = true
+        }
+
+        /** Another sign-in in the place of this one, and the engine's word comes while the one of before is still in. */
+        private fun becomes(id: String) {
+            app.downloadSettings.setOfflineMode(false); OfflineMode.setNoSession(false); phone.turn()
+            signIn++; shown = false; kept = false; had.clear(); drawn.clear(); leftPage()
             MadeUpSpotify.reachable = true
             phone.signIn(id)
             connected = true
@@ -173,7 +225,7 @@ class OfflinePagesSequenceTest {
 
         private fun signOut() {
             leftPage()
-            shown = false; kept = false; had.clear()
+            shown = false; kept = false; had.clear(); drawn.clear()
             phone.signOut()
             connected = false
             check(File(app.noBackupFilesDir, KeptPagesStore.DIR_NAME).list().orEmpty().isEmpty()) { "signed out, and its pages are still on the phone" }
@@ -182,7 +234,7 @@ class OfflinePagesSequenceTest {
         private fun leftPage() { page = null; pageOf = null; pageHadSongs = false }
 
         private fun open() {
-            shown = false; had.clear()
+            shown = false; had.clear(); drawn.clear()
             phone.open()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { watch = it }
             val model = phone.model
@@ -227,6 +279,9 @@ class OfflinePagesSequenceTest {
                 return
             }
             mine(ready.playlists.map { it.uri + it.name })
+            if (!ready.offline) for (row in ready.playlists) {
+                if (row.artworkUrl != null) drawn += row.uri else if (row.uri in drawn) wrong += "the cover of ${row.name} went away"
+            }
             if (!ready.offline) shown = true
             else if (shown) wrong += "the downloads took the place of the library"
         }
@@ -244,7 +299,7 @@ class OfflinePagesSequenceTest {
         }
 
         private fun end() {
-            trace += "end"
+            trace += "end"; full = false; dir.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }.forEach { it.delete() }
             if (!phone.running) open()
             if (phone.signedIn == null) signInAs("alba")
             app.downloadSettings.setOfflineMode(false); OfflineMode.setSlow(false)
@@ -252,6 +307,8 @@ class OfflinePagesSequenceTest {
             settled()
             // With no network, whatever was loading has stopped, and nothing has moved.
             val names = phone.names()
+            fun covers() = phone.ready!!.playlists.drop(1).map { it.artworkUrl }
+            check(covers().none { it == null }) { "a cover never came" }
             phone.drop(); connected = false
             phone.pass(3_000)
             check(phone.names() == names) { "without a network the Library changed" }
@@ -262,6 +319,7 @@ class OfflinePagesSequenceTest {
             shut(); open()
             phone.settle()
             check(phone.names() == names) { "opened again: ${phone.names()} and not $names" }
+            check(covers().none { it == null }) { "opened again without some of its covers" }
             phone.pass(120_000)
             MadeUpSpotify.account(checkNotNull(phone.signedIn)).addPlaylist("last")
             phone.connect(); connected = true
@@ -278,7 +336,8 @@ class OfflinePagesSequenceTest {
                 phone.names().drop(1) == server.playlists.map { it.name } && phone.ready!!.let { !it.offline && !it.stale } &&
                     phone.model.savedAlbums.value?.size == server.albums.size &&
                     phone.model.followedArtists.value?.size == server.artists.size && phone.model.homeShelves.value.isNotEmpty() &&
-                    !phone.model.feed.value.loading && !phone.model.playlist.value.loading && !phone.model.playlist.value.loadingMore
+                    !phone.model.feed.value.loading && !phone.model.playlist.value.loading && !phone.model.playlist.value.loadingMore &&
+                    !phone.model.playlist.value.incomplete && phone.ready!!.playlists.drop(1).none { it.artworkUrl == null }
             }
             phone.pass(3_000)
             fail()

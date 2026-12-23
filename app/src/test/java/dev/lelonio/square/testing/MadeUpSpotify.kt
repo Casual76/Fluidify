@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,7 +30,9 @@ import org.robolectric.annotation.Implements
 /**
  * What Home, the Library and the playlists read, from accounts a test makes up, over a network it holds in its hand.
  *
- * It also counts: how many times each thing was read, and whether the same thing was ever read twice at once.
+ * It also counts: how many times each thing was read, and whether the same thing was ever read twice at once by the
+ * same account. Who asks is written on the question ([Turns]): the engine has one session, and what an account asked
+ * for a moment before it was changed is answered, like the next one's, under the name of the new one.
  */
 internal object MadeUpSpotify {
     class Account(val id: String) {
@@ -56,7 +59,7 @@ internal object MadeUpSpotify {
         }
 
         fun addPlaylist(name: String): CatalogPlaylist {
-            val row = CatalogPlaylist("spotify:playlist:$id-$name", "Playlist $id $name", "https://covers.test/$id-$name", owner = id, editable = true)
+            val row = CatalogPlaylist("spotify:playlist:$id-$name", "Playlist $id $name", coverOf("$id-$name").takeUnless { bare }, owner = id, editable = true)
             playlists += row
             songs[row.uri] = songsOf(name)
             return row
@@ -73,10 +76,34 @@ internal object MadeUpSpotify {
     @Volatile var reachable = true
     /** How long an answer takes. */
     @Volatile var slowMs = 0L
+    /** The playlists added have no cover chosen by hand: Spotify gives theirs one at a time, each after [coverMs]. */
+    @Volatile var bare = false
+    @Volatile var coverMs = 0L
+    fun coverOf(name: String) = "https://covers.test/$name"
+    /** What Spotify does not answer, with the session alive and well. */
+    @Volatile var failing: Set<String> = emptySet()
+    /** How many songs come at a time. */
+    @Volatile var songsAtOnce = Int.MAX_VALUE
+    /** Called as each question reaches Spotify, on its own thread. */
+    @Volatile var asked: (String) -> Unit = {}
+
+    private val asker = ThreadLocal<Any?>()
+    /** The app's own turns, with the account written on what is asked in them. */
+    class Turns : dev.lelonio.square.ui.requests.ReadTurns() {
+        private val named = ConcurrentHashMap<Pair<Any, String>, dev.lelonio.square.ui.requests.OneAtATime>()
+        override fun of(owner: Any, what: String) = named.getOrPut(accountOf(owner) to what) { Turn(accountOf(owner)) }
+    }
+    private class Turn(private val account: Any) : dev.lelonio.square.ui.requests.OneAtATime() {
+        override suspend fun <T> run(read: suspend () -> T): T = super.run { withContext(asker.asContextElement(account)) { read() } }
+    }
+
     private val under = ConcurrentHashMap<String, AtomicInteger>()
+    private val answering = ConcurrentHashMap<String, AtomicInteger>()
     private val done = ConcurrentHashMap<String, AtomicInteger>()
     /** The same thing asked for while it was still being read. */
     val twiceAtOnce = CopyOnWriteArrayList<String>()
+    /** The same thing asked for by two accounts, one gone and one just in: two questions, and both have to be made. */
+    val acrossAccounts = CopyOnWriteArrayList<String>()
 
     /** Somebody is still waiting for an answer. */
     val busy: Boolean get() = under.values.any { it.get() > 0 }
@@ -86,22 +113,25 @@ internal object MadeUpSpotify {
     fun allReads(): Map<String, Int> = done.mapValues { it.value.get() }.toSortedMap()
 
     fun reset() {
-        accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear()
-        session = null; reachable = true; slowMs = 0
+        accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear(); answering.clear(); acrossAccounts.clear()
+        session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}
     }
 
     fun <T> read(what: String, answer: (Account) -> T): T {
         // Of one account: what was being read for the one before is nobody's business.
-        val reading = under.getOrPut("$session/$what") { AtomicInteger() }
-        if (reading.incrementAndGet() > 1) twiceAtOnce += what
+        val reading = under.getOrPut("${asker.get() ?: session}/$what") { AtomicInteger() }
+        val here = answering.getOrPut("$session/$what") { AtomicInteger() }
+        val twiceHere = here.incrementAndGet() > 1
+        if (reading.incrementAndGet() > 1) twiceAtOnce += what else if (twiceHere) acrossAccounts += what
         done.getOrPut(what) { AtomicInteger() }.incrementAndGet()
         try {
-            if (!reachable) throw IOException("no network")
+            asked(what)
+            if (!reachable || what in failing) throw IOException("no network")
             val whose = session ?: throw IOException("no session")
             if (slowMs > 0) Thread.sleep(slowMs)
             if (!reachable) throw IOException("the network went away")
             return answer(account(whose))
-        } finally { reading.decrementAndGet() }
+        } finally { reading.decrementAndGet(); here.decrementAndGet() }
     }
 
     fun write(change: (Account) -> Unit) {
@@ -139,7 +169,12 @@ internal class EnginePages {
             addJsonObject { put("uri", song.uri); put("name", song.name); put("artist", song.artist); put("artworkUrl", song.artworkUrl) }
         } }.toString()
     }
-    @Implementation fun playlistCover(uri: String): String = "null"
+    @Implementation fun playlistCover(uri: String): String {
+        if (!MadeUpSpotify.bare) return "null"
+        Thread.sleep(MadeUpSpotify.coverMs)
+        if (!MadeUpSpotify.reachable) throw IOException("no network")
+        return "\"${MadeUpSpotify.coverOf(uri.substringAfterLast(':'))}\""
+    }
     @Implementation fun playlistName(uri: String): String = "null"
     @Implementation fun homeFeed(timeZone: String, language: String, hash: String, appVersion: String): String =
         MadeUpSpotify.read("home") { account ->
@@ -184,8 +219,8 @@ internal class GatewayPages {
 
     @Implementation suspend fun savedAlbums(most: Int, cut: () -> Unit): List<CatalogPlaylist>? = ask("albums") { it.albums.toList() }
     @Implementation suspend fun followedArtists(most: Int, cut: () -> Unit): List<SearchItem>? = ask("artists") { it.artists.toList() }
-    @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page(it.songs[it.collection].orEmpty()) }
-    @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page(it.songs[uri].orEmpty()) }
+    @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page(it.songs[it.collection].orEmpty(), offset) }
+    @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page(it.songs[uri].orEmpty(), offset) }
     @Implementation suspend fun inLibrary(uris: List<String>): List<Boolean>? = null
     @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean = false
     @Implementation suspend fun browsePage(uri: String): String? = null
@@ -198,5 +233,8 @@ internal class GatewayPages {
         "duration":{"totalMilliseconds":200000}}}]}}}}}"""
     }
 
-    private fun page(songs: List<CatalogTrack>) = GatewayPage(songs, null, songs.size)
+    private fun page(songs: List<CatalogTrack>, offset: Int): GatewayPage {
+        val some = songs.drop(offset).take(MadeUpSpotify.songsAtOnce)
+        return GatewayPage(some, (offset + some.size).takeIf { it < songs.size }, songs.size)
+    }
 }

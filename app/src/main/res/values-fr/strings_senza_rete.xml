@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home, Libreria e playlist senza rete (23/12/2026). -->
 <resources>
-    <string name="senza_rete_ultima">Pas de réseau. Voici la dernière version.</string>
-    <string name="senza_rete_non_risponde">Spotify ne répond pas. Voici la dernière version.</string>
+    <string name="senza_rete_ultima">Pas de réseau. Voici la dernière copie enregistrée.</string>
+    <string name="senza_rete_non_risponde">Spotify ne répond pas. Voici la dernière copie enregistrée.</string>
     <string name="senza_rete_prima_volta">Pas de réseau. L’accueil et la bibliothèque se chargeront à son retour.</string>
     <string name="senza_rete_accesso">Il faut du réseau pour se connecter.</string>
     <string name="senza_rete_azione">Il faut du réseau pour cela.</string>
     <string name="senza_rete_torna_online">Repasser en ligne</string>
+    <string name="senza_rete_incompleto">Liste incomplète</string>
 </resources>

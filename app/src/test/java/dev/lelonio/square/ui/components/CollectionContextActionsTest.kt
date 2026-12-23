@@ -72,12 +72,14 @@ class CollectionContextActionsTest {
             ARTIST to CollectionStanding(saved = true, writable = true),
         )) {
             val before = actions(uri, standing, page = true)
-            val without = actions(uri, standing.copy(writable = false, waiting = true), page = true)
+            val without = actions(uri, standing.copy(writable = false, waiting = R.string.senza_rete_azione), page = true)
             assertEquals(before.map { it.label }, without.map { it.label })
             assertEquals(emptyList<String>(), before.filterNot { it.enabled }.map { it.label })
             val local = setOf(R.string.wf_root_enqueue_collection, R.string.wf_root_enqueue_album, R.string.action_share,
                 R.string.copy_link, R.string.pin).map { it.toString() }
             assertEquals(without.map { it.label }.filter { it in local }, without.filter { it.enabled }.map { it.label })
+            assertEquals("and why, under the finger and to TalkBack", setOf(R.string.senza_rete_azione.toString()),
+                without.filterNot { it.enabled }.map { it.disabledReason }.toSet())
         }
     }
 

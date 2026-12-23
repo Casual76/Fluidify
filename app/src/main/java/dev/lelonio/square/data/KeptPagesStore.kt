@@ -17,7 +17,9 @@ import kotlinx.serialization.json.Json
 /**
  * The last Home and the last Library of an account, as they are drawn: names, addresses, covers by their address.
  *
- * Nothing that opens a door is in here: no token, no key, no account name. Whose a playlist is, is only «mine or not».
+ * Nothing that opens a door is in here: no token, no key. Nor the account's name: whose a playlist is, is only «mine or
+ * not», and the addresses that have the name in them (Liked Songs) are kept without it ([addressKept]). [account], and
+ * the name of the file, are a plain hash of it: who already suspects a name can check it, and nobody can read it there.
  */
 @Serializable
 internal data class KeptPages(
@@ -32,7 +34,9 @@ internal data class KeptPages(
     val feed: Feed = Feed(),
 ) {
     @Serializable
-    data class Row(val uri: String, val name: String, val art: String? = null, val sub: String = "", val mine: Boolean? = null)
+    data class Row(val uri: String, val name: String, val art: String? = null, val sub: String = "", val mine: Boolean? = null,
+        /** Whether songs can be put in and taken out; null when Spotify did not say. */
+        val edit: Boolean? = null)
 
     @Serializable
     data class Shelf(val title: String, val items: List<Row>)
@@ -52,17 +56,24 @@ internal data class KeptPages(
         /** Another number and the files of before are thrown away: they are a copy, never the only one. */
         const val VERSION = 1
 
-        fun row(item: SearchItem) = Row(item.uri, item.title, item.artworkUrl, item.subtitle)
-        fun row(item: CatalogPlaylist, accountId: String) = Row(item.uri, item.name, item.artworkUrl,
-            mine = item.owner?.takeIf { it.isNotBlank() }?.let { it == accountId })
+        fun row(item: SearchItem, accountId: String) =
+            Row(addressKept(item.uri, accountId), item.title, item.artworkUrl, item.subtitle)
+        fun row(item: CatalogPlaylist, accountId: String) = Row(addressKept(item.uri, accountId), item.name, item.artworkUrl,
+            mine = item.owner?.takeIf { it.isNotBlank() }?.let { it == accountId }, edit = item.editable)
+
+        /** `spotify:user:<name>:collection` is kept as `spotify:user::collection`, and gets the name back when it is read. */
+        private fun addressKept(uri: String, accountId: String) = uri.swapStart("spotify:user:$accountId:", NOBODY)
+        internal fun addressOf(kept: String, accountId: String) = kept.swapStart(NOBODY, "spotify:user:$accountId:")
+        private const val NOBODY = "spotify:user::"
+        private fun String.swapStart(from: String, to: String) = if (startsWith(from)) to + removePrefix(from) else this
     }
 }
 
-internal fun KeptPages.Row.toItem() = SearchItem(uri, name, sub, art)
-
 /** [accountId] is of whoever is in now, the only one these pages are ever opened for. */
-internal fun KeptPages.Row.toPlaylist(accountId: String) =
-    CatalogPlaylist(uri, name, art, owner = when (mine) { true -> accountId; false -> SOMEBODY_ELSE; null -> null })
+internal fun KeptPages.Row.toItem(accountId: String) = SearchItem(KeptPages.addressOf(uri, accountId), name, sub, art)
+
+internal fun KeptPages.Row.toPlaylist(accountId: String) = CatalogPlaylist(KeptPages.addressOf(uri, accountId), name, art,
+    owner = when (mine) { true -> accountId; false -> SOMEBODY_ELSE; null -> null }, editable = edit)
 
 /** «Not mine» is all that was kept of whose it is. No account is called this. */
 private const val SOMEBODY_ELSE = "\u0000"

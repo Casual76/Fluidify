@@ -1121,8 +1121,7 @@ fun SquareApp(
                         downloaded = downloadedFiles.containsKey(track.uri),
                         unavailable = !asked.playable(offlineNow, downloadedFiles.containsKey(track.uri)),
                         onUnavailable = { AppNotices.say(context, context.getString(R.string.track_not_on_phone)) },
-                        offline = viewModel.withoutNetwork() != null,
-                        noDownloads = !viewModel.canDownload,
+                        without = viewModel.withoutNetwork()?.let(context::getString),
                         onPlay = asked.playHere ?: { playSelection(listOf(track), 0, null, false, "", 0L) },
                         onQueue = { onEnqueue(track) },
                         onAddToPlaylist = { openAddToPlaylist(track.uri, track.name) },
@@ -1884,6 +1883,8 @@ fun SquareApp(
                                             playlist.tracks.isNotEmpty() && playlist.error == null),
                                     offline = offlineNow,
                                     onLeaveOffline = leaveOffline,
+                                    network = network,
+                                    onAskSpotify = viewModel::retryPages,
                                     trackDownload = { track ->
                                         when {
                                             downloadedFiles.containsKey(track.uri) ->
@@ -1908,7 +1909,7 @@ fun SquareApp(
                                             // Spotify access point, so only a playlist
                                             // can offer it.
                                             removable = playlist.canRemovePlaylistTrack(
-                                                viewModel.canEditPlaylists && !offlineNow, track.uri, sourceIndex),
+                                                viewModel.canEditPlaylists, track.uri, sourceIndex),
                                             removeOccurrence = viewModel.playlistRemovalAction(playlist, track, sourceIndex),
                                         ))
                                     },
@@ -3626,7 +3627,7 @@ private fun MainViewModel.PlaylistState.isEditablePlaylist(backendAllowsEdits: B
 internal fun MainViewModel.PlaylistState.canRemovePlaylistTrack(
     backendAllowsEdits: Boolean, trackUri: String, sourceIndex: Int,
 ): Boolean {
-    if (editable != true || !isEditablePlaylist(backendAllowsEdits) || loading || loadingMore || trackUri.isBlank()) return false
+    if (editable != true || !isEditablePlaylist(backendAllowsEdits) || loading || loadingMore || incomplete || trackUri.isBlank()) return false
     // Same occurrence rule as PlaylistEdits.remove. A menu without an index
     // cannot distinguish two copies of a song.
     return if (sourceIndex >= 0) tracks.getOrNull(sourceIndex)?.uri == trackUri

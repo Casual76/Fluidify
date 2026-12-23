@@ -27,14 +27,19 @@ class KeptPagesStoreTest {
     private val dir get() = File(context.noBackupFilesDir, KeptPagesStore.DIR_NAME)
     private fun file(access: AccountLocalDataCoordinator.Access) = File(dir, "${access.namespace}.json")
 
+    /** Its address has the account's name in it. */
+    private fun liked(access: AccountLocalDataCoordinator.Access) = "spotify:user:${access.account.id}:collection"
+
     private fun pages(access: AccountLocalDataCoordinator.Access, name: String = "Mine") = KeptPages(
         version = KeptPages.VERSION, account = access.namespace,
         playlists = listOf(
+            KeptPages.row(CatalogPlaylist(liked(access), "Liked Songs", "https://covers.test/liked"), access.account.id),
             KeptPages.row(CatalogPlaylist("spotify:playlist:1", name, "https://covers.test/1", owner = access.account.id, editable = true), access.account.id),
             KeptPages.row(CatalogPlaylist("spotify:playlist:2", "Theirs", null, owner = "a-friend"), access.account.id),
             KeptPages.row(CatalogPlaylist("spotify:playlist:3", "Whose?", null), access.account.id)),
-        artists = listOf(KeptPages.row(SearchItem("spotify:artist:1", "Aurora Viola", "Artist", null))),
+        artists = listOf(KeptPages.row(SearchItem("spotify:artist:1", "Aurora Viola", "Artist", null), access.account.id)),
         shelves = listOf(KeptPages.Shelf("Made for you", emptyList())),
+        feed = KeptPages.Feed(back = listOf(KeptPages.row(SearchItem(liked(access), "Liked Songs", "", null), access.account.id))),
     )
 
     @Test fun whatIsWrittenIsReadBackAndSaysWhoseWithoutNamingAnybody() = runTest {
@@ -44,7 +49,10 @@ class KeptPagesStoreTest {
         assertEquals(pages(access), read)
         assertNull("albums nobody read are not «none»", read.albums)
         val rows = read.playlists.map { it.toPlaylist(access.account.id) }
-        assertEquals(listOf(true, false, null), rows.map { dev.lelonio.square.ui.playlistOwnedBy(it.owner, access.account.id) })
+        assertEquals(listOf(null, true, null, null), rows.map { it.editable })
+        assertEquals(liked(access), rows.first().uri)
+        assertEquals(liked(access), read.feed.back.single().toItem(access.account.id).uri)
+        assertEquals(listOf(null, true, false, null), rows.map { dev.lelonio.square.ui.playlistOwnedBy(it.owner, access.account.id) })
         // Written again as it was read, it says the same.
         assertEquals(read.playlists, rows.map { KeptPages.row(it, access.account.id) })
         val text = file(access).readText()
@@ -95,9 +103,9 @@ class KeptPagesStoreTest {
         val access = account.connect()
         store.write(account.accounts, access, pages(access, "Before"))
         File(dir, "${access.namespace}.json.tmp").writeText("{\"version\":1,\"acc")
-        assertEquals("Before", KeptPagesStore(context).read(access.namespace)!!.playlists.first().name)
+        assertEquals("Before", KeptPagesStore(context).read(access.namespace)!!.playlists[1].name)
         assertTrue(store.write(account.accounts, access, pages(access, "After")))
-        assertEquals("After", store.read(access.namespace)!!.playlists.first().name)
+        assertEquals("After", store.read(access.namespace)!!.playlists[1].name)
         assertEquals("nothing left beside it", listOf(file(access).name), dir.list()!!.toList())
     }
 
@@ -108,7 +116,7 @@ class KeptPagesStoreTest {
         // What a full disk does to the new file: it cannot be created. A folder in its place refuses it too.
         File(dir, "${access.namespace}.json.tmp").also { it.mkdirs() }.resolve("full").writeText("x")
         assertFalse(store.write(account.accounts, access, pages(access, "After")))
-        assertEquals("Before", store.read(access.namespace)!!.playlists.first().name)
+        assertEquals("Before", store.read(access.namespace)!!.playlists[1].name)
         // Nor when there is no folder to be had at all.
         dir.deleteRecursively()
         dir.writeText("a file where the folder goes")
@@ -158,6 +166,6 @@ class KeptPagesStoreTest {
         val jobs = (1..8).map { n -> launch(Dispatchers.IO) { repeat(20) { store.write(account.accounts, access, pages(access, "$n")) } } } +
             (1..4).map { launch(Dispatchers.IO) { repeat(60) { checkNotNull(store.read(access.namespace)) } } }
         jobs.forEach { it.join() }
-        assertTrue(store.read(access.namespace)!!.playlists.first().name.toInt() in 1..8)
+        assertTrue(store.read(access.namespace)!!.playlists[1].name.toInt() in 1..8)
     }
 }
