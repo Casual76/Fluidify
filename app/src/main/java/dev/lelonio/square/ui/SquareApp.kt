@@ -116,7 +116,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import dev.lelonio.square.ui.components.BlurTransformation
+import dev.lelonio.square.ui.components.CoverBlur
+import dev.lelonio.square.ui.components.CoverBlurSide
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CanvasClip
 import dev.lelonio.square.data.Catalog
@@ -271,11 +272,6 @@ private fun rememberLocalAudioPermission(onAnswered: () -> Unit): () -> Unit {
         else launcher.launch(dev.lelonio.square.data.LocalLibrary.permission)
     }
 }
-
-private const val BACKDROP_DECODE_PX = 128
-
-/** Radius in pixels of the decoded image; see [BlurTransformation]. */
-private val BackdropBlur = BlurTransformation(radius = 14, passes = 2)
 
 @UnstableApi
 @Composable
@@ -3296,8 +3292,8 @@ private fun BackdropCover(
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
             .data(url)
-            .size(BACKDROP_DECODE_PX)
-            .transformations(BackdropBlur)
+            .size(CoverBlurSide)
+            .transformations(CoverBlur)
             .allowHardware(false)
             // Coil's own crossfade is the wrong clock: it starts when the
             // request finishes and knows nothing about the cover it is

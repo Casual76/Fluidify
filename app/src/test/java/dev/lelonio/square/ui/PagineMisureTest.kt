@@ -3,8 +3,6 @@ package dev.lelonio.square.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import dev.lelonio.square.ui.home.ReleaseQuietInk
-import dev.lelonio.square.ui.home.releaseVeil
 import dev.lelonio.square.ui.library.compactCount
 import dev.lelonio.square.ui.library.heroFade
 import dev.lelonio.square.ui.library.heroFadeRise
@@ -22,6 +20,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import androidx.compose.ui.unit.IntSize
+import dev.lelonio.square.ui.components.CoverWords
+import dev.lelonio.square.ui.components.SoftCover
 
 /** The numbers under the pages: how dark, how far up, how much, and where to (reviews G1 and G1G2-bis of 21/12). */
 @RunWith(RobolectricTestRunner::class)
@@ -29,16 +30,44 @@ import org.robolectric.annotation.Config
 class PagineMisureTest {
     private fun of(color: Color) = PictureTone(color, color)
 
-    /** G1-14: over a white cover the artist was at 2.4:1; over any other the picture is as light as it was. */
-    @Test fun aReleaseIsReadOverAnyCoverAndDarkenedOnlyOverALightOne() {
-        for (cover in listOf(Color.Black, Color(0xFF7A1F2B), Color(0xFF1B5E20), Color(0xFF303F9F))) assertEquals(0.42f, releaseVeil(of(cover)), 0f)
-        assertEquals("before the cover has been read", 0.42f, releaseVeil(null), 0f)
-        for (cover in listOf(Color.White, Color(0xFFF5E663), Color(0xFFB2DFDB), Color(0xFFFF9800))) {
-            val ground = Color.Black.copy(alpha = releaseVeil(of(cover))).compositeOver(cover)
-            val contrast = Oklch.contrast(DarkInk.copy(alpha = ReleaseQuietInk).compositeOver(ground), ground)
+    /**
+     * G1-14, as Alessio chose it on 23/12: the ink follows the cover, and the cover stays what it is. Every colour there
+     * is, in steps of a sixteenth.
+     */
+    @Test fun aReleaseIsReadOnEveryColourOfACover() {
+        var filmed = 0
+        for (red in 0..15) for (green in 0..15) for (blue in 0..15) {
+            val cover = Color(red / 15f, green / 15f, blue / 15f)
+            val words = CoverWords.over(of(cover))
+            val contrast = Oklch.contrast(words.ink, words.film.compositeOver(cover))
             assertTrue("$cover: $contrast", contrast >= 4.5f)
+            assertTrue("$cover under ${words.film}", words.film.alpha <= 0.15f)
+            if (words.film.alpha > 0f) filmed++
         }
-        assertTrue("and no darker than it has to be", releaseVeil(of(Color.White)) < 0.62f)
+        assertTrue("$filmed of 4096 have a film", filmed < 4096 / 5)
+        for (light in listOf(Color.White, Color(0xFFF5D547), Color(0xFFB2DFDB))) assertEquals(CoverWords(LightInk, Color.White.copy(alpha = 0f)), CoverWords.over(of(light)))
+        for (dark in listOf(Color.Black, Color(0xFF1D3FA8), Color(0xFF7A1F2B))) assertEquals(CoverWords(DarkInk, Color.Black.copy(alpha = 0f)), CoverWords.over(of(dark)))
+    }
+
+    /** From black to white the ink turns over once, and never back. */
+    @Test fun theInkOfAReleaseTurnsOverOnce() {
+        val inks = (0..255).map { CoverWords.over(of(Color(it, it, it))).ink }
+        assertEquals(DarkInk, inks.first())
+        assertEquals(LightInk, inks.last())
+        assertEquals(1, inks.zipWithNext().count { (a, b) -> a != b })
+    }
+
+    /** What is under the words, and not the cover: on a wide card that is another part of the same one. */
+    @Test fun theInkIsChosenOnThePartOfTheCoverUnderTheWords() {
+        fun cover(row: (Float) -> Color) = SoftCover(androidx.compose.ui.graphics.ImageBitmap(128, 128),
+            List(128) { y -> of(row(y / 128f)) })
+        val phone = IntSize(372, 330)
+        val sunset = cover { if (it < 0.6f) Color.White else Color.Black }
+        assertEquals(DarkInk, sunset.wordsAt(phone, 248f, 310f).ink)
+        assertEquals("further up", LightInk, sunset.wordsAt(phone, 40f, 100f).ink)
+        val band = cover { if (it in 0.58f..0.70f) Color.White else Color.Black }
+        assertEquals(DarkInk, band.wordsAt(phone, 248f, 310f).ink)
+        assertEquals("on a tablet", LightInk, band.wordsAt(IntSize(800, 330), 248f, 310f).ink)
     }
 
     /** B-01: the fade goes up for the covers and the headers that ask for it, and stays put for the rest. */

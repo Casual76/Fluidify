@@ -114,14 +114,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import dev.lelonio.square.ui.theme.DarkInk
 import com.adamglin.phosphoricons.regular.CloudSlash
 import com.adamglin.phosphoricons.regular.MusicNotes
 import com.adamglin.phosphoricons.regular.Plugs
 import com.adamglin.phosphoricons.regular.WarningCircle
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.IntSize
+import dev.lelonio.square.ui.components.CoverWords
+import dev.lelonio.square.ui.components.rememberSoftCover
 
 /**
  * What the feed is showing.
@@ -1176,29 +1183,31 @@ private fun FilterRow(
 )
 
 /**
- * One release, the full width of the page.
+ * One release, the full width of the page, on its own cover out of focus.
  *
- * The caption sits in a pane of glass over the cover rather than under it, the
- * way the bars over the rest of the app do. Text straight on artwork needs a
- * gradient to survive a light cover, and a gradient large enough to do that
- * ends up dimming the picture it is supposed to be showing.
+ * The words stand on the cover itself and not on a veil: dark on a light one and light on the rest, by what there is
+ * under them and nowhere else (Alessio, 23/12). See [dev.lelonio.square.ui.components.CoverWords].
  */
 @Composable
-private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) {
+internal fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContextAction>, onClick: () -> Unit) {
     val shape = ContinuousCornerShape(28.dp)
-    val tone by dev.lelonio.square.ui.theme.rememberArtworkTone(item.artworkUrl)
-    val veil by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = remember(tone) { releaseVeil(tone) },
-        animationSpec = FluidMotion.crossFade(420),
-        label = "release-veil",
-    )
+    val cover by rememberSoftCover(item.artworkUrl)
+    val place = remember { WordsPlace() }
+    // Read as the words are drawn, which is after they are laid out: the first frame with the cover has its ink, and
+    // none of it is composed again for that.
+    val words = remember(cover) {
+        derivedStateOf { cover?.wordsAt(place.card, place.top, place.bottom) ?: CoverWords.Waiting }
+    }
+    val air = 20.dp
+    val edge = with(LocalDensity.current) { air.toPx() }
     Box(
         Modifier
             .padding(start = PageMargin, end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current, top = 8.dp, bottom = 8.dp)
             .fillMaxWidth()
             .softShadow(shape, elevation = 26.dp, spot = 0.55f)
             .clip(shape)
-            .menuTile(onClick, pressedScale = 0.98f) { actions(item) },
+            .menuTile(onClick, pressedScale = 0.98f) { actions(item) }
+            .onSizeChanged { place.card = it },
     ) {
         // The same cover twice, and that is the point.
         //
@@ -1208,23 +1217,26 @@ private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContex
         // background is allowed to be soft, so it takes the full width; the copy
         // that has to be sharp is drawn well under its native size.
         //
-        // Softened by decoding it tiny and letting the upscale blur it, rather
-        // than by `Modifier.blur`. That modifier renders into a layer of its own
-        // which is not bound by this box's clip, so it painted a hard black
-        // rectangle past the card's rounded corners and up into the header.
-        Artwork(
-            url = item.artworkUrl,
-            title = item.title,
-            modifier = Modifier.matchParentSize(),
-            corner = 0.dp,
-            decodeSize = 24.dp,
-        )
-        Box(Modifier.matchParentSize().drawBehind { drawRect(Color.Black.copy(alpha = veil)) })
+        // Really soft: read at 24 dp and enlarged fifteen times, as it was, it was no blur
+        // but a small picture made large, with the drawing and even the name on it still
+        // there behind the words.
+        when (val behind = cover) {
+            null -> Artwork(url = null, title = item.title, modifier = Modifier.matchParentSize(), corner = 0.dp)
+            else -> Image(
+                bitmap = behind.image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().drawWithContent {
+                    drawContent()
+                    drawRect(words.value.film)
+                },
+            )
+        }
 
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(air),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Artwork(
@@ -1236,42 +1248,42 @@ private fun FeedCard(item: SearchItem, actions: (SearchItem) -> List<FluidContex
                 corner = 18.dp,
                 decodeSize = COVER_SIZE,
             )
-            Text(
-                item.title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = DarkInk,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 18.dp),
-            )
-            if (item.subtitle.isNotBlank()) {
-                Text(
-                    item.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DarkInk.copy(alpha = ReleaseQuietInk),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
+            Column(
+                Modifier.padding(top = 18.dp).onPlaced {
+                    place.top = edge + it.positionInParent().y
+                    place.bottom = place.top + it.size.height
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BasicText(
+                    item.title,
+                    style = MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Center),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
+                    color = { words.value.ink },
                 )
+                if (item.subtitle.isNotBlank()) {
+                    BasicText(
+                        item.subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = { words.value.ink },
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
             }
         }
     }
 }
 
-/**
- * How dark the picture under a release's words is: as it always was, and more only over a light cover, by as much as
- * the artist's name asks for (G1-14, at 2.4:1 over a white one). The rule Alessio chose for the glass over a picture
- * (FY-67): light as it is, and denser where the picture is light and nowhere else.
- */
-internal fun releaseVeil(tone: dev.lelonio.square.ui.theme.PictureTone?): Float =
-    maxOf(ReleaseVeil, dev.lelonio.square.ui.theme.veilFloor(light = false, tone = tone, ink = ReleaseQuietInk))
-
-private const val ReleaseVeil = 0.42f
-
-/** The ink of the artist's name there. First the ink and then the veil: at 76% it asked for a darker picture. */
-internal const val ReleaseQuietInk = 0.90f
+/** Where the words of a card stand in it. Written as they are laid out and read as they are drawn, in the same frame. */
+@androidx.compose.runtime.Stable
+private class WordsPlace {
+    var card by mutableStateOf(IntSize.Zero)
+    var top by mutableFloatStateOf(0f)
+    var bottom by mutableFloatStateOf(0f)
+}
 
 /**
  * How many artists fit across the page without the names going to three lines.
