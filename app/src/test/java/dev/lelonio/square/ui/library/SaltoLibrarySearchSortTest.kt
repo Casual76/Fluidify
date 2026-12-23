@@ -217,7 +217,7 @@ class SaltoLibrarySearchSortTest {
 
     @Test fun `an account without playlists says so once, and a search says only its own answer`() {
         val noPlaylists = context.getString(R.string.no_playlists_in_account)
-        val noResults = context.getString(R.string.wf_i09_no_results)
+        val noResults = context.getString(R.string.pagine_no_playlist_found)
         val state = MainViewModel.AddToPlaylistState(open = true, trackUri = "spotify:track:t", trackTitle = "Track")
         compose.setContent { Host { dev.lelonio.square.ui.player.PlaylistPicker(state, onSelect = {}) } }
         compose.onNodeWithText(noPlaylists).assertExists()
