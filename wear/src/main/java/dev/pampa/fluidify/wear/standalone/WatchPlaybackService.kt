@@ -4,6 +4,7 @@ package dev.pampa.fluidify.wear.standalone
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
@@ -60,6 +61,12 @@ class WatchPlaybackService : MediaSessionService() {
     private var adopted: String? = null
     private var lightPlayer: dev.lelonio.square.playback.AudioReactivePlayer? = null
 
+    /** Since when the music wanted has not come; 0 while it is heard, or not wanted. */
+    private var quietSince = 0L
+
+    /** The silence has gone on for long enough to be named. */
+    private val sayTheWait = Runnable { noteWaiting() }
+
     private val idleStop = Runnable {
         if (!player.isPlaying) {
             Log.i(TAG, "idle, letting the engine go")
@@ -105,7 +112,6 @@ class WatchPlaybackService : MediaSessionService() {
             }
         })
         player.onWaitingForSong = ::noteWaiting
-        scope.launch { app.standalone.network.route.collect { noteWaiting() } }
         // Where the listener said, and again whenever they say somewhere else or the
         // headphones come and go.
         scope.launch {
@@ -122,6 +128,8 @@ class WatchPlaybackService : MediaSessionService() {
         }
         // Before the session is up, so that whoever binds finds the queue already there.
         app.standalone.queueMemory.serviceUp(player, queue)
+        // Only now: heard on an empty queue, the network would take away what was said of the song of the last one.
+        scope.launch { app.standalone.network.route.collect { noteWaiting() } }
         session = MediaSession.Builder(this, player)
             .setSessionActivity(PlayerIntents.openPlayer(this))
             .build()
@@ -137,14 +145,22 @@ class WatchPlaybackService : MediaSessionService() {
      */
     private fun noteWaiting() {
         val wanted = player.isLocalPlaybackRequested
-        val online = app.standalone.network.route.value != Route.NONE
+        val song = player.currentMediaItem?.mediaId
+        // A song that is on the watch asks nothing of the network: its short load is no wait for one.
+        val online = app.standalone.network.route.value != Route.NONE ||
+            song != null && app.downloads.store.has(song)
+        val waits = wanted && (player.waitingForSong || !online && player.playbackState == Player.STATE_BUFFERING)
+        val now = SystemClock.elapsedRealtime()
+        if (!wanted || player.isPlaying) {
+            quietSince = 0L
+            handler.removeCallbacks(sayTheWait)
+        } else if (waits && quietSince == 0L) {
+            quietSince = now
+            handler.postDelayed(sayTheWait, SAY_AFTER_MS)
+        }
         val wait = app.standalone.wait
-        wait.update(
-            wanted = wanted,
-            waits = wanted && (player.waitingForSong || !online && player.playbackState == Player.STATE_BUFFERING),
-            online = online,
-            song = player.currentMediaItem?.mediaId,
-        )
+        wait.update(wanted = wanted, waits = waits, online = online, song = song,
+            quietLong = quietSince != 0L && now - quietSince >= SAY_AFTER_MS)
         player.statusLine = wait.words.value?.let(::getString)
     }
 
@@ -172,6 +188,7 @@ class WatchPlaybackService : MediaSessionService() {
         lightPlayer?.close(); lightPlayer = null
         app.standalone.router.release()
         handler.removeCallbacks(idleStop)
+        handler.removeCallbacks(sayTheWait)
         app.standalone.queueMemory.serviceDown(queue)
         session?.release()
         session = null
@@ -239,5 +256,8 @@ class WatchPlaybackService : MediaSessionService() {
 
         /** Two minutes paused and the watch stops being a Connect device (LocalControls lets go too). */
         const val IDLE_MS = 120_000L
+
+        /** «In attesa della rete» is said after this long with nothing heard, as on the phone. */
+        const val SAY_AFTER_MS = 2_000L
     }
 }

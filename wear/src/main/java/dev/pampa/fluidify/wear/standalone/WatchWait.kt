@@ -23,13 +23,20 @@ class WatchWait {
     private var gaveUp: GaveUp? = null
     private var online = true
 
-    fun update(wanted: Boolean, waits: Boolean, online: Boolean, song: String?) {
+    /**
+     * [online] is the network the song needs: true too for a song that is on the watch. [quietLong] is a silence long
+     * enough to be worth naming the network for: a song a moment late asks for nothing. Once a wait is being said,
+     * it goes on being said.
+     */
+    fun update(wanted: Boolean, waits: Boolean, online: Boolean, song: String?, quietLong: Boolean = true) {
         this.online = online
+        val saying = gaveUp == null && _words.value != null
         gaveUp = gaveUp?.takeIf { !wanted && it.song == song }
         _words.value = gaveUp?.words ?: when {
             !waits -> null
             online -> R.string.rete_brano_riprovo
-            else -> R.string.rete_in_attesa
+            quietLong || saying -> R.string.rete_in_attesa
+            else -> null
         }
     }
 

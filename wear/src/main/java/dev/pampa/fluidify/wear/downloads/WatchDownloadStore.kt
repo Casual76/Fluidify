@@ -54,6 +54,7 @@ class WatchDownloadStore(
     private fun current(): WatchDownloadFiles? = authority.capture()?.let(::forAccount)
     fun isKept(uri: String) = current()?.isKept(uri) == true
     fun isComplete(uri: String) = current()?.isComplete(uri) == true
+    fun has(trackUri: String) = current()?.has(trackUri) == true
     fun offlineTracks(uri: String) = current()?.offlineTracks(uri).orEmpty()
     fun ownerStatus() = current()?.ownerStatus().orEmpty()
     fun pending() = current()?.pending().orEmpty()

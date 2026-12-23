@@ -22,6 +22,16 @@ class WatchWaitTest {
         assertEquals(R.string.rete_brano_riprovo, said)
     }
 
+    @Test fun theNetworkIsNotNamedForAMomentOfSilence() {
+        wait.update(wanted = true, waits = true, online = false, song = "a", quietLong = false)
+        assertNull(said)
+        wait.update(wanted = true, waits = true, online = false, song = "a", quietLong = true)
+        assertEquals(R.string.rete_in_attesa, said)
+        // Said once, it is not taken back by a command that starts the count again.
+        wait.update(wanted = true, waits = true, online = false, song = "b", quietLong = false)
+        assertEquals(R.string.rete_in_attesa, said)
+    }
+
     @Test fun howAWaitEndedStaysUntilPlay() {
         wait.update(wanted = true, waits = true, online = false, song = "a")
         wait.giveUp("a")
