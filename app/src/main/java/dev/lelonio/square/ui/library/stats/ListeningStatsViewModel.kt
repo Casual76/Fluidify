@@ -25,13 +25,18 @@ sealed interface StatsContent {
 
 data class ListeningStatsState(val request: StatsRequest, val content: StatsContent)
 
-/** No retained data is displayed across account generations, month/zone changes or manual reloads. */
+/**
+ * No retained data is displayed across account generations, month/zone changes or manual reloads. Coming back to the
+ * page is none of those: the month is read again under what is there, which stays until there is something newer
+ * (G1-21).
+ */
 class ListeningStatsViewModel(
     private val source: ListeningStatsSource,
     private val clock: Clock = Clock.systemDefaultZone(),
     initialPeriod: ListeningMonth = ListeningMonth(YearMonth.now(clock), clock.zone),
 ) : ViewModel() {
-    private data class Selection(val period: ListeningMonth, val revision: Long = 0)
+    /** [visit] is not part of what is asked: the same month, for somebody who has been away. */
+    private data class Selection(val period: ListeningMonth, val revision: Long = 0, val visit: Long = 0)
     private val selection = MutableStateFlow(Selection(initialPeriod))
     val session = source.session
     private val mutable = MutableStateFlow(pending(request()))
@@ -46,9 +51,10 @@ class ListeningStatsViewModel(
     init {
         viewModelScope.launch {
             combine(source.session, selection) { session, selected ->
-                StatsRequest(session, selected.period, selected.revision)
-            }.collectLatest { requested ->
-                mutable.value = pending(requested)
+                StatsRequest(session, selected.period, selected.revision) to selected.visit
+            }.collectLatest { (requested, _) ->
+                val shown = mutable.value.takeIf { it.request == requested && it.content is StatsContent.Ready }
+                if (shown == null) mutable.value = pending(requested)
                 val access = requested.session.access ?: return@collectLatest
                 try {
                     val summary = source.load(access, requested.period)
@@ -91,7 +97,8 @@ class ListeningStatsViewModel(
 
     /** Settings may have imported/deleted rows while this destination was stopped. Local reads only. */
     fun onForeground(zone: ZoneId) {
-        if (zone != selection.value.period.zone) updateZone(zone) else reload()
+        if (zone != selection.value.period.zone) updateZone(zone)
+        else selection.value = selection.value.let { it.copy(visit = it.visit + 1) }
     }
 
     private fun request() = selection.value.let { StatsRequest(source.session.value, it.period, it.revision) }

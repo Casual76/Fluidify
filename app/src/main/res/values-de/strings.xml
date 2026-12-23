@@ -63,9 +63,6 @@
     <string name="connect">Verbinden</string>
     <string name="client_id">Client ID</string>
 
-    <string name="good_morning">Guten Morgen</string>
-    <string name="good_afternoon">Guten Tag</string>
-    <string name="good_evening">Guten Abend</string>
     <string name="feed_all">Alles</string>
     <string name="feed_for_you">Für dich</string>
     <string name="feed_releases">Neu</string>
@@ -159,7 +156,6 @@
     <string name="engine_licences_title">Fluid-Engine-Lizenzen</string>
     <string name="engine_licences_footnote">Die Fluid Engine %1$s enthält diese Werke Dritter, darunter GPL-3.0-Code (LibrePods): Fluidify wird unter derselben Lizenz verbreitet, und der Quellcode steht allen, die die App erhalten, unter github.com/Casual76/Fluidify zur Verfügung. Die vollständigen Lizenzen liegen im Engine-Repository unter LICENSES/.</string>
     <string name="about">Info</string>
-    <string name="version">Version</string>
     <string name="licences">Lizenzen</string>
     <string name="scope_top_artists">Künstler, die du hörst</string>
     <string name="scope_history">Verlauf des Kontos</string>
@@ -190,7 +186,6 @@
     <string name="minutes_ago">vor %1$d Min</string>
     <string name="hours_ago">vor %1$d Std</string>
     <string name="days_ago">vor %1$d T</string>
-    <string name="shared_song">GETEILTER SONG</string>
     <string name="spotify_links">Spotify-Links</string>
     <string name="spotify_links_note">Links zu Titeln, Alben, Playlists und Künstlern können sich hier öffnen. Android fragt einmal danach, auf seinem eigenen Bildschirm.</string>
     <string name="open_by_default">Standardmäßig öffnen</string>
@@ -213,7 +208,6 @@
     <string name="onboarding_login_done">Anmeldung abgeschlossen</string>
     <string name="onboarding_key_title">2. Eigenen Schlüssel anlegen</string>
     <string name="onboarding_key_intro">Mit einem persönlichen Schlüssel kann Fluidify auch dein zuletzt Gehörtes importieren und dein Profilbild und die Playlist-Beschreibungen zeigen. Er ist kostenlos und in wenigen Minuten eingerichtet.</string>
-    <string name="onboarding_open_dashboard">Dashboard öffnen</string>
     <string name="onboarding_step_login">Melde dich mit demselben Spotify-Konto an.</string>
     <string name="onboarding_step_create">Oben rechts auf „Create app“ tippen.</string>
     <string name="onboarding_step_names">App name und App description: was du magst, zum Beispiel Fluidify. Website: leer lassen.</string>
@@ -384,7 +378,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">Uhr</string>
-    <string name="watch_status">Uhr</string>
     <string name="watch_none">Keine Uhr mit Fluidify</string>
     <string name="watch_version">Version auf der Uhr</string>
     <string name="watch_update">Uhr-Update</string>
@@ -468,7 +461,6 @@
     <string name="audio_light_title">Lichteffekte zur Musik</string>
     <string name="audio_light_section">Licht im Player</string>
     <string name="unknown">Unbekannt</string>
-    <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Fluidify öffnen</string>
     <string name="update_channel">Update-Kanal</string>
     <string name="update_channel_stable">Stabil</string>

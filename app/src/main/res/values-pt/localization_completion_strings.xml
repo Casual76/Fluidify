@@ -205,7 +205,6 @@
     <string name="airpods_ui_information">Informações do dispositivo</string>
     <string name="airpods_ui_quick_preference">Modo rápido preferido</string>
     <string name="airpods_ui_forget_confirm">Esquecer apenas a configuração e as preferências do Fluidify? O pareamento no Android e os outros apps serão mantidos.</string>
-    <string name="airpods_ui_cancel">Cancelar</string>
     <string name="airpods_ui_missing">--</string>
     <string name="airpods_ui_choose_action">Escolher ação</string>
     <string name="airpods_ui_digital_assistant">Assistente digital</string>

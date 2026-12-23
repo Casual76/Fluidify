@@ -34,7 +34,6 @@
         <item quantity="one">%1$d report on this device</item>
         <item quantity="other">%1$d reports on this device</item>
     </plurals>
-    <string name="component_diag_what">What Fluidify records</string>
     <string name="component_diag_device">On this device</string>
     <string name="component_diag_included">In the reports</string>
     <string name="component_diag_crashes">When the app crashes or freezes and where it happens in the code</string>

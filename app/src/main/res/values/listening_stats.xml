@@ -19,7 +19,6 @@
     </plurals>
     <string name="listening_stats_tracks">Top songs</string>
     <string name="listening_stats_artists">Top artists</string>
-    <string name="listening_stats_rank">%1$s. %2$s</string>
     <string name="listening_stats_artist_note">A song by several artists counts for each of them.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Listen</item>
@@ -52,7 +51,6 @@
     <string name="listening_stats_settings_detail">Recording, manual import and deletion in Settings</string>
     <string name="listening_stats_partial_short">Partial recap</string>
     <string name="listening_stats_details">About this recap</string>
-    <string name="listening_stats_details_subtitle">Sources and how your listening is counted</string>
     <string name="listening_stats_show_details">Show details</string>
     <string name="listening_stats_hide_details">Hide details</string>
 </resources>

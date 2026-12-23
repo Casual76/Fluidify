@@ -69,8 +69,7 @@ internal fun cycleSwitchChecked(mask: Int, mode: ListeningMode, pending: Boolean
     var incomplete by remember(s.domain.generation, effective, observed, s.modes) { mutableStateOf<Int?>(null) }
     val mask = incomplete ?: effective
     val unread = stringResource(R.string.airpods_ui_unknown)
-    GroupLabel(featureTitles.getValue(spec.catalogId))
-    Pane {
+    Pane(title = featureTitles.getValue(spec.catalogId)) {
         noiseControlOrder.filter { it in s.modes }.forEachIndexed { index, mode ->
             if (index > 0) FluidListDivider()
             val label = modeLabel(mode.wire)
@@ -114,8 +113,7 @@ internal fun cycleSwitchChecked(mask: Int, mode: ListeningMode, pending: Boolean
 
 @Composable internal fun ColumnScope.CallPressChoices(s: AirPodsUiState, title: Int, mute: Boolean,
     dispatch: (AirPodsUiAction) -> Unit) {
-    GroupLabel(title)
-    Pane {
+    Pane(title = title, choices = true) {
         GesturePropertyChoice(s, CommandProperty.CALL_MANAGEMENT_CONFIG, callAssignment(mute, true),
             R.string.airpods_c3_press_once, dispatch, if (mute) "mute-once" else "end-once")
         FluidListDivider()

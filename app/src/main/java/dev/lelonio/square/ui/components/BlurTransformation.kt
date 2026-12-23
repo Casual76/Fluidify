@@ -4,6 +4,12 @@ import android.graphics.Bitmap
 import coil.size.Size
 import coil.transform.Transformation
 
+/** The pixels a cover is read at to be put out of focus. */
+internal const val CoverBlurSide = 128
+
+/** How far out of focus: the page's own backdrop and the cards that stand on their cover ([SoftCover]) alike. */
+internal val CoverBlur = BlurTransformation(radius = 14, passes = 2)
+
 /**
  * Blurs an image while it is being decoded.
  *

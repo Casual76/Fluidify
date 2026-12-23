@@ -34,7 +34,6 @@
         <item quantity="one">डिवाइस पर %1$d रिपोर्ट</item>
         <item quantity="other">डिवाइस पर %1$d रिपोर्ट</item>
     </plurals>
-    <string name="component_diag_what">Fluidify क्या रिकॉर्ड करता है</string>
     <string name="component_diag_device">इस डिवाइस पर</string>
     <string name="component_diag_included">रिपोर्ट में शामिल</string>
     <string name="component_diag_crashes">ऐप कब और कोड में कहाँ क्रैश होता है या अटकता है</string>

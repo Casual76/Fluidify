@@ -55,15 +55,7 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.R
 import dev.lelonio.square.captureForPixels
-import dev.lelonio.square.data.CatalogTrack
-import dev.lelonio.square.data.HistoryArchiveEntry
-import dev.lelonio.square.data.HistorySession
-import dev.lelonio.square.data.ListeningEvent
 import dev.lelonio.square.ui.Oklch
-import dev.lelonio.square.ui.library.history.ListeningHistoryPage
-import dev.lelonio.square.ui.library.history.ListeningHistoryPhase
-import dev.lelonio.square.ui.library.history.ListeningHistoryRequest
-import dev.lelonio.square.ui.library.history.ListeningHistoryState
 import dev.lelonio.square.ui.theme.LocalPageTone
 import dev.lelonio.square.ui.theme.PictureTone
 import dev.lelonio.square.ui.theme.SquareTheme
@@ -297,9 +289,10 @@ class SettingsGlassTest {
         println("SettingsGlass: weakest page caption $weakest")
     }
 
-    private enum class Surface { Settings, Data, History }
+    // Not the history any more: its songs stand on the page, as those of every other list.
+    private enum class Surface { Settings, Data }
 
-    @Test fun labDiagnosticsAndHistoryUseTheFilmOnlyWithACanvasAndTransparencyEnabled() {
+    @Test fun labAndDiagnosticsUseTheFilmOnlyWithACanvasAndTransparencyEnabled() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val diagnostics = FluidDiagnosticsTesting.create(context, FluidDiagnosticsConfig("Fluidify"))
         val experiment = FluidifyExperiments.soloist(
@@ -312,11 +305,6 @@ class SettingsGlassTest {
         val canvas = mutableStateOf(false)
         val reduced = mutableStateOf(false)
         val surface = mutableStateOf(Surface.Settings)
-        val history = ListeningHistoryState(
-            request = ListeningHistoryRequest(HistorySession(), "", 0, 0),
-            phase = ListeningHistoryPhase.READY,
-            entries = listOf(HistoryArchiveEntry(ListeningEvent("1", CatalogTrack("spotify:track:1", "Song", "Artist"), 1000), 1000)),
-        )
         val output = File("build/settings-glass/groups").apply { mkdirs() }
         var fill = Color.Unspecified
         compose.setContent {
@@ -335,7 +323,6 @@ class SettingsGlassTest {
                     ) {
                         when (surface.value) {
                             Surface.Data -> SettingsDiagnosticsPage(diagnostics) {}
-                            Surface.History -> ListeningHistoryPage(history, {}, {}, {}, {})
                             Surface.Settings -> MaterialTheme(colorScheme = settingsColors()) {
                                 Column(Modifier.padding(20.dp)) {
                                     SettingsExperiments(lab) {}
@@ -360,7 +347,6 @@ class SettingsGlassTest {
                     compose.onNodeWithText(context.getString(R.string.component_diag_crashes)),
                     compose.onNodeWithText(context.getString(R.string.component_diag_private)),
                 )
-                Surface.History -> listOf(compose.onNodeWithText("Song"))
                 Surface.Settings -> listOf(
                     compose.onNodeWithTag(FluidLabTags.Section),
                     compose.onNodeWithTag(FluidDiagnosticsTags.Toggle),
@@ -397,20 +383,16 @@ class SettingsGlassTest {
         compose.setContent {
             Page(Sample(Theme.Dark, covers.first(), 1f)) {
                 Column {
-                    WatchUpdateGroup(allowInstall = true, installForm = {
+                    WatchInstallSection(allowInstall = true, installForm = {
                         check(!LocalFluidCanvasIsGlass.current)
                         check(LocalFluidCanvasBackdrop.current != null)
                         WatchInstallField("", {}, R.string.watch_install_address, R.string.watch_install_not_found)
                         WatchInstallField("", {}, R.string.watch_install_code, R.string.salto_watch_code_invalid)
-                    }) { open ->
-                        check(LocalFluidCanvasIsGlass.current)
-                        InfoRow("App", "Fluidify")
-                        if (open != null) ActionRow("Install", false, open)
-                    }
+                    })
                 }
             }
         }
-        compose.onNodeWithText("Install").performClick().assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.watch_install)).performClick().assertDoesNotExist()
         for (message in listOf(R.string.watch_install_not_found, R.string.salto_watch_code_invalid)) {
             compose.onNodeWithText(context.getString(message), useUnmergedTree = true).assertExists()
         }

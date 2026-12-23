@@ -76,6 +76,9 @@ class SearchRequestCoordinator(
         query: String, offline: Boolean, admission: (() -> Unit) -> Unit,
         online: suspend () -> SearchOutcome,
     ): Job? {
+        // What was found for the words typed so far stays on the page until there is an answer for these: it went at
+        // every letter, before anything had even been asked (G1-09). Nothing of another account: `invalidate` forgets it.
+        val before = state.takeIf { !offline && it.resultScope == SearchResultScope.ONLINE }?.results ?: SearchResults()
         invalidate()
         val ticket = ownership.begin()
         this.ticket = ticket
@@ -92,7 +95,8 @@ class SearchRequestCoordinator(
         currentPublication = ::emit
         val pending = Snapshot(query = query, loading = query.isNotBlank(),
             resultScope = if (offline) SearchResultScope.DOWNLOADS else SearchResultScope.ONLINE)
-        emit(pending) // clears setup/error immediately, including the debounce period
+        // Clears setup/error immediately, including the debounce period.
+        emit(if (pending.loading) pending.copy(results = before) else pending)
         if (query.isBlank()) return null
         if (offline) {
             emit(pending.copy(loading = false, results = local(query)))

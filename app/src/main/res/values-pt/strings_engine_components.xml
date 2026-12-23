@@ -36,7 +36,6 @@
         <item quantity="many">%1$d relatórios no dispositivo</item>
         <item quantity="other">%1$d relatórios no dispositivo</item>
     </plurals>
-    <string name="component_diag_what">O que o Fluidify registra</string>
     <string name="component_diag_device">Neste dispositivo</string>
     <string name="component_diag_included">Nos relatórios</string>
     <string name="component_diag_crashes">Quando o app fecha sozinho ou trava e em que parte do código</string>

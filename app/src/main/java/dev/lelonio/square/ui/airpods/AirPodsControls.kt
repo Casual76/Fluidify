@@ -24,38 +24,38 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.ui.fluid.*
-import dev.antigravity.fluidengine.ui.page.FluidPageChrome
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
+import dev.lelonio.square.ui.settings.SettingsMargin
+import dev.lelonio.square.ui.settings.SettingsGroupGap
+import androidx.compose.material3.Icon
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.Warning
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidTone
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.Alignment
+import dev.lelonio.square.ui.settings.settingsColors
+import dev.lelonio.square.ui.settings.settingsColumn
 
 // ---------------------------------------------------------------------------------------------
 // Settings: the pages
 // ---------------------------------------------------------------------------------------------
 
-internal val AirPodsPageBarPadding = 64.dp
-internal val AirPodsPageContentPadding = 16.dp
-
-/**
- * How far the bar's scroll edge reaches over the top of a page. These pages do not give the bar their
- * content to refract, so whatever starts in there is not blurred: it is hidden.
- */
-internal fun airPodsPageVeil(): Dp = (FluidScreenDefaults.ControlRowHeight + FluidScrollEdgeDefaults.reach(FluidScrollEdgeSide.Top) -
-    AirPodsPageBarPadding - AirPodsPageContentPadding).coerceAtLeast(0.dp)
+/** From the page's name to its first group, and under the last one: what a group of the settings has around it. */
+private val AirPodsPageContentPadding = SettingsGroupGap / 2
 
 @Composable
 private fun pageTitle(page: AirPodsSettingsPage, s: AirPodsUiState): String = when (page) {
@@ -111,23 +111,69 @@ internal fun AirPodsSettingsPages(
     fun up() { open = behindSetup }
     val stack = remember(open, behindSetup) { listOfNotNull(AirPodsSettingsPage.Main, behindSetup) +
         listOfNotNull(open.takeUnless { it == AirPodsSettingsPage.AdaptiveStrength }) }
-    FluidifyPageHost(stack = stack, onBack = ::up, modifier = Modifier.fillMaxSize()) { page ->
-        FluidPageChrome(pageTitle(page, state),
-            onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up, backdrop = backdrop)
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(Modifier.fillMaxSize().padding(padding).padding(top = AirPodsPageBarPadding)) {
-                if (page == AirPodsSettingsPage.Main && notice != null)
-                    Text(notice, Modifier.padding(16.dp).padding(top = airPodsPageVeil()))
-                // The main page keeps its own pictures clear of the bar (DeviceHeader).
-                AirPodsSettingsContent(state, dispatch, Modifier.weight(1f), page = page,
-                    topInset = if (page == AirPodsSettingsPage.Main) 0.dp else airPodsPageVeil(),
-                    onOpen = {
-                        if (it == AirPodsSettingsPage.Setup) setupFromMain = page == AirPodsSettingsPage.Main
-                        open = it.takeUnless { target -> target == AirPodsSettingsPage.AdaptiveStrength }
-                    })
+    // The settings' own red and accent, which are made to be read on the glass of a group.
+    MaterialTheme(colorScheme = settingsColors()) {
+        FluidifyPageHost(stack = stack, onBack = ::up, modifier = Modifier.fillMaxSize()) { page ->
+            AirPodsPageFrame(pageTitle(page, state), backdrop, padding,
+                onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up) {
+                if (page == AirPodsSettingsPage.Main && notice != null) FluidInlineMessage(
+                    message = notice,
+                    tone = FluidTone.Warning,
+                    leading = { Icon(PhosphorIcons.Regular.Warning, contentDescription = null) },
+                    glass = true,
+                    modifier = Modifier.padding(top = AirPodsPageContentPadding),
+                )
+                AirPodsPageGroups(state, dispatch, page, Modifier.testTag("airpods-page-$page")) {
+                    if (it == AirPodsSettingsPage.Setup) setupFromMain = page == AirPodsSettingsPage.Main
+                    open = it.takeUnless { target -> target == AirPodsSettingsPage.AdaptiveStrength }
+                }
             }
         }
     }
+}
+
+/**
+ * A page as the settings have it (Alessio, 21/12: titles and margins as there): its name large on the left,
+ * which scrolls away with the page and goes up into the bar. One scrolling column and not a lazy list: nothing
+ * on these pages is made by scrolling to it.
+ */
+@Composable
+private fun AirPodsPageFrame(title: String, ground: GlassBackdropState, padding: PaddingValues, onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val overscroll = rememberFluidEdgeOverscroll(scroll)
+    val top = maxOf(FluidScreenDefaults.topBarHeight(), padding.calculateTopPadding() + FluidScreenDefaults.ControlRowHeight)
+    // The page's own ink, recorded without the bar, for the bar to blur.
+    val body = rememberGlassBackdrop()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val collapse = rememberFluidTitleCollapse(title, remember(scroll) { ColumnCollapse(scroll) },
+            horizontalPadding = fluidScreenPadding(maxWidth, SettingsMargin, FluidScreenDefaults.ContentMaxWidth), topBarHeight = top)
+        Box(Modifier.fillMaxSize().fluidTitleCollapseOrigin(collapse)) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                Column(Modifier.fillMaxSize().fluidOverscrollEdge(overscroll).glassBackdropSource(body)
+                    .fluidOverscrollContent(overscroll)
+                    .verticalScroll(scroll, overscrollEffect = null, flingBehavior = rememberFluidTitleSnapFling(collapse))
+                    .settingsColumn()
+                    .padding(start = SettingsMargin, end = SettingsMargin, top = top, bottom = padding.calculateBottomPadding())) {
+                    FluidCollapsingTitle(title, collapse)
+                    content()
+                }
+            }
+            FluidCollapsingTopBar(title = title, collapse = collapse, backdrop = rememberCombinedGlassBackdrop(ground, body),
+                barTint = dev.lelonio.square.ui.theme.pageBarTint(), modifier = Modifier.align(Alignment.TopCenter),
+                onBack = onBack, contentTranslation = { overscroll.offsetPx })
+        }
+    }
+}
+
+/** The title's place in a column that scrolls as one piece: its first and only item. */
+@Stable
+private class ColumnCollapse(private val state: ScrollState) : FluidCollapseScroll {
+    override val firstVisibleItemIndex get() = 0
+    override val firstVisibleItemScrollOffset get() = state.value
+    // Until the first layout a ScrollState has no end.
+    override val hasItems get() = state.maxValue != Int.MAX_VALUE
+    override suspend fun scrollToTop() = state.animateScrollTo(0)
 }
 
 /**
@@ -136,17 +182,23 @@ internal fun AirPodsSettingsPages(
  * Every page is one scrolling column, fully composed: nothing on a page is created by scrolling to it.
  *
  * @param page which page; the main one unless a host or a test asks for another.
- * @param topInset room for the bar's scroll edge, when a bar is over the page.
  * @param onOpen a row of the main page asks for the page behind it.
  */
 @Composable
 fun AirPodsSettingsContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, modifier: Modifier = Modifier,
-    page: AirPodsSettingsPage = AirPodsSettingsPage.Main, topInset: Dp = 0.dp,
-    onOpen: (AirPodsSettingsPage) -> Unit = {}) {
-    Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).fluidReadingWidth().padding(AirPodsPageContentPadding)
-            .padding(top = topInset).testTag("airpods-page-$page"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    page: AirPodsSettingsPage = AirPodsSettingsPage.Main, onOpen: (AirPodsSettingsPage) -> Unit = {}) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).settingsColumn()
+        .padding(horizontal = SettingsMargin).testTag("airpods-page-$page")) {
+        AirPodsPageGroups(state, dispatch, page, onOpen = onOpen)
+    }
+}
+
+/** The groups of [page], one under the other. */
+@Composable
+private fun AirPodsPageGroups(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, page: AirPodsSettingsPage,
+    modifier: Modifier = Modifier, onOpen: (AirPodsSettingsPage) -> Unit) {
+    Column(modifier.fillMaxWidth().padding(vertical = AirPodsPageContentPadding),
+        verticalArrangement = Arrangement.spacedBy(SettingsGroupGap),
     ) {
         when (page) {
             AirPodsSettingsPage.Main, AirPodsSettingsPage.AdaptiveStrength -> MainPage(state, dispatch, onOpen)

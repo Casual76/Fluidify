@@ -102,6 +102,34 @@ class SearchRequestCoordinatorTest {
         assertEquals(snapshot, state)
     }
 
+    /** G1-09: the page went blank at every letter, before anything had been asked. */
+    @Test fun whatWasFoundStaysUntilThereIsAnAnswerForTheNextWords() = runTest {
+        var state = SearchRequestCoordinator.Snapshot()
+        val found = SearchResults(tracks = listOf(track))
+        val pipe = SearchRequestCoordinator(this, { SearchResults() }, { state = it }, 10)
+        pipe.submit("caff", false) { SearchOutcome.Success(found) }
+        advanceUntilIdle()
+        pipe.submit("caffe", false) { SearchOutcome.Success(SearchResults()) }
+        assertTrue(state.loading)
+        assertEquals("caffe", state.query)
+        assertEquals(found, state.results)
+        advanceUntilIdle()
+        assertTrue("an empty answer is an answer", !state.loading && state.results.isEmpty)
+        // What is on the phone is another list, and an account that has gone leaves nothing behind.
+        pipe.submit("caff", false) { SearchOutcome.Success(found) }
+        advanceUntilIdle()
+        pipe.submit("caffe", true) { error("unused") }
+        assertTrue(state.results.isEmpty)
+        pipe.submit("caff", false) { SearchOutcome.Success(found) }
+        advanceUntilIdle()
+        pipe.invalidate()
+        pipe.submit("caffe", false) { SearchOutcome.Success(found) }
+        assertTrue(state.results.isEmpty)
+        advanceUntilIdle()
+        pipe.submit("", false) { error("unused") }
+        assertTrue(state.results.isEmpty)
+    }
+
     @Test fun emptyQueryKeepsHistoryContractAndCancellationIsNotFallback() = runTest {
         var state = SearchRequestCoordinator.Snapshot()
         var locals = 0

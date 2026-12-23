@@ -118,7 +118,7 @@ class I14ListeningHistoryViewModelTest {
         runCurrent()
     }
 
-    @Test fun newArchiveRevisionAndRecordingGenerationHideOldRowsBeforeCollectorAndRetryRetainsPage() = runTest(dispatcher) {
+    @Test fun recordingGenerationHidesOldRowsBeforeCollectorAndRetryRetainsPage() = runTest(dispatcher) {
         val source = Source().apply { session.value = HistorySession(a) }
         val model = model(source)
         runCurrent()
@@ -134,7 +134,6 @@ class I14ListeningHistoryViewModelTest {
         assertEquals(listOf("first", "second"), model.visibleState().entries.map { it.event.id })
         assertFalse(model.visibleState().moreFailed)
         source.changes.value = 1
-        assertTrue(model.visibleState().entries.isEmpty())
         runCurrent()
         val old = source.calls.last()
         source.session.value = HistorySession(a.copy(generation = 2), false)
@@ -144,6 +143,46 @@ class I14ListeningHistoryViewModelTest {
         assertEquals(ListeningHistoryPhase.LOADING, model.visibleState().phase)
         source.calls.last().result.complete(page("retained")); runCurrent()
         assertEquals("retained", model.visibleState().entries.single().event.id)
+    }
+
+    /** G1-07: a song that is playing is written in the archive, and the page went blank and back to its top. */
+    @Test fun aNewListenKeepsTheRowsOnScreenAndComesInAboveThem() = runTest(dispatcher) {
+        val source = Source().apply { session.value = HistorySession(a) }
+        val model = model(source)
+        runCurrent()
+        val cursor = HistoryArchiveCursor(1000, "first", 0)
+        source.calls.last().result.complete(page("first", cursor)); runCurrent()
+        model.loadMore(); runCurrent()
+        source.calls.last().result.complete(page("second")); runCurrent()
+
+        source.changes.value = 1
+        val waiting = model.visibleState()
+        assertEquals("before the collector runs", listOf("first", "second"), waiting.entries.map { it.event.id })
+        assertTrue(waiting.refreshing)
+        assertEquals("the row under the finger plays", "spotify:track:second",
+            model.trackForPlayback(waiting.request, "second")?.uri)
+        runCurrent()
+        assertEquals(listOf("first", "second"), model.visibleState().entries.map { it.event.id })
+        // One page is no longer enough to reach the row that was being read: the next is asked for too.
+        source.calls.last().result.complete(page("new", HistoryArchiveCursor(2000, "new", 0))); runCurrent()
+        assertEquals("nothing half read", listOf("first", "second"), model.visibleState().entries.map { it.event.id })
+        source.calls.last().result.complete(page("first")); runCurrent()
+        assertEquals(listOf("new", "first"), model.visibleState().entries.map { it.event.id })
+        assertFalse(model.visibleState().refreshing)
+    }
+
+    /** G1-09, here too: the rows stay while another word is being typed. */
+    @Test fun anotherWordKeepsTheRowsUntilItsAnswer() = runTest(dispatcher) {
+        val source = Source().apply { session.value = HistorySession(a) }
+        val model = model(source)
+        runCurrent()
+        source.calls.last().result.complete(page("first")); runCurrent()
+        model.search("word")
+        assertEquals(listOf("first"), model.visibleState().entries.map { it.event.id })
+        runCurrent(); advanceTimeBy(250); runCurrent()
+        source.calls.last().result.complete(HistoryArchivePage(emptyList(), null)); runCurrent()
+        assertTrue(model.visibleState().entries.isEmpty())
+        assertEquals(ListeningHistoryPhase.READY, model.visibleState().phase)
     }
 
     @Test fun noAccountDoesNotReadAndFirstPageFailureHasExplicitRetry() = runTest(dispatcher) {

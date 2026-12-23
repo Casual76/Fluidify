@@ -89,13 +89,16 @@ fun rememberWrappedOffer(): State<WrappedStatus.Ready?> {
 /** The shortest wait between two tries the page makes by itself. */
 private const val MIN_RETRY_MS = 30_000L
 
-/** The chip's own mark: a small sparkle, so it reads as an occasion and not one more filter. */
+/**
+ * The chip's own mark: a small sparkle, so it reads as an occasion and not one more filter. In the ink of the chip's
+ * word: chosen, the chip is tinted with the accent, and a sparkle of the accent went away in it (G1-36).
+ */
 @Composable
 fun WrappedChipMark() {
     Icon(
         PhosphorIcons.Regular.Sparkle,
         contentDescription = null,
-        tint = dev.lelonio.square.ui.theme.accentShape,
+        tint = androidx.compose.material3.LocalContentColor.current,
         modifier = Modifier.size(16.dp),
     )
 }

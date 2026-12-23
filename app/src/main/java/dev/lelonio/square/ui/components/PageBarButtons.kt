@@ -112,7 +112,7 @@ internal fun FluidToolbarScope.accountButton(name: String, avatarUrl: String?, l
             title = name,
             profile = true,
             modifier = Modifier.size(AccountPicture),
-            corner = AccountPicture / 2,
+            corner = Round,
             decodeSize = AccountPicture,
         )
     }

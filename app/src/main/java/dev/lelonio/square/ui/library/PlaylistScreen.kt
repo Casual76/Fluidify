@@ -1,6 +1,5 @@
 package dev.lelonio.square.ui.library
 
-import androidx.compose.ui.platform.LocalContext
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
@@ -13,18 +12,11 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassNamespace
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeAction
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
-import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
-import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
-import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidSwipeState
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyState
-import dev.antigravity.fluidengine.ui.theme.FluidEmptyStateDefaults
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
-import dev.lelonio.square.ui.player.GlassFilm
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
@@ -69,14 +59,15 @@ import androidx.compose.ui.semantics.stateDescription
 import com.adamglin.phosphoricons.regular.Warning
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +82,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -99,7 +90,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.foundation.layout.BoxScope
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.matchesTrackText
@@ -108,7 +98,6 @@ import dev.lelonio.square.data.DownloadState
 import dev.lelonio.square.data.OwnerState
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
-import dev.lelonio.square.ui.components.menuTile
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
 import dev.lelonio.square.ui.components.BarEdge
 import dev.lelonio.square.ui.components.BarGroupGap
@@ -116,11 +105,15 @@ import dev.lelonio.square.ui.components.BarLens
 import dev.lelonio.square.ui.components.GlassButton
 import dev.lelonio.square.ui.components.PageBarButtons
 import dev.lelonio.square.ui.components.PageBarIds
+import dev.lelonio.square.ui.components.PageMargin
+import dev.lelonio.square.ui.components.PageMessage
+import dev.lelonio.square.ui.components.SectionTitle
+import dev.lelonio.square.ui.components.SongRow
 import dev.lelonio.square.ui.components.seeThroughSwipe
 import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.theme.InkDim
+import dev.lelonio.square.ui.theme.readableColor
 import dev.lelonio.square.ui.theme.rememberArtworkColor
-import dev.lelonio.square.ui.theme.softShadow
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import com.adamglin.PhosphorIcons
@@ -130,22 +123,30 @@ import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.ArrowCircleDown
 import com.adamglin.phosphoricons.fill.Check
+import com.adamglin.phosphoricons.regular.FolderSimple
 import com.adamglin.phosphoricons.regular.MagnifyingGlass
+import com.adamglin.phosphoricons.regular.MusicNotes
+import com.adamglin.phosphoricons.regular.WarningCircle
 import com.adamglin.phosphoricons.fill.Pause
 import com.adamglin.phosphoricons.fill.Play
 import com.adamglin.phosphoricons.fill.Stop
-import com.adamglin.phosphoricons.fill.Waveform
 import com.adamglin.phosphoricons.regular.ArrowCircleDown
 import com.adamglin.phosphoricons.regular.ArrowsDownUp
 import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.DotsThree
 import com.adamglin.phosphoricons.regular.Export
-import com.adamglin.phosphoricons.regular.LinkSimple
 import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Shuffle
-import com.adamglin.phosphoricons.regular.Trash
 import com.adamglin.phosphoricons.regular.X
+import dev.lelonio.square.ui.components.lowWindow
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import dev.lelonio.square.ui.components.Shelf
+import dev.lelonio.square.ui.components.ShelfTile
+import dev.lelonio.square.ui.components.TileSize
+import dev.lelonio.square.ui.components.pageColumn
 
 /** How the track list is ordered. */
 enum class TrackSort(@StringRes val label: Int) {
@@ -236,6 +237,10 @@ fun PlaylistScreen(
     /** Whether the phone has a network, and «Try again»: for the line that says why nothing new comes. */
     network: Boolean = true,
     onAskSpotify: () -> Unit = {},
+    /** Reads the page again, after it could not be read; null leaves the error without a way on. */
+    onRetry: (() -> Unit)? = null,
+    /** The day a song came out, for the card its «…» opens beside; see `TrackMenuButton`. */
+    releaseDate: suspend (uri: String) -> String? = { null },
     onOpenItem: (dev.lelonio.square.data.SearchItem) -> Unit = {},
     /** What a long press on one of the page's records, playlists or artists offers. */
     itemActions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> =
@@ -437,8 +442,16 @@ fun PlaylistScreen(
     // reaches the header first and only what the header cannot use scrolls the
     // list, so a single gesture closes the cover and then carries on into the
     // tracks.
-    val collapseRange = with(density) { (HERO_HEIGHT - collapsedHeight).toPx() }
+    val heroHeight = heroHeight(collapsedHeight)
+    val collapseRange = with(density) { (heroHeight - collapsedHeight).toPx() }
     var collapsed by rememberSaveable(state.uri) { mutableFloatStateOf(0f) }
+    // The way it closes is shorter on a phone on its side: turned, the header stays as far closed as it was. Left in
+    // the pixels of the other side it was closed twice over, and the first touch threw the list on by what was too much.
+    var collapsedOver by rememberSaveable(state.uri) { mutableFloatStateOf(collapseRange) }
+    if (collapsedOver != collapseRange) {
+        collapsed = (collapsed / collapsedOver).coerceIn(0f, 1f) * collapseRange
+        collapsedOver = collapseRange
+    }
     val collapseFraction = remember(state.uri, collapseRange) { { (collapsed / collapseRange).coerceIn(0f, 1f) } }
 
     LaunchedEffect(state.uri, searching, state.tracks.isNotEmpty(), state.kind) {
@@ -510,8 +523,10 @@ fun PlaylistScreen(
         }
     }
 
-    val heroPx = with(density) { HERO_HEIGHT.roundToPx() }
+    val heroPx = with(density) { heroHeight.roundToPx() }
     val collapsedPx = with(density) { collapsedHeight.roundToPx() }
+    // Where the header's words stand on the cover, for the fade under them; see [HeroWords].
+    val heroWords = remember(state.uri) { HeroWords() }
 
     // The closed bar has room for a title or for a fourth button, not for both on a phone. The
     // download takes that room only while it has something to say, under way or not whole; starting
@@ -534,6 +549,9 @@ fun PlaylistScreen(
         }
     }
 
+    // And everything written on it is written for this page, which paints itself: the app's inks and accents are made for
+    // the page of the song that is playing, and that is another cover (A8).
+    dev.lelonio.square.ui.theme.ArtworkAccentTheme(seed = accent, ground = pageColor) {
     // Everything on this screen that is glass refracts *this* page, not the app's.
     //
     // Wrapped around the whole screen rather than around the list: the capsule of actions and the
@@ -583,18 +601,17 @@ fun PlaylistScreen(
                     .fillMaxSize()
                     // Opaque, so the app-wide blurred artwork of the playing track
                     // does not show through and re-tint the page.
-                    .background(
-                        Brush.verticalGradient(
-                            // Held flat over the top half rather than falling away
-                            // immediately: the header has to end on the same colour
-                            // the page starts with, and the list scrolls, so the
-                            // meeting point moves. A slow gradient makes that seam
-                            // impossible to catch.
-                            0f to pageColor,
-                            0.45f to pageColor,
-                            1f to PageFloor,
-                        ),
-                    ),
+                    .drawBehind {
+                        // Held flat over the top half rather than falling away
+                        // immediately: the header has to end on the same colour
+                        // the page starts with, and the list scrolls, so the
+                        // meeting point moves. A slow gradient makes that seam
+                        // impossible to catch. And as far down as the header, where that is
+                        // more than the half: on a phone on its side and on a tablet there
+                        // was a line across the page where it ended.
+                        val flat = (heroPx / size.height).coerceIn(0.45f, 0.95f)
+                        drawRect(Brush.verticalGradient(0f to pageColor, flat to pageColor, 1f to floor))
+                    },
             )
             HeroArt(
                 uri = state.uri,
@@ -604,6 +621,7 @@ fun PlaylistScreen(
                 heroPx = heroPx,
                 collapsedPx = collapsedPx,
                 collapse = collapseFraction,
+                words = heroWords,
             )
         }
 
@@ -641,9 +659,16 @@ fun PlaylistScreen(
             trackCount = state.tracks.size,
             totalMs = state.tracks.sumOf { it.durationMs },
             collapse = collapseFraction,
+            heroHeight = heroHeight,
+            words = heroWords,
+            // The page goes under a finger put down here too. It moved only from its songs, which on a phone on its
+            // side are a strip under the player: the header closes first, as it does from there, and then they go.
+            modifier = Modifier.nestedScroll(headerScroll)
+                .scrollable(listState, androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true),
             collapsedHeight = collapsedHeight,
             topPadding = topPadding,
             barActive = !chromeExpanded,
+            canPlay = visible.isNotEmpty(),
             onPlay = playPage,
             shuffleOn = shuffleOn,
             onToggleShuffle = onToggleShuffle,
@@ -677,13 +702,13 @@ fun PlaylistScreen(
             // Two modifiers and one rule between them. The panel is taken off
             // the list, not off the page — the page goes on drawing to the edge
             // of the window, or its veil leaves a bare stripe down one side —
-            // and what is left is then held to the family's reading width and
-            // centred in it. A track row is a title, an artist and a duration,
-            // and on a tablet in landscape the untouched version of it ran a
-            // metre wide with the duration alone at the far end. Below the
-            // reading width, which is every phone, this measures as before.
+            // and what is left is then held to the column of every other page
+            // and centred in it. A track row is a title, an artist and a
+            // duration, and on a tablet in landscape the untouched version of it
+            // ran a metre wide with the duration alone at the far end. On every
+            // phone this measures as before.
                 .padding(end = dev.lelonio.square.ui.theme.LocalPageEndInset.current)
-                .fluidReadingWidth()
+                .pageColumn()
                 // The hero takes the gesture first and closes; only what is
                 // left over reaches the list.
                 .nestedScroll(headerScroll),
@@ -724,14 +749,12 @@ fun PlaylistScreen(
 
             if (state.tracks.isNotEmpty()) {
                 item(contentType = "sectionTitle") {
-                    SectionHeader(
-                        title = stringResource(
+                    SectionTitle(
+                        stringResource(
                             if (state.kind == MainViewModel.DetailKind.ARTIST) R.string.top_tracks
                             else R.string.tracks,
                         ),
-                        sort = sort,
-                        sortActions = sortActions,
-                    )
+                    ) { Box(Modifier.padding(end = 6.dp)) { SortButton(sortActions) } }
                 }
 
                 item(key = "playlist-search", contentType = "search") {
@@ -753,7 +776,7 @@ fun PlaylistScreen(
                             modifier = Modifier
                                 .testTag("playlist-track-search")
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 6.dp),
+                                .padding(horizontal = PageMargin, vertical = 6.dp),
                         ) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                                 I09SearchSummary(
@@ -778,21 +801,36 @@ fun PlaylistScreen(
                         stringResource(R.string.playlist_added_dates_unavailable),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
                     )
                 }
             }
 
             if (showDownload && downloadStatus != null) {
                 item(key = "wf_i09_download_status", contentType = "downloadStatus") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        Text(downloadStatus, style = MaterialTheme.typography.bodySmall,
-                            color = if (downloadFailures > 0) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("wf_i09_download_status"))
-                        if (downloadPhase == I09DownloadPhase.INCOMPLETE && !offline && onRetryDownloadSource != null) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // How far it has got, and under it what went wrong: on one line the second was the
+                        // tail of a sentence about something else (B-06).
+                        Column(
+                            Modifier.testTag("wf_i09_download_status").semantics(mergeDescendants = true) {},
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            downloadStatus.reached?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            downloadStatus.failed?.let {
+                                val error = MaterialTheme.colorScheme.error
+                                Text(it, style = MaterialTheme.typography.bodySmall,
+                                    color = remember(error, pageColor, floor) { readableColor(error, listOf(pageColor, floor)) })
+                            }
+                        }
+                        val completes = downloadPhase == I09DownloadPhase.INCOMPLETE && !offline && onRetryDownloadSource != null
+                        if (completes) {
                             dev.antigravity.fluidengine.ui.fluid.FluidButton(
-                                stringResource(R.string.wf_i09_retry_source), onRetryDownloadSource,
+                                stringResource(R.string.wf_i09_retry_source), onRetryDownloadSource!!,
                                 grip = dev.antigravity.fluidengine.ui.fluid.FluidPressGrip.YieldsToScroll,
                                 modifier = Modifier.testTag("wf_i09_retry_source"),
                             )
@@ -800,6 +838,8 @@ fun PlaylistScreen(
                         if (downloadFailures > 0 && !offline && onRetryDownload != null) {
                             dev.antigravity.fluidengine.ui.fluid.FluidButton(
                                 stringResource(R.string.wf_i09_retry_download), onRetryDownload,
+                                // One of the two asks to be pressed, and the list comes before what is missing of it.
+                                style = if (completes) FluidButtonStyle.Tinted else FluidButtonStyle.Filled,
                                 grip = dev.antigravity.fluidengine.ui.fluid.FluidPressGrip.YieldsToScroll,
                                 modifier = Modifier.testTag("wf_i09_retry_download"),
                             )
@@ -820,52 +860,32 @@ fun PlaylistScreen(
                 // The one empty list in the app that is a question rather than
                 // an answer: there may well be music here, and nobody has been
                 // allowed to look.
-                //
-                // A sentence, not a heading: it stays the quiet centred line it
-                // was. `FluidEmptyState` without an illustration would set it as a
-                // bold title flush left, with an empty detail line under it.
                 state.needsPermission -> item(contentType = "status") {
-                    StatusBox {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            StatusMessage(stringResource(R.string.local_files_needs_permission))
-                            Spacer(Modifier.height(14.dp))
-                            FluidButton(
-                                text = stringResource(R.string.local_files_allow),
-                                onClick = onAskLocalPermission,
-                                style = FluidButtonStyle.Tinted,
-                                grip = dev.antigravity.fluidengine.ui.fluid.FluidPressGrip.YieldsToScroll,
-                            )
-                        }
-                    }
+                    PageMessage(
+                        title = stringResource(R.string.local_files_needs_permission),
+                        icon = PhosphorIcons.Regular.FolderSimple,
+                        action = stringResource(R.string.local_files_allow),
+                        onAction = onAskLocalPermission,
+                    )
                 }
 
-                // Errors are whatever the server said, often two lines: centred
-                // and quiet, as before.
                 state.error != null -> item(contentType = "status") {
-                    StatusBox { StatusMessage(state.error) }
+                    PageMessage(
+                        title = state.error,
+                        icon = PhosphorIcons.Regular.WarningCircle,
+                        action = stringResource(R.string.retry).takeIf { onRetry != null },
+                        onAction = { onRetry?.invoke() },
+                    )
                 }
 
-                // A search inside the record with nothing to show is the one
-                // "nothing here" with a title and a reason, so it takes the
-                // engine's empty state with its symbol, which centres it. An
-                // empty record says two words and stays a line.
                 visible.isEmpty() -> item(contentType = "status") {
                     if (query.isBlank()) {
-                        StatusBox { StatusMessage(stringResource(R.string.no_tracks)) }
+                        PageMessage(title = stringResource(R.string.no_tracks), icon = PhosphorIcons.Regular.MusicNotes)
                     } else {
-                        FluidEmptyState(
+                        PageMessage(
                             title = stringResource(R.string.no_results_for, query),
                             detail = stringResource(R.string.wf_i14_no_results_detail),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
-                            illustration = {
-                                dev.antigravity.fluidengine.ui.fluid.FluidIcon(
-                                    imageVector = PhosphorIcons.Regular.MagnifyingGlass,
-                                    contentDescription = null,
-                                    size = FluidEmptyStateDefaults.IconSize,
-                                )
-                            },
+                            icon = PhosphorIcons.Regular.MagnifyingGlass,
                         )
                     }
                 }
@@ -883,13 +903,13 @@ fun PlaylistScreen(
                         icon = PhosphorIcons.Regular.Queue,
                         color = MaterialTheme.colorScheme.primary,
                     ) { onEnqueue(track) }
-                    TrackRow(
+                    SongRow(
                         track = track,
-                        position = index + 1,
                         isCurrent = track.uri == nowPlayingUri,
                         playing = playing,
                         onClick = { onPlay(visible, index, asContext) },
-                        contextActions = { trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track) },
+                        actions = { trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track) },
+                        releaseDate = releaseDate,
                         download = trackDownload(track),
                         // The phone's own files play offline like anything
                         // else — they were never coming over the network.
@@ -1066,6 +1086,7 @@ fun PlaylistScreen(
                 onToggleShuffle = onToggleShuffle,
                 playing = playingThis,
                 playAccent = playAccent,
+                canPlay = visible.isNotEmpty(),
                 onPlay = playPage,
                 hasDownload = barHasDownload,
                 downloadState = downloadState,
@@ -1076,6 +1097,7 @@ fun PlaylistScreen(
             )
         }
 
+    }
     }
     }
 }
@@ -1102,6 +1124,8 @@ private fun RecordBar(
     onToggleShuffle: () -> Unit,
     playing: Boolean,
     playAccent: Color,
+    /** There is a song to play: without one the two buttons that would start it are off (B-03). */
+    canPlay: Boolean,
     onPlay: () -> Unit,
     hasDownload: Boolean,
     downloadState: OwnerState,
@@ -1137,7 +1161,7 @@ private fun RecordBar(
             )
             button(
                 PageBarIds.Shuffle, PhosphorIcons.Regular.Shuffle, shuffleLabel,
-                onClick = onToggleShuffle, selected = shuffleOn,
+                onClick = onToggleShuffle, selected = shuffleOn, enabled = canPlay,
             )
             if (hasDownload) {
                 button(
@@ -1158,6 +1182,7 @@ private fun RecordBar(
                 if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
                 playLabel,
                 onClick = onPlay,
+                enabled = canPlay,
                 tint = playAccent,
             )
         }
@@ -1186,7 +1211,6 @@ private fun DetailHeader(
     description: String,
     /** The page's own colour; the solid Play button prints its label in it. */
     pageColor: Color,
-    /** What can be read against the cover this header is written on. */
     /** What the header is painted on — the cover's own colour. It decides the side. */
     heroGround: Color,
     /** Whether the page is kept in the library; null hides the button. */
@@ -1207,10 +1231,15 @@ private fun DetailHeader(
     /** 0 fully open, 1 collapsed into the bar. A lambda, so reading it costs a
      * re-layout rather than a recomposition of the header on every frame. */
     collapse: () -> Float,
+    heroHeight: Dp,
+    /** Told where the words of this header stand, for the fade of the cover behind them. */
+    words: HeroWords,
     collapsedHeight: Dp,
     topPadding: Dp,
     /** True once the bar has taken these buttons over; see `chromeExpanded`. */
     barActive: Boolean,
+    /** There is a song to play: without one the two buttons that would start it are off (B-03). */
+    canPlay: Boolean,
     onPlay: () -> Unit,
     shuffleOn: Boolean,
     onToggleShuffle: () -> Unit,
@@ -1219,7 +1248,7 @@ private fun DetailHeader(
     playAccent: Color,
     downloadState: OwnerState,
     downloadPhase: I09DownloadPhase,
-    downloadStatus: String?,
+    downloadStatus: DownloadWords?,
     downloadError: Boolean,
     onToggleDownload: () -> Unit,
     canDownload: Boolean,
@@ -1228,9 +1257,12 @@ private fun DetailHeader(
     barHasDownload: Boolean,
     watchKept: Boolean? = null,
     onToggleWatch: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val heroPx = with(density) { HERO_HEIGHT.roundToPx() }
+    val low = lowWindow
+    val quiet = dev.lelonio.square.ui.theme.inkOn(heroGround).let { it.copy(alpha = headerQuietInk(it, heroGround)) }
+    val heroPx = with(density) { heroHeight.roundToPx() }
     val collapsedPx = with(density) { collapsedHeight.roundToPx() }
 
     // The cover decides this header's side, for the engine as well as for the app.
@@ -1240,7 +1272,7 @@ private fun DetailHeader(
     // a light phone one of them was drawing a white line and the other a black one.
     dev.lelonio.square.ui.theme.SelfPaintedPage(ground = heroGround) {
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heroCollapse(heroPx, collapsedPx, collapse),
     ) {
@@ -1251,7 +1283,11 @@ private fun DetailHeader(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp)
+                // The panel's room, as the list under it: the title and its buttons were in the middle of the
+                // window, and the songs in the middle of what the panel leaves (G1-10).
+                .padding(end = dev.lelonio.square.ui.theme.LocalPageEndInset.current)
+                .padding(horizontal = 24.dp, vertical = HeaderPadding)
+                .onSizeChanged { words.height = it.height }
                 // Gone by the time the header is half closed: below that there
                 // is no room for a 68dp play button and a two-line title, and
                 // watching them be squeezed is worse than watching them leave.
@@ -1274,8 +1310,10 @@ private fun DetailHeader(
                 fontWeight = FontWeight.Bold,
                 color = dev.lelonio.square.ui.theme.Ink,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                // On its side the phone has the width for a long one, and not the height for its second line.
+                maxLines = if (low) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.onPlaced { words.titleTop = it.positionInParent().y },
             )
 
             if (artists.isNotEmpty()) {
@@ -1290,8 +1328,10 @@ private fun DetailHeader(
                     ""
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.72f),
-                modifier = Modifier.padding(top = 4.dp),
+                color = quiet,
+                // Under a title in the middle of the page, and its second line was at the left (G1-37).
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp).onPlaced { words.quietTop = it.positionInParent().y },
             )
 
             // Three controls and two labels do not fit across a phone, so the
@@ -1353,6 +1393,8 @@ private fun DetailHeader(
                     size = CoverDisc,
                     onClick = onToggleShuffle,
                     active = shuffleOn,
+                    litBy = playAccent,
+                    enabled = canPlay,
                     modifier = Modifier.fluidGlassId("shuffle", row),
                 )
                 // The one prominent control on the screen. The engine's prominent glass: the same
@@ -1362,6 +1404,7 @@ private fun DetailHeader(
                     FluidGlassButton(
                         text = playLabel,
                         onClick = onPlay,
+                        enabled = canPlay,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
                         size = playSize,
                         modifier = Modifier.fluidGlassId("play", row),
@@ -1377,6 +1420,7 @@ private fun DetailHeader(
                 } else {
                     dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton(
                         onClick = onPlay,
+                        enabled = canPlay,
                         size = PlayDiscAlone,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
                         backdrop = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
@@ -1409,7 +1453,7 @@ private fun DetailHeader(
                     DownloadAction(
                         state = downloadState,
                         phase = downloadPhase,
-                        status = downloadStatus,
+                        status = downloadStatus?.toString(),
                         hasFailure = downloadError,
                         enabled = downloadEnabled,
                         size = CoverDisc,
@@ -1435,12 +1479,13 @@ private fun DetailHeader(
             }
 
             // What the list is, in its own words. Only the sources that carry
-            // one have it, and a page without it simply has one line less.
-            if (description.isNotEmpty()) {
+            // one have it, and a page without it simply has one line less. So has a window as low as a
+            // phone on its side, where that line is the room of the title.
+            if (description.isNotEmpty() && !low) {
                 Text(
                     description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.62f),
+                    color = quiet,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1481,7 +1526,7 @@ private fun DetailHeader(
                 color = dev.lelonio.square.ui.theme.Ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (canDownload && downloadStatus != null) {
-                Text(downloadStatus, style = MaterialTheme.typography.labelSmall,
+                Text(downloadStatus.toString(), style = MaterialTheme.typography.labelSmall,
                     color = dev.lelonio.square.ui.theme.InkDim,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -1506,7 +1551,13 @@ private fun HeroArt(
     heroPx: Int,
     collapsedPx: Int,
     collapse: () -> Float,
+    words: HeroWords,
 ) {
+    val measured by dev.lelonio.square.ui.theme.rememberArtworkTone(artworkUrl)
+    // A playlist without a picture of its own is a mosaic of anybody's: the worst there can be of both.
+    val tone = if (artworkUrl == null) dev.lelonio.square.ui.theme.PictureTone(Color.Black, Color.White) else measured
+    val ink = dev.lelonio.square.ui.theme.inkOn(pageColor)
+    val quiet = headerQuietInk(ink, pageColor)
     Box(
         Modifier
             .fillMaxWidth()
@@ -1536,31 +1587,127 @@ private fun HeroArt(
         // the last row of the image and the first row of the background are the
         // same colour. Fading to black over a page that is not black just moves
         // the seam and adds a dark band.
+        //
+        // Turns over with the page at the top, because what it is protecting turns over
+        // too. This darkens the top of the sleeve so that what sits on it stays
+        // legible — and on a light phone what sits on it is the system clock in
+        // near-black glyphs, which a black wash was making harder to read rather
+        // than easier. `pageWash` is the helper for exactly this and it was the
+        // one stop of this gradient not going through it.
+        //
+        // Heavier by night: the bar's white signs stand on a glass that takes the
+        // cover's light, and on a pale sleeve they were under three to one.
+        val wash = dev.lelonio.square.ui.theme.pageWash(if (dev.lelonio.square.ui.theme.onDarkPage) 0.55f else 0.35f)
+        // Read in the draw: where the words stand is known after they are laid out, and again at every
+        // change of theirs, and none of it is worth composing the header for.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        // Turns over with the page, because what it is protecting turns over
-                        // too. This darkens the top of the sleeve so that what sits on it stays
-                        // legible — and on a light phone what sits on it is the system clock in
-                        // near-black glyphs, which a black wash was making harder to read rather
-                        // than easier. `pageWash` is the helper for exactly this and it was the
-                        // one stop of this gradient not going through it.
-                        //
-                        // Heavier by night: the bar's white signs stand on a glass that takes the
-                        // cover's light, and on a pale sleeve they were under three to one.
-                        0f to dev.lelonio.square.ui.theme.pageWash(
-                            if (dev.lelonio.square.ui.theme.onDarkPage) 0.55f else 0.35f,
-                        ),
-                        0.28f to Color.Transparent,
-                        0.58f to pageColor.copy(alpha = 0.55f),
-                        0.82f to pageColor.copy(alpha = 0.94f),
-                        1f to pageColor,
-                    ),
-                ),
+                .drawBehind {
+                    val rise = heroFadeRise(words.on(heroPx, HeaderPadding.toPx()), ink, pageColor, tone, quiet)
+                    // The wash is for the bar's signs and stays where they are, whatever the fade does under it:
+                    // gone up with it, on a white sleeve with a long name by night they were at 2.7:1.
+                    drawRect(Brush.verticalGradient(0f to wash, HeroFadeAt[0] to Color.Transparent))
+                    drawRect(Brush.verticalGradient(*heroFade(pageColor, rise)))
+                },
         )
     }
+}
+
+/**
+ * Where the words of the header stand, in the pixels of their own column, which ends where the cover does.
+ *
+ * Written as they are laid out and read as the cover is drawn, both of the same frame.
+ */
+@androidx.compose.runtime.Stable
+internal class HeroWords {
+    var height by mutableIntStateOf(0)
+    var titleTop by mutableFloatStateOf(0f)
+    var quietTop by mutableFloatStateOf(0f)
+
+    /** How far down a cover [heroPx] tall the title starts, and the quiet line under it; null before they are there. */
+    fun on(heroPx: Int, belowPx: Float): Pair<Float, Float>? {
+        if (height == 0 || heroPx == 0) return null
+        val top = heroPx - belowPx - height
+        return ((top + titleTop) / heroPx).coerceIn(0f, 1f) to ((top + quietTop) / heroPx).coerceIn(0f, 1f)
+    }
+}
+
+/** The air under the header's words, and over them. */
+private val HeaderPadding = 18.dp
+
+/** How much of the page's colour lies on the cover, from its top: the four stops, and what is between them. */
+private val HeroFadeAt = floatArrayOf(0.28f, 0.58f, 0.82f, 1f)
+private val HeroFadeWeight = floatArrayOf(0f, 0.55f, 0.94f, 1f)
+
+/** Where the stops are when the fade is [rise] of the cover's height further up than at rest; never out of its top. */
+private fun heroFadeAt(rise: Float): FloatArray {
+    val from = (HeroFadeAt[0] - rise).coerceAtLeast(0.02f)
+    return FloatArray(HeroFadeAt.size) { (HeroFadeAt[it] - rise).coerceAtLeast(from + it * 0.01f) }
+}
+
+/** The stops of the cover's fade, [rise] of its height further up than they are at rest. */
+internal fun heroFade(page: Color, rise: Float): Array<Pair<Float, Color>> {
+    val at = heroFadeAt(rise)
+    return arrayOf(
+        0f to Color.Transparent,
+        at[0] to Color.Transparent,
+        at[1] to page.copy(alpha = HeroFadeWeight[1]),
+        at[2] to page.copy(alpha = HeroFadeWeight[2]),
+        at[3] to page,
+        1f to page,
+    )
+}
+
+/**
+ * How much further up the cover has to fade for the header to be read on it, as a share of its height; nothing for
+ * nearly every page there is.
+ *
+ * The fade starts where it does because the header was a title of one line and its buttons. With a title of two, a
+ * description, or letters of twice the size, the words reach further up than the fade does, and there the title of a
+ * dark sleeve on paper was black on black: 1.9:1 (B-01). So the fade goes up with the words, and only as far as this
+ * cover asks for: over one that the ink is read on it stays where it is.
+ *
+ * The small remedy: the header itself is the engine's to redraw (R40, ST-07).
+ *
+ * @param words where the title and the quiet line start, down the cover.
+ */
+internal fun heroFadeRise(
+    words: Pair<Float, Float>?,
+    ink: Color,
+    page: Color,
+    tone: dev.lelonio.square.ui.theme.PictureTone?,
+    /** How much of the ink the quiet lines are written with. */
+    quiet: Float = HeaderQuietInk,
+): Float {
+    if (words == null || tone == null) return 0f
+    // The patch of this cover that fights the ink the most.
+    val patch = tone.worst(dark = ink.luminance() > 0.5f)
+    /** Whether [share] of the ink is read [at] of the way down, over what the fade leaves of that patch there. */
+    fun reads(at: Float, share: Float, stops: FloatArray): Boolean {
+        val next = stops.indexOfFirst { it >= at }
+        val weight = when (next) {
+            -1 -> 1f
+            0 -> 0f
+            else -> androidx.compose.ui.util.lerp(HeroFadeWeight[next - 1], HeroFadeWeight[next],
+                (at - stops[next - 1]) / (stops[next] - stops[next - 1]))
+        }
+        val ground = page.copy(alpha = weight).compositeOver(patch)
+        return dev.lelonio.square.ui.Oklch.contrast(ink.copy(alpha = share).compositeOver(ground), ground) >= dev.lelonio.square.ui.theme.ReadableContrast
+    }
+    return (0..100).map { it / 100f }.firstOrNull { rise ->
+        val stops = heroFadeAt(rise)
+        reads(words.first, 1f, stops) && reads(words.second, quiet, stops)
+    } ?: 1f
+}
+
+/** The ink of the header's quiet lines: what the page is, how long it lasts, what it says of itself. */
+private const val HeaderQuietInk = 0.72f
+
+/** And as much more of it as the page itself asks for: on the grey one of a black sleeve, by day, that was at 4.47. */
+@Composable
+private fun headerQuietInk(ink: Color, page: Color): Float = remember(ink, page) {
+    maxOf(HeaderQuietInk, dev.lelonio.square.ui.theme.quietInkOver(ink, listOf(page.copy(alpha = 1f)), dark = ink.luminance() > 0.5f))
 }
 
 /**
@@ -1591,123 +1738,55 @@ private fun CircleAction(
     description: String,
     size: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
-    /** Lit in the accent when the thing it switches is on. */
-    active: Boolean = false,
+    /**
+     * For a button that switches something: whether that is on now. Null for one that only does something.
+     *
+     * On, it is the glass that is lit, as in the bar the header closes into, and the sign keeps the page's
+     * ink. Lit was the sign, in an accent that on this header is a grey made from the page: a shuffle that was
+     * on looked like one that could not be pressed (G1-04).
+     */
+    active: Boolean? = null,
+    /** The colour in the glass when it is on. */
+    litBy: Color = MaterialTheme.colorScheme.primary,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    // Animated, because this one is now a switch: a state that changes under
-    // the finger has to be seen changing.
-    val tint by androidx.compose.animation.animateColorAsState(
-        if (active) dev.lelonio.square.ui.theme.accentShape else dev.lelonio.square.ui.theme.Ink,
-        label = "circle action",
-    )
-    GlassButton(
-        onClick = onClick,
-        // No rim of its own: the container draws this glass, rim included, and a ring painted here
-        // would stand at the button's place while the glass is still on its way.
-        modifier = modifier.size(size),
-        contentHeight = size,
-        contentPadding = 0.dp,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(size * 0.44f),
-        )
+    val ink = dev.lelonio.square.ui.theme.Ink
+    // The engine lights a control in the theme's accent, and has no word for another.
+    val scheme = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = remember(scheme, litBy) { scheme.copy(primary = litBy) }) {
+        GlassButton(
+            onClick = onClick,
+            isInteractive = enabled,
+            selected = active == true,
+            // No rim of its own: the container draws this glass, rim included, and a ring painted here
+            // would stand at the button's place while the glass is still on its way.
+            modifier = modifier
+                .semantics { if (active != null) toggleableState = ToggleableState(active) }
+                .size(size),
+            contentHeight = size,
+            contentPadding = 0.dp,
+        ) {
+            Icon(
+                icon,
+                contentDescription = description,
+                tint = if (enabled) ink else ink.copy(alpha = 0.38f),
+                modifier = Modifier.size(size * 0.44f),
+            )
+        }
     }
 }
 
-/**
- * The little mark in a row that says this song is here.
- *
- * Nothing at all until a download exists for the track. That is the whole rule:
- * an ordinary playlist reads exactly as it did before this feature, and the
- * mark appearing is itself the news. There is no "not downloaded" state to draw
- * because a row full of empty placeholders would be worse than no marks.
- *
- * Not clickable. A single track is downloaded from its menu, and a tiny target
- * that started hundreds of kilobytes on a mis-tap has no business inside a list
- * whose whole job is to be scrolled.
- */
-@Composable
-private fun DownloadMark(state: DownloadState) {
-    val running = state as? DownloadState.Running
-    // Queued deliberately draws nothing. A playlist of four hundred songs would
-    // otherwise sprout four hundred marks the instant the button is pressed,
-    // which says "all downloaded" a good ten minutes before it is true.
-    if (state !is DownloadState.Done && state !is DownloadState.Failed && running == null) return
-
-    val accent = dev.lelonio.square.ui.theme.accentShape
-    Box(
-        modifier = Modifier
-            .padding(end = 6.dp)
-            .size(14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            state is DownloadState.Failed -> Icon(
-                PhosphorIcons.Regular.Warning,
-                contentDescription = stringResource(R.string.wf_i09_file_failed),
-                tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(14.dp),
-            )
-            state is DownloadState.Done -> Icon(
-                PhosphorIcons.Fill.ArrowCircleDown,
-                contentDescription = stringResource(R.string.downloaded),
-                tint = accent,
-                modifier = Modifier.size(14.dp),
-            )
-
-            // A thin ring rather than the app's spinner: at fourteen density
-            // pixels inside a scrolling list, anything with a label or a fill
-            // is a smudge.
-            else -> {
-                val progress by animateFloatAsState(
-                    targetValue = running?.progress ?: 0f,
-                    animationSpec = FluidMotion.crossFade(320),
-                    label = "row download",
-                )
-                androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
-                    val stroke = 1.6.dp.toPx()
-                    drawArc(
-                        color = accent.copy(alpha = 0.28f),
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
-                        size = androidx.compose.ui.geometry.Size(
-                            this.size.width - stroke,
-                            this.size.height - stroke,
-                        ),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                    )
-                    drawArc(
-                        color = accent,
-                        startAngle = -90f,
-                        // A stub of ring even at zero, so a track that has
-                        // only just started still reads as busy.
-                        sweepAngle = (360f * progress).coerceAtLeast(24f),
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
-                        size = androidx.compose.ui.geometry.Size(
-                            this.size.width - stroke,
-                            this.size.height - stroke,
-                        ),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = stroke,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        ),
-                    )
-                }
-            }
-        }
-    }
+/** What is said of a list's download: how far it has got, and, apart from it, how many files did not make it. */
+internal data class DownloadWords(val reached: String?, val failed: String?) {
+    /** The two on one line, for the closed title and for TalkBack. */
+    override fun toString(): String = listOfNotNull(reached, failed).joinToString(" · ")
 }
 
 @Composable
 private fun i09DownloadStatus(
     state: OwnerState, phase: I09DownloadPhase, failures: Int, retryPending: Boolean,
-): String? {
+): DownloadWords? {
     val count = when (state) {
         is OwnerState.Partial -> pluralStringResource(R.plurals.wf_i09_download_count, state.total, state.done, state.total)
         is OwnerState.Running -> pluralStringResource(R.plurals.wf_i09_download_count, state.total, state.done, state.total)
@@ -1723,7 +1802,8 @@ private fun i09DownloadStatus(
     val failure = if (failures > 0) pluralStringResource(
         if (retryPending) R.plurals.wf_i09_retry_pending else R.plurals.wf_i09_download_failed, failures, failures,
     ) else null
-    return listOfNotNull(count, scope, failure).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    val reached = listOfNotNull(count, scope).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    return if (reached == null && failure == null) null else DownloadWords(reached, failure)
 }
 
 @Composable
@@ -1737,7 +1817,6 @@ private fun DownloadAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = dev.lelonio.square.ui.theme.accentShape
     val running = state as? OwnerState.Running
     val complete = phase == I09DownloadPhase.COMPLETE
     val incomplete = phase == I09DownloadPhase.PARTIAL || phase == I09DownloadPhase.INCOMPLETE
@@ -1745,8 +1824,9 @@ private fun DownloadAction(
     val lit = kept || running != null
 
     val tint by androidx.compose.animation.animateColorAsState(
-        if (hasFailure) MaterialTheme.colorScheme.error else if (complete || running != null) accent
-            else dev.lelonio.square.ui.theme.Ink,
+        // Kept is said by the sign, which is a full one, as beside it for a page that is saved: in the header's
+        // accent it was the faintest of the row (G1-04).
+        if (hasFailure) MaterialTheme.colorScheme.error else dev.lelonio.square.ui.theme.Ink,
         label = "download action",
     )
     // Eased, so a ring that jumps a track at a time still reads as travel.
@@ -1840,88 +1920,39 @@ private fun AlbumStrip(
     /** Artists are circles everywhere in the app; records stay square. */
     round: Boolean = false,
 ) {
-    val tileShape = if (round) CircleShape else ContinuousCornerShape(14.dp)
-    Column(Modifier.padding(top = 18.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 24.dp, bottom = 10.dp),
-        )
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = PaddingValues(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+    Column {
+        SectionTitle(title)
+        Shelf {
             // Once per address: a list read in pages can repeat one (C14).
             items(items = albums.distinctBy { it.uri }, key = { it.uri }) { album ->
-                Column(
-                    Modifier
-                        .width(132.dp)
-                        .menuTile(onClick = { onOpen(album) }) { actions(album) },
-                    horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
-                ) {
-                    Artwork(
-                        url = album.artworkUrl,
-                        title = album.title,
-                        modifier = Modifier
-                            .size(132.dp)
-                            .softShadow(tileShape, elevation = 14.dp),
-                        corner = if (round) 66.dp else 14.dp,
-                        decodeSize = 132.dp,
-                    )
-                    Text(
-                        album.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (LocalDensity.current.fontScale >= 1.5f) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = if (round) TextAlign.Center else TextAlign.Start,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    if (album.subtitle.isNotBlank()) {
-                        Text(
-                            album.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                ShelfTile(album.title, line = album.subtitle.takeIf { it.isNotBlank() }, onClick = { onOpen(album) },
+                    actions = { actions(album) }, round = round) { size, corner ->
+                    Artwork(url = album.artworkUrl, title = album.title, modifier = size, corner = corner, decodeSize = TileSize)
                 }
             }
         }
     }
 }
 
+/** The order of the songs, from a button that becomes its own menu, at the end of their title. */
 @Composable
-private fun SectionHeader(
-    title: String,
-    sort: TrackSort,
-    /** The sort, as the rows of the menu the sort button becomes. */
-    sortActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 14.dp, top = 22.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun SortButton(sortActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>) {
+    // The engine's menu, from a button that becomes it (3.0.1). On the
+    // ground and not on the page: the button lives inside the recording the
+    // page's glass is made from, and glass sampling a layer it is drawn
+    // into recurses until the process dies.
+    androidx.compose.runtime.CompositionLocalProvider(
+        dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop provides
+            (dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
+                ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()),
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-
-        // The engine's menu, from a button that becomes it (3.0.1). On the
-        // ground and not on the page: the button lives inside the recording the
-        // page's glass is made from, and glass sampling a layer it is drawn
-        // into recurses until the process dies.
-        androidx.compose.runtime.CompositionLocalProvider(
-            dev.antigravity.fluidengine.ui.fluid.LocalGlassBackdrop provides
-                (dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current
-                    ?: dev.antigravity.fluidengine.ui.fluid.currentGlassBackdrop()),
-        ) {
-            dev.antigravity.fluidengine.ui.fluid.FluidBarAction(
-                icon = PhosphorIcons.Regular.ArrowsDownUp,
-                contentDescription = stringResource(R.string.sort),
-                onClick = {},
-                actions = sortActions,
-                opensOn = dev.antigravity.fluidengine.ui.fluid.FluidMenuOpensOn.Tap,
-            )
-        }
-
+        dev.antigravity.fluidengine.ui.fluid.FluidBarAction(
+            icon = PhosphorIcons.Regular.ArrowsDownUp,
+            contentDescription = stringResource(R.string.sort),
+            onClick = {},
+            actions = sortActions,
+            opensOn = dev.antigravity.fluidengine.ui.fluid.FluidMenuOpensOn.Tap,
+        )
     }
 }
 
@@ -1986,7 +2017,20 @@ private const val CLOSED_TITLE_TRAVEL = 0.14f
 /** Tall enough to be the top of the screen rather than a banner above a list. */
 private val HERO_HEIGHT = 420.dp
 
-/** Where the page ends up once the cover's colour has faded out of it. */
+/** The most of a window the cover takes; and of a low one, where what it holds has to end over the bar and the player. */
+private const val HERO_SHARE = 0.7f
+private const val HERO_SHARE_LOW = 0.62f
+
+/**
+ * How tall the cover is, in a window that may be a phone on its side: there the 420 dp it is made for are more than
+ * the screen, and Play was under its edge with every song (G1-10). A bridge, until the header is the engine's (R40).
+ */
+@Composable
+private fun heroHeight(collapsed: Dp): Dp {
+    val window = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    return minOf(HERO_HEIGHT, window * if (lowWindow) HERO_SHARE_LOW else HERO_SHARE).coerceAtLeast(collapsed + 120.dp)
+}
+
 /**
  * The colour a record's page ends on.
  *
@@ -2005,202 +2049,9 @@ private val PageFloor: Color
  * fluorescent field. Most of the way to black keeps the hue recognisable and
  * nothing else. A null cover falls back to the floor rather than to grey.
  */
-private fun pageColorFor(accent: Color?, floor: Color): Color =
+internal fun pageColorFor(accent: Color?, floor: Color): Color =
     accent?.let { lerp(it, floor, 0.78f) } ?: floor
 
-/** The playing row's film and rim, in the page's ink. */
-private const val PLAYING_FILM = 0.08f
-private const val PLAYING_RIM = 0.10f
-
-@Composable
-private fun TrackRow(
-    track: CatalogTrack,
-    position: Int,
-    isCurrent: Boolean,
-    playing: Boolean,
-    onClick: () -> Unit,
-    contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
-    /** Nothing is drawn until a download for this track exists; see below. */
-    download: DownloadState = DownloadState.None,
-    /**
-     * Offline, and this one is not on the phone.
-     *
-     * Dimmed and inert rather than hidden: a playlist that quietly loses two
-     * thirds of its rows is a playlist the listener no longer recognises, and
-     * the songs come back the moment there is a connection. The menu still
-     * opens — copying a link or queueing for later are things worth doing
-     * about a song you cannot play right now.
-     */
-    unavailable: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val shape = ContinuousCornerShape(14.dp)
-    // One menu, two ways in: the long press the hand expects, and the dots the
-    // eye does. Both lift this very row; see the library's tiles.
-    val contextMenu = dev.antigravity.fluidengine.ui.fluid.rememberFluidContextMenu(
-        actions = contextActions,
-    )
-    // The menu's own word, the engine's Open, and only if it opens: the
-    // platform LongPress that was here came on top of it, outside the 70 ms
-    // net, and read as a knock-knock.
-    val haptics = dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics.current
-    val raiseMenu = {
-        if (contextMenu.open()) {
-            haptics.play(dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Open)
-        }
-    }
-    val noticeContext = LocalContext.current
-    val notHere = stringResource(R.string.track_not_on_phone)
-    // Eased rather than snapped: rows change state on every track advance, and
-    // a hard cut in the middle of a list draws the eye more than the change
-    // deserves.
-    val highlight by animateFloatAsState(
-        targetValue = if (isCurrent) 1f else 0f,
-        animationSpec = FluidMotion.crossFade(260),
-        label = "row",
-    )
-    val rowInk = MaterialTheme.colorScheme.onSurface
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            // The panel's room is the list's now; see the note on it.
-            .padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 2.dp)
-            // The playing row lifts onto its own card. With covers gone from the
-            // list, a tint alone was too quiet to find while scrolling.
-            .clip(shape)
-            // Made of the page's own ink, as the app's flat panes are: a film
-            // and a hairline rim. It was the theme's surface, which follows the
-            // phone rather than the record, so a dark record in the light
-            // setting got the light setting's half-white film and the playing
-            // row turned into a milky slab over the page.
-            .drawBehind {
-                if (highlight <= 0f) return@drawBehind
-                val radius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
-                drawRoundRect(rowInk.copy(alpha = PLAYING_FILM * highlight), cornerRadius = radius)
-                val rim = 0.8.dp.toPx()
-                drawRoundRect(
-                    rowInk.copy(alpha = PLAYING_RIM * highlight),
-                    topLeft = androidx.compose.ui.geometry.Offset(rim / 2, rim / 2),
-                    size = androidx.compose.ui.geometry.Size(size.width - rim, size.height - rim),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius.x - rim / 2),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(rim),
-                )
-            }
-            .fluidContextMenuAnchor(contextMenu)
-            .fluidPressable(
-                // Says why rather than doing nothing (F-11, G1-22), and is not disabled:
-                // `enabled = false` would take the long press with it, and copying a link or
-                // queueing a song for when there is a connection again are still worth doing.
-                onClick = {
-                    if (!unavailable) onClick()
-                    else dev.lelonio.square.ui.AppNotices.say(noticeContext, notHere)
-                },
-                onLongClick = { raiseMenu() },
-                pressedScale = if (unavailable) 1f else 0.985f,
-                // The menu says Open when it opens; nothing else on the hold.
-                longClickHaptic = null,
-            )
-            .then(if (unavailable) Modifier.semantics { stateDescription = notHere } else Modifier)
-            .padding(horizontal = 12.dp, vertical = 11.dp)
-            // Only when it is actually dimmed. `graphicsLayer` gives every row
-            // it is applied to a render layer of its own, whatever the alpha —
-            // so a plain `alpha = 1f` on a scrolling list of glass rows is a
-            // few dozen offscreen buffers bought for nothing.
-            .then(if (unavailable) Modifier.alpha(0.42f) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The record, not the row number. A list of covers is scanned by
-        // recognition rather than by reading, and the position of a song in a
-        // playlist is the least interesting thing about it. The playing row
-        // still says so, with the meter drawn over its own cover.
-        Box(contentAlignment = Alignment.Center) {
-            Artwork(
-                url = track.artworkUrl,
-                title = track.name,
-                modifier = Modifier.size(46.dp),
-                corner = 8.dp,
-                decodeSize = 46.dp,
-            )
-            if (isCurrent && playing) {
-                Box(
-                    Modifier
-                        .size(46.dp)
-                        .clip(ContinuousCornerShape(8.dp))
-                        .background(dev.lelonio.square.ui.theme.pageWash(0.45f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        PhosphorIcons.Fill.Waveform,
-                        contentDescription = stringResource(R.string.now_playing),
-                        tint = dev.lelonio.square.ui.theme.Ink,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 14.dp),
-        ) {
-            Text(
-                text = track.name,
-                style = MaterialTheme.typography.titleMedium,
-                // The page's ink, bolder, rather than the accent: the accent is
-                // taken from whatever is playing, and on a record's own page it
-                // was the record's colour written on the record's colour.
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 2.dp),
-            ) {
-                // The mark, and only once there is something to mark. A row for
-                // a track nobody has asked for looks exactly as it did before
-                // downloads existed — no greyed-out placeholder, nothing to
-                // read past. Starting a download is the row menu's job, so this
-                // never needs to be a target.
-                DownloadMark(download)
-                // L7 (Square 8a2cb31b): the rating before the names, where
-                // every other client puts it, and only on the rows that carry one.
-                if (track.explicit) {
-                    dev.lelonio.square.ui.components.ExplicitMark(
-                        modifier = Modifier.padding(end = 6.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    // Artist and length on one line, as the reference has it:
-                    // two stacked grey lines under every title turn the list
-                    // into a wall of secondary text.
-                    text = "${track.artist} · ${formatDuration(track.durationMs)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        // No dots at the end of the row any more: the long press is the way
-        // in, and it lifts the row itself — a tap-sized gesture cannot record
-        // the picture the lift needs, and rows read cleaner without the
-        // furniture.
-    }
-}
-
-/**
- * What can be done with one track, without leaving the list.
- *
- * Only actions this app can actually carry out: the queue and the playlists,
- * plus the link, since sharing a track is the one thing people leave a music
- * app to do. No "go to album" — the track model carries the album's name for
- * display and not its URI, so the entry would be there and not work.
- */
 /**
  * The web address for a track URI, which is what a share expects.
  *
@@ -2230,29 +2081,6 @@ fun openLinkOf(uri: String): String {
     }
     val kind = uri.split(':').getOrNull(1) ?: "playlist"
     return "https://open.spotify.com/$kind/$id"
-}
-
-/** The room a status takes in the list, with what it says in the middle. */
-@Composable
-private fun StatusBox(content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 180.dp)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
-
-/** A status in a sentence: quiet and centred, never a heading. */
-@Composable
-private fun StatusMessage(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-    )
 }
 
 private fun TrackSort.comparator(): Comparator<CatalogTrack> = when (this) {
@@ -2296,12 +2124,13 @@ private fun ArtistAbout(
     monthlyListeners: Int?,
     genres: List<String>,
 ) {
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp)) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    Column(Modifier.padding(start = PageMargin, end = PageMargin, top = 14.dp)) {
         // Last month's listeners when Spotify says (C22), as the player's Info
         // panel already reads; the followers otherwise. Same caption, same look.
         val line = listOfNotNull(
-            monthlyListeners?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.monthly_listeners, it, compact(it)) }
-                ?: followers.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.followers_count, it, compact(it)) },
+            monthlyListeners?.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.monthly_listeners, it, compactCount(it, locale)) }
+                ?: followers.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.followers_count, it, compactCount(it, locale)) },
             genres.take(2).joinToString(" · ") { it.replaceFirstChar(Char::uppercase) }
                 .takeIf { it.isNotEmpty() },
         ).joinToString(" · ")
@@ -2392,7 +2221,7 @@ private fun LatestReleaseCard(
     ).joinToString(" · ")
     dev.antigravity.fluidengine.ui.theme.FluidListGroup(
         glass = true,
-        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
+        modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 14.dp),
     ) {
         dev.antigravity.fluidengine.ui.theme.FluidListRow(
             title = release.title,
@@ -2422,19 +2251,15 @@ private fun LatestReleaseCard(
  */
 @Composable
 private fun ArtistBiography(biography: String) {
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 8.dp)) {
-        Text(
-            stringResource(R.string.artist_about),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
-        )
+    Column(Modifier.padding(bottom = 8.dp)) {
+        SectionTitle(stringResource(R.string.artist_about))
         dev.antigravity.fluidengine.ui.fluid.FluidExpandableText(
             text = biography,
             collapsedMaxLines = 4,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             moreColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.testTag("artist-biography"),
+            modifier = Modifier.padding(horizontal = PageMargin).testTag("artist-biography"),
         )
     }
 }
@@ -2442,17 +2267,15 @@ private fun ArtistBiography(biography: String) {
 /**
  * Follow, and the same button saying it is already done.
  *
- * Outlined once followed rather than filled: it is then a state to read and
- * occasionally undo, not something to press, and two solid buttons side by side
- * both ask to be the one you tap.
+ * Plain glass both ways: Play is the one thing on the page that asks to be pressed, and two solid buttons side by
+ * side both did (S4, Alessio's choice).
  */
 @Composable
 private fun FollowPill(following: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     FluidGlassButton(
         text = stringResource(if (following) R.string.following else R.string.follow),
         onClick = onClick,
-        // Filled while it is an invitation, plain glass once it has been taken.
-        style = if (following) FluidGlassButtonStyle.Glass else FluidGlassButtonStyle.Prominent,
+        style = FluidGlassButtonStyle.Glass,
         size = FluidGlassSize.Regular,
         modifier = modifier,
         maxLines = 1,
@@ -2460,15 +2283,31 @@ private fun FollowPill(following: Boolean, onClick: () -> Unit, modifier: Modifi
 }
 
 /**
- * A follower count as somebody would say it out loud: 1,2 Mln, 340 mila.
+ * A follower count as somebody would say it out loud: 1,2 Mln, 340.000.
  *
  * Spotify shows the exact number and nobody reads it; what the digits are for
  * is the order of magnitude, and seven of them take a line to say what two do.
+ *
+ * In the listener's own words for a million: «69,0M» was English in every language (G1-40). The platform's, so that
+ * there is none of ours to translate, and it is right not to shorten what a language does not shorten.
  */
-private fun compact(count: Int): String = when {
-    count >= 1_000_000 -> String.format("%.1fM", count / 1_000_000f)
-    count >= 1_000 -> "${count / 1_000}K"
-    else -> count.toString()
+internal fun compactCount(count: Int, locale: java.util.Locale): String {
+    val format = android.icu.text.CompactDecimalFormat.getInstance(locale, android.icu.text.CompactDecimalFormat.CompactStyle.SHORT)
+    val fraction = if (count >= 1_000_000) 1 else 0
+    if (android.os.Build.VERSION.SDK_INT >= 28 || count < 100) return format.apply {
+        maximumFractionDigits = fraction
+        minimumFractionDigits = 0
+    }.format(count.toLong())
+    // Android 8 keeps two figures of whatever it is given, shortened or not: 932.110 was 930.000 there, and 999 a
+    // thousand (A11). What it has right is the word: so that is asked of it, with a one and its noughts, and the number
+    // beside it is written here.
+    var round = 1L
+    while (round * 10 <= count) round *= 10
+    val said = format.format(round)
+    val number = Regex("\\p{Nd}(?:[\\p{Nd}.,’'\\u00a0\\u202f ]*\\p{Nd})?").find(said) ?: return said
+    val unit = round / number.value.filter(Char::isDigit).toLong()
+    val value = java.text.NumberFormat.getInstance(locale).apply { maximumFractionDigits = fraction }.format(count.toDouble() / unit)
+    return said.replaceRange(number.range, value)
 }
 
 /** The list and its menus share this projection; indices always name source occurrences. */

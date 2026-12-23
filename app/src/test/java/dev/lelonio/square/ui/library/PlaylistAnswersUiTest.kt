@@ -88,7 +88,7 @@ class PlaylistAnswersUiTest {
             assertEquals(0, played)
             assertEquals(said, ShadowToast.getTextOfLatestToast())
         }
-        assertEquals("and TalkBack says it before the tap", said,
+        assertEquals("and TalkBack says it before the tap", RuntimeEnvironment.getApplication().getString(R.string.lettore_not_offline),
             compose.onNodeWithText("Far Song").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
     }
 

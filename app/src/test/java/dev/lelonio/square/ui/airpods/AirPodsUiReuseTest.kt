@@ -198,7 +198,7 @@ class AirPodsUiReuseTest {
         compose.onNode(hasText(label(R.string.airpods_feature_forget)) and hasClickAction())
             .performScrollTo().performClick()
         compose.onNodeWithText(label(R.string.airpods_ui_forget_confirm)).assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.airpods_ui_cancel)).performClick()
+        compose.onNodeWithText(label(R.string.cancel)).performClick()
         assertTrue(actions.isEmpty())
     }
 

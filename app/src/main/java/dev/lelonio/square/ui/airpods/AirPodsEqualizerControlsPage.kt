@@ -102,9 +102,10 @@ internal fun equalizerResetEnabled(editable: Boolean, eq: PropertyValue.Eq, know
             CommandProperty.ONE_BUD_ANC_MODE, CommandProperty.CHIME_VOLUME,
             CommandProperty.VOLUME_SWIPE_MODE, CommandProperty.VOLUME_SWIPE_INTERVAL)
         order.mapNotNull(AirPodsProperties::spec).filter(state::applies).forEach { spec ->
-            if (spec.options.isNotEmpty() && spec.encoding != ControlEncoding.BOOLEAN_1_2)
-                GroupLabel(featureTitles.getValue(spec.catalogId))
-            Pane { AccessibilityControl(state, spec, dispatch) }
+            val alternatives = spec.options.isNotEmpty() && spec.encoding != ControlEncoding.BOOLEAN_1_2
+            Pane(title = if (alternatives) featureTitles.getValue(spec.catalogId) else null, choices = alternatives) {
+                AccessibilityControl(state, spec, dispatch)
+            }
         }
     }
 }

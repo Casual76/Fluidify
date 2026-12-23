@@ -3,7 +3,6 @@ package dev.lelonio.square.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -38,6 +37,9 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.data.FriendListen
 import dev.lelonio.square.ui.theme.Ink
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 /**
  * Who the account follows, and what they were last heard playing.
@@ -75,13 +77,16 @@ fun FriendsPanel(
         onDismissRequest = onDismiss,
         paneTitle = stringResource(R.string.friends_listening),
     ) {
-        Column(Modifier.padding(vertical = 22.dp)) {
+        // Where the panel is lower than its list and its field, all of it scrolls: on a phone on its side the button
+        // was cut in half.
+        val whole = lowWindow || friends.isEmpty()
+        Column((if (whole) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(vertical = 22.dp)) {
             Text(
                 stringResource(R.string.friends_listening),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
-                modifier = Modifier.padding(horizontal = 22.dp),
+                modifier = Modifier.padding(horizontal = PageMargin),
             )
 
             if (friends.isEmpty()) {
@@ -90,15 +95,16 @@ fun FriendsPanel(
                 FluidInlineMessage(
                     message = stringResource(R.string.friends_none),
                     tone = FluidTone.Neutral,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
                 )
-                AddFriendField(addState, onAddFriend)
-                return@Column
-            }
-
-            LazyColumn(
+            } else if (whole) friends.forEach { friend ->
+                FriendRow(friend) { onOpenTrack(friend) }
+            } else LazyColumn(
                 Modifier
                     .padding(top = 6.dp)
+                    // What the field under it leaves, which is measured first: with the keyboard up the panel is
+                    // short, and it was the field being typed in that had no room (G1-12).
+                    .weight(1f, fill = false)
                     // Bounded, so a well-connected account gets a list that
                     // scrolls rather than a panel taller than the screen.
                     .heightIn(max = 420.dp),
@@ -127,36 +133,40 @@ internal fun AddFriendField(
     onAdd: (String) -> Unit,
 ) {
     var typed by remember { mutableStateOf("") }
+    // Added: the name has done its work, and stood in the way of the next one (G1-41).
+    LaunchedEffect(state) {
+        if (state == dev.lelonio.square.ui.MainViewModel.AddFriend.DONE) typed = ""
+    }
     val working = state == dev.lelonio.square.ui.MainViewModel.AddFriend.WORKING
 
-    Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 14.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            FluidTextField(
-                value = typed,
-                onValueChange = { typed = it },
-                placeholder = stringResource(R.string.add_friend_hint),
-                singleLine = true,
-                enabled = !working,
-                glass = false,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (!working) onAdd(typed) }),
-                modifier = Modifier
-                    .weight(1f)
-                    .fluidNotificationFocusedField(),
-            )
-            FluidButton(
-                text = stringResource(R.string.add_friend),
-                onClick = { onAdd(typed) },
-                style = FluidButtonStyle.Tinted,
-                size = FluidButtonSize.Medium,
-                // `loading` alone (ricontrollo dei componenti, minore): it already stops a second tap, and with
-                // `enabled = false` too the button was veiled at 40% under its own spinner.
-                loading = working,
-            )
-        }
+    Column(
+        Modifier.padding(start = PageMargin, end = PageMargin, top = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Over its button and as wide as the panel: beside it there was room for half of what it asks for, and with
+        // large letters for two dots of it (B-04).
+        FluidTextField(
+            value = typed,
+            onValueChange = { typed = it },
+            placeholder = stringResource(R.string.add_friend_hint),
+            singleLine = true,
+            enabled = !working,
+            glass = false,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (!working) onAdd(typed) }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fluidNotificationFocusedField(),
+        )
+        FluidButton(
+            text = stringResource(R.string.add_friend),
+            onClick = { onAdd(typed) },
+            style = FluidButtonStyle.Tinted,
+            size = FluidButtonSize.Medium,
+            // `loading` alone (ricontrollo dei componenti, minore): it already stops a second tap, and with
+            // `enabled = false` too the button was veiled at 40% under its own spinner.
+            loading = working,
+        )
 
         val status = when (state) {
             dev.lelonio.square.ui.MainViewModel.AddFriend.DONE ->
@@ -171,7 +181,6 @@ internal fun AddFriendField(
             FluidInlineMessage(
                 message = stringResource(status.first),
                 tone = status.second,
-                modifier = Modifier.padding(top = 10.dp),
             )
         }
     }
@@ -220,6 +229,8 @@ private fun FriendRow(friend: FriendListen, onClick: () -> Unit) {
         leadingTile = false,
         disclosure = false,
         onClick = onClick,
+        // The engine's row starts at 16, and the title over it at the margin of the page.
+        modifier = Modifier.padding(horizontal = PageMargin - 16.dp),
     )
 }
 

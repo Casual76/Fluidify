@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The main pages: the search of the add sheet, the library's filters with nothing under them. -->
+    <string name="pagine_search_playlists">Rechercher une playlist</string>
+    <string name="pagine_no_playlist_found">Aucune playlist trouvée</string>
+    <string name="pagine_empty_library">Rien pour l’instant</string>
+    <string name="pagine_empty_library_detail">Les playlists, albums et artistes que vous enregistrez apparaissent ici.</string>
+    <string name="pagine_empty_playlists">Aucune playlist pour l’instant</string>
+    <string name="pagine_empty_playlists_detail">Créez-en une avec + en haut, ou enregistrez-en une qui vous plaît.</string>
+    <string name="pagine_empty_artists">Vous ne suivez encore aucun artiste</string>
+    <string name="pagine_empty_artists_detail">Ouvrez un artiste et touchez « Suivre ».</string>
+    <string name="pagine_empty_albums">Aucun album enregistré</string>
+    <string name="pagine_empty_albums_detail">Ouvrez un album et touchez + pour le garder ici.</string>
+    <string name="pagine_empty_downloads">Aucun téléchargement</string>
+    <string name="pagine_empty_downloads_detail">Ouvrez une playlist ou un album et touchez la flèche : la musique passe aussi sans réseau.</string>
+    <!-- TalkBack, sui tre puntini di un brano. -->
+    <string name="pagine_more_for">Plus d’options pour %1$s</string>
+    <!-- Sopra il titolo di un brano arrivato con un link. -->
+    <string name="pagine_shared_song">Titre partagé</string>
+</resources>

@@ -69,9 +69,6 @@
     <string name="client_id">Client ID</string>
 
     <!-- Home -->
-    <string name="good_morning">Günaydın</string>
-    <string name="good_afternoon">İyi günler</string>
-    <string name="good_evening">İyi akşamlar</string>
     <string name="feed_all">Hepsi</string>
     <string name="feed_for_you">Sana özel</string>
     <string name="feed_releases">Yeni</string>
@@ -171,7 +168,6 @@
     <string name="engine_licences_title">Fluid Engine lisansları</string>
     <string name="engine_licences_footnote">Fluid Engine %1$s bu üçüncü taraf çalışmaları içerir; aralarında GPL-3.0 kodu (LibrePods) da vardır: Fluidify aynı lisansla dağıtılır ve kaynak kodu, uygulamayı alan herkese github.com/Casual76/Fluidify adresinde açıktır. Lisansların tamamı engine deposunda, LICENSES/ altındadır.</string>
     <string name="about">Hakkında</string>
-    <string name="version">Sürüm</string>
     <string name="licences">Lisanslar</string>
     <string name="scope_top_artists">Dinlediğin sanatçılar</string>
     <string name="scope_history">Hesap geçmişi</string>
@@ -202,7 +198,6 @@
     <string name="minutes_ago">%1$d dk önce</string>
     <string name="hours_ago">%1$d sa önce</string>
     <string name="days_ago">%1$d g önce</string>
-    <string name="shared_song">PAYLAŞILAN PARÇA</string>
     <string name="spotify_links">Spotify bağlantıları</string>
     <string name="spotify_links_note">Parça, albüm, çalma listesi ve sanatçı bağlantıları burada açılabilir. Android bunu kendi ekranında bir kez sorar.</string>
     <string name="open_by_default">Varsayılan olarak aç</string>
@@ -227,7 +222,6 @@
     <string name="onboarding_login_done">Giriş yapıldı</string>
     <string name="onboarding_key_title">2. Anahtarını oluştur</string>
     <string name="onboarding_key_intro">Kişisel bir anahtarla Fluidify son dinlediklerini de içe aktarabilir, profil fotoğrafını ve çalma listesi açıklamalarını gösterebilir. Ücretsizdir ve birkaç dakika sürer.</string>
-    <string name="onboarding_open_dashboard">Paneli aç</string>
     <string name="onboarding_step_login">Aynı Spotify hesabıyla giriş yap.</string>
     <string name="onboarding_step_create">Sağ üstte “Create app”e bas.</string>
     <string name="onboarding_step_names">App name ve App description: istediğin gibi, örneğin Fluidify. Website: boş bırak.</string>
@@ -399,7 +393,6 @@
 
     <!-- The watch companion. -->
     <string name="page_watch">Saat</string>
-    <string name="watch_status">Saat</string>
     <string name="watch_none">Fluidify yüklü saat yok</string>
     <string name="watch_version">Saatteki sürüm</string>
     <string name="watch_update">Saat güncellemesi</string>
@@ -483,7 +476,6 @@
     <string name="audio_light_title">Müziğe tepki veren ışık</string>
     <string name="audio_light_section">Oynatıcı ışığı</string>
     <string name="unknown">Bilinmiyor</string>
-    <string name="kbps_value">%1$d kbps</string>
     <string name="widget_open_app">Fluidify&#8217;ı aç</string>
     <string name="update_channel">Güncelleme kanalı</string>
     <string name="update_channel_stable">Kararlı</string>

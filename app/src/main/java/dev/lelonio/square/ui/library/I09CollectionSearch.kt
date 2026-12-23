@@ -34,15 +34,17 @@ internal fun I09CollectionSearch(
     matches: Int,
     matchesLabel: String,
     modifier: Modifier = Modifier,
+    /** What is looked for, where it is one thing only: the library holds albums and artists too. */
+    searchLabel: String = stringResource(R.string.wf_i09_search),
+    noResults: String = stringResource(R.string.wf_i09_no_results),
 ) {
-    val noResults = stringResource(R.string.wf_i09_no_results)
     FluidExpandableSearch(
         query = query, onQueryChange = onQueryChange, modifier = modifier,
         expanded = query.isNotBlank(),
-        autoFocus = false, placeholder = stringResource(R.string.wf_i09_search),
+        autoFocus = false, placeholder = searchLabel,
         // The app's own words for the rest of the search (F8.98), with the collection's on top.
         labels = LocalFluidLabels.current.search.copy(
-            search = stringResource(R.string.wf_i09_search),
+            search = searchLabel,
             clear = stringResource(R.string.wf_i09_clear),
             close = stringResource(R.string.wf_i09_close),
             noResults = noResults,
