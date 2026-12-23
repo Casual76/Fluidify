@@ -82,6 +82,32 @@ class S25AirPodsTest {
         assertFalse(layout.hasVisualOverflow)
     }
 
+    @Test fun aLongNameBreaksWithAHyphen() = noWordIsCut()
+    @Test @Config(qualifiers = "de-w360dp-h800dp-mdpi") fun aLongGermanNameBreaksWithAHyphen() = noWordIsCut()
+
+    /** «Trasparenz / a», «Geräusc / hunterdr / ückung»: a line ends at a space or at a hyphen. */
+    private fun noWordIsCut() {
+        var scale by mutableFloatStateOf(1.3f)
+        mount {
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(1f, scale)) { ModeControl(uiFixture(), {}, "quick") }
+        }
+        for (size in listOf(1.3f, 1.5f, 2f)) {
+            compose.runOnIdle { scale = size }
+            for (mode in listOf(ListeningMode.TRANSPARENCY, ListeningMode.ANC)) {
+                val layouts = mutableListOf<TextLayoutResult>()
+                compose.onNodeWithTag("quick-label-${mode.wire}", useUnmergedTree = true)
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                val text = layout.layoutInput.text.text
+                for (line in 0 until layout.lineCount - 1) {
+                    val end = layout.getLineEnd(line)
+                    assertTrue("«$text» at $size is cut at $end", text[end - 1] == '\u00AD' || text[end - 1].isWhitespace() || text[end].isWhitespace())
+                }
+            }
+        }
+    }
+
     @Test fun aNameWithNoRoomIsSaidShorterAndNotCutInHalf() {
         mount {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
@@ -95,7 +121,7 @@ class S25AirPodsTest {
         val text = layout.layoutInput.text.text
         for (line in 0 until layout.lineCount - 1) {
             val end = layout.getLineEnd(line)
-            assertTrue("«$text» is cut at $end", text[end - 1].isWhitespace() || text[end].isWhitespace())
+            assertTrue("«$text» is cut at $end", text[end - 1] == '\u00AD' || text[end - 1].isWhitespace() || text[end].isWhitespace())
         }
         assertFalse(layout.hasVisualOverflow)
         // The mark keeps the whole name for TalkBack.

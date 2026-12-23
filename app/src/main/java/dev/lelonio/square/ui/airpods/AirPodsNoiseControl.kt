@@ -131,7 +131,16 @@ internal fun AirPodsNoiseControl(
         // The one name that can be shorter: where the whole of it has no room, it was cut in the middle of a word with
         // no hyphen, «Cancella / zione del / rumore» (G3-48). TalkBack always says the whole one.
         val shortNames = shown.map { if (it == ListeningMode.ANC) stringResource(R.string.settings_airpods_anc_short) else null }
-        val lines = remember(labels, shortNames, slotTextWidth, labelStyle, measurer, density) {
+        // Android finds no place to break some of these, and left «Trasparenz / a» and «Geräusc / hunterdr / ückung»:
+        // it is told where.
+        val brokenNames = shown.mapIndexed { index, mode ->
+            when (mode) {
+                ListeningMode.TRANSPARENCY -> stringResource(R.string.settings_airpods_transparency_broken)
+                ListeningMode.ANC -> stringResource(R.string.settings_airpods_anc_broken)
+                else -> labels[index]
+            }
+        }
+        val lines = remember(labels, shortNames, brokenNames, slotTextWidth, labelStyle, measurer, density) {
             val bounds = Constraints(maxWidth = slotTextWidth.toInt().coerceAtLeast(1))
             /** The label on whole words, at least at the minimum size, or null and the style it came down to. */
             fun whole(label: String): Pair<String?, TextStyle> {
@@ -150,8 +159,12 @@ internal fun AirPodsNoiseControl(
                 val (balanced, style) = whole(label)
                 if (balanced != null) return@mapIndexed balanced to style
                 val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
-                if (measurer.measure(label, localized, constraints = bounds).lineCount <= 3) return@mapIndexed label to localized
+                val broken = brokenNames[index]
                 val short = shortNames[index]?.let(::whole)
+                // A piece wider than its place is cut anywhere: then the short name, where there is one.
+                val pieces = broken.replace("\u00AD", "- ").split(' ').maxOf { measurer.measure(it, localized).size.width }
+                if ((short?.first == null || pieces <= slotTextWidth) &&
+                    measurer.measure(broken, localized, constraints = bounds).lineCount <= 3) return@mapIndexed broken to localized
                 short?.first?.let { it to short.second } ?: (label to style)
             }
         }

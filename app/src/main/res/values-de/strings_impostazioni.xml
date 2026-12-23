@@ -11,5 +11,7 @@
     <string name="settings_soloist_open_wifi">Mit WLAN verbinden</string>
     <string name="settings_airpods_delete_question">Diagnosedaten löschen?</string>
     <string name="settings_airpods_delete_what">Das bisher Gesammelte geht verloren. Die AirPods und ihre Einstellungen bleiben, wie sie sind.</string>
-    <string name="settings_airpods_anc_short">Lärm dämpfen</string>
+    <string name="settings_airpods_anc_short">Lärm senken</string>
+    <string name="settings_airpods_transparency_broken">Trans\u00ADparenz</string>
+    <string name="settings_airpods_anc_broken">Geräusch\u00ADunter\u00ADdrückung</string>
 </resources>

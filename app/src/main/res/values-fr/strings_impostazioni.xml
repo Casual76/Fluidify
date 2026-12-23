@@ -12,4 +12,6 @@
     <string name="settings_airpods_delete_question">Supprimer les diagnostics ?</string>
     <string name="settings_airpods_delete_what">Ce qui a été recueilli est perdu. Les AirPods et leurs réglages ne changent pas.</string>
     <string name="settings_airpods_anc_short">Réduire le bruit</string>
+    <string name="settings_airpods_transparency_broken">Transpa\u00ADrence</string>
+    <string name="settings_airpods_anc_broken">Réduc\u00ADtion du bruit</string>
 </resources>

@@ -12,4 +12,6 @@
     <string name="settings_airpods_delete_question">Tanılama verileri silinsin mi?</string>
     <string name="settings_airpods_delete_what">Şimdiye kadar toplananlar silinir. AirPods ve ayarları olduğu gibi kalır.</string>
     <string name="settings_airpods_anc_short">Gürültüyü azalt</string>
+    <string name="settings_airpods_transparency_broken">Şeffaf\u00ADlık</string>
+    <string name="settings_airpods_anc_broken">Gürültü engel\u00ADleme</string>
 </resources>

@@ -12,4 +12,6 @@
     <string name="settings_airpods_delete_question">Delete the diagnostics?</string>
     <string name="settings_airpods_delete_what">What was collected so far is lost. The AirPods and their settings stay as they are.</string>
     <string name="settings_airpods_anc_short">Reduce noise</string>
+    <string name="settings_airpods_transparency_broken">Transpar\u00ADency</string>
+    <string name="settings_airpods_anc_broken">Noise cancel\u00ADlation</string>
 </resources>
