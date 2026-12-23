@@ -132,7 +132,8 @@ internal fun collectionContextActions(
         entry(if (album) R.string.add_album_to_playlist else R.string.add_playlist_to_playlist, PhosphorIcons.Regular.Plus, act = onAddAll)
     }
     val saved = standing.saved
-    val editable = kind == CollectionKind.PLAYLIST && standing.mine == true && standing.writable
+    // Deleted with its page still open it is not in the library any more: there is nothing to rename there (D-11).
+    val editable = kind == CollectionKind.PLAYLIST && standing.mine == true && saved != false && standing.writable
     // Not for the account's own playlist, where taking it out of the library is deleting it.
     val keepable = when (kind) {
         CollectionKind.ALBUM, CollectionKind.ARTIST -> true
