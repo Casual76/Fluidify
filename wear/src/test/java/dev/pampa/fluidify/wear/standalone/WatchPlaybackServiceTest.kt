@@ -198,6 +198,16 @@ class WatchPlaybackServiceTest {
         assertEquals(null, app.standalone.wait.words.value)
     }
 
+    /** Spotify's own choice after the last song is none of the queue: waited for, it is said the same way. */
+    @Test fun aSongOutsideTheQueueThatDoesNotLoadIsSaidToo() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.silent = true
+        engine.onEvent("loading", "spotify:track:x", 0L)
+        engine.onEvent("unavailable", "spotify:track:x", 0L)
+        settle { app.standalone.wait.words.value in setOf(R.string.rete_in_attesa, R.string.rete_brano_riprovo) }
+    }
+
     /** What the player has no words for on the watch: the app says it as its other failures. */
     @Test fun theSongsNotToBeHadAndThePlayLeftToAnotherDeviceAreSaid() {
         app.local

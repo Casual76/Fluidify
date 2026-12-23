@@ -120,7 +120,6 @@
     <string name="soloist_crossfade_note">Con Soloist, el fundido está desactivado.</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
-    <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_controls_reconnecting">Reconectando · controles no disponibles</string>
     <string name="soloist_badge_spoken">Suena con Soloist, %1$s</string>
     <string name="soloist_badge_title">Suena con Soloist</string>

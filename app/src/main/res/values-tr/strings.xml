@@ -288,11 +288,6 @@
     <string name="playing_on">%1$s cihazında çalıyor</string>
     <string name="switching">Geçiliyor…</string>
     <string name="in_a_playlist">Zaten bir çalma listesinde</string>
-    <string name="effect_quality">Efekt kalitesi</string>
-    <string name="effect_quality_high">Sadık</string>
-    <string name="effect_quality_high_note">Müzikte en iyisi, pilde en ağırı.</string>
-    <string name="effect_quality_light">Hafif</string>
-    <string name="effect_quality_light_note">İşi cihaz yapar. Eski cihazlara nazik, vuruşlarda daha kaba.</string>
     <string name="liked_songs">Beğenilen Şarkılar</string>
     <string name="local_files">Yerel dosyalar</string>
     <string name="show_local_files">Yerel dosyaları göster</string>

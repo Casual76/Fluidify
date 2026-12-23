@@ -120,7 +120,6 @@
     <string name="soloist_crossfade_note">Soloist में क्रॉसफ़ेड बंद है।</string>
 
     <string name="soloist_badge_soloist">Soloist</string>
-    <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_controls_reconnecting">फिर से कनेक्ट हो रहा है · कंट्रोल उपलब्ध नहीं हैं</string>
     <string name="soloist_badge_spoken">Soloist से चल रहा है, %1$s</string>
     <string name="soloist_badge_title">Soloist से चल रहा है</string>

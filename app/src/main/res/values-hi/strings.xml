@@ -288,11 +288,6 @@
     <string name="playing_on">%1$s पर चल रहा है</string>
     <string name="switching">बदला जा रहा है…</string>
     <string name="in_a_playlist">पहले से एक प्लेलिस्ट में</string>
-    <string name="effect_quality">इफ़ेक्ट गुणवत्ता</string>
-    <string name="effect_quality_high">सटीक</string>
-    <string name="effect_quality_high_note">संगीत के लिए सबसे अच्छा, बैटरी पर सबसे भारी।</string>
-    <string name="effect_quality_light">हल्का</string>
-    <string name="effect_quality_light_note">काम डिवाइस करता है। पुराने डिवाइस के लिए आसान, तेज़ आघातों पर थोड़ा खुरदरा।</string>
     <string name="liked_songs">पसंद किए गए गाने</string>
     <string name="local_files">स्थानीय फ़ाइलें</string>
     <string name="show_local_files">लोकल फ़ाइलें दिखाएँ</string>

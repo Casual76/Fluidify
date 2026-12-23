@@ -122,7 +122,6 @@
 
     <string name="soloist_badge_soloist">Soloist</string>
     <string name="soloist_controls_reconnecting">Ricollegamento · comandi sospesi</string>
-    <string name="soloist_badge_bit_perfect">%1$s · Bit-perfect</string>
     <string name="soloist_badge_spoken">Suona con Soloist, %1$s</string>
     <string name="soloist_badge_title">Suona con Soloist</string>
     <string name="soloist_effects_off">Con Soloist karaoke e dissolvenza sono spenti.</string>

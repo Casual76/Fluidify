@@ -24,10 +24,10 @@
     <string name="queue_back_gone">Sıra değişti. Şarkı geri konmadı.</string>
     <string name="search_history_cleared">Son aramalar silindi.</string>
     <string name="log_out_question">Çıkış yapılsın mı?</string>
-    <string name="log_out_keeps">İndirmeler ve dinleme geçmişi kalır. Sabitlenen çalma listeleri, listelerin sırası ve Ana sayfadaki son dinlenenler silinir. Kişisel anahtarın ve saatin oturumu da kapanır.</string>
+    <string name="log_out_keeps">İndirmeler ve dinleme geçmişi kalır. Sabitlemeler, listelerin sırası ve Ana sayfadaki son dinlenenler silinir. Kişisel anahtarın bağlantısı kesilir, saatte de oturum kapanır.</string>
     <string name="download_removal_watch">“%1$s” saatten kaldırılsın mı? Telefonsuz dinlemek için yeniden indirmen gerekir.</string>
     <string name="disconnect_key_question">Anahtarın bağlantısı kesilsin mi?</string>
-    <string name="disconnect_key_keeps">Kayıtlı albümler, takip edilen sanatçılar ve içe aktarılan dinlemeler güncellenmeyebilir. Müzik çalmaya devam eder ve yeniden bağlayabilirsin.</string>
+    <string name="disconnect_key_keeps">Son dinlenenler artık içe aktarılmaz ve çalma listesi açıklamaları gibi bazı ayrıntılar görünmeyebilir. Müzik çalmaya devam eder ve yeniden bağlayabilirsin.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Spotify girişi eksik</string>
     <string name="onboarding_missing_body">Fluidify’ın müzik çalması için gerekli. Daha sonra Ana sayfadan da giriş yapabilirsin.</string>
@@ -44,8 +44,8 @@
     <string name="permissions_main_sign_in">Ana oturum ayrıdır: Fluidify’ın müzik çalmasına, ne dinlediğini görmesine, kitaplığını ve çalma listelerini okuyup değiştirmesine, kişileri ve sanatçıları takip etmesine, adını, e-postanı ve planını okumasına ve hesap bilgilerini değiştirmesine izin verir.</string>
     <string name="scope_follow_read">Takip ettiğin sanatçılar</string>
     <string name="scope_follow_modify">Sanatçı takip etme ve bırakma</string>
-    <string name="scope_library_read">Beğenilen şarkılar ve kayıtlı albümler</string>
-    <string name="scope_library_modify">Beğenilen şarkıları ve kayıtlı albümleri değiştirme</string>
+    <string name="scope_library_read">Beğenilen Şarkılar ve kayıtlı albümler</string>
+    <string name="scope_library_modify">Beğenilen Şarkıları ve kayıtlı albümleri değiştirme</string>
     <string name="scope_playlists_private">Özel çalma listelerini okuma</string>
     <string name="scope_playlists_collaborative">Ortak çalma listelerini okuma</string>
     <!-- Dispositivi -->
@@ -59,7 +59,7 @@
     <string name="device_kind_console">Oyun konsolu</string>
     <string name="device_kind_other">Cihaz</string>
     <!-- AirPods -->
-    <string name="airpods_automations_what">AirPods’u çıkardığında ya da konuştuğunda Fluidify müziği durdurup sürdürebilir.</string>
+    <string name="airpods_automations_what">AirPods’u çıkardığında ya da konuştuğunda Fluidify müziği durdurabilir veya kısabilir.</string>
     <!-- Coda: aggiunti solo in parte -->
     <plurals name="queue_added_part">
         <item quantity="one">%2$d şarkıdan %1$d tanesi eklendi</item>

@@ -22,9 +22,7 @@ class AppStringsTest {
      * sentence that is no longer shown is otherwise deleted, in every language.
      */
     private val unusedOnPurpose = mapOf(
-        // Kept for the functional fixes of the 21/12 review (branches coerenza and AirPods).
-        "wf_root_queue_added" to "F-10: says that an album went into the queue",
-        "wf_root_queue_failed" to "F-10: says that an album did not go into the queue",
+        // Kept for the AirPods fixes of the 21/12 review.
         "airpods_feature_companion_summary" to "explains a request that has no explanation yet",
         "airpods_feature_media_access_summary" to "explains a request that has no explanation yet",
         "airpods_feature_bluetooth_access_summary" to "explains a request that has no explanation yet",
