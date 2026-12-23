@@ -7,7 +7,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
-import dev.antigravity.fluidengine.ui.fluid.fluidReadingWidth
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
 import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
@@ -61,9 +60,6 @@ import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.lelonio.square.data.DownloadState
 import dev.lelonio.square.ui.components.CollectionRow
 import dev.lelonio.square.ui.components.PageFilters
@@ -73,6 +69,11 @@ import dev.lelonio.square.ui.components.SectionTitle
 import dev.lelonio.square.ui.components.SongRow
 import dev.lelonio.square.ui.components.trackUnavailable
 import com.adamglin.phosphoricons.regular.WarningCircle
+import dev.lelonio.square.ui.components.Round
+import dev.lelonio.square.ui.components.pageColumn
+import dev.lelonio.square.ui.components.rememberWaitingRows
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /** Which kind of result the page is showing. */
 private enum class Kind(
@@ -142,10 +143,18 @@ fun SearchScreen(
     onRemoveHistory: (SearchHistoryEntry) -> Unit = {},
     hasPendingHistoryRemoval: Boolean = false,
 ) {
-    var kind by remember(state.query, state.resultScope) { mutableStateOf(Kind.ALL) }
     // A new search answers a new question, so the page goes back to showing all
     // of the answer rather than staying filtered to what the last one was about.
     // A source change must also release an artist filter before showing downloads.
+    //
+    // When the answer is there, and not at the letter that asks for it: until then the rows of the answer before stay,
+    // and with the filter gone back to «All» over them they were rows nobody had asked for (A7). A filter chosen in the
+    // meantime is chosen for the answer on its way.
+    val question = "${state.resultScope} ${state.query}"
+    var chosen by rememberSaveable { mutableStateOf(Kind.ALL) }
+    var chosenFor by rememberSaveable { mutableStateOf(question) }
+    val kind = if (state.loading || chosenFor == question) chosen else Kind.ALL
+    val choose: (Kind) -> Unit = { chosen = it; chosenFor = question }
     val localResults = state.resultScope != SearchResultScope.ONLINE
     val missing: (CatalogTrack) -> Boolean = { track ->
         trackUnavailable(track.uri, offline, downloaded = trackDownload(track) == DownloadState.Done)
@@ -178,9 +187,21 @@ fun SearchScreen(
         if (nearEnd && paging && pagedKind != null && state.canLoadMore(pagedKind)) onLoadMore(pagedKind)
     }
 
+    // Another answer is read from its top: the rows of the one before stay while it is on its way, and the list with
+    // them, so it opened half way down (P2). Not at coming back to the page, which finds it where it was left. Before
+    // the rows are laid out, or the first frame of the answer would still be of its middle.
+    var answeredFor by rememberSaveable { mutableStateOf(question) }
+    SideEffect {
+        if (state.loading) return@SideEffect
+        if (answeredFor != question) {
+            answeredFor = question
+            listState.requestScrollToItem(0)
+        }
+        if (chosenFor != question) choose(Kind.ALL)
+    }
+
     // The answer to the words before these, while theirs is on its way: still there to be read, and a step back.
     val waiting = state.loading && !state.results.isEmpty
-    val strength by animateFloatAsState(if (waiting) WaitingInk else 1f, FluidMotion.crossFade(180), label = "search waiting")
 
     FluidSwipeActionsContainer {
     LazyColumn(
@@ -196,10 +217,10 @@ fun SearchScreen(
             // A result is a cover, two lines and nothing else, and a window a
             // metre wide gives it a metre of white space to the right.
             .padding(end = dev.lelonio.square.ui.theme.LocalPageEndInset.current)
-            .fluidReadingWidth()
+            .pageColumn()
             .fluidOverscrollEdge(overscroll)
             .fluidOverscrollContent(overscroll)
-            .graphicsLayer { alpha = strength },
+            .then(rememberWaitingRows(waiting)),
         overscrollEffect = null,
     ) {
         // No field, and no title over it. Both are in the bottom bar now: the
@@ -232,13 +253,16 @@ fun SearchScreen(
 
         if (!localResults && !state.results.isEmpty) {
             item(contentType = "chips") {
-                PageFilters(Kind.entries, kind, { kind = it }, label = { stringResource(it.label) })
+                PageFilters(Kind.entries, kind, choose, label = { stringResource(it.label) })
             }
         }
 
         when {
             state.needsSetup -> item(contentType = "setup") {
-                WebApiSetup(webApi, onClientIdChange, onConnectWebApi, onCancelWebApi)
+                // In the settings it stands in a group, and brings that group's margin.
+                Box(Modifier.padding(horizontal = PageMargin - 16.dp)) {
+                    WebApiSetup(webApi, onClientIdChange, onConnectWebApi, onCancelWebApi)
+                }
             }
 
             state.loading && !waiting -> item(contentType = "status") {
@@ -369,7 +393,7 @@ fun SearchScreen(
                         title = stringResource(R.string.wf_i10_search_category_empty, stringResource(kind.label), state.query),
                         icon = PhosphorIcons.Regular.MagnifyingGlass,
                         action = stringResource(R.string.wf_i10_show_all),
-                        onAction = { kind = Kind.ALL },
+                        onAction = { choose(Kind.ALL) },
                     )
                 }
                 val tracks = state.results.tracks
@@ -478,7 +502,7 @@ private fun ItemRow(
     actions: () -> List<FluidContextAction>,
     modifier: Modifier = Modifier,
 ) = CollectionRow(title = title, line = line, onClick = onClick, actions = actions, modifier = modifier) { size, corner ->
-    Artwork(url = artworkUrl, title = title, modifier = Modifier.size(size), corner = if (round) size / 2 else corner, decodeSize = size)
+    Artwork(url = artworkUrl, title = title, modifier = Modifier.size(size), corner = if (round) Round else corner, decodeSize = size)
 }
 
 /** What a recent artist, album or playlist is, from its address; null for a kind the app does not name. */
@@ -494,9 +518,6 @@ private const val ARTIST_PREFIX = "spotify:artist:"
 
 /** How many of each kind the combined page shows before the chips take over. */
 private const val TOP_RESULTS = 4
-
-/** How much is left of the answer before this one, while this one is on its way. */
-private const val WaitingInk = 0.5f
 
 /** How many rows before the end the next page is asked for (L10). */
 private const val LOAD_MORE_AHEAD = 4
