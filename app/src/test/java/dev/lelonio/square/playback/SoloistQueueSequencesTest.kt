@@ -604,6 +604,43 @@ class SoloistQueueSequencesTest {
         }
     }
 
+    private fun rig(codes: FixtureSoloist.Codes, test: (Rig) -> Unit) =
+        FixtureSoloist(asSent = true, codes = codes).let { Rig(it) { FixtureSoloist(asSent = true, codes = codes) }.use(test) }
+
+    /** D-6: should Soloist give a song the name of one already heard, the row put in front of it went first. */
+    @Test fun aSongMovedInFrontOfOneWithAnOldNameGoesThere() = rig(FixtureSoloist.Codes.REUSED) { rig ->
+        rig.pc(playlist, "spotify:playlist:q")
+        rig.time(3_000)
+        rig.add("a")
+        rig.time(3_000)
+        repeat(2) {
+            rig.songEnds()
+            rig.time(3_000)
+        }
+        rig.add("b", "c", "d")
+        rig.time(3_000)
+        rig.player.moveMediaItem(rig.shown().indexOf("c"), rig.shown().indexOf("b"))
+        rig.time(3_000)
+        rig.player.moveMediaItem(rig.shown().indexOf("d"), rig.shown().indexOf("b"))
+        rig.goesOnAs("1", "c", "d", "b", "2", "3", "4", "5")
+    }
+
+    /** D-6: should it not keep the names it is sent, the songs queued were given again and again. */
+    @Test fun songsWhoseNamesAreNotKeptAreHeardOnce() {
+        for (link in listOf("spotify:playlist:p", null)) rig(FixtureSoloist.Codes.REWRITTEN) { rig ->
+            rig.plays(link = link)
+            rig.add("a", "b", "c")
+            rig.time(8_000)
+            rig.player.removeMediaItem(2)
+            rig.time(8_000)
+            rig.player.moveMediaItem(2, 1)
+            rig.time(8_000)
+            rig.add("d")
+            rig.goesOnAs("0", "c", "a", "d", "1", "2", "3", "4", "5")
+            assertEquals(false, rig.handedBack)
+        }
+    }
+
     private fun Rig.keeps(songs: List<String>, ms: Long) = repeat((ms / 500).toInt()) {
         time(500)
         assertEquals("after ${it * 500} ms", songs, coming().filter(songs::contains))

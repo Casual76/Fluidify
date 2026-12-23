@@ -1452,8 +1452,9 @@ class SoloistPlayer(
         if (event is SoloistEvent.QueueChanged) {
             val ten = event.upcoming.map { it.uid ?: it.item?.uri }.takeIf { it.size == BROADCAST }
             if (ten != null && ten != askedWhole) send(SoloistCommand.Socket(SoloistMessages.getQueue()))
-            else itsWord = Said(SystemClock.elapsedRealtime(),
-                event.upcoming.filter { it.source == "queue" && it.uid?.startsWith("fluidify-s2-") != true }.mapNotNull { it.item?.uri })
+            else event.upcoming.filter { it.source == "queue" && it.item != null && it.uid?.startsWith("fluidify-s2-") != true }.let { rows ->
+                itsWord = Said(SystemClock.elapsedRealtime(), rows.map { it.item!!.uri }, rows.map { it.uid })
+            }
             askedWhole = ten
         }
         // Seen there under the UID they were given, songs queued by hand that go afterwards have been played.
