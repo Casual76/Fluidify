@@ -65,7 +65,7 @@ class PagineMisureTest {
 
     /** What is behind a letter [at] of the way down the cover. */
     private fun over(sleeve: Color, page: Color, rise: Float, at: Float): Color {
-        val stops = heroFade(Color.Transparent, page, rise)
+        val stops = heroFade(page, rise)
         val next = stops.indexOfFirst { it.first >= at }
         val (from, a) = stops[next - 1]
         val (to, b) = stops[next]

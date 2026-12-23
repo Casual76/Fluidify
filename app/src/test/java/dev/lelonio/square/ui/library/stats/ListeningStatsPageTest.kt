@@ -222,6 +222,37 @@ class ListeningStatsPageTest {
     }
 
     /** M5: the songs of the month are songs: they play, and have their menu. */
+    /** The minutes are in the theme's second colour, which nobody measured: a dark blue on the dark, at 2.2:1. */
+    @Test fun bothTotalsAreReadUnderAnyCover() {
+        val covers = listOf(0xFF1D3FAE, 0xFFC4262E, 0xFF2E7D4F, 0xFFF5D547, 0xFF050507, 0xFFFCFCF7).map { androidx.compose.ui.graphics.Color(it) }
+        val shown = mutableStateOf(Triple(covers[0], true, false))
+        var pane = androidx.compose.ui.graphics.Color.Unspecified
+        compose.setContent {
+            val (cover, dark, amoled) = shown.value
+            val tone = dev.lelonio.square.ui.theme.PictureTone(cover, cover)
+            androidx.compose.runtime.key(shown.value) {
+                CompositionLocalProvider(dev.lelonio.square.ui.theme.LocalPageTone provides tone) {
+                    SquareTheme(seed = cover, darkTheme = dark, amoled = amoled, systemBars = false) {
+                        pane = dev.lelonio.square.ui.theme.artworkGroupReference()
+                        ListeningStatsPage(ListeningStatsFixtures.ready, ListeningStatsFixtures.period.month, {}, {}, {}, {}, {}, demo = true)
+                    }
+                }
+            }
+        }
+        for (cover in covers) for ((dark, amoled) in listOf(false to false, true to false, true to true)) {
+            compose.runOnIdle { shown.value = Triple(cover, dark, amoled) }
+            compose.waitForIdle()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-totals"))
+            for (tag in listOf("listening-stats-plays", "listening-stats-minutes")) {
+                val number = compose.onAllNodes(hasAnyAncestor(hasTestTag(tag)) and hasText("", substring = true), useUnmergedTree = true).onFirst()
+                val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                number.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+                val contrast = dev.lelonio.square.ui.Oklch.contrast(out.first().layoutInput.style.color, pane)
+                org.junit.Assert.assertTrue("$tag at $contrast:1 under $cover, dark=$dark, amoled=$amoled", contrast >= 4.5f)
+            }
+        }
+    }
+
     @Test fun aSongOfTheMonthPlays() {
         val played = mutableListOf<String>()
         compose.setContent {

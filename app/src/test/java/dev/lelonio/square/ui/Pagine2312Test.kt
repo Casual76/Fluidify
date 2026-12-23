@@ -87,6 +87,17 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.lelonio.square.data.OwnerState
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.background
+import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
+import dev.lelonio.square.ui.theme.pageFloor
+import androidx.compose.material3.MaterialTheme
+import dev.lelonio.square.ui.components.PlayingFilm
+import dev.lelonio.square.ui.theme.LocalPageTone
+import dev.lelonio.square.ui.theme.PictureTone
+import dev.lelonio.square.ui.theme.artworkPageReference
+import androidx.compose.ui.state.ToggleableState
 
 /**
  * One hand on every page: the same margins, the same row of a song, the same tiles, and nothing that jumps, is cut
@@ -111,11 +122,11 @@ class Pagine2312Test {
             .decoderDispatcher(kotlinx.coroutines.Dispatchers.Unconfined).build())
     }
 
-    private fun show(font: Float = 1f, dark: Boolean = true, panel: Int = 0, content: @Composable () -> Unit) = compose.setContent {
+    private fun show(font: Float = 1f, dark: Boolean = true, amoled: Boolean = false, panel: Int = 0, content: @Composable () -> Unit) = compose.setContent {
         val ground = rememberGlassBackdrop()
         val modal = rememberFluidGlassModalHostState()
         val density = LocalDensity.current
-        SquareTheme(darkTheme = dark, amoled = false, systemBars = false) {
+        SquareTheme(darkTheme = dark, amoled = amoled, systemBars = false) {
             CompositionLocalProvider(LocalGlassBackdrop provides ground, LocalFluidGlassModalHostState provides modal,
                 LocalFluidMotionPolicy provides FluidMotionPolicy(0f), LocalPageEndInset provides panel.dp,
                 LocalDensity provides Density(density.density, font)) {
@@ -222,6 +233,32 @@ class Pagine2312Test {
         val row = compose.onNodeWithText("Canzone 1").fetchSemanticsNode()
         assertEquals(word(R.string.now_playing), row.config.getOrNull(SemanticsProperties.StateDescription))
         assertEquals("the title is bold", 700, laidOut("Canzone 1").layoutInput.style.fontWeight!!.weight)
+    }
+
+    /** On the film of the song that is playing the artist was at 4.4:1 by day, and less by night. */
+    @Test fun itsQuietLineIsReadOnItsFilmToo() {
+        val night = mutableStateOf(false)
+        var film = Color.Unspecified
+        compose.setContent {
+            // The page as its cover makes it, at the worst: a black one on paper, a white one by night.
+            val cover = if (night.value) Color.White else Color.Black
+            CompositionLocalProvider(LocalPageTone provides PictureTone(cover, cover)) {
+                SquareTheme(seed = Color.Gray, darkTheme = night.value, amoled = false, systemBars = false) {
+                    film = MaterialTheme.colorScheme.onSurface.copy(alpha = PlayingFilm).compositeOver(artworkPageReference())
+                    CompositionLocalProvider(LocalGlassBackdrop provides rememberGlassBackdrop(),
+                        LocalFluidGlassModalHostState provides rememberFluidGlassModalHostState()) { Search(found, now = songs[0].uri) }
+                }
+            }
+        }
+        for (dark in listOf(false, true)) {
+            compose.runOnIdle { night.value = dark }
+            compose.waitForIdle()
+            val out = mutableListOf<TextLayoutResult>()
+            compose.onAllNodes(hasText("Banda 0", substring = true), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.GetTextLayoutResult)!!.action!!.invoke(out)
+            val contrast = Oklch.contrast(out.first().layoutInput.style.color.compositeOver(film), film)
+            assertTrue("$contrast:1, by night=$dark", contrast >= 4.5f)
+        }
     }
 
     // ------------------------------------------------------------------ Home
@@ -347,6 +384,42 @@ class Pagine2312Test {
         play().assertIsEnabled()
     }
 
+    /** G1-04: a button that is on was fainter than one that is off, and TalkBack said the same of both. */
+    @Test fun theShuffleThatIsOnIsSeenByNight() = lit(dark = true)
+    @Test fun andByDay() = lit(dark = false)
+
+    private fun lit(dark: Boolean) {
+        val on = mutableStateOf(false)
+        show(dark = dark) {
+            PlaylistScreen(state = list, contentPadding = PaddingValues(0.dp), nowPlayingUri = null, onBack = {}, onPlay = { _, _, _ -> },
+                onEnqueue = {}, shuffleOn = on.value, onToggleShuffle = {}, onAddToPlaylist = {}, trackActions = { menu },
+                canDownload = true, downloadState = if (on.value) OwnerState.Complete else OwnerState.None)
+        }
+        /** Of a button: the glass beside its sign, and how well the sign is read on it. */
+        fun look(vararg names: Int): Pair<Color, Float> {
+            val button = compose.onAllNodes(names.map { hasContentDescription(word(it)) }.reduce { a, b -> a or b }).onFirst().bounds()
+            val shot = picture()
+            val y = button.center.y.toInt()
+            // Between the rim and the sign, on its left.
+            val glass = Color(shot.getPixel((button.center.x - 17f).toInt(), y))
+            return glass to (-11..11).flatMap { dx -> (-11..11).map { dy -> Color(shot.getPixel(button.center.x.toInt() + dx, y + dy)) } }
+                .maxOf { Oklch.contrast(it, glass) }
+        }
+        val off = look(R.string.shuffle)
+        val notKept = look(R.string.download, R.string.remove_download)
+        fun said() = compose.onNode(hasContentDescription(word(R.string.shuffle))).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState)
+        val saidOff = said()
+        compose.runOnIdle { on.value = true }
+        compose.waitForIdle()
+        val now = look(R.string.shuffle)
+        val kept = look(R.string.download, R.string.remove_download)
+        assertTrue("shuffle: ${now.second}:1 when on, ${off.second}:1 when off", now.second >= 4.5f)
+        assertTrue("downloaded: ${kept.second}:1, ${notKept.second}:1 before", kept.second >= 4.5f)
+        val apart = Oklch.contrast(now.first, off.first)
+        assertTrue("the glass that is on is the one that is off: $apart:1", apart >= 1.2f)
+        assertEquals("what TalkBack says", listOf(ToggleableState.Off, ToggleableState.On), listOf(saidOff, said()))
+    }
+
     /** G1-10: on a phone lying on its side Play was under the edge of the screen, with every song. */
     @Config(qualifiers = "it-rIT-w780dp-h360dp-land-mdpi")
     @Test fun playIsOnTheScreenOfAPhoneOnItsSide() {
@@ -389,6 +462,57 @@ class Pagine2312Test {
     @Test fun aLongTitleIsReadOverABlackSleeveOnPaper() = titleOver(Color.Black, dark = false, font = 1f)
     @Test fun andWithLettersOfTwiceTheSize() = titleOver(Color.Black, dark = false, font = 2f)
     @Test fun andOverAWhiteOneByNight() = titleOver(Color.White, dark = true, font = 2f)
+
+    /** G1-35: over the light a cover throws on the card, its quiet words were at 2.6:1 under a black one on paper. */
+    @Test fun aSharedSongIsReadUnderABlackSleeveOnPaper() = sharedUnder(Color.Black, dark = false)
+    @Test fun andUnderAWhiteOneByNight() = sharedUnder(Color.White, dark = true)
+
+    private fun sharedUnder(sleeve: Color, dark: Boolean) {
+        val file = File(context.cacheDir, "shared-${sleeve.value}.png")
+        Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(sleeve.toArgbInt()) }
+            .compress(Bitmap.CompressFormat.PNG, 100, file.outputStream())
+        val song = CatalogTrack("spotify:track:1", "Titolo", "Artista", album = "Album", artworkUrl = file.toURI().toString())
+        show(dark = dark) {
+            // The page under the card, for its glass to stand on.
+            Box(Modifier.fillMaxSize().glassBackdropSource(LocalGlassBackdrop.current!!).background(pageFloor))
+            SharedTrackCard(true, song, {}, {}, {})
+        }
+        repeat(4) { compose.waitForIdle(); Thread.sleep(40) }
+        val shot = picture()
+        for (line in listOf(word(R.string.shared_song), "Artista", "Album")) {
+            val at = text(line).bounds()
+            val behind = Color(shot.getPixel((at.left - 4f).toInt(), at.center.y.toInt()))
+            val ink = laidOut(line).layoutInput.style.color
+            val contrast = Oklch.contrast(ink.compositeOver(behind), behind)
+            assertTrue("«$line» at $contrast:1 on $behind", contrast >= 4.5f)
+        }
+    }
+
+    /** Going up for a long name, the fade took away what keeps the bar's signs readable on a white cover: 2.7:1. */
+    @Test fun andTheSignsOfItsBarAreSeenAsUnderAShortOne() {
+        val file = File(context.cacheDir, "sleeve-white.png")
+        Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+            .compress(Bitmap.CompressFormat.PNG, 100, file.outputStream())
+        val name = mutableStateOf("Una playlist")
+        val about = mutableStateOf("")
+        // Letters of twice the size and a line about it: the words that make the fade go up the most.
+        show(font = 2f, amoled = true) { Record(list.copy(name = name.value, artworkUrl = file.toURI().toString(), description = about.value)) }
+        /** How well the sign is read on the glass, on whichever side of it that is lighter. */
+        fun sign(): Float {
+            repeat(4) { compose.waitForIdle(); Thread.sleep(40) }
+            val at = compose.onNode(hasContentDescription(word(R.string.action_share))).bounds().center
+            val shot = picture()
+            val ink = dev.lelonio.square.ui.theme.inkOn(Color.Black)
+            return listOf(-15, 15).minOf { Oklch.contrast(ink, Color(shot.getPixel(at.x.toInt() + it, at.y.toInt()))) }
+        }
+        val short = sign()
+        compose.runOnIdle {
+            name.value = "Viaggi immaginari e altre storie lunghissime da ascoltare in treno di notte"
+            about.value = "Le canzoni con cui cominciare la giornata senza fretta, scelte una per una."
+        }
+        val long = sign()
+        assertTrue("$long:1 under a long name, $short:1 under a short one", long >= short - 0.05f)
+    }
 
     private fun titleOver(sleeve: Color, dark: Boolean, font: Float) {
         val file = File(context.cacheDir, "sleeve-${sleeve.value}.png")
