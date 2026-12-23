@@ -57,6 +57,7 @@ import dev.lelonio.square.data.DownloadState
 import dev.lelonio.square.ui.library.formatDuration
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.pageWash
+import androidx.compose.ui.platform.testTag
 
 /**
  * A song, wherever a list of songs is drawn: a playlist, Cerca, the history, the statistics, the player's queue.
@@ -137,7 +138,8 @@ internal fun TrackRow(
                     Modifier
                         .size(TrackRowDefaults.Cover)
                         .clip(ContinuousCornerShape(TrackRowDefaults.CoverCorner))
-                        .background(pageWash(0.45f)),
+                        .background(pageWash(0.45f))
+                        .testTag("playing-wave"),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Said by the row's own state, and not a second time by its picture.
