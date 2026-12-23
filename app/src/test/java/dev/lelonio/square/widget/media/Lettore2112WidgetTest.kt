@@ -154,14 +154,14 @@ class Lettore2112WidgetTest {
     }
 
     /** Just enough of a player to tell the card about. */
-    private fun player(positionMs: Long, durationMs: Long, state: Int = androidx.media3.common.Player.STATE_READY) =
+    private fun player(positionMs: Long, durationMs: Long, state: Int = androidx.media3.common.Player.STATE_READY, wanted: Boolean = true) =
         object : androidx.media3.common.SimpleBasePlayer(android.os.Looper.getMainLooper()) {
             override fun getState(): State = State.Builder()
                 .setAvailableCommands(androidx.media3.common.Player.Commands.Builder().addAllCommands().build())
                 .setPlaylist(listOf(MediaItemData.Builder("one").setDurationUs(durationMs * 1_000)
                     .setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("one").setMediaMetadata(
                         androidx.media3.common.MediaMetadata.Builder().setTitle("Marea").setArtist("Luma").build()).build()).build()))
-                .setPlayWhenReady(true, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                .setPlayWhenReady(wanted, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                 .setPlaybackState(state).setContentPositionMs(positionMs).build()
         }
 
@@ -231,27 +231,35 @@ class Lettore2112WidgetTest {
     /** B-20: what the music waits for, in the card's own line, or in the artist's where the card has none. */
     @Test fun theCardSaysWhatTheMusicWaitsFor() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        fun card(missing: NetworkWait.Missing?, w: Int, h: Int): View {
-            NetworkWait.set(missing)
+        fun card(missing: NetworkWait.Missing?, w: Int, h: Int, over: Boolean = false, wanted: Boolean = !over): View {
+            if (over) NetworkWait.set(null, NetworkWait.Ended("one", missing!!)) else NetworkWait.set(missing)
             try {
-                NowPlayingWidgetBridge.push(app, player(61_000, 182_000, androidx.media3.common.Player.STATE_BUFFERING))
+                NowPlayingWidgetBridge.push(app, player(61_000, 182_000, androidx.media3.common.Player.STATE_BUFFERING, wanted))
             } finally { NetworkWait.set(null) }
             return inflate(told.copy(artwork = cover(Color.rgb(40, 60, 120))), w, h)
         }
         fun View.words(id: Int) = findViewById<TextView>(id).takeIf { it.isShown }?.text?.toString()
-        for ((missing, words) in listOf(NetworkWait.Missing.NETWORK to R.string.rete_in_attesa,
-            NetworkWait.Missing.SONG to R.string.rete_brano_riprovo)) {
-            val large = card(missing, 344, 360).also { draw(it, "wait-large-$missing") }
+        for ((over, missing, words) in listOf(Triple(false, NetworkWait.Missing.NETWORK, R.string.rete_in_attesa),
+            Triple(false, NetworkWait.Missing.SONG, R.string.rete_brano_riprovo),
+            // A quarter of an hour later: the song is paused, and that is why.
+            Triple(true, NetworkWait.Missing.NETWORK, R.string.rete_non_tornata),
+            Triple(true, NetworkWait.Missing.SONG, R.string.rete_brano_non_caricato))) {
+            val large = card(missing, 344, 360, over).also { draw(it, "wait-large-$missing-$over") }
             assertEquals(context.getString(words), large.words(R.id.media_widget_status))
             assertEquals("Luma", large.words(R.id.media_widget_artist))
             val status = large.findViewById<TextView>(R.id.media_widget_status)
             assertEquals("whole", 0, status.layout.getEllipsisCount(0))
             // The card most phones have: a cover, two lines and the buttons.
-            val small = card(missing, 344, 176).also { draw(it, "wait-small-$missing") }
+            val small = card(missing, 344, 176, over).also { draw(it, "wait-small-$missing-$over") }
             assertEquals(context.getString(words), small.words(R.id.media_widget_artist))
             assertEquals("Marea", small.words(R.id.media_widget_title))
         }
         assertEquals(context.getString(R.string.widget_v2_loading), card(null, 344, 360).words(R.id.media_widget_status))
+        // Neither of a song that is wanted again, nor the other way round.
+        assertEquals(context.getString(R.string.widget_v2_loading),
+            card(NetworkWait.Missing.NETWORK, 344, 360, over = true, wanted = true).words(R.id.media_widget_status))
+        assertEquals(context.getString(R.string.widget_v2_paused),
+            card(NetworkWait.Missing.NETWORK, 344, 360, wanted = false).words(R.id.media_widget_status))
         // Paused before it had loaded, it is a song in pause (L-4).
         assertEquals(context.getString(R.string.widget_v2_paused), inflate(told.copy(isPlaying = false)).words(R.id.media_widget_status))
         assertEquals("Luma", card(null, 344, 176).words(R.id.media_widget_artist))
