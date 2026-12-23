@@ -532,6 +532,12 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
             if (item.durationMs != null) current = item
             return
         }
+        // Its queue follows in another word: until then the song that begins was there a second time, as the next one,
+        // and stayed so if Soloist ended in between. Nothing to do when that word has come first.
+        current?.takeIf { was -> upcoming.firstOrNull()?.item?.uri == item.uri && previous.lastOrNull()?.uri != was.uri }?.let {
+            previous = previous + it
+            upcoming = upcoming.drop(1)
+        }
         current = item
         val items = list ?: return
         if (pending != null || theirs) return

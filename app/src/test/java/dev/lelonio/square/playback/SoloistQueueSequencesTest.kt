@@ -757,6 +757,25 @@ class SoloistQueueSequencesTest {
         }
     }
 
+    /** The song that begins is told a moment before the queue without it. Soloist ended in that moment, and the list held
+     * had the song twice. */
+    @Test fun aSongOfAPcsListThatBeginsIsNotTheNextOneToo() = rig { rig ->
+        rig.pc(playlist, "spotify:playlist:q")
+        rig.time(3_000)
+        rig.add("a", "b")
+        rig.time(3_000)
+        var words = 0
+        rig.wordMs = { if (words++ == 0) 0L else 60_000L }
+        rig.device.positionMs = 199_950
+        rig.time(500)
+        assertEquals("a", rig.current())
+        assertEquals(listOf("0", "a", "b", "1", "2", "3", "4", "5"), rig.shown())
+        rig.wordMs = { 0L }
+        rig.startsOver()
+        rig.player.play()
+        rig.goesOnAs("a", "b", "1", "2", "3", "4", "5")
+    }
+
     private fun Rig.keeps(songs: List<String>, ms: Long) = repeat((ms / 500).toInt()) {
         time(500)
         assertEquals("after ${it * 500} ms", songs, coming().filter(songs::contains))
@@ -1166,7 +1185,7 @@ class SoloistQueueSequencesTest {
         311L, 324L, 356L, 367L, 382L, 393L, 413L, 428L, 429L, 432L, 456L, 460L, 468L, 490L, 493L, 513L, 528L, 538L,
         553L, 555L, 564L,
     ), undo = false, left = 5)
-    @Test fun queueSequencesOnAWorseSoloist() = sequences((1L..20L) + listOf(210333L, 210741L, 211137L, 211471L, 214385L), nasty = true, left = 5)
+    @Test fun queueSequencesOnAWorseSoloist() = sequences((1L..20L) + listOf(210333L, 210741L, 211137L, 211471L, 214385L, 216867L, 216891L), nasty = true, left = 5)
 
     /** Any other, by its number: `-Dsequence`, and `-Dnasty`. */
     @Test fun anotherQueueSequence() {
