@@ -4575,6 +4575,24 @@ class PlaybackServiceReviewTest {
         assertEquals(listOf("load 6 true 0"), handback)
     }
 
+    /** The same sequence, by the other road: its list is there while the engine, that says so once, is still trying. */
+    @Test fun aPcsSongPausedWhileItLoadsHasItsButtonWhenItsListIsThere() {
+        playingOnLibrespot()
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.togglePlay()
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse(local.playWhenReady)
+        local.togglePlay()
+        main.idle()
+        assertTrue("the button does nothing", local.playWhenReady)
+        assertFalse("music that is not there", local.isPlaying)
+        local.togglePlay()
+        main.idle()
+        assertFalse(local.playWhenReady)
+    }
+
     /**
      * Found by the sequences (23/12): the engine gave up on a PC's song, paused here, and a Next pressed before its list
      * came took the memory of that away. With the list there, Play was a bare one, that the engine lets go by.

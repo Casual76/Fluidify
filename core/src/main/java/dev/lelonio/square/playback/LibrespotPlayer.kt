@@ -2805,8 +2805,8 @@ class LibrespotPlayer(
         val plays = enginePlays || (playing || wantPlay) && !pausedSince && !engineEmpty
         playWhenReady = plays
         wantPlay = plays
-        // Still loading: nothing sounds, and of a pause it will say nothing (E-1).
-        playbackState = if (plays && !enginePlays) Player.STATE_BUFFERING else Player.STATE_READY
+        // Still loading, paused or not: nothing sounds, and of a Play or a Pause it will say nothing (E-1).
+        playbackState = if (plays && !enginePlays || engineLoads == song) Player.STATE_BUFFERING else Player.STATE_READY
         // The account's last track has been answered: the queue behind it is
         // here, so this side can draw the whole of it again. Held until now
         // rather than let go at the first event, because between taking the
