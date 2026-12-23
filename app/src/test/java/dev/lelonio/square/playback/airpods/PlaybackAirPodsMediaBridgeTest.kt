@@ -137,7 +137,8 @@ class PlaybackAirPodsMediaBridgeTest {
             raw.paused = { track.pause(); sink.paused() }
         }
         val provider = PlaybackAirPodsProvider(context, raw.player, null, { epoch }, { false },
-            { route }, { setOf(7) }, { remote })
+            { route }, { setOf(7) }, { remote }, onGesture = { gestures++ })
+        var gestures = 0
     }
     @Test fun accountSwitchInFlightRemoteAndUnknownRouteRejectEffects() {
         val f = Fixture()
@@ -189,8 +190,10 @@ class PlaybackAirPodsMediaBridgeTest {
             assertEquals(start + 1, commands())
             f.provider.sessionPlayer.seekToNextMediaItem()
             assertEquals(start + 2, commands())
+            assertEquals("the session tells of these by itself", 0, f.gestures)
             assertTrue(f.provider.gesture(f.provider.read(pair)!!.target, dev.lelonio.square.airpods.runtime.AirPodsMediaGesture.NEXT))
             assertEquals(start + 3, commands())
+            assertEquals("the wait for the network begins anew", 1, f.gestures)
         } finally { f.provider.close() }
     }
     /** B-5: the renderer can stay on while the player is paused. */

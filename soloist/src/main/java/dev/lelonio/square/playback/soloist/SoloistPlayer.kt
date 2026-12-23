@@ -1427,7 +1427,8 @@ class SoloistPlayer(
             blockedAt = null
             audio?.blockForFocusLoss()
             awaitingPause = false
-            if (dueAfterTheCall) waitedBefore = true
+            // Until it has a song again: one a PC starts there meanwhile, and pauses, is that one's affair (E-6).
+            if (dueAfterTheCall) startedOver = true
             else if (wantedNow) waitInstead(null)
             else focus?.abandon()
             playingShown = false
