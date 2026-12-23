@@ -44,7 +44,8 @@ dispositivi all'angolo e i colori con l'aura della seconda.
   acceso. Uno spostamento fatto dal computer, «Ripeti» e la chiusura dell'app si vedono subito; e anche quello che si fa
   partire dall'orologio o dall'auto con l'app chiusa.
 - **«In attesa della rete»:** quando la musica manca, il lettore, il mini lettore e il widget dicono che cosa si aspetta,
-  con le stesse parole della notifica.
+  con le stesse parole della notifica. Dopo 15 minuti, se non è arrivata, dicono «La rete non è tornata» o «Il brano non
+  si è caricato», finché non si preme Play o si sceglie altro.
 - **Coda mentre Soloist si ricollega:** la croce e la maniglia sono spente, e TalkBack dice perché.
 - **Notifica della musica:** Casuale e Ripeti, come nel lettore.
 
@@ -353,6 +354,31 @@ questo è l'ultimo giro.
 rimettendo i difetti che la revisione dice che sfuggivano: titolo che riparte girando il telefono, velo del Canvas che
 resta senza comandi. Le due di un titolo che ci sta in due righe tengono ferma una regola che valeva già.
 
+### Come è finita l'attesa
+
+Chiesto il 23 dicembre, a lettore già unito. Finita l'attesa di 15 minuti, lettore, mini lettore e widget tornavano a
+Play senza dire perché. Ora la frase è dove stava «In attesa della rete», e viene da un posto solo per tutti:
+`NetworkWait.line`.
+
+| Posto | Dove | Prova |
+|---|---|---|
+| Lettore | Sotto la barra, fra i due minuti | `theScrubberSaysWhatTheMusicWaitsFor` |
+| Mini lettore | Al posto dell'artista; il nome di un altro dispositivo viene prima | `theSmallPlayerSaysWhatTheMusicWaitsFor` |
+| Pannello del tablet | Al posto di «In riproduzione» | `itsFirstLineSaysWhatTheMusicWaitsForAndHowThatEnded` |
+| Widget piccoli e grandi | Al posto dell'artista; al posto di «In pausa» | `theCardSaysWhatTheMusicWaitsFor` |
+
+- **Quanto resta:** fino a Play, a un altro brano, al video dello stesso brano o all'uscita dall'account
+  (`howTheWaitEndedIsSaidUntilPlay`, `…IsNotSaidOfAnotherSong`, `…IsNotSaidOverItsVideo`, `…GoesWithTheAccount`).
+- **Il servizio si spegne** da solo cinque minuti dopo, se nessuno guarda. La frase non se ne va con lui: chi apre l'app
+  un'ora dopo la trova, e il widget la tiene (`aServiceThatEndsLeavesHowTheWaitEnded`). Dopo un riavvio dell'app non
+  c'è.
+- **TalkBack** la dice quando l'attesa finisce. Non la ripete ogni volta che si riapre il lettore: lì si legge come il
+  resto (`howAWaitEndedIsToldOnce`).
+
+**Viste cadere.** In una copia ho tolto la riga che ciascuna protegge: cadono tutte, tranne
+`howTheWaitEndedIsSaidUntilPlay`, che guarda una regola che c'era già. Corsa mirata su `ui/player`, widget e servizio:
+625 prove, verdi.
+
 ---
 
 ## 1. Il tema
@@ -595,7 +621,6 @@ quella comune.
 | G2-12 in widget e notifica | Il limite col video è in `PlaybackService`, ramo della riproduzione |
 | Contrasti sotto 4,5 nel lettore | Scelti da Alessio: capitolo 0 |
 | B-17, solo la barra del widget | Non funziona con le schede a più misure: capitolo 0 |
-| «La rete non è tornata», dopo 15 minuti | Il lettore e il widget mostrano la pausa. La frase è nella notifica e sulla schermata di blocco, dov'era |
 | Attesa della rete sull'orologio | È di `wear`, fuori dal lotto, e mancano le frasi (`OROLOGIO-21-12.md`) |
 | Orologio del verso nel pannello laterale aperto a tutta larghezza | Gira ancora mentre un pannello lo copre (nota ad A-21). Non si vede: costa solo lavoro |
 | Cuori messi **da un altro telefono**, con «Scarica tutti i Mi piace» | Arrivano, come prima, quando l'app si apre. Quelli messi qui si scaricano subito (N-5 di B) |
@@ -684,7 +709,8 @@ quella comune.
     Questo brano» per due giri; chiudere l'app dai recenti con la musica che va e guardare dopo un minuto.
 30. **Modalità aereo con un brano non scaricato:** «In attesa della rete» sotto la barra del lettore, nel mini lettore e
     nel widget, nello stesso momento; poi di nuovo in linea: le scritte devono sparire da sole. Con TalkBack si deve
-    sentire una volta sola.
+    sentire una volta sola. Poi restare 15 minuti senza rete: negli stessi posti «La rete non è tornata». Chiudere l'app
+    e riaprirla dopo dieci minuti: c'è ancora, fino a Play.
 31. Soloist che si ricollega con la coda aperta: croce e maniglia spente, poi di nuovo accese.
 32. **Un titolo lungo:** scorre una volta e torna fermo; poi un artista lungo; poi con le lettere al 200%, dove scorre
     solo la seconda riga. Spegnere e riaccendere lo schermo a metà. La velocità va bene? Mettere in pausa a metà, aprire
