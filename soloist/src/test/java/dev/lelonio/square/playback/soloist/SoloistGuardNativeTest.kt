@@ -2,6 +2,9 @@
 package dev.lelonio.square.playback.soloist
 
 import java.io.File
+import java.net.DatagramSocket
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -22,6 +25,11 @@ import org.junit.Test
  * Linux only (Windows, the PC's build, skips it): what it checks is Linux's
  * epoll, Unix sockets and seccomp, the same on the VM as on the phone. A case
  * that needs seccomp is skipped, and said skipped, where the kernel has none.
+ *
+ * The app only ever *names* the marker's port, and nothing listens on it. Here
+ * two cases bind it for real, and any program of the machine may have it (an
+ * emulator had, on 23/12, and three tests fell): then both sides are built from
+ * copies that name a free one.
  */
 class SoloistGuardNativeTest {
 
@@ -29,6 +37,29 @@ class SoloistGuardNativeTest {
         private var dir: File? = null
         private var harness: File? = null
         private var guard: File? = null
+
+        /** The marker's port in what was built: the app's own, unless somebody has it. */
+        private var port = SoloistArgs.CONTROL_PORT
+
+        private fun isFree(port: Int) = runCatching {
+            DatagramSocket(null).use { it.reuseAddress = false; it.bind(InetSocketAddress(port)) }
+            ServerSocket().use { it.reuseAddress = false; it.bind(InetSocketAddress(port)) }
+        }.isSuccess
+
+        /** The two sources as they are, or with [port] in the place of the app's. */
+        private fun sources(module: File, out: File): List<File> {
+            val names = listOf("runtime/c/guard.c", "src/test/c/guard_harness.c")
+            if (port == SoloistArgs.CONTROL_PORT) return names.map { File(module, it) }
+            for (folder in listOf("runtime/c", "src/test/c")) File(module, folder).copyRecursively(File(out, folder))
+            return names.map { name ->
+                File(out, name).apply {
+                    val text = readText()
+                    val define = Regex("""(#define \w*PORT) ${SoloistArgs.CONTROL_PORT}\b""")
+                    check(define.findAll(text).count() == 1) { "$name does not name the app's port" }
+                    writeText(text.replace("${SoloistArgs.CONTROL_PORT}", "$port"))
+                }
+            }
+        }
 
         private fun compiler(): String? = listOf("cc", "gcc", "clang").firstOrNull { name ->
             runCatching {
@@ -51,10 +82,13 @@ class SoloistGuardNativeTest {
             val arch = System.getProperty("os.arch").orEmpty().lowercase()
             if (!linux || arch !in setOf("amd64", "x86_64", "aarch64")) return
             val cc = compiler() ?: return
-            val source = File("runtime/c/guard.c").takeIf { it.isFile } ?: File("soloist/runtime/c/guard.c")
-            val test = File("src/test/c/guard_harness.c").takeIf { it.isFile } ?: File("soloist/src/test/c/guard_harness.c")
-            if (!source.isFile || !test.isFile) return
+            val module = listOf(File("."), File("soloist")).firstOrNull {
+                File(it, "runtime/c/guard.c").isFile && File(it, "src/test/c/guard_harness.c").isFile
+            } ?: return
             val out = Files.createTempDirectory("sqguard").toFile().apply { deleteOnExit() }
+            // Below the ports the system hands out by itself, where another program could take it meanwhile.
+            port = (listOf(SoloistArgs.CONTROL_PORT) + (21_000..21_999)).first(::isFree)
+            val (source, test) = sources(module, out)
             val so = File(out, "libsqguard-host.so")
             val bin = File(out, "guard_harness")
             build(cc, "-shared", "-fPIC", "-O2", "-fno-builtin", "-o", so.path, source.path, "-ldl")
@@ -139,22 +173,22 @@ class SoloistGuardNativeTest {
     @Test
     fun `a datagram socket on the marker's address is bound for real, the WebSocket still served`() {
         val out = assertOk("dgram")
-        assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=39716 where=loopback type=2" in out)
+        assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=$port where=loopback type=2" in out)
     }
 
     @Test
     fun `an address shorter than its family's is read no further than its length`() {
         val out = assertOk("short")
-        assertTrue(out, "SQGUARD bind unmatched family=2 len=4 port=39716 where=short" in out)
-        assertTrue(out, "SQGUARD bind unmatched family=10 len=4 port=39716 where=short" in out)
+        assertTrue(out, "SQGUARD bind unmatched family=2 len=4 port=$port where=short" in out)
+        assertTrue(out, "SQGUARD bind unmatched family=10 len=4 port=$port where=short" in out)
     }
 
     @Test
     fun `nothing else may listen, and the log says what was refused`() {
         val out = assertOk("unmatched")
         assumeTrue("needs seccomp, which this kernel does not give", "no seccomp here" !in out)
-        assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=39716 where=loopback" in out)
-        assertTrue(out, "SQGUARD listen refused family=2 port=39716 where=loopback" in out)
+        assertTrue(out, "SQGUARD bind unmatched family=2 len=16 port=$port where=loopback" in out)
+        assertTrue(out, "SQGUARD listen refused family=2 port=$port where=loopback" in out)
         // ::1 on another port is the loopback too.
         if ("no IPv6 loopback here" !in out) {
             assertTrue(out, Regex("""SQGUARD listen refused family=10 port=\d+ where=loopback""").containsMatchIn(out))
