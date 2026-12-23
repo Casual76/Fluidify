@@ -37,8 +37,22 @@ internal class FixtureSoloist(
     var replyMs: () -> Long = { 0L },
     /** What it calls a context it is given, in its state. */
     var calls: (String) -> String = { it },
+    /** The UIDs of the songs queued by hand. */
+    val codes: Codes = Codes.NEW,
+    /** The rows of its queue it tells by itself: ten, on the S25. */
+    private val told: Int = 10,
+    /** How long an accepted `set_queue` takes to reach it. */
+    var writeMs: () -> Long = { 0L },
 ) {
     enum class SetQueue { ACCEPT, REJECT }
+    enum class Codes {
+        /** Never the same twice. */
+        NEW,
+        /** The first free one, which may have been that of a song heard already. */
+        REUSED,
+        /** As [NEW], and the ones sent with `set_queue` are not kept, but for those of a list of the app's. */
+        REWRITTEN,
+    }
 
     /** Whatever it is asked to play, this is what starts. */
     var stubborn: String? = null
@@ -73,7 +87,8 @@ internal class FixtureSoloist(
     val replacements = mutableListOf<String>()
     val device = "0123456789abcdef"
     var visibleDevice = device
-    private fun row(uri: String, source: String) = Row(uri, "device-${++uid}", source)
+    private fun row(uri: String, source: String) = Row(uri, if (source != "queue" || codes != Codes.REUSED) "device-${++uid}"
+        else generateSequence(0) { it + 1 }.map { "q$it" }.first { free -> upcoming.none { it.uid == free } }, source)
 
     /** [fromApp]: sent by the app, whose copy of a playlist may not be Spotify's. A PC's is. */
     fun play(body: String, fromApp: Boolean = false): SoloistEvent {
@@ -206,7 +221,9 @@ internal class FixtureSoloist(
             return List(rows.length()) {
                 val entry = rows.getJSONObject(it)
                 val provider = entry.getString("provider")
-                Row(entry.getString("uri"), entry.getString("uid"), provider, entry.optJSONObject("metadata"))
+                val given = entry.getString("uid")
+                Row(entry.getString("uri"), if (codes == Codes.REWRITTEN && provider == "queue" && !given.startsWith("fluidify-s2-"))
+                    "device-${++uid}" else given, provider, entry.optJSONObject("metadata"))
             }
         }
         val change = {
@@ -222,8 +239,20 @@ internal class FixtureSoloist(
                 changed()
             }
         }
-        if (delayed) pending += change else change()
+        val wait = writeMs()
+        if (wait > 0) onTheirWay += (android.os.SystemClock.elapsedRealtime() + wait) to change
+        else if (delayed) pending += change else change()
         return true
+    }
+
+    private val onTheirWay = mutableListOf<Pair<Long, () -> Unit>>()
+
+    /** The writes that reach it now ([writeMs]), and what it says of them. */
+    fun arrivals(): List<String> {
+        val now = onTheirWay.filter { it.first <= android.os.SystemClock.elapsedRealtime() }.ifEmpty { return emptyList() }
+        onTheirWay -= now.toSet()
+        now.forEach { it.second() }
+        return listOf(window())
     }
 
     fun flush() {
@@ -236,7 +265,7 @@ internal class FixtureSoloist(
         changed()
     }
 
-    fun window(limit: Int = 10, fill: Boolean = true): String {
+    fun window(limit: Int = told, fill: Boolean = true): String {
         fun entries(rows: List<Row>) = JSONArray(rows.take(if (limit == 0) 80 else limit.coerceAtMost(80)).map { it.wire() })
         return JSONObject().put("type", "queue_changed").put("previous", entries(past.asReversed()))
             .put("upcoming", entries(upcomingRows(limit, fill))).toString()

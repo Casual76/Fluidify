@@ -277,6 +277,9 @@ class SoloistPlayer(
     /** A song nobody here asked for, silent until Soloist's state says whose it is. */
     private var doubt: SoloistEvent? = null
 
+    /** A song taken out here that began all the same, and when: see [stepsOver]. */
+    private var steppedOver: Place? = null
+
     /** The device's queue may differ from the list on screen: a list of the
      * app's before its songs are there, songs of a former search still to be
      * taken out, an edit under way. It ends with a check or on librespot. */
@@ -1102,6 +1105,24 @@ class SoloistPlayer(
         send(SoloistMessages.setRepeat("context").map { SoloistCommand.Socket(it) })
     }
 
+    /**
+     * [song] was queued by hand and has just been taken out here, and it began before Soloist had heard of that: it is
+     * stepped over, with nothing of it heard. True until the next song is there, for a moment (D-5).
+     */
+    private fun stepsOver(song: String): Boolean {
+        if (managed || !unsettled || starting != null || !queue.shownInApp || !playbackRequested || queue.nextUri == null ||
+            song == queue.current?.uri || song == queue.nextUri || gone.none { it.uri == song }
+        ) return false
+        val now = SystemClock.elapsedRealtime()
+        steppedOver?.takeIf { it.uri == song }?.let { return now - it.at < DOUBT_MS }
+        if (!ended) return false
+        steppedOver = Place(song, now)
+        audio?.blockForFocusLoss()
+        playingShown = false
+        send(SoloistCommand.Socket(SoloistMessages.skipNext()))
+        return true
+    }
+
     /** After a [doubt]: what plays may be heard, by Soloist's next word ([followFocus]). */
     private fun reopen() {
         doubt = null
@@ -1326,6 +1347,10 @@ class SoloistPlayer(
             if (starting == null && queue.shownInApp && playbackRequested) handBack("a withdrawn Play came late")
             // While a Play is on its way it may also be its own start of the wrong song: see startedAnother.
             if (starting == null) return false
+        }
+        if (incoming != null) {
+            if (stepsOver(incoming)) return false
+            steppedOver = null
         }
         if (incoming != null && unsettled && starting == null && queue.shownInApp &&
             incoming != queue.current?.uri && incoming != queue.nextUri

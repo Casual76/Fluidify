@@ -65,10 +65,20 @@ import org.robolectric.annotation.LooperMode
 class SoloistQueueSequencesTest {
     @get:Rule val folder = TemporaryFolder()
 
-    private inner class Rig(var device: FixtureSoloist) : AutoCloseable {
+    private inner class Rig(
+        var device: FixtureSoloist,
+        /** The one that takes its place when it starts over. */
+        private val again: () -> FixtureSoloist = { FixtureSoloist(asSent = true, lagMs = device.lagMs) },
+    ) : AutoCloseable {
         private var process: Process? = null
         private var connections = 0
+        var clock = 0L
+            private set
         private val inbox = ArrayDeque<String>()
+        /** How long each word of Soloist's takes to come, one after the other, and whether it comes twice. */
+        var wordMs: () -> Long = { 0L }
+        var twice: () -> Boolean = { false }
+        private val onTheirWay = ArrayDeque<Pair<Long, String>>()
 
         /** The channel does not open: the engine tries again by itself, less and less often. */
         private var cut = false
@@ -94,7 +104,7 @@ class SoloistQueueSequencesTest {
                 launcher = { Process().also { process = it } },
                 connector = { _, onText, onClosed ->
                     object : SoloistChannel {
-                        override fun send(text: String) = (!cut).also { if (it) inbox += device.live(text) }
+                        override fun send(text: String) = (!cut).also { if (it) says(device.live(text)) }
                         override fun close() = Unit
                     }.also {
                         if (cut) onClosed(null) else {
@@ -121,11 +131,11 @@ class SoloistQueueSequencesTest {
             waitFor("Soloist did not read the log of its process") { engine.status.value.deviceId != null }
             player = SoloistPlayer(looper, engine, audio = null, sender = object : SoloistQueueSender {
                 override fun play(request: SoloistPlayRequest) =
-                    true.also { inbox += device.startLive(SoloistMessages.connectPlay(request), fromApp = true) }
+                    true.also { says(device.startLive(SoloistMessages.connectPlay(request), fromApp = true)) }
                 override fun queueForEdit() = device.cluster()
                 override fun replaceQueue(device: String, body: String) = this@Rig.device.replace(device, body).also { told(it) }
                 override fun edit(op: String, uid: String, before: String?) = device.edit(op, uid, before).also { told(it) }
-                private fun told(changed: Boolean) { if (changed) inbox += device.window() }
+                private fun told(changed: Boolean) { if (changed) says(listOf(device.window())) }
             }, networkPresent = { network }, io = scope, onPlayFailed = { handedBack = true })
             settle()
         }
@@ -145,11 +155,16 @@ class SoloistQueueSequencesTest {
             }
         }
 
+        private fun says(words: List<String>) = words.forEach { word ->
+            val at = maxOf(clock + wordMs(), onTheirWay.lastOrNull()?.first ?: 0L)
+            repeat(if (twice()) 2 else 1) { onTheirWay += at to word }
+        }
+
         fun settle() = repeat(8) {
             scope.runCurrent()
             shadowOf(looper).idle()
-            while (inbox.isNotEmpty()) {
-                hear(inbox.removeFirst())
+            while (inbox.isNotEmpty() || onTheirWay.firstOrNull()?.let { it.first <= clock } == true) {
+                hear(inbox.removeFirstOrNull() ?: onTheirWay.removeFirst().second)
                 scope.runCurrent()
                 shadowOf(looper).idle()
             }
@@ -170,14 +185,12 @@ class SoloistQueueSequencesTest {
                 shadowOf(looper).idleFor(Duration.ofMillis(bit))
                 scope.advanceTimeBy(bit)
                 scope.runCurrent()
-                device.tick(bit).let { if (!cut) inbox += it }
+                (device.arrivals() + device.tick(bit)).let { if (!cut) says(it) }
                 settle()
             }
         }
 
         private var downFor = 0L
-        var clock = 0L
-            private set
 
         /** The last moment without a channel: nothing could be asked of Soloist. */
         var lastDown = 0L
@@ -194,6 +207,7 @@ class SoloistQueueSequencesTest {
         fun drop() {
             cut = true
             inbox.clear()
+            onTheirWay.clear()
             closed(null)
             settle()
         }
@@ -205,21 +219,29 @@ class SoloistQueueSequencesTest {
         /** Its process ends, and the engine starts another, which has no song and no queue. False after too many. */
         fun startsOver(): Boolean {
             val was = connections
-            device = FixtureSoloist(asSent = true, lagMs = device.lagMs)
+            device = again()
             inbox.clear()
+            onTheirWay.clear()
             process!!.kill()
             waitFor("Soloist did not start over") {
                 connections > was && engine.status.value.deviceId != null || engine.status.value.gaveUp
             }
             if (connections == was) return false
             settle()
-            inbox += device.snapshot()
+            says(listOf(device.snapshot()))
             settle()
             return true
         }
 
         fun pc(songs: List<String>, link: String) {
-            inbox += device.pcPlays(songs.map(::uri), link)
+            says(device.pcPlays(songs.map(::uri), link))
+            settle()
+        }
+
+        /** Its word on where it is, for a place set by hand. */
+        fun place(ms: Long) {
+            device.positionMs = ms
+            says(device.live("""{"command":"get_state"}"""))
             settle()
         }
 
@@ -557,6 +579,28 @@ class SoloistQueueSequencesTest {
             assertEquals("it starts by itself", false, rig.device.sounding)
             rig.player.play()
             rig.goesOnAs(*rest.map { it!! }.toTypedArray())
+        }
+    }
+
+    /**
+     * D-5: taken out in the last second before its turn, while the removal was still on its way. Soloist began it all
+     * the same, and the music went to librespot. It is stepped over, and nothing of it is heard.
+     */
+    @Test fun aSongTakenOutAsItsTurnComesIsSteppedOver() {
+        for (link in listOf("spotify:playlist:p", null)) for (write in listOf(200L, 1_000L)) for (before in listOf(100L, 500L, 900L, 1_500L, 2_500L)) rig(write) { rig ->
+            val at = "playlist=${link != null}, taken out $before ms before, written in $write ms"
+            rig.device.writeMs = { write }
+            rig.plays(link = link)
+            rig.add("a", "b")
+            rig.time(10_000)
+            rig.place(200_000 - before)
+            rig.player.removeMediaItem(1)
+            rig.time(before + 10_000)
+            assertEquals("librespot has the music, $at", false, rig.handedBack)
+            assertEquals(at, listOf("b", "1", "2", "3", "4", "5"), rig.rest())
+            assertEquals(at, "b", rig.ear())
+            assertTrue(at, rig.device.sounding && rig.player.playWhenReady)
+            assertEquals(at, rig.rest(), rig.listen())
         }
     }
 
