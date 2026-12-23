@@ -89,7 +89,7 @@ internal fun TrackRow(
     /** The music is going: the wave is drawn only then. */
     playing: Boolean = false,
     /**
-     * Offline, and this one is not on the phone. Dimmed and inert rather than hidden; the menu still opens.
+     * Offline, and this one is not on the phone. Dimmed rather than hidden: a tap says why, and the menu still opens.
      */
     unavailable: Boolean = false,
     /** What the long press offers; nothing for a row with no menu. */

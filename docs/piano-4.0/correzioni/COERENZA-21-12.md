@@ -126,6 +126,25 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
 | CB-10 | README e pagina della release non parlano più di velocità, tono, riverbero e Bungee | | |
 | Soloist che si ricollega | Togliere un brano dice «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt` | `playback/PlaybackCoherenceTest` |
 
+## Dopo la revisione dell'unione, interfaccia (23 dicembre)
+
+| Voce | Adesso | Dove | Prova |
+|---|---|---|---|
+| D-1 | La scheda di un brano condiviso mostra sempre interi i due tasti. Rimpicciolisce la copertina (non sotto i 96 dp), poi scorrono copertina e testi | `ui/components/SharedTrackCard.kt` | `ui/components/SharedTrackCardTest` |
+| D-2 | «Riproduci» nel menu della coda fa partire la musica anche dalla pausa. Se la coda è andata avanti: «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt`, `ui/RootMenus.kt` | `playback/PlaybackCoherenceTest`, `playback/SoloistQueueRoadTest` |
+| D-3 | La guida non invita ad accedere chi è già dentro | `ui/onboarding/OnboardingScreen.kt` | `ui/onboarding/OnboardingKeyStepTest` |
+| D-4 | Senza rete, toccare nella coda un brano non scaricato dice perché | `ui/components/TrackRow.kt` | `ui/player/Lettore2112PlayerTest` |
+| D-5 | Più voci tolte dalla Libreria tornano ognuna al suo posto, in qualunque ordine si annulli | `ui/playlist/RowOrder.kt` | `ui/playlist/LibraryKeepingTest` |
+| D-7 | Una pagina coperta sa che cosa si è aggiunto o tolto da quella sopra | `ui/navigation/PlaylistEntries.kt`, `ui/playlist/LibraryKeeping.kt` | `ui/playlist/LibraryKeepingTest` |
+| D-8 | «Aggiorna» nei dispositivi dice quando non è riuscito | `ui/player/ConnectRefreshState.kt` | `ui/player/ConnectRefreshTest` |
+| D-9 | Sotto Android 13 seguono la lingua dell'app anche «Aggiungi tutto…», «Brani che ti piacciono» e «Brani scaricati» | `SquareApplication.kt`, `backend/SpotifyBackend.kt`, `data/DownloadStore.kt` | `download/DownloadWordsTest` |
+| D-10 | «Ultima uscita» ha la pressione lunga degli altri dischi | `ui/library/PlaylistScreen.kt` | `ui/library/PlaylistAnswersUiTest` |
+| D-11 | Una playlist appena eliminata non offre più «Rinomina» ed «Elimina» | `ui/components/CollectionContextActions.kt` | `ui/components/CollectionContextActionsTest` |
+| D-12 | Il menu di una riga della coda si costruisce quando si apre | `ui/components/TrackRow.kt`, `ui/player/PlayerPanel.kt` | `playback/PlaybackCoherenceTest` |
+
+**Limite di «Annulla» nella Libreria (D-6).** Spotify rimette in cima la playlist ripresa. Il posto di prima dura fino alla
+rilettura successiva, con l'ordine «Ordine di Spotify».
+
 **Limiti di «Annulla» nella coda.**
 
 - **Soloist che suona una playlist o un album come tale**: tiene il suo ordine e rifiuta lo spostamento. Il brano torna
