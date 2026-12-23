@@ -17,7 +17,7 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Senza rete, brano non scaricato | **Aspettare e riprendere da soli** quando la rete torna, dicendo «In attesa della rete» |
 | Quanto dura l'attesa della rete | **15 minuti**, poi serve Play (scelta di Alessio del 22/12; prima era un'ora, messa dall'orchestratore). Il conto riparte a ogni comando della persona (Play, Avanti, Indietro, un brano scelto) e vale uguale per l'orologio da solo: decisioni dell'orchestratore |
 | Lossless uscendo dal Wi-Fi | La qualità cambia **fra due brani**, per non interrompere la musica |
-| Titoli di sezione | **Grandi in Home** (28), **una sola misura media** (17) in tutte le altre pagine |
+| Titoli di sezione | **Grandi in Home** (28), **una sola misura media** (17) in tutte le altre pagine. **Inchiostro pieno dappertutto**, anche nelle Impostazioni (Alessio, 23/12, su `impostazioni-titoli.png`) |
 | Tasto «…» sulle righe dei brani | **Ovunque**. Tenere premuto continua a funzionare |
 | Brano in riproduzione negli elenchi | **Grassetto, sfondo leggero e onda** ovunque |
 | Vetro sopra le foto (FY-67) | Resta leggero com'è; **si scurisce solo sulle foto chiare**, dove altrimenti si legge male |
