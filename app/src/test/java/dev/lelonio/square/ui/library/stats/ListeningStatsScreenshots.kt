@@ -41,15 +41,14 @@ class ListeningStatsScreenshots {
                 }
             }
         }
+        // Part of the one section that opens: a taller phone's worth of it is in the picture.
         if (scrollTo == "listening-stats-coverage" || scrollTo == "listening-stats-receipts-anchor") {
-            compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-details-toggle"))
-            compose.onNodeWithTag("listening-stats-details-toggle").performClick()
-        }
-        if (scrollTo == "listening-stats-receipts-anchor") {
-            compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-imports-toggle"))
-            compose.onNodeWithTag("listening-stats-imports-toggle").performClick()
-        }
-        if (scrollTo != null) compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag(scrollTo))
+            val title = hasText(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+                .getString(dev.lelonio.square.R.string.listening_stats_details)) and hasClickAction()
+            compose.onNode(hasScrollAction()).performScrollToNode(title)
+            compose.onNode(title).performClick()
+            compose.onNodeWithTag(scrollTo).performScrollTo()
+        } else if (scrollTo != null) compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag(scrollTo))
         // The persistent notice overlays the lazy viewport: scroll the metric above that notice.
         if (scrollTo == "listening-stats-minutes") compose.onNode(hasScrollAction())
             .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 400f) }

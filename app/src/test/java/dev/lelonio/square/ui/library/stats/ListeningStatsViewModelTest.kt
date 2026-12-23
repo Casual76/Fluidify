@@ -140,8 +140,9 @@ class ListeningStatsViewModelTest {
         runCurrent()
         source.pending.last().answer.complete(summary(period))
         runCurrent()
+        // G1-21: what was on the page is there while it is read again.
         model.onForeground(period.zone)
-        assertEquals(StatsContent.Loading, model.visibleState().content)
+        assertEquals(7L, (model.visibleState().content as StatsContent.Ready).stats.plays)
         runCurrent()
         assertEquals(2, source.pending.size)
         assertEquals(a, source.pending.last().access)

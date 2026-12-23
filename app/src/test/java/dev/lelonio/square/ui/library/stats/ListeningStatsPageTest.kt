@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import dev.lelonio.square.R
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -23,6 +24,8 @@ import org.robolectric.annotation.GraphicsMode
 class ListeningStatsPageTest {
     @get:Rule val compose = createComposeRule()
 
+    private val context get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+
     private fun monthStep(tag: String) = compose.onNodeWithTag(tag)
 
     private fun showReady(fontScale: Float = 1f) = compose.setContent {
@@ -35,21 +38,35 @@ class ListeningStatsPageTest {
         }
     }
 
-    @Test fun songHasCoverAndExpandedSummaryKeepsLongExplanationsBehindTheirOwnDisclosures() {
+    /** The one section that opens: its title is the button, wherever its glass has grown to. */
+    private fun pressDetails() {
+        val title = hasText(context.getString(R.string.listening_stats_details)) and hasClickAction()
+        compose.onNode(hasScrollAction()).performScrollToNode(title)
+        compose.onNode(title).performClick()
+    }
+
+    private val parts = listOf("listening-stats-coverage", "listening-stats-calculation", "listening-stats-receipts-anchor")
+
+    /** G1-29: three kinds of section on one page, two of glass and one that was only rows turning up. */
+    @Test fun songHasCoverAndEverythingAboutTheNumbersIsInOneSectionThatOpens() {
         showReady()
         compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-song-cover"))
         compose.onNodeWithTag("listening-stats-song-cover").assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-details-toggle"))
-        compose.onNodeWithTag("listening-stats-details-toggle").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-calculation-toggle"))
-        compose.onNodeWithTag("listening-stats-receipts-anchor").assertDoesNotExist()
-        compose.onNodeWithTag("listening-stats-calculation-toggle").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Period and data update"))
-        compose.onNodeWithText("Period and data update").assertExists()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-imports-toggle"))
-        compose.onNodeWithTag("listening-stats-imports-toggle").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-receipts-anchor"))
-        compose.onNodeWithTag("listening-stats-receipts-anchor").assertExists()
+        parts.forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        pressDetails()
+        parts.forEach { compose.onNodeWithTag(it).assertExists() }
+        compose.onNode(hasExpandAction()).assertDoesNotExist()
+    }
+
+    private fun hasExpandAction() = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Expand)
+
+    /** B-10: the notice stands over the list, and the last line of the page still comes out from under it. */
+    private fun assertTheEndIsAboveTheNotice() {
+        // One at a time: reached by a test and not by a finger, the end of the list is still pulled past itself.
+        repeat(6) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }; compose.waitForIdle() }
+        val notice = compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithTag("listening-stats-details-toggle").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("last=$last notice=$notice", last.bottom <= notice.top)
     }
 
     @Test fun monthButtonsRemainUsableAndCannotAdvancePastCurrentMonth() {
@@ -78,15 +95,12 @@ class ListeningStatsPageTest {
     }
 
     @Test @Config(qualifiers = "en-rUS-w320dp-h760dp-xhdpi")
-    fun chartRowsStackOnANarrowPhoneWithLargeText() {
+    fun chartRowsKeepEveryWordOnANarrowPhoneWithLargeText() {
         showReady(fontScale = 2f)
-        val stacked = "2. " + ListeningStatsFixtures.summary.tracks[1].track.name
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(stacked))
-        compose.onNode(hasText(stacked) and hasText("25 listens")).assertExists()
-        compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
-        val footer = compose.onNodeWithTag("listening-stats-partial").fetchSemanticsNode().boundsInRoot
-        val list = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("list=$list footer=$footer", list.bottom <= footer.top)
+        val second = ListeningStatsFixtures.summary.tracks[1].track.name
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(second))
+        compose.onNode(hasText(second) and hasText("2") and hasText("25 listens")).assertExists()
+        assertTheEndIsAboveTheNotice()
     }
 
     @Test fun loadingErrorEmptyAndAbsentAccountHaveSeparateSemanticsAndNoOldSong() {
@@ -128,9 +142,7 @@ class ListeningStatsPageTest {
         compose.onNodeWithText("0").assertExists()
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
         compose.onNodeWithTag("listening-stats-coverage").assertDoesNotExist()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-details-toggle"))
-        compose.onNodeWithTag("listening-stats-details-toggle").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-coverage"))
+        pressDetails()
         compose.onNodeWithText("Partial history").assertExists()
     }
 
@@ -172,16 +184,44 @@ class ListeningStatsPageTest {
         }
         compose.onNodeWithTag("listening-stats-coverage").assertDoesNotExist()
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-details-toggle"))
-        compose.onNodeWithTag("listening-stats-details-toggle").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-coverage"))
+        pressDetails()
         compose.onNodeWithTag("listening-stats-coverage").assertExists()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-details-toggle"))
-        compose.onNodeWithTag("listening-stats-details-toggle").performClick()
+        assertTheEndIsAboveTheNotice()
+        pressDetails()
         compose.onNodeWithTag("listening-stats-coverage").assertDoesNotExist()
+        assertTheEndIsAboveTheNotice()
+    }
+
+    /** B-10: «partial» over an error, a month being read or nobody signed in said it of nothing. */
+    @Test fun theNoticeIsOnlyThereWithNumbersItSpeaksOf() {
+        val shown = mutableStateOf(ListeningStatsFixtures.ready.copy(content = StatsContent.Error))
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                ListeningStatsPage(shown.value, ListeningStatsFixtures.period.month, {}, {}, {}, {}, {})
+            }
+        }
+        for (state in listOf(shown.value, ListeningStatsFixtures.empty(), ListeningStatsFixtures.noAccount())) {
+            compose.runOnIdle { shown.value = state }
+            compose.waitForIdle()
+            compose.onNodeWithTag("listening-stats-partial").assertDoesNotExist()
+        }
+        compose.runOnIdle { shown.value = ListeningStatsFixtures.ready }
+        compose.waitForIdle()
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
-        val footer = compose.onNodeWithTag("listening-stats-partial").fetchSemanticsNode().boundsInRoot
-        val list = compose.onNode(hasScrollAction()).fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("list=$list footer=$footer", list.bottom <= footer.top)
+    }
+
+    /** G1-19: the songs of the month are songs: they play, and have their menu. */
+    @Test fun aSongOfTheMonthPlays() {
+        val played = mutableListOf<String>()
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                ListeningStatsPage(ListeningStatsFixtures.ready, ListeningStatsFixtures.period.month, {}, {}, {}, {}, {},
+                    onPlay = { played += it.name })
+            }
+        }
+        val second = ListeningStatsFixtures.summary.tracks[1].track.name
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(second))
+        compose.onNodeWithText(second).performClick()
+        assertEquals(listOf(second), played)
     }
 }

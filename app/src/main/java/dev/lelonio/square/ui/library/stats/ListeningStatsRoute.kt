@@ -15,10 +15,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.lelonio.square.data.ListeningRepository
 import java.time.YearMonth
 import java.time.ZoneId
+import androidx.compose.foundation.layout.PaddingValues
+import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.ui.components.SongsNow
 
 /** Parent supplies its existing repository; opening this route never connects/restores an account. */
 @Composable
-fun ListeningStatsRoute(repository: ListeningRepository, onBack: () -> Unit, onSettings: () -> Unit) {
+internal fun ListeningStatsRoute(
+    repository: ListeningRepository,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    onPlayTrack: ((CatalogTrack) -> Unit)? = null,
+    songs: SongsNow = SongsNow(),
+) {
     val source = remember(repository) { RepositoryListeningStatsSource(repository) }
     val model: ListeningStatsViewModel = viewModel(factory = remember(source) {
         object : ViewModelProvider.Factory {
@@ -47,5 +57,8 @@ fun ListeningStatsRoute(repository: ListeningRepository, onBack: () -> Unit, onS
         onReload = model::reload,
         onBack = onBack,
         onSettings = onSettings,
+        contentPadding = contentPadding,
+        onPlay = onPlayTrack,
+        songs = songs,
     )
 }
