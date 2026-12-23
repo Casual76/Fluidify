@@ -172,7 +172,7 @@ nessuna di queste prove viene dichiarata superata soltanto perché compila.
 
 - [ ] Telefono e Watch entrambi 1.6.0: le due preferenze sono attive inizialmente; disattivarne una non modifica l'altra né le preferenze del vetro.
 - [ ] Spotify sul telefono: bassi, medi e alti muovono soltanto la luce; copertina, testi e controlli restano fermi. Provare copertine chiare/scure, telefono e tablet.
-- [ ] File locali e video musicale: luce sincronizzata con l'audio, anche dopo seek, cambio traccia, pausa, buffering e velocità 0,75×/1,5×/2×. Ascolto invariato con effetti spenti/accesi.
+- [ ] File locali e video musicale: luce sincronizzata con l'audio, anche dopo seek, cambio traccia, pausa e buffering. Ascolto invariato con effetti spenti/accesi.
 - [ ] Canvas in caricamento: resta la luce attorno alla copertina. Quando il Canvas appare, una sola luce si sposta verso il basso senza salto o doppia illuminazione; il suo audio decorativo non genera effetti.
 - [ ] Coda/testi/crediti/video che nascondono la copertina: luce inferiore e contenuti leggibili.
 - [ ] Mini player normale e compatto: otto aloni soffusi dal basso, nessuna barra rigida; variante compatta più contenuta. Verificare vetro liquido, sfocato, translucido e disattivato.

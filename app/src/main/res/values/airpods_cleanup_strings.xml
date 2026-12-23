@@ -6,6 +6,6 @@
     <string name="airpods_cleanup_identity">The previous association cannot be identified with certainty. Removal remains pending.</string>
     <string name="airpods_cleanup_permission">Android access is insufficient to complete this removal.</string>
     <string name="airpods_cleanup_storage">The removal result could not be saved. It remains pending.</string>
-    <string name="airpods_cleanup_stop">The previous controls could not be stopped. Try again explicitly.</string>
-    <string name="airpods_cleanup_platform">Android did not complete the removal. Try again explicitly.</string>
+    <string name="airpods_cleanup_stop">Not removed. Try again.</string>
+    <string name="airpods_cleanup_platform">Not removed. Try again.</string>
 </resources>

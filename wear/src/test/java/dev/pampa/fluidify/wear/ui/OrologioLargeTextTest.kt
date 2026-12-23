@@ -117,9 +117,11 @@ class OrologioLargeTextTest(private val size: Int, private val scale: Float) {
     @Test fun aShortNoticeIsReadToItsEnd() {
         val res = app.resources
         val said = (AckErrors::class.java.fields.filter { it.type == String::class.java }.map { it.get(null) as String } +
-            listOf(ActivePlayback.NO_OUTPUT, ActivePlayback.ENGINE_NEEDS_PHONE, ActivePlayback.ENGINE_SIGNED_OUT, ActivePlayback.ENGINE_PREMIUM, ActivePlayback.ENGINE_FAILED))
+            listOf(ActivePlayback.NO_OUTPUT, ActivePlayback.ENGINE_NEEDS_PHONE, ActivePlayback.ENGINE_SIGNED_OUT, ActivePlayback.ENGINE_PREMIUM, ActivePlayback.ENGINE_FAILED,
+                ActivePlayback.NOTHING_PLAYABLE, ActivePlayback.MUSIC_ELSEWHERE))
             .map { res.getString(ErrorMessages.textFor(it)) }.distinct() +
-            res.getString(R.string.orologio_no_volume) + res.getString(R.string.orologio_added_to_queue, "Un titolo molto lungo che n\u2026")
+            res.getString(R.string.orologio_no_volume) +
+            res.getString(R.string.headphone_picker_unavailable) + res.getString(R.string.orologio_added_to_queue, "Un titolo molto lungo che n\u2026")
         assertTrue(said.size > 15)
         var message by mutableStateOf<String?>(null)
         compose.setContent { WatchFrame { WatchNotice(message) } }

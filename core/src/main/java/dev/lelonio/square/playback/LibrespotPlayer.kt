@@ -1423,6 +1423,9 @@ class LibrespotPlayer(
      */
     private var engineLoads: String? = null
 
+    /** The song the engine gave up on, and stays on: a bare Play does nothing there (R-3). Null once it says anything else. */
+    private var gaveUpOn: String? = null
+
     /**
      * Whether the track the queue is on has actually started.
      *
@@ -1576,6 +1579,7 @@ class LibrespotPlayer(
             playbackState = Player.STATE_IDLE
             playWhenReady = false
             leaveTheMusicElsewhere()
+            sayKeptElsewhere()
             return
         }
         // A step still to settle lands where this load does: on the track on screen.
@@ -1744,6 +1748,11 @@ class LibrespotPlayer(
             repeatMode == Player.REPEAT_MODE_ALL -> requestSkipTo(0, 0L)
             else -> nothingPlayable()
         }
+    }
+
+    /** A Play left unanswered for another device's music; see [leaveTheMusicElsewhere]. */
+    private fun sayKeptElsewhere() {
+        (appContext as? CoreHost)?.let { host -> runCatching { host.onMusicKeptElsewhere() } }
     }
 
     private fun nothingPlayable() {
@@ -2110,6 +2119,7 @@ class LibrespotPlayer(
             // Asked before the focus, which would pause whatever else sounds.
             if (engineEmpty && !awaitingEngine && !waitsForQueueLoad && musicElsewhere()) {
                 leaveTheMusicElsewhere()
+                sayKeptElsewhere()
                 return Futures.immediateVoidFuture()
             }
             // Refusing focus means something else owns the output — starting
@@ -2743,8 +2753,8 @@ class LibrespotPlayer(
         val plays = enginePlays || (playing || wantPlay) && !pausedSince && !engineEmpty
         playWhenReady = plays
         wantPlay = plays
-        // Still loading: nothing sounds, and of a pause it will say nothing (E-1).
-        playbackState = if (plays && !enginePlays) Player.STATE_BUFFERING else Player.STATE_READY
+        // Still loading, paused or not: nothing sounds, and of a Play or a Pause it will say nothing (E-1).
+        playbackState = if (plays && !enginePlays || engineLoads == song) Player.STATE_BUFFERING else Player.STATE_READY
         // The account's last track has been answered: the queue behind it is
         // here, so this side can draw the whole of it again. Held until now
         // rather than let go at the first event, because between taking the
@@ -2753,13 +2763,18 @@ class LibrespotPlayer(
         // item, with pause and skip going nowhere. See [standby].
         dropStandby()
         // The engine has this song, and gave up on it (C-6): it is asked for, now that it has a row.
-        if (awaited == song || unanswered) {
+        if (awaited == song || gaveUpOn == song || unanswered) {
             playWhenReady = false
             setPlaybackIntent(wanted)
             if (wanted) {
                 playbackState = Player.STATE_BUFFERING
                 pushQueue(positionMs = this.positionMs.toInt())
             } else loadFailed = true
+        }
+        // It is waited for as one chosen here: the headphones taken off, a call, are heard of only by who has the focus.
+        // Not over another app that is heard: the music may have been sent here paused, and nobody has said so yet (D-1).
+        if (playWhenReady && !enginePlays && (takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.anotherAppSounds) {
+            focus.requestFocus(takeBack = false)
         }
         invalidateState()
     }
@@ -3175,8 +3190,9 @@ class LibrespotPlayer(
         val onScreen = queue.items.getOrNull(queue.currentIndex)?.uri
         if (type == "unavailable" && uri.isNotEmpty() && uri != engineLoads && (sounding || uri != onScreen)) return
         when (type) {
-            "loading" -> engineLoads = uri
-            "playing", "paused", "stopped", "position" -> engineLoads = null
+            "loading" -> { engineLoads = uri; gaveUpOn = null }
+            "playing", "paused", "stopped", "position" -> { engineLoads = null; gaveUpOn = null }
+            "unavailable" -> if (eventPositionMs != NativeBridge.SONG_UNPLAYABLE) gaveUpOn = uri
         }
 
         // Nothing is coming out of the speaker any more, so the next load is a

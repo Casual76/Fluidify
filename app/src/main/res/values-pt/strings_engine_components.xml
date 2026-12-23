@@ -32,20 +32,20 @@
     <!-- Diagnostics -->
     <string name="component_diag_title">Dados de diagnóstico</string>
     <plurals name="component_diag_count">
-        <item quantity="one">%1$d relatório no celular</item>
-        <item quantity="many">%1$d relatórios no celular</item>
-        <item quantity="other">%1$d relatórios no celular</item>
+        <item quantity="one">%1$d relatório no dispositivo</item>
+        <item quantity="many">%1$d relatórios no dispositivo</item>
+        <item quantity="other">%1$d relatórios no dispositivo</item>
     </plurals>
     <string name="component_diag_what">O que o Fluidify registra</string>
-    <string name="component_diag_device">Neste celular</string>
+    <string name="component_diag_device">Neste dispositivo</string>
     <string name="component_diag_included">Nos relatórios</string>
     <string name="component_diag_crashes">Quando o app fecha sozinho ou trava e em que parte do código</string>
     <string name="component_diag_slow">Quais telas ficam lentas</string>
-    <string name="component_diag_versions">O modelo do celular e as versões do Android e do Fluidify</string>
+    <string name="component_diag_versions">O modelo do dispositivo e as versões do Android e do Fluidify</string>
     <string name="component_diag_excluded">Nunca incluídos</string>
     <string name="component_diag_private">O que você digita, fotos e arquivos, seu nome e sua conta, localização e endereço de rede</string>
     <string name="component_diag_clear">Excluir dados</string>
-    <string name="component_diag_confirm">Excluir os relatórios deste celular?</string>
+    <string name="component_diag_confirm">Excluir os relatórios deste dispositivo?</string>
     <string name="component_diag_crash">O app fechou sozinho</string>
     <string name="component_diag_anr">O app parou de responder</string>
     <string name="component_diag_memory">O Android fechou o app para liberar memória</string>
@@ -113,7 +113,7 @@
     <string name="component_data_saver">A Economia de dados está ativada</string>
     <string name="component_low_data">O modo de baixo consumo de dados está ativo</string>
     <string name="component_power_save">A Economia de bateria está ativada</string>
-    <string name="component_hot">O celular está quente</string>
+    <string name="component_hot">O dispositivo está quente</string>
 
     <!-- Problem report, including the preview -->
     <string name="component_report">Relatório de problema</string>
@@ -132,7 +132,7 @@
     <string name="component_report_by">Enviado por %1$s pelo %2$s</string>
     <string name="component_report_from">Enviado pelo %1$s</string>
     <string name="component_report_credit">Enviado por %1$s</string>
-    <string name="component_report_phone">Celular</string>
+    <string name="component_report_phone">Dispositivo</string>
     <string name="component_report_screen">Tela</string>
     <string name="component_report_appearance">Aparência</string>
     <string name="component_report_light">Claro · texto %1$d%%</string>
@@ -152,7 +152,7 @@
         <item quantity="many">- %1$s · %2$d eventos recentes</item>
         <item quantity="other">- %1$s · %2$d eventos recentes</item>
     </plurals>
-    <string name="component_report_privacy">O celular filtrou dados pessoais como e-mails, números de telefone, chaves e códigos antes de criar o relatório.</string>
+    <string name="component_report_privacy">O dispositivo filtrou dados pessoais como e-mails, números de telefone, chaves e códigos antes de criar o relatório.</string>
 
     <!-- Messages supplied by the R38 installer to the update sheet -->
     <string name="component_update_download_error">Não foi possível baixar a atualização.</string>

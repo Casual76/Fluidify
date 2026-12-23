@@ -2197,6 +2197,25 @@ class SoloistLostListPlayerTest {
     /** Librespot's own state, as Soloist repeats it when it isn't the device in use. */
     private fun echo(id: Int) = state("playing", track(id), 60_000, 1.0).dropLast(1) + ""","is_active":false}"""
 
+    /** D-6: whose names the songs queued by hand have on the device, and never which. */
+    @Test fun theLogTellsWhoNamedTheSongsAdded() {
+        for ((codes, kind) in listOf(FixtureSoloist.Codes.NEW to "other", FixtureSoloist.Codes.REUSED to "qN")) Rig(true).use { r ->
+            SoloistTestFeed(r.audio).use { feed ->
+                r.pcm = feed
+                r.device = FixtureSoloist(asSent = true, codes = codes)
+                r.playlist(0..5)
+                r.waitMs(6_000)
+                r.player.addMediaItems(items(7, 8))
+                r.deliver()
+                r.says(r.device!!.window())
+                r.waitMs(6_000)
+                val read = r.log.readLines().last { "queue read" in it }
+                assertTrue(read, "added=2 names=$kind:2 ws_names=$kind:2 old_names=0" in read)
+                assertFalse("a name is in the log", "device-" in read || Regex("\\bq\\d").containsMatchIn(read))
+            }
+        }
+    }
+
     /** Tomorrow's reading on the phone: each answer to `set_queue` leaves its own lines. */
     @Test fun theLogTellsWhatBecameOfTheQueue() {
         for (accepted in listOf(true, false)) Rig(true).use { r ->

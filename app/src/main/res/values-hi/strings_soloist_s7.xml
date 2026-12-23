@@ -4,7 +4,7 @@
 <resources>
     <string name="jam_title">Jam</string>
     <string name="jam_start">Jam शुरू करें</string>
-    <string name="jam_start_note">दोस्त Spotify से गाने जोड़ते हैं। संगीत इस फ़ोन पर बजता है।</string>
+    <string name="jam_start_note">दोस्त Spotify से गाने जोड़ते हैं। संगीत इस डिवाइस पर बजता है।</string>
     <string name="jam_join">Jam में जुड़ें</string>
     <string name="jam_join_note">Google के स्कैनर से QR कोड स्कैन करें।</string>
     <string name="jam_qr">Jam में जुड़ने का QR कोड</string>
@@ -26,8 +26,8 @@
     </plurals>
     <string name="soloist_guide_key_failed">कुंजी सेव नहीं हो सकी। फिर कोशिश करें।</string>
     <string name="soloist_dj_failed">DJ शुरू नहीं हुआ। फिर से कोशिश करें।</string>
-    <string name="jam_no_soloist">इस Jam के लिए इस फ़ोन पर Soloist चालू होना चाहिए।</string>
+    <string name="jam_no_soloist">Jam के लिए इस डिवाइस पर Soloist चालू होना चाहिए।</string>
     <string name="jam_scan_failed">Google का कोड स्कैनर नहीं खुला।</string>
     <string name="jam_scan_installing">Google Play कोड स्कैनर तैयार कर रहा है: थोड़ी देर में फिर कोशिश करें।</string>
-    <string name="soloist_guide_key_account_refused">कुंजी सेव नहीं हुई। Spotify में फिर से साइन इन करके कोशिश करें।</string>
+    <string name="soloist_guide_key_account_refused">कुंजी सेव नहीं हुई। Spotify में फिर से लॉग इन करके कोशिश करें।</string>
 </resources>

@@ -4,7 +4,7 @@
     <string name="playlist_edit_rename_unconfirmed">“%1$s” adını değiştirme işlemi onaylanmadı</string>
     <string name="playlist_edit_delete_unconfirmed">“%1$s” silme işlemi onaylanmadı</string>
     <string name="playlist_edit_remove_unconfirmed">“%1$s” kaldırma işlemi onaylanmadı</string>
-    <string name="playlist_edit_check_before_retry">Hizmet değişikliği onaylamadı. Yeniden denemeden önce kontrol etmek için kitaplığı yenileyin veya çalma listesini yeniden açın.</string>
-    <string name="playlist_edit_unavailable">Çalma listeleri şu anda düzenlenemiyor. Yeniden denemeden önce bağlantıyı ve oturum açılan hesabı kontrol edin.</string>
-    <string name="playlist_edit_selection_changed">Çalma listesi değişti veya hâlâ yükleniyor. Parçanın menüsünü yeniden açın ve ilgili kaydı tekrar seçin.</string>
+    <string name="playlist_edit_check_before_retry">Spotify onaylamadı. Tekrar denemeden önce kitaplığına bak.</string>
+    <string name="playlist_edit_unavailable">Çalma listeleri şu anda düzenlenemiyor. Yeniden denemeden önce bağlantıyı ve oturum açılan hesabı kontrol et.</string>
+    <string name="playlist_edit_selection_changed">Çalma listesi değişti. Şarkıyı yeniden seç.</string>
 </resources>

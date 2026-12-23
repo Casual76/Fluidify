@@ -24,6 +24,12 @@
     <string name="orologio_name_update">Mise à jour</string>
     <string name="orologio_name_queue">File d\'attente</string>
     <string name="orologio_name_add_to_playlist">Ajouter à une playlist</string>
+    <string name="rete_in_attesa">En attente du réseau</string>
+    <string name="rete_brano_riprovo">Le titre ne se charge pas, nouvel essai</string>
+    <string name="rete_non_tornata">Le réseau n’est pas revenu</string>
+    <string name="rete_brano_non_caricato">Le titre ne s’est pas chargé</string>
+    <string name="rete_brani_non_disponibili">Ces titres ne sont pas disponibles avec votre compte</string>
+    <string name="orologio_music_elsewhere">La musique est sur un autre appareil</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Confirmer</string>
     <string name="fluid_wear_cancel">Annuler</string>

@@ -1753,7 +1753,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * answer is a button people press twice.
      */
     /** FAILED is a link nobody can read; ERROR, a good one that did not get through (F-16). */
-    enum class AddFriend { IDLE, WORKING, DONE, FAILED, ERROR, UNSUPPORTED }
+    enum class AddFriend { IDLE, WORKING, DONE, FAILED, ERROR }
 
     private val _addFriend = MutableStateFlow(AddFriend.IDLE)
     val addFriendState: StateFlow<AddFriend> = _addFriend.asStateFlow()
@@ -4268,7 +4268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } ?: "none"))
         if (overview != null) return artistPageFrom(uri, overview, ticket)
 
-        if (!container.webApi.isReady) error(string(R.string.wf_i10_artist_requirement))
+        if (!container.webApi.isReady) error(string(R.string.wf_i10_artist_failed))
         return webApiArtistPage(uri, ticket)
     }
 

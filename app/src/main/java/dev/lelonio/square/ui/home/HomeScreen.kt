@@ -218,7 +218,6 @@ fun HomeScreen(
      */
     shelves: List<dev.lelonio.square.data.HomeShelf> = emptyList(),
     airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
-    onSetupWebApi: () -> Unit = onOpenSettings,
     /** Adds a track to the queue; the Wrapped's song pill uses it when told to (see below). */
     onEnqueueWrapped: (CatalogTrack, (Boolean) -> Unit) -> Unit = { _, complete -> complete(false) },
     onSaveWrappedFile: (dev.antigravity.fluidengine.ui.fluid.share.FluidShareItem) -> Boolean = { false },
@@ -798,11 +797,11 @@ fun HomeScreen(
                         },
                         // What would bring the rows, and the page that has some.
                         action = when {
-                            notice == I10HomeNotice.SETUP -> stringResource(R.string.wf_i10_setup)
+                            notice == I10HomeNotice.SETUP -> stringResource(R.string.log_in_with_spotify)
                             again -> stringResource(R.string.retry)
                             else -> null
                         },
-                        onAction = if (notice == I10HomeNotice.SETUP) onSetupWebApi else onRetry,
+                        onAction = if (notice == I10HomeNotice.SETUP) onLogIn else onRetry,
                         other = if (filter != Feed.ALL) stringResource(R.string.wf_i10_show_all) else null,
                         onOther = { filterName = Feed.ALL.name },
                     )

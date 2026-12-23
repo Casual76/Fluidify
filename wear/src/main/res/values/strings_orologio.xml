@@ -12,7 +12,7 @@
     <string name="orologio_no_volume">This device has no volume control</string>
     <string name="orologio_no_other_devices">No other devices</string>
     <string name="orologio_preparing">Getting ready</string>
-    <string name="orologio_drop_title">Delete from this watch?</string>
+    <string name="orologio_drop_title">Delete from watch?</string>
     <plurals name="orologio_drop_text">
         <item quantity="one">%1$d song already downloaded</item>
         <item quantity="other">%1$d songs already downloaded</item>
@@ -25,6 +25,13 @@
     <string name="orologio_name_update">Update</string>
     <string name="orologio_name_queue">Queue</string>
     <string name="orologio_name_add_to_playlist">Add to playlist</string>
+    <!-- The wait for a song, in the phone's own words (app/strings_rete.xml), and a Play that went nowhere. -->
+    <string name="rete_in_attesa">Waiting for the network</string>
+    <string name="rete_brano_riprovo">The song won’t load, trying again</string>
+    <string name="rete_non_tornata">The network didn’t come back</string>
+    <string name="rete_brano_non_caricato">The song didn’t load</string>
+    <string name="rete_brani_non_disponibili">These songs aren’t available with your account</string>
+    <string name="orologio_music_elsewhere">Music is playing on another device</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Confirm</string>
     <string name="fluid_wear_cancel">Cancel</string>

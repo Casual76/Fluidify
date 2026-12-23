@@ -23,6 +23,12 @@
     <string name="orologio_name_update">अपडेट</string>
     <string name="orologio_name_queue">कतार</string>
     <string name="orologio_name_add_to_playlist">प्लेलिस्ट में जोड़ें</string>
+    <string name="rete_in_attesa">नेटवर्क का इंतज़ार</string>
+    <string name="rete_brano_riprovo">गाना लोड नहीं हो रहा, फिर से कोशिश जारी है</string>
+    <string name="rete_non_tornata">नेटवर्क वापस नहीं आया</string>
+    <string name="rete_brano_non_caricato">गाना लोड नहीं हुआ</string>
+    <string name="rete_brani_non_disponibili">ये गाने आपके खाते में उपलब्ध नहीं हैं</string>
+    <string name="orologio_music_elsewhere">संगीत किसी और डिवाइस पर चल रहा है</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">पुष्टि करें</string>
     <string name="fluid_wear_cancel">रद्द करें</string>

@@ -175,8 +175,6 @@ internal fun AddFriendField(
                 R.string.add_friend_failed to FluidTone.Danger
             dev.lelonio.square.ui.MainViewModel.AddFriend.ERROR ->
                 R.string.add_friend_error to FluidTone.Danger
-            dev.lelonio.square.ui.MainViewModel.AddFriend.UNSUPPORTED ->
-                R.string.add_friend_unsupported to FluidTone.Info
             else -> null
         }
         if (status != null) {

@@ -41,7 +41,6 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         private set
     private var previous: List<SoloistEntity> = emptyList()
     private var upcoming: List<SoloistQueueEntry> = emptyList()
-    internal val upcomingRows get() = upcoming.size
 
     private var list: List<T>? = null
     private var listIndex = 0
@@ -143,6 +142,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     internal val shownInApp get() = listShown() && !smartShuffle
     // An occurrence carries its provenance through edits and handovers.
     internal var manual: (T) -> Boolean = { false }
+
+    /** A song queued by hand that Soloist is not known to have yet. */
+    internal var waiting: (T) -> Boolean = { false }
     internal fun userRows() = list.orEmpty().drop(listIndex + 1).filter(manual)
     private fun page() = list.orEmpty().filterNot(manual)
 
@@ -279,14 +281,18 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     internal fun rememberOrder() { if (sorted == null) sorted = page() }
     internal fun forgetOrder() { sorted = null }
 
-    /** The list in no order, from the song playing on, or as it was before. Null: there is no such order to go back to. */
-    internal fun shuffle(on: Boolean): Unit? {
+    /** The list in no order, from the song playing on, or as it was before. Null: there is no such order to go back to.
+     * [steps]: the songs already asked for and not there yet, which stay the next ones. Among the others, all those
+     * before them would count as heard. */
+    internal fun shuffle(on: Boolean, steps: Collection<String> = emptyList()): Unit? {
         val items = list?.takeIf { it.isNotEmpty() } ?: return Unit
         val now = items[listIndex]
         val users = userRows()
         if (on) {
             rememberOrder()
-            list = listOf(now) + users + page().filter { it !== now }.shuffled()
+            val rest = page().filter { it !== now }.shuffled()
+            val asked = steps.mapNotNull { uri -> rest.firstOrNull { uriOf(it) == uri } }
+            list = listOf(now) + users + asked + rest.filter { item -> asked.none { it === item } }
             listIndex = 0
             shuffledHere = true
             return Unit
@@ -326,10 +332,11 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     }
 
     /** Goes to row [at]. Songs queued by hand that have been played, up to row
-     * [played], leave the list. The others come next, also when it starts over. */
+     * [played], leave the list. The others come next, also when it starts over,
+     * and so do those Soloist went past before it was given them. */
     private fun go(at: Int, played: Int = maxOf(at, listIndex)) {
         val items = list ?: return
-        val users = items.filterIndexed { i, item -> i > played && i != at && manual(item) }
+        val users = items.filterIndexed { i, item -> i != at && manual(item) && (i > played || i > listIndex && waiting(item)) }
         val rows = items.filterIndexed { i, item -> i == at || !manual(item) }
         listIndex = at - items.take(at).count(manual)
         list = rows.take(listIndex + 1) + users + rows.drop(listIndex + 1)
@@ -418,6 +425,9 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
     internal fun window(): List<Pair<SoloistEntity, String?>> =
         (previous + listOfNotNull(current)).map { it to "queue".takeIf { _ -> it.uri in byHand } } +
         upcoming.mapNotNull { entry -> entry.item?.let { it to entry.source } }
+
+    /** The UID of row [index] of that window, for the songs still to come. */
+    internal fun rowUid(index: Int): String? = upcoming.getOrNull(index - previous.size - 1)?.uid
 
     // ------------------------------------------------------------ Soloist's word
 
@@ -521,6 +531,12 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         if (item.uri == current?.uri) {
             if (item.durationMs != null) current = item
             return
+        }
+        // Its queue follows in another word: until then the song that begins was there a second time, as the next one,
+        // and stayed so if Soloist ended in between. Nothing to do when that word has come first.
+        current?.takeIf { was -> upcoming.firstOrNull()?.item?.uri == item.uri && previous.lastOrNull()?.uri != was.uri }?.let {
+            previous = previous + it
+            upcoming = upcoming.drop(1)
         }
         current = item
         val items = list ?: return
@@ -658,7 +674,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         val target = index ?: here
         val at = positionMs.coerceAtLeast(0)
         if (pending != null) {
-            if (shown.app != null && target in shown.app.indices) listIndex = target
+            if (shown.app != null && target in shown.app.indices && target != listIndex) jump(target)
             pending = at
             return emptyList()
         }
@@ -668,7 +684,7 @@ class SoloistQueue<T>(private val uriOf: (T) -> String) {
         // listener wants music, else with the next play.
         if (shown.app != null && current == null) {
             if (target !in shown.app.indices) return emptyList()
-            listIndex = target
+            if (target != listIndex) jump(target)
             pending = at
             return if (requested) flush() else emptyList()
         }

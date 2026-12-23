@@ -87,6 +87,8 @@ class LocalControls(
     private val catalogue: suspend (List<String>) -> List<dev.lelonio.square.data.CatalogTrack> = Catalog::tracks,
     /** The queue of a player at rest: kept here before it is let go, put back by the next service. */
     private val memory: WatchQueueMemory = WatchQueueMemory(),
+    /** What is said of a song waited for; see [rest]. */
+    private val wait: WatchWait = WatchWait(),
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -101,6 +103,16 @@ class LocalControls(
     /** Spotify refused the song waiting to start (C18); see WearApp.onPlaybackRefused. */
     fun playbackRefused(accountWide: Boolean) {
         _errors.tryEmit(dev.pampa.fluidify.wear.playback.ActivePlayback.keyRefusal(accountWide))
+    }
+
+    /** The music stopped for want of a song this account may play; see WearApp.onNothingPlayable. */
+    fun nothingPlayable() {
+        _errors.tryEmit(ActivePlayback.NOTHING_PLAYABLE)
+    }
+
+    /** Play went nowhere; see WearApp.onMusicKeptElsewhere. */
+    fun musicKeptElsewhere() {
+        _errors.tryEmit(ActivePlayback.MUSIC_ELSEWHERE)
     }
 
     /** A song was waiting for the engine, and there is none to come; see WatchPlaybackService. */
@@ -276,6 +288,10 @@ class LocalControls(
             // looking the engine and the Wi-Fi were held for it until the battery ran out.
             if (SystemClock.elapsedRealtime() - silentSince < SILENCE_MS) return restLater()
             Log.i(TAG, "play was pressed and nothing has come: not waiting any longer")
+            // Said where the wait was said, or the button goes back to play with no word of why.
+            if (wait.words.value != null || current.playbackState == Player.STATE_BUFFERING) {
+                wait.giveUp(current.currentMediaItem?.mediaId)
+            }
             current.pause()
             publish(current)
         }
@@ -302,6 +318,7 @@ class LocalControls(
         tenure++
         placing.forEach { it.complete(false) }
         memory.forget()
+        wait.forget()
         releaseController()
         _nowPlaying.value = NowPlaying(null, LinkStatus.CONNECTED)
     }
@@ -754,8 +771,11 @@ class LocalControls(
         /** Paused this long, the watch lets its engine go; see [rest]. The service's own idle stop. */
         private const val IDLE_MS = WatchPlaybackService.IDLE_MS
 
-        /** Play pressed and nothing heard for this long: the watch goes to rest all the same. */
-        private const val SILENCE_MS = 10 * 60_000L
+        /**
+ * Play pressed and nothing heard for this long: the watch goes to rest all the same. A quarter of an hour, by Alessio's
+ * choice (22/12), as on the phone (its NetworkWait.LIMIT_MS).
+ */
+        private const val SILENCE_MS = 15 * 60_000L
 
         /** How much of the queue the queue screen is given, around the song playing. */
         private const val QUEUE_BEFORE = 3

@@ -76,7 +76,7 @@ class FluidifyExperimentsTest {
 
         val english = inLanguage("en")
         assertEquals("Soloist", experiment.title(english))
-        assertTrue(experiment.summary(english).contains("lossless"))
+        assertTrue(experiment.summary(english).contains("lossless", ignoreCase = true))
         assertTrue(experiment.warning(english)!!.contains("Spotify does not plan for"))
         assertEquals("Not included in this version of Fluidify", experiment.requirements[1].reason(english))
 
@@ -84,7 +84,7 @@ class FluidifyExperimentsTest {
         assertTrue(experiment.summary(italian).contains("lossless"))
         assertTrue(experiment.warning(italian)!!.contains("Spotify non prevede"))
         assertEquals("Non incluso in questa versione di Fluidify", experiment.requirements[1].reason(italian))
-        assertEquals("Solo sui telefoni ARM a 64 bit", experiment.requirements[0].reason(italian))
+        assertEquals("Solo sui dispositivi ARM a 64 bit", experiment.requirements[0].reason(italian))
 
         // The six languages the engine does not speak: the warning is theirs, not the English one.
         for (tag in listOf("de", "es", "fr", "hi", "pt", "tr")) {

@@ -10,10 +10,12 @@ import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.data.CatalogTrack
+import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.testing.NativeBridgeShadow
 import dev.pampa.fluidify.wear.testing.QuietFileObserverShadow
+import dev.pampa.fluidify.wear.ui.common.ErrorMessages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,7 +59,8 @@ class WatchPlaybackServiceTest {
             MediaController.Builder(context, service.get().onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(
                 app.packageName, 0, 0, 0, 0, true, android.os.Bundle.EMPTY, true))!!.token).buildAsync()
         },
-        memory = app.standalone.queueMemory)
+        memory = app.standalone.queueMemory,
+        wait = app.standalone.wait)
     private val errors = mutableListOf<String>()
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
@@ -169,6 +172,120 @@ class WatchPlaybackServiceTest {
         local.togglePlay()
         settle { shown?.isPlaying == true }
         assertEquals("c", song())
+    }
+
+    /** The button stays on pause over silence: a line says what is waited for, and then how the wait ended. */
+    @Test fun aSongThatDoesNotLoadIsSaidAndSoIsTheEndOfTheWait() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.silent = true
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { song() == "c" }
+        engine.onEvent("loading", "spotify:track:c", 0L)
+        engine.onEvent("unavailable", "spotify:track:c", 0L)
+        main.idleFor(Duration.ofSeconds(2))
+        val waiting = setOf(R.string.rete_in_attesa, R.string.rete_brano_riprovo)
+        settle { app.standalone.wait.words.value in waiting }
+        val ended = if (app.standalone.wait.words.value == R.string.rete_in_attesa) R.string.rete_non_tornata
+            else R.string.rete_brano_non_caricato
+        main.idleFor(Duration.ofMinutes(18))
+        settle { !local.isConnected }
+        goes(services.lastIndex)
+        settle()
+        assertEquals(ended, app.standalone.wait.words.value)
+        // A new service woken without Play, its queue put back: how the wait ended is still said.
+        val before = services.size
+        local.setShuffle(true)
+        settle { services.size > before }
+        settle()
+        assertEquals(ended, app.standalone.wait.words.value)
+        NativeBridgeShadow.silent = false
+        local.setPlaying(true)
+        settle { shown?.isPlaying == true }
+        assertEquals(null, app.standalone.wait.words.value)
+    }
+
+    /** Spotify's own choice after the last song is none of the queue: waited for, it is said the same way. */
+    @Test fun aSongOutsideTheQueueThatDoesNotLoadIsSaidToo() {
+        playTheList(at = "b")
+        val engine = NativeBridgeShadow.events!!
+        NativeBridgeShadow.silent = true
+        engine.onEvent("loading", "spotify:track:x", 0L)
+        engine.onEvent("unavailable", "spotify:track:x", 0L)
+        main.idleFor(Duration.ofSeconds(2))
+        settle { app.standalone.wait.words.value in setOf(R.string.rete_in_attesa, R.string.rete_brano_riprovo) }
+    }
+
+    private fun noNetwork() {
+        shadowOf(app.getSystemService(android.net.ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+    }
+
+    /** A song of the watch's own store, whole on the disk. */
+    private fun keptOnTheWatch(uri: String) {
+        val authority = app.downloads.authority
+        assertTrue(authority.confirm("synthetic", authority.startTicket()))
+        val access = authority.capture()!!
+        app.downloads.keep(access, uri, "Tenuto")
+        val files = app.downloads.store.forAccount(access)
+        files.setTracks(uri, listOf(uri))
+        files.partFile(uri)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        assertTrue(files.adopt(uri, """{"uri":"$uri","format":"OGG_VORBIS_160","name":"Tenuto","artists":[]}"""))
+        app.downloads.changed(schedule = false)
+    }
+
+    /** «In attesa della rete» is for a silence: a song a moment late asks for nothing. */
+    @Test fun theNetworkIsNamedOnlyAfterACoupleOfSecondsOfSilence() {
+        noNetwork()
+        playTheList(at = "b")
+        assertEquals(Route.NONE, app.standalone.network.route.value)
+        NativeBridgeShadow.silent = true
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { song() == "c" }
+        NativeBridgeShadow.events!!.onEvent("loading", "spotify:track:c", 0L)
+        main.idle()
+        main.idleFor(Duration.ofSeconds(3))
+        assertEquals(R.string.rete_in_attesa, app.standalone.wait.words.value)
+        // The next one is not named at once: it has its own two seconds only once it has been heard.
+        NativeBridgeShadow.silent = false
+        NativeBridgeShadow.events!!.onEvent("playing", "spotify:track:c", 0L)
+        settle { app.standalone.wait.words.value == null }
+        NativeBridgeShadow.silent = true
+        local.playContext("spotify:playlist:p", "spotify:track:d", label = "Lista")
+        settle { song() == "d" }
+        NativeBridgeShadow.events!!.onEvent("loading", "spotify:track:d", 0L)
+        main.idle()
+        assertEquals(null, app.standalone.wait.words.value)
+    }
+
+    /** A song that is on the watch is not waiting for the network, however long it takes to open. */
+    @Test fun aSongOnTheWatchIsNeverSaidToWaitForTheNetwork() {
+        val kept = "spotify:track:0000000000000000000009"
+        noNetwork()
+        playTheList(at = "b")
+        keptOnTheWatch(kept)
+        NativeBridgeShadow.silent = true
+        local.playContext(kept, kept, label = "Tenuto")
+        settle { song() == kept.substringAfterLast(':') }
+        NativeBridgeShadow.events!!.onEvent("loading", kept, 0L)
+        main.idle()
+        main.idleFor(Duration.ofSeconds(5))
+        assertEquals(Route.NONE, app.standalone.network.route.value)
+        assertEquals(null, app.standalone.wait.words.value)
+        // Should the copy not open, it is the song that does not load, and not the network that is missing.
+        NativeBridgeShadow.events!!.onEvent("unavailable", kept, 0L)
+        settle { app.standalone.wait.words.value != null }
+        assertEquals(R.string.rete_brano_riprovo, app.standalone.wait.words.value)
+    }
+
+    /** What the player has no words for on the watch: the app says it as its other failures. */
+    @Test fun theSongsNotToBeHadAndThePlayLeftToAnotherDeviceAreSaid() {
+        app.local
+        app.onNothingPlayable()
+        app.onMusicKeptElsewhere()
+        settle { errors.size == 2 }
+        assertEquals(listOf(ActivePlayback.NOTHING_PLAYABLE, ActivePlayback.MUSIC_ELSEWHERE), errors)
+        assertEquals(R.string.rete_brani_non_disponibili, ErrorMessages.textFor(ActivePlayback.NOTHING_PLAYABLE))
+        assertEquals(R.string.orologio_music_elsewhere, ErrorMessages.textFor(ActivePlayback.MUSIC_ELSEWHERE))
     }
 
     /** A song sent from another device, its list read before it loads: nothing sounds, and a pause of it is one (E-1). */

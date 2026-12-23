@@ -15,6 +15,16 @@
 I file sono in `app/src/main/java/dev/lelonio/square/ui/`. **Per lo sfondo la regola del 4,5 non vale, ed è voluto:** la
 pagina più scura sotto le parole Alessio l'ha vista e rimandata indietro. Non «correggerla».
 
+## Ancora da scegliere: le pagine
+
+Due cose di gusto del ramo `t3/fluidify-pagine-23-12`. Adesso il codice è come A; il consiglio è A in tutti e due i casi.
+Il perché è in [`PAGINE-23-12.md`](../../../correzioni/PAGINE-23-12.md).
+
+| Immagine | A | B |
+|---|---|---|
+| `pagine-filtri.png` | I filtri si scorrono di lato | Quelli che non ci stanno finiscono in un tasto «Altro» |
+| `pagine-uscite.png` | Uscite con copertina chiara: velo scuro e parole bianche, come le altre | Velo bianco e parole nere |
+
 ## Com'è venuta
 
 Immagini disegnate dal codice del ramo, non da un telefono. Copertine e titoli sono inventati.
