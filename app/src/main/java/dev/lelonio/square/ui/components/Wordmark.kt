@@ -256,5 +256,3 @@ fun AppIcon(size: Dp, modifier: Modifier = Modifier) {
             .clip(ContinuousCornerShape(size * 0.26f)),
     )
 }
-
-/** One letter: its grid width plus the polylines that draw it. */

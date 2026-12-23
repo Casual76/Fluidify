@@ -636,18 +636,6 @@ fun inkOn(background: Color): Color =
     if (background.luminance() > 0.42f) LightInk else DarkInk
 
 /**
- * The wash behind a sheet, and the one wash in the app that does *not* turn over.
- *
- * [pageWash] exists to carry ink over a picture, so it follows the side. This one exists to push a
- * page away — to say "what you were reading is behind this now" — and pushing away is darkening on
- * both sides. A light page washed lighter does not recede, it merely goes flat.
- *
- * Written out by hand at four call sites, all agreeing, which is three opportunities for the next
- * person to notice the inconsistency and "fix" it. The decision belongs somewhere it can be read.
- */
-fun sheetScrim(alpha: Float): Color = Color.Black.copy(alpha = alpha)
-
-/**
  * A page that paints its own ground, and therefore has to say so.
  *
  * A record's header is the case: a cover is full-bleed and unveiled behind it, so the side that

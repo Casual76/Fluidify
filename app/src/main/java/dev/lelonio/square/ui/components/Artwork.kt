@@ -184,29 +184,10 @@ private fun Mosaic(urls: List<String>, decodeSize: Dp) {
 }
 
 @Composable
-private fun MosaicCell(url: String, decodeSize: Dp, modifier: Modifier) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val request = remember(url, decodeSize) {
-        ImageRequest.Builder(context)
-            .data(url)
-            .scale(Scale.FILL)
-            .apply {
-                if (decodeSize > 0.dp) {
-                    val px = with(density) { decodeSize.toPx() }.roundToInt()
-                    size(px, px)
-                }
-            }
-            .crossfade(false)
-            .build()
-    }
-    AsyncImage(
-        model = request,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.fillMaxSize(),
-    )
-}
+private fun MosaicCell(url: String, decodeSize: Dp, modifier: Modifier) =
+    // A cover like any other: from the phone when it is there, and drawn until it has arrived. On its own request the
+    // four of them were holes without a connection, though the songs had been downloaded with their covers (G1-31).
+    Artwork(url = url, title = url, modifier = modifier.fillMaxSize(), corner = 0.dp, decodeSize = decodeSize)
 
 /**
  * The tile for the phone's own music.
@@ -227,9 +208,7 @@ private fun LocalFilesCover() {
         Icon(
             PhosphorIcons.Regular.FolderSimple,
             contentDescription = null,
-            // The app's accent rather than a colour of its own: the tile is the
-            // one cover the app draws for itself, so it wears the app's colour.
-            tint = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            tint = tileInk(),
             modifier = Modifier.fillMaxSize(0.44f),
         )
     }
@@ -258,10 +237,21 @@ private fun DownloadsCover() {
         Icon(
             PhosphorIcons.Fill.ArrowCircleDown,
             contentDescription = null,
-            tint = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            tint = tileInk(),
             modifier = Modifier.fillMaxSize(0.44f),
         )
     }
+}
+
+/**
+ * The app's accent rather than a colour of its own: these two are the covers the app draws for itself, so they wear the
+ * app's colour. As it reads on their ground, which is dark on both sides: by day the accent is a deep one, made for
+ * paper, and here it was a purple sign on a purple tile (G1-15).
+ */
+@Composable
+private fun tileInk(): Color {
+    val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    return remember(accent) { dev.lelonio.square.ui.theme.readableColor(accent, listOf(LocalFilesTile)) }
 }
 
 @Composable

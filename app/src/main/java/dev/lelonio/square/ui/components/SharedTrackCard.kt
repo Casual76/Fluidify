@@ -58,9 +58,8 @@ import androidx.compose.ui.res.stringResource
  * things anybody does with a song someone sent them — hear it, or keep it — are
  * the only buttons.
  *
- * Drawn at app level like the track menu (`RootTrackMenu` in `RootMenus.kt`, the
- * engine's popover), and for the same reason: it belongs over the tab bar and the
- * now-playing bar, not inside a screen.
+ * Drawn at app level, by `RootSharedTrack` in `RootMenus.kt`: it belongs over the tab
+ * bar and the now-playing bar, not inside a screen.
  */
 @Composable
 fun SharedTrackCard(
@@ -109,7 +108,9 @@ fun SharedTrackCard(
                     Text(
                         stringResource(R.string.shared_song),
                         style = MaterialTheme.typography.labelSmall,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.55f),
+                        // The theme's quiet ink, here and under the artist: a paler one of this card's own was at 2.9:1
+                        // on paper (G1-35).
+                        color = dev.lelonio.square.ui.theme.InkDim,
                         letterSpacing = 1.6.sp,
                         modifier = Modifier.padding(bottom = 18.dp),
                     )
@@ -138,7 +139,7 @@ fun SharedTrackCard(
                     Text(
                         track?.artist.orEmpty(),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.72f),
+                        color = dev.lelonio.square.ui.theme.InkDim,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -150,7 +151,7 @@ fun SharedTrackCard(
                         Text(
                             album,
                             style = MaterialTheme.typography.bodySmall,
-                            color = dev.lelonio.square.ui.theme.Ink.copy(alpha = 0.45f),
+                            color = dev.lelonio.square.ui.theme.InkDim,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
