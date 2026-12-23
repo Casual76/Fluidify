@@ -52,6 +52,12 @@ Da [REV-OROLOGIO-3](REV-OROLOGIO-3.md), nessuno blocca: 1 playlist scaricata sce
 
 Pubblicata il 23/12 alle 6:56 col sì di Alessio: tag `v4.0.0-r39.2`, commit `7ee7333c4206df60e6287db381861d1d156572a9`. Nessuna firma tolta. Da guardare nell'app: barra in alto al cambio di zona (M-201), menu che non si chiude quando esce un tasto (M-211), `FluidPillAction` al 200% (P-140): se nell'app ci sono rimedi per questi tre, si tolgono. Si aggancia dopo l'unione dei testi e degli ultimi tre lavori, insieme alla serie completa. Guida: come per la R39.1.
 
+**E-155 (23/12 sera):** l'engine ha corretto il titolo grande che sparisce aprendo la barra laterale; forse esce come R39.3. Se c'è già al momento dell'aggancio si prende quella, altrimenti R39.2 senza aspettare.
+
+## Richieste all'engine, secondo gruppo (mandate il 23/12 alle 23:3x come FY-98…FY-102)
+
+Cerchi non tondi a certe densità (FY-98, difetto); contrasto di filtro scelto, crocetta della ricerca e pallini spenti (FY-99); posto per un marchio nella barra in alto (FY-100); pagine Diagnostica, aggiornamenti e licenze con lo stile dell'app (FY-101); piccole, fra cui `held` pubblico (FY-102). Quando si aggancia una versione che le contiene, togliere i rimedi nell'app: `Round`, `ExpandingGroup`, `fluidStatusBarFade` copiata, foglio di Soloist tenuto fermo a mano.
+
 ## Richieste all'engine (mandate il 23/12, in lista come FY-93…FY-97)
 
 - Orologio: margine in fondo a `FluidWearList` e 48 dp minimi in `FluidWearListRow` toccabile (G3b-01, 02, 13); sillabazione nei titoli delle righe (G3b-12); icona di `FluidWearToggleRow` a 24 invece di 40; nomi per TalkBack della pressione lunga in `FluidGlassDisc`; `enabled` in `FluidWearPill`; parole di dialoghi e «tira per aggiornare» in tutte le lingue.
