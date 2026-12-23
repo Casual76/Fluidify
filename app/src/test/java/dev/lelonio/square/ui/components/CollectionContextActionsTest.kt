@@ -38,6 +38,12 @@ class CollectionContextActionsTest {
         }
     }
 
+    /** D-11: deleted with its page open it went on being offered «Rename» and «Delete», beside «Add to library». */
+    @Test fun aPlaylistDeletedWithItsPageOpenIsOnlyOfferedBack() {
+        val library = CollectionStanding(saved = false, mine = false, writable = true)
+        assertEquals(listOf(R.string.add_to_library) + links, ids(PLAYLIST, library.onPage(saved = false, mine = true)))
+    }
+
     @Test fun somebodyElsesPlaylistIsTakenOutOfTheLibraryAndNotDeleted() {
         val offered = ids(PLAYLIST, CollectionStanding(saved = true, mine = false, writable = true))
         assertEquals(listOf(R.string.remove_from_library) + links + R.string.pin, offered)

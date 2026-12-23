@@ -40,4 +40,27 @@ class DownloadWordsTest {
             assertEquals("the channel follows, even when it was already there", there.getString(R.string.downloads), channel())
         }
     }
+
+    /** D-9: «Add all», told where it stopped, and the shelf of the downloaded songs, which has no name but the app's. */
+    @Test fun belowAndroid13WhatTheAppSaysOfItsOwnListsIsInItsLanguageToo() {
+        val store = kotlinx.coroutines.runBlocking {
+            dev.lelonio.square.data.DownloadStore(app, dev.lelonio.square.data.testAccountAuthority()).also {
+                it.load()
+                it.addSingle(it.captureAccess()!!, dev.lelonio.square.data.CatalogTrack("spotify:track:a", "A", "Artist"))
+            }
+        }
+        for (tag in listOf("de", "it", "fr")) {
+            app.language.set(tag)
+            val there = app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration)
+                .apply { setLocale(Locale.forLanguageTag(tag)) })
+            assertEquals(there.getString(R.string.downloaded_tracks),
+                store.labelOf(dev.lelonio.square.data.DownloadStore.SINGLES)?.name)
+            // Nobody is signed in here: the first songs do not go, and it is said.
+            app.collectionBatch.start(dev.lelonio.square.data.CatalogPlaylist("spotify:playlist:p", "P"), listOf("spotify:track:a"), "session")
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(there.getString(R.string.batch_partial, 0, 1, "P") + "\n" + there.getString(R.string.add_failed, "P"),
+                app.collectionBatch.state.value?.error)
+            app.collectionBatch.dismiss()
+        }
+    }
 }

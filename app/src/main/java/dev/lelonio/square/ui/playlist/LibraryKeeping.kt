@@ -30,7 +30,11 @@ internal class LibraryKeeping(
     private val playlists: PlaylistEdits,
     private val albums: KeptItems<CatalogPlaylist>,
     private val artists: KeptItems<SearchItem>,
-    private val page: () -> MutableStateFlow<MainViewModel.PlaylistState>,
+    /**
+     * The pages of a playlist, an album or an artist, the ones under another page too: kept from the artist's page,
+     * an album was still offered «Add» on its own page on the way back (D-7).
+     */
+    private val pages: (uri: String) -> List<MutableStateFlow<MainViewModel.PlaylistState>>,
     /** Asks Spotify, and fails when it refuses. */
     private val write: suspend (access: AccountLocalDataCoordinator.Access, uri: String, keep: Boolean) -> Unit,
     /** The rootlist's own row for a playlist; null when it cannot be had. */
@@ -95,7 +99,7 @@ internal class LibraryKeeping(
         access: AccountLocalDataCoordinator.Access,
         uri: String,
         change: (MainViewModel.PlaylistState) -> MainViewModel.PlaylistState,
-    ) = accounts.use(access) { page().update { if (it.uri == uri) change(it) else it } }
+    ) = accounts.use(access) { pages(uri).forEach { page -> page.update { if (it.uri == uri) change(it) else it } } }
 
     /** On its own: the change is done, and whoever asked for it is not kept waiting for a detail. */
     private fun details(access: AccountLocalDataCoordinator.Access, uri: String) = scope.launch {

@@ -41,6 +41,27 @@ class AirPodsFocusAndPinnedSinkTest {
         local.airPodsOutput.reset()
         assertTrue(local.airPodsOutput.read().devices.isEmpty())
     }
+    /** F-4: a controller can still ask an ExoPlayer for another speed, and nothing in the app could put it back. */
+    @Test fun filesAndVideoPlayAsTheyWereRecordedWhateverSpeedIsAsked() {
+        val slow = androidx.media3.common.PlaybackParameters(0.5f, 2f)
+        assertEquals(androidx.media3.common.PlaybackParameters.DEFAULT, AppAudioProcessorChain().applyPlaybackParameters(slow))
+        val host = object : PlaybackHost {
+            override val context: Context = RuntimeEnvironment.getApplication()
+            override val looper = Looper.getMainLooper()
+        }
+        // The sink both of them get, with a buffer in it: that is when it takes the speed it was asked for.
+        val build = LocalPlayerFactory.AirPodsRenderersFactory::class.java.getDeclaredMethod("buildAudioSink",
+            Context::class.java, Boolean::class.java, Boolean::class.java).apply { isAccessible = true }
+        for (hardware in listOf(false, true)) {
+            val sink = build.invoke(LocalPlayerFactory.renderers(host), host.context, false, hardware) as androidx.media3.exoplayer.audio.AudioSink
+            sink.configure(androidx.media3.common.Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.AUDIO_RAW)
+                .setPcmEncoding(androidx.media3.common.C.ENCODING_PCM_16BIT).setChannelCount(2).setSampleRate(44_100).build(), 0, null)
+            sink.playbackParameters = slow
+            sink.handleBuffer(java.nio.ByteBuffer.allocateDirect(4_096).order(java.nio.ByteOrder.nativeOrder()), 0, 1)
+            assertEquals("hardware=$hardware", androidx.media3.common.PlaybackParameters.DEFAULT, sink.playbackParameters)
+            sink.reset()
+        }
+    }
     @Test fun actualLocalAndVideoFactoryBindExistingPlayerAndRouteReadsDoNotResetDecoder() {
         val host = object : PlaybackHost {
             override val context: Context = RuntimeEnvironment.getApplication()

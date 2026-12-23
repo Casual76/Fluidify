@@ -42,11 +42,12 @@ class LibraryKeepingTest {
         val page = MutableStateFlow(MainViewModel.PlaylistState())
         val albums = KeptItems<CatalogPlaylist>({ it.uri })
         val artists = KeptItems<SearchItem>({ it.uri }, ordered = { rows -> rows.sortedBy { it.title } })
+        val entries = dev.lelonio.square.ui.navigation.PlaylistEntries()
         val writes = mutableListOf<Write>()
         var rootlist = emptyList<CatalogPlaylist>()
         val edits = PlaylistEdits(scope, account.accounts, library, page, { error("Not used") },
             invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
-        val keeping = LibraryKeeping(scope, account.accounts, edits, albums, artists, { page },
+        val keeping = LibraryKeeping(scope, account.accounts, edits, albums, artists, { listOf(page) + entries.showing(it) },
             write = { _, uri, keep -> Write(uri, keep).also { writes += it }.answer.await() },
             rowOf = { uri -> rootlist.firstOrNull { it.uri == uri } })
         val states = mutableListOf<MainViewModel.UiState>()
@@ -104,6 +105,42 @@ class LibraryKeepingTest {
         // One begun afterwards is believed: it can have been let go from another device.
         h.edits.publishLibraryRead(MainViewModel.UiState.Ready("Account", listOf(a, c)), h.edits.readVersion())
         assertEquals(listOf(a.uri, c.uri), h.rows())
+    }
+
+    /** D-5: two let go, two «Undo»: whatever the order, every row is where it was, here and in the lists of the key. */
+    @Test fun severalLetGoComeBackEachInItsPlace() = runTest {
+        val all = listOf(a, b, c)
+        val records = listOf(album, other, CatalogPlaylist("spotify:album:three", "Three"))
+        for (gone in listOf(listOf(0, 1), listOf(1, 0), listOf(1, 2), listOf(2, 1), listOf(0, 1, 2), listOf(2, 0, 1)))
+            for (back in listOf(gone, gone.reversed())) {
+                val h = harness()
+                h.albums.publish(records, h.albums.readVersion())
+                suspend fun set(item: CatalogPlaylist, keep: Boolean) {
+                    val asked = async { h.keeping.changeOf(item)(keep) }
+                    runCurrent()
+                    h.writes.last().taken()
+                    assertTrue(asked.await())
+                }
+                for (row in gone) { set(all[row], false); set(records[row], false) }
+                for (row in back) { set(all[row], true); set(records[row], true) }
+                assertEquals("$gone then $back", all.map { it.uri }, h.rows())
+                assertEquals("$gone then $back", records, h.albums.items.value)
+            }
+    }
+
+    /** D-7: an album's page, the artist's over it, and the album kept from there: the page under it hears of it. */
+    @Test fun aPageUnderAnotherKnowsWhatWasKeptFromTheOneOver() = runTest {
+        val h = harness()
+        val under = h.entries.entry("under", album)
+        h.entries.select(under)
+        under.state.value = under.state.value.copy(loading = false, saved = false)
+        h.entries.select(h.entries.entry("over", CatalogPlaylist("spotify:artist:x", "X")))
+        val asked = async { h.keeping.changeOf(album)(true) }
+        runCurrent()
+        h.writes.last().taken()
+        assertTrue(asked.await())
+        assertEquals(true, under.state.value.saved)
+        assertEquals("the page over it is another's", h.entries.activeState.value.copy(saved = null), h.entries.activeState.value)
     }
 
     @Test fun anUndoNeverOvertakesTheRemovalItUndoes() = runTest {

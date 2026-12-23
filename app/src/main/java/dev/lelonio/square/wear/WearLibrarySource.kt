@@ -26,6 +26,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Some of the saved albums or followed artists came, and not all: neither the list nor a reason to ask for a key. */
+internal class LibraryCut : java.io.IOException("the library stopped half way")
+
+private fun halfRead(): Unit = throw LibraryCut()
+
 /**
  * The phone's library, read the way the phone's own screens read it, without a screen.
  *
@@ -39,8 +44,8 @@ class WearLibrarySource internal constructor(
     private val accounts: dev.lelonio.square.data.AccountLocalDataCoordinator,
     private val downloadStore: () -> dev.lelonio.square.data.DownloadStore = { app.downloads },
     private val engineUp: suspend () -> Boolean = { app.wearBridge.engineReady(ENGINE_WAIT_MS) },
-    private val albumsOf: suspend () -> List<CatalogPlaylist>? = { app.gateway.savedAlbums(SECTION_ROWS) },
-    private val artistsOf: suspend () -> List<dev.lelonio.square.data.SearchItem>? = { app.gateway.followedArtists(SECTION_ROWS) },
+    private val albumsOf: suspend () -> List<CatalogPlaylist>? = { app.gateway.savedAlbums(SECTION_ROWS, ::halfRead) },
+    private val artistsOf: suspend () -> List<dev.lelonio.square.data.SearchItem>? = { app.gateway.followedArtists(SECTION_ROWS, ::halfRead) },
     private val tracksOf: suspend (uri: String) -> List<CatalogTrack> = { app.spotifyBackend.tracksOf(it) },
 ) {
     constructor(app: SquareApplication) : this(app, app.accountLocalData)
@@ -257,8 +262,8 @@ class WearLibrarySource internal constructor(
      * The saved albums or the followed artists: the account's own session first, as the phone's Library reads
      * them, and the listener's own key only when that will not answer (CA-7).
      *
-     * With the engine still down and no key this fails instead of naming a reason: the watch keeps the list it
-     * has, and connecting a key is not what is missing.
+     * With the engine still down, or a page lost half way ([LibraryCut], C-4), and no key, this fails instead of
+     * naming a reason: the watch keeps the list it has, and connecting a key is not what is missing.
      */
     private suspend fun <T> kept(
         access: Access,
@@ -267,10 +272,13 @@ class WearLibrarySource internal constructor(
         item: (T) -> LibraryItem,
     ): LibraryPage {
         val up = engineReady(access)
-        val rows = (if (up) own() else null) ?: if (app.webApi.isReady) web() else null
+        var half: LibraryCut? = null
+        val mine = if (up) try { own() } catch (cut: LibraryCut) { half = cut; null } else null
+        val rows = mine ?: if (app.webApi.isReady) web() else null
         accounts.requireOnline(access)
         if (rows == null) {
             check(up) { "engine not ready" }
+            half?.let { throw it }
             return LibraryPage(emptyList(), unavailableReason = app.getString(R.string.connect_app_in_settings))
         }
         return LibraryPage(listOf(LibraryShelf("", rows.map(item))))

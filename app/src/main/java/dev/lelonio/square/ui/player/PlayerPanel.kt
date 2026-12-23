@@ -476,9 +476,7 @@ internal val LocalQueueOffline = androidx.compose.runtime.compositionLocalOf { f
 
 /** The menu of a song of the queue. Told by the app, where every list's is made (F-9); none until it is. */
 internal val LocalQueueActions =
-    androidx.compose.runtime.compositionLocalOf<(QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>> {
-        { emptyList() }
-    }
+    androidx.compose.runtime.compositionLocalOf<((QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)?> { null }
 
 @Composable
 internal fun QueueList(
@@ -504,8 +502,8 @@ internal fun QueueList(
     takesEdits: Boolean = dev.lelonio.square.playback.queueTakesEdits(),
     /** The room at the sides, for a list standing in a pane with no margins of its own. */
     inset: androidx.compose.ui.unit.Dp = 0.dp,
-    /** The menu of a song, on the long press of its row. */
-    actions: (QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = LocalQueueActions.current,
+    /** The menu of a song, on the long press of its row: asked for when it opens. */
+    actions: ((QueueEntry) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)? = LocalQueueActions.current,
 ) {
     if (queue.isEmpty()) {
         EmptyPanel(stringResource(R.string.queue_empty))
@@ -635,7 +633,7 @@ internal fun QueueList(
                     onPlay = { onPlay(entry.index) },
                     onRemove = { onRemove(entry.index) },
                     takesEdits = takesEdits,
-                    actions = actions(entry),
+                    actions = actions?.let { menu -> { menu(entry) } },
                     handle = {
                         QueueHandle(
                             if (takesEdits) Modifier.fluidReorderHandle(reorder, key, strings = words)
@@ -672,7 +670,7 @@ internal fun QueueRow(
     onRemove: (() -> Unit)? = null,
     /** False while neither that nor a move can be asked for: both look it, and say why. */
     takesEdits: Boolean = true,
-    actions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = emptyList(),
+    actions: (() -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)? = null,
     /** The grip at the end, with whatever the list has hung on it. */
     handle: @Composable () -> Unit = { QueueHandle(takesEdits = takesEdits) },
 ) {

@@ -105,7 +105,7 @@ internal class DisplayedPlaybackQueue(
         owner.currentMediaItemIndex == currentIndex
 
     /**
-     * The song of a row, with the album and the artists the queue knows it by. Read when a row's menu is made and
+     * The song of a row, with the album and the artists the queue knows it by. Read when a row's menu opens and
      * not for every row: a queue can be hundreds of songs. A row the queue has moved on from is what it says it is.
      */
     fun song(entry: QueueEntry): dev.lelonio.square.data.CatalogTrack {
@@ -127,13 +127,36 @@ internal class DisplayedPlaybackQueue(
         if (videoOwner != null) videoOwner.select(this, index) else owner?.seekTo(index, 0L)
     }
 
+    /**
+     * «Play» of a row's menu: goes to it, and the music starts, where a tap on the row of a paused queue leaves it
+     * paused (D-2).
+     *
+     * The queue may have gone on with the menu open, or its rows moved: the song is looked for where it is now, and
+     * false is said when it is not there any more, or when nobody can tell which of its copies was meant (C-5).
+     */
+    fun play(entry: QueueEntry): Boolean {
+        if (isCurrent()) {
+            if (entries.none { it.index == entry.index }) return false
+            select(entry.index)
+            // Behind a video the choice starts the music by itself.
+            if (videoOwner == null) owner?.play()
+            return true
+        }
+        val now = owner?.takeIf { videoOwner == null && currentEpoch() == epoch && currentVideoOwner() == null } ?: return false
+        val places = (0 until now.mediaItemCount).filter { now.getMediaItemAt(it).mediaId == entry.uri }
+        now.seekTo(entry.index.takeIf { it in places } ?: places.singleOrNull() ?: return false, 0L)
+        now.play()
+        return true
+    }
+
     /** Takes a row out and hands back the way to put it where it was (F-15); null when nothing was taken out. */
     fun remove(index: Int): RemovedQueueItem? {
         val from = owner ?: return null
         if (!isCurrent() || entries.none { it.index == index && !it.isCurrent } || videoOwner == null && refusesEdits()) return null
         val item = from.getMediaItemAt(index)
         fun idAt(at: Int) = if (at in 0 until from.mediaItemCount) from.getMediaItemAt(at).mediaId else null
-        val row = QueueRow(item, index, before = idAt(index - 1), after = idAt(index + 1), epoch = epoch)
+        val row = QueueRow(item, index, before = idAt(index - 1), after = idAt(index + 1), epoch = epoch,
+            copies = (0 until from.mediaItemCount).count { idAt(it) == item.mediaId })
         from.removeMediaItem(index)
         videoOwner?.changed?.invoke()
         return RemovedQueueItem(item.mediaMetadata.title?.toString().orEmpty()) {

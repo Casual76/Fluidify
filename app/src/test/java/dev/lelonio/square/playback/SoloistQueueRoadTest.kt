@@ -80,6 +80,8 @@ class SoloistQueueRoadTest {
         val sent = mutableListOf<String>()
         /** The channel stops taking messages after this many. */
         var takes = Int.MAX_VALUE
+        /** Spotify, by which a song is taken out of a playlist's queue, cannot be reached. */
+        var refusesEdits = false
         val engine: SoloistEngine
         val player: SoloistPlayer
         private val session: MediaLibrarySession
@@ -136,7 +138,7 @@ class SoloistQueueRoadTest {
                 override fun replaceQueue(device: String, body: String) =
                     (this@Rig.device?.replace(device, body) == true).also { if (it) inbox += this@Rig.device!!.window() }
                 override fun edit(op: String, uid: String, before: String?) =
-                    (device?.edit(op, uid, before) == true).also { if (it) inbox += device!!.window() }
+                    (!refusesEdits && device?.edit(op, uid, before) == true).also { if (it) inbox += device!!.window() }
             }, io = scope)
             val context = RuntimeEnvironment.getApplication()
             val fixture = AccountLocalDataFixture().also { runBlocking { it.connect() } }
@@ -162,6 +164,30 @@ class SoloistQueueRoadTest {
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (!future.isDone && System.nanoTime() < until) settle()
             return future.get(1, TimeUnit.SECONDS)
+        }
+
+        /** Time goes by for Android, for the app and for Soloist. */
+        fun time(ms: Long) = repeat((ms / 100).toInt()) {
+            shadowOf(looper).idleFor(java.time.Duration.ofMillis(100))
+            scope.advanceTimeBy(100)
+            scope.runCurrent()
+            if (!engine.status.value.reconnecting) device?.tick(100)?.let { inbox += it }
+            settle()
+        }
+        /** The touch has reached the session, and nothing has gone to Soloist yet. */
+        fun tapped() = shadowOf(looper).idle()
+
+        /** A playlist Soloist plays as such, and keeps in its own order. */
+        fun playlist() {
+            val extras = Bundle().apply {
+                putString(SoloistPlayer.APP_CONTEXT_EXTRA, "spotify:playlist:p")
+                putBoolean(SoloistPlayer.APP_CONTEXT_ORDERED_EXTRA, true)
+            }
+            controller.setMediaItems((0..5).map { song("$it", extras) }, 0, 0)
+            controller.prepare()
+            controller.play()
+            settle()
+            time(3_000)
         }
 
         fun says(json: String) { hear(json); settle() }
@@ -278,6 +304,22 @@ class SoloistQueueRoadTest {
         return runBlocking { answer.await() }.also { settle() }
     }
 
+    /** D-2: from a paused queue «Play» changed the song and left the silence. */
+    @Test fun playFromTheQueuesMenuStartsAPausedSoloist() = Rig(FixtureSoloist(asSent = true)).use { rig ->
+        rig.controller.setMediaItems((0..5).map { song("$it") }, 0, 0)
+        rig.controller.prepare()
+        rig.controller.play()
+        rig.settle()
+        rig.controller.pause()
+        rig.settle()
+        assertTrue("paused to begin with", !rig.player.playWhenReady)
+        assertTrue(DisplayedPlaybackQueue(rig.controller, videoOwner = null).let { it.play(it.entries[3]) })
+        rig.settle()
+        assertEquals("3", rig.player.currentMediaItem?.mediaId?.substringAfterLast(':'))
+        assertTrue("it is still paused", rig.player.playWhenReady)
+        assertTrue("the device itself is silent", rig.controller.isPlaying)
+    }
+
     /** CB-2: the song taken out came back as the next one, and counted as queued by hand from then on. */
     @Test fun aSongTakenOutOfTheAppsListGoesBackToItsPlace() = Rig().use { rig ->
         rig.controller.setMediaItems((0..5).map { song("$it") }, 0, 0)
@@ -305,6 +347,69 @@ class SoloistQueueRoadTest {
         assertEquals("taken out", listOf("0", "1", "2", "4", "5"), rig.ids())
         assertEquals(QueuePutBack.ELSEWHERE, rig.undo(removed))
         assertEquals("next, once, and not where it was", listOf("0", "3", "1", "2", "4", "5"), rig.ids())
+    }
+
+    /** C-2: Spotify did not take it out, the row came back, and «Undo» put a second one beside it. */
+    @Test fun aSongThatWasNeverTakenOutIsNotThereTwiceAfterTheUndo() = Rig(FixtureSoloist(asSent = true)).use { rig ->
+        rig.playlist()
+        rig.refusesEdits = true
+        val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(3))
+        rig.settle()
+        rig.time(9_000)
+        assertEquals("back by itself", (0..5).map { "$it" }, rig.ids())
+        assertEquals(QueuePutBack.IN_PLACE, rig.undo(removed))
+        rig.time(9_000)
+        assertEquals((0..5).map { "$it" }, rig.ids())
+    }
+
+    /**
+     * C-3: a song just added, taken out and put back, before Spotify has shown any of it. The removal still to be done
+     * took away the one put back: on the screen, and never heard. It is there once, for Soloist too. With a Spotify
+     * that shows it at once there is C-1 in the way, and that one is put right elsewhere: add 0 to the lags after it.
+     */
+    @Test fun aSongAddedTakenOutAndPutBackInAHurryIsStillHeard() {
+        for (lag in listOf(1_500L, 2_500L)) for (out in listOf(200L, 1_000L)) for (back in listOf(200L, 1_000L, 2_000L, 4_000L)) {
+            val device = FixtureSoloist(asSent = true, lagMs = lag)
+            Rig(device).use { rig ->
+                rig.playlist()
+                rig.enqueue(listOf(song("a")))
+                rig.time(out)
+                val removed = checkNotNull(DisplayedPlaybackQueue(rig.controller).remove(rig.ids().indexOf("a")))
+                rig.time(back)
+                rig.undo(removed)
+                rig.time(20_000)
+                val at = "lag $lag, out after $out, back after $back: ${rig.ids()}, ${device.future}"
+                assertEquals("on the screen, $at", 1, rig.ids().count { it == "a" })
+                assertEquals("in Soloist's queue, $at", 1, device.future.count { it == "spotify:track:a" })
+            }
+        }
+    }
+
+    /** Soloist's channel does not take the song: it is not said to be back, and it can be asked for again. */
+    @Test fun anUndoSoloistDoesNotTakeIsNotSaidToBeDone() {
+        for (takes in listOf(0, 1)) Rig().use { rig ->
+            rig.says(PLAYING)
+            rig.itsOwnList((1..6).map { "c$it" })
+            rig.takes = takes
+            assertEquals(if (takes == 0) QueuePutBack.NOT_NOW else QueuePutBack.ELSEWHERE, rig.undo(RemovedQueueItem("X") {
+                rig.controller.putBack(QueueRow(song("x"), 2, before = "spotify:track:c1", after = "spotify:track:c2", copies = 1))
+            }))
+            assertEquals(List(takes) { "x" }, rig.added())
+        }
+    }
+
+    /** A playlist, and Soloist's commands held up past the answer: the songs called lost do not go afterwards. */
+    @Test fun aSongTooLateForAPlaylistOfSoloistsIsNotAdded() = Rig(FixtureSoloist(asSent = true)).use { rig ->
+        rig.playlist()
+        rig.sent.clear()
+        val answer = rig.ask(listOf(song("late")))
+        rig.tapped()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(SoloistPlayer.ADD_ANSWER_MS + 200))
+        val told = rig.await(answer)
+        assertTrue("$told", told.resultCode != SessionResult.RESULT_SUCCESS)
+        rig.time(3_000)
+        assertEquals(emptyList<String>(), rig.added())
+        assertEquals(0, rig.ids().count { it == "late" })
     }
 
     /** With the channel down it is not half done: the song would have been added, and left where it landed. */

@@ -18,8 +18,8 @@ internal class KeptItems<T : Any>(
     /** The order the list is shown in, for one that has an order of its own. */
     private val ordered: (List<T>) -> List<T> = { it },
 ) {
-    /** A row put in at [at], or one taken out when [item] is null. */
-    private class Change<T>(val revision: Long, val item: T?, val at: Int = 0)
+    /** A row put in, or one taken out when [item] is null. */
+    private class Change<T>(val revision: Long, val item: T?)
 
     private val mutable = MutableStateFlow<List<T>?>(null)
     val items = mutable.asStateFlow()
@@ -29,8 +29,9 @@ internal class KeptItems<T : Any>(
     val missing = mutableMissing.asStateFlow()
     private var revision = 0L
     private val changes = mutableMapOf<String, Change<T>>()
-    /** What was let go and where it stood, for «Undo». */
-    private val letGo = mutableMapOf<String, Pair<T, Int>>()
+    /** What was let go, and where it stood, for «Undo». */
+    private val letGo = mutableMapOf<String, T>()
+    private val order = RowOrder()
 
     /** Whether [uri] is in the list; null while nobody has read it. */
     fun holds(uri: String): Boolean? = mutable.value?.any { uriOf(it) == uri }
@@ -46,7 +47,7 @@ internal class KeptItems<T : Any>(
             when {
                 change.revision <= startedAt -> rows
                 change.item == null -> rows.filterNot { uriOf(it) == uri }
-                else -> rows.with(change.item, change.at)
+                else -> rows.with(change.item)
             }
         }
     }
@@ -54,15 +55,17 @@ internal class KeptItems<T : Any>(
     /** [item] may be a tile that knows little of itself: a row let go before comes back as it was. */
     @Synchronized fun keep(item: T) {
         val uri = uriOf(item)
-        val (row, at) = letGo.remove(uri) ?: (item to 0)
-        changes[uri] = Change(++revision, row, at)
-        mutable.value = mutable.value?.with(row, at)
+        val row = letGo.remove(uri) ?: item
+        changes[uri] = Change(++revision, row)
+        mutable.value = mutable.value?.with(row)
     }
 
     @Synchronized fun letGo(uri: String) {
         val rows = mutable.value
-        val at = rows?.indexOfFirst { uriOf(it) == uri } ?: -1
-        rows?.getOrNull(at)?.let { letGo[uri] = it to at }
+        rows?.firstOrNull { uriOf(it) == uri }?.let { row ->
+            letGo[uri] = row
+            order.leaving(rows.map(uriOf))
+        }
         changes[uri] = Change(++revision, null)
         mutable.value = rows?.filterNot { uriOf(it) == uri }
     }
@@ -71,12 +74,13 @@ internal class KeptItems<T : Any>(
     @Synchronized fun clear() {
         changes.clear()
         letGo.clear()
+        order.clear()
         revision++
         mutable.value = null
         mutableMissing.value = false
     }
 
-    private fun List<T>.with(item: T, at: Int): List<T> =
+    private fun List<T>.with(item: T): List<T> =
         if (any { uriOf(it) == uriOf(item) }) this
-        else ordered(toMutableList().apply { add(at.coerceAtMost(size), item) })
+        else ordered(toMutableList().apply { add(order.placeOf(uriOf(item), map(uriOf)), item) })
 }

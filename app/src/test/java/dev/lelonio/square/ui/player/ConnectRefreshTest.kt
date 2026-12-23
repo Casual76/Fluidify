@@ -53,21 +53,29 @@ class ConnectRefreshTest {
     @Test fun withoutAKeyTheEngineRefreshesTheListAndNothingIsAskedFor() = runTest {
         val cluster = MutableStateFlow(listOf(remote("a")))
         val state = MutableStateFlow(MainViewModel.DevicesState(open = true, error = "from before").withCluster(cluster.value))
-        refreshFromEngine(state, cluster) { cluster.value = listOf(remote("a"), remote("b")); true }
+        refreshFromEngine(state, cluster, failure = "not asked") { cluster.value = listOf(remote("a"), remote("b")); true }
         assertEquals(listOf("a", "b"), state.value.devices.map { it.id })
         assertNull(state.value.error)
         assertFalse(state.value.loading)
         assertTrue(state.value.open)
         // The same picture again is no news: the list stays, and nothing waits for an answer that does not come.
-        refreshFromEngine(state, cluster) { false }
+        refreshFromEngine(state, cluster, failure = "not asked") { true }
         assertEquals(2, state.value.devices.size)
+        assertNull(state.value.error)
+        // With no connection there is nobody to ask: the list stays, and it is said (D-8). The next one takes it away.
+        refreshFromEngine(state, cluster, failure = "not asked") { false }
+        assertEquals(2, state.value.devices.size)
+        assertEquals("not asked", state.value.error)
+        assertFalse(state.value.loading)
+        refreshFromEngine(state, cluster, failure = "not asked") { true }
+        assertNull(state.value.error)
         assertFalse(state.value.loading)
     }
 
     @Test fun theFirstListIsWaitedForAndNotForEver() = runTest {
         val cluster = MutableStateFlow(emptyList<RemoteDevice>())
         val state = MutableStateFlow(MainViewModel.DevicesState())
-        val asked = launch { refreshFromEngine(state, cluster) { true } }
+        val asked = launch { refreshFromEngine(state, cluster, failure = "not asked") { true } }
         runCurrent()
         assertTrue(state.value.loading)
         cluster.value = listOf(remote("a"))
@@ -76,7 +84,7 @@ class ConnectRefreshTest {
 
         cluster.value = emptyList()
         state.value = MainViewModel.DevicesState()
-        refreshFromEngine(state, cluster) { true }
+        refreshFromEngine(state, cluster, failure = "not asked") { true }
         assertFalse(state.value.loading)
         assertNull(state.value.error)
     }

@@ -71,12 +71,11 @@ internal class PlaylistEdits(
         val created: CatalogPlaylist? = null,
         val name: String? = null,
         val deleted: Boolean = false,
-        /** Where [created] stands: a playlist put back by «Undo» returns to its place. */
-        val at: Int = 0,
     )
     private val changes = mutableMapOf<String, Change>()
-    /** What was let go and where it stood, for «Undo». */
-    private val letGo = mutableMapOf<String, Pair<CatalogPlaylist, Int>>()
+    /** What was let go, and where it stood, for «Undo». */
+    private val letGo = mutableMapOf<String, CatalogPlaylist>()
+    private val order = RowOrder()
 
     init {
         scope.launch { accounts.access.collect { syncAccount() } }
@@ -88,6 +87,7 @@ internal class PlaylistEdits(
         session = current
         changes.clear()
         letGo.clear()
+        order.clear()
         latest.clear()
         revision++
         destinationChanged()
@@ -111,7 +111,7 @@ internal class PlaylistEdits(
                 change.deleted -> result.filterNot { it.uri == uri }
                 else -> {
                     val withCreated = if (change.created != null && result.none { it.uri == uri }) {
-                        result.with(change.created, change.at)
+                        result.with(change.created)
                     } else result
                     withCreated.map { if (it.uri == uri && change.name != null) it.copy(name = change.name) else it }
                 }
@@ -200,21 +200,23 @@ internal class PlaylistEdits(
 
     private fun takeOut(uri: String) {
         val rows = (library.value as? MainViewModel.UiState.Ready)?.playlists.orEmpty()
-        val at = rows.indexOfFirst { it.uri == uri }
-        if (at >= 0) letGo[uri] = rows[at] to at
+        rows.firstOrNull { it.uri == uri }?.let { row ->
+            letGo[uri] = row
+            order.leaving(rows.map { it.uri })
+        }
         changes[uri] = Change(++revision, name = changes[uri]?.name, deleted = true)
         updateLibrary { it.filterNot { row -> row.uri == uri } }
     }
 
     private fun putIn(row: CatalogPlaylist): CatalogPlaylist {
-        val (known, at) = letGo.remove(row.uri) ?: (row to 0)
-        changes[row.uri] = Change(++revision, created = known, name = changes[row.uri]?.name, at = at)
-        updateLibrary { it.with(known, at) }
+        val known = letGo.remove(row.uri) ?: row
+        changes[row.uri] = Change(++revision, created = known, name = changes[row.uri]?.name)
+        updateLibrary { it.with(known) }
         return (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == row.uri } ?: known
     }
 
-    private fun List<CatalogPlaylist>.with(row: CatalogPlaylist, at: Int): List<CatalogPlaylist> =
-        if (any { it.uri == row.uri }) this else toMutableList().apply { add(at.coerceAtMost(size), row) }
+    private fun List<CatalogPlaylist>.with(row: CatalogPlaylist): List<CatalogPlaylist> =
+        if (any { it.uri == row.uri }) this else toMutableList().apply { add(order.placeOf(row.uri, map { it.uri }), row) }
 
     fun removalAction(page: MainViewModel.PlaylistState, track: CatalogTrack, index: Int): () -> Job {
         val generation = detailGeneration

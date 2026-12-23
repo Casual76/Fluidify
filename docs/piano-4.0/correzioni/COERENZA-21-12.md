@@ -126,6 +126,40 @@ riverbero: tolti con lui. La prova del tasto Pausa della playlist controlla ora 
 | CB-10 | README e pagina della release non parlano più di velocità, tono, riverbero e Bungee | | |
 | Soloist che si ricollega | Togliere un brano dice «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt` | `playback/PlaybackCoherenceTest` |
 
+## Dopo la revisione dell'unione, interfaccia (23 dicembre)
+
+| Voce | Adesso | Dove | Prova |
+|---|---|---|---|
+| D-1 | La scheda di un brano condiviso mostra sempre interi i due tasti. Rimpicciolisce la copertina (non sotto i 96 dp), poi scorrono copertina e testi | `ui/components/SharedTrackCard.kt` | `ui/components/SharedTrackCardTest` |
+| D-2 | «Riproduci» nel menu della coda fa partire la musica anche dalla pausa. Se il brano non c'è più: «Non riuscito. Riprova.» | `playback/DisplayedPlaybackQueue.kt`, `ui/RootMenus.kt` | `playback/PlaybackCoherenceTest`, `playback/SoloistQueueRoadTest` |
+| D-3 | La guida non invita ad accedere chi è già dentro | `ui/onboarding/OnboardingScreen.kt` | `ui/onboarding/OnboardingKeyStepTest` |
+| D-4 | Senza rete, toccare nella coda un brano non scaricato dice perché | `ui/components/TrackRow.kt` | `ui/player/Lettore2112PlayerTest` |
+| D-5 | Più voci tolte dalla Libreria tornano ognuna al suo posto, in qualunque ordine si annulli | `ui/playlist/RowOrder.kt` | `ui/playlist/LibraryKeepingTest` |
+| D-7 | Una pagina coperta sa che cosa si è aggiunto o tolto da quella sopra | `ui/navigation/PlaylistEntries.kt`, `ui/playlist/LibraryKeeping.kt` | `ui/playlist/LibraryKeepingTest` |
+| D-8 | «Aggiorna» nei dispositivi dice quando non è riuscito | `ui/player/ConnectRefreshState.kt` | `ui/player/ConnectRefreshTest` |
+| D-9 | Sotto Android 13 seguono la lingua dell'app anche «Aggiungi tutto…», «Brani che ti piacciono» e «Brani scaricati» | `SquareApplication.kt`, `backend/SpotifyBackend.kt`, `data/DownloadStore.kt` | `download/DownloadWordsTest` |
+| D-10 | «Ultima uscita» ha la pressione lunga degli altri dischi | `ui/library/PlaylistScreen.kt` | `ui/library/PlaylistAnswersUiTest` |
+| D-11 | Una playlist appena eliminata non offre più «Rinomina» ed «Elimina» | `ui/components/CollectionContextActions.kt` | `ui/components/CollectionContextActionsTest` |
+| D-12 | Il menu di una riga della coda si costruisce quando si apre | `ui/components/TrackRow.kt`, `ui/player/PlayerPanel.kt` | `playback/PlaybackCoherenceTest` |
+
+## Dopo la revisione dell'unione, suono (23 dicembre)
+
+| Voce | Adesso | Dove | Prova |
+|---|---|---|---|
+| C-2 | Se togliere il brano non era riuscito e la riga è tornata da sola, «Annulla» non ne aggiunge un secondo | `playback/QueuePutBack.kt` | `playback/QueuePutBackTest`, `playback/SoloistQueueRoadTest` |
+| C-3 | Un brano appena aggiunto, tolto e subito rimesso c'è una volta sola, anche per Soloist, e si sente | `soloist/…/SoloistPlayer.kt` | `playback/SoloistQueueRoadTest` |
+| C-4 | Orologio: se si perde una pagina di album o artisti resta l'elenco che c'è sul polso | `data/Gateway.kt`, `wear/WearLibrarySource.kt` | `data/GatewayLibraryTest`, `wear/WearLibraryArtistTest` |
+| C-5 | «Riproduci» nel menu della coda cerca il brano dov'è adesso. Se non c'è più, o non si sa quale delle due copie, lo dice | `playback/DisplayedPlaybackQueue.kt` | `playback/PlaybackCoherenceTest` |
+| Prove che mancavano | Account e altro dispositivo in «Annulla», file e video a velocità normale, accesso abbandonato che risponde tardi, 200 righe dell'orologio, 5 secondi per aggiungere a una playlist di Soloist | | `QueuePutBackTest`, `I06MediaBrowseIngressTest`, `AirPodsFocusAndPinnedSinkTest`, `I10WebApiIdentityTest`, `WearLibraryArtistTest`, `SoloistQueueRoadTest` |
+
+- **C-1** (un brano in coda che si ripete per sempre con Soloist) è della base: lo corregge l'autore della riproduzione in
+  `SoloistQueuePlan.kt`. Senza quella correzione, C-3 è chiuso solo quando Spotify mostra il brano con qualche ritardo.
+  Con il rimedio di C-1, in una copia, ha retto in tutti i 24 casi provati.
+- **Resta:** «Tolto dalla coda» viene detto prima di sapere se Soloist o l'altro dispositivo l'hanno tolto davvero.
+
+**Limite di «Annulla» nella Libreria (D-6).** Spotify rimette in cima la playlist ripresa. Il posto di prima dura fino alla
+rilettura successiva, con l'ordine «Ordine di Spotify».
+
 **Limiti di «Annulla» nella coda.**
 
 - **Soloist che suona una playlist o un album come tale**: tiene il suo ordine e rifiuta lo spostamento. Il brano torna
@@ -173,6 +207,8 @@ definitiva (`76386b12`), con gli ultimi giri di lettore e riproduzione: due conf
 9. Coda, nel lettore e nel pannello del tablet: pressione lunga su un brano, «Vai all'album», «Aggiungi a una playlist»
    (il foglio deve stare sopra il lettore) e «Riproduci».
 10. Foglio delle playlist: togliere un brano dai preferiti, poi «Annulla».
+    Scheda di un brano condiviso, con un titolo lungo e anche sul tablet: si vedono tutti e due i tasti. In pausa: coda,
+    pressione lunga, «Riproduci».
 11. Riquadro rapido AirPods: il nome della modalità cambia dopo il tocco.
 12. Guida iniziale senza accesso, in chiaro e in scuro.
 
@@ -198,6 +234,10 @@ Tutte dalla coda condivisa della VM, il 21 e 22 dicembre.
 | Con la base definitiva e Soloist nella versione | 691 prove, tutte passate |
 | Sequenze a caso, numeri mai usati | 1400: 500 con Soloist, 200 con un PC, 400 sul solo integrato, 300 sull'integrato con un PC. **Una caduta**, che c'è anche nella base |
 | Rossa delle due revisioni e dell'unione, in una copia a parte | 48 prove cadute, come dovevano |
+| Dopo le revisioni dell'unione (D-*, C-*): tutto `:app` in tre gruppi | 4175 prove, tutte passate |
+| Lo stesso codice: `:soloist` | 317 prove, tutte passate |
+| Dopo l'ultima unione (`aeeab408`): riproduzione, `ui/player`, widget | 1264 prove, tutte passate |
+| Rossa di D-* e C-*, in una copia a parte | 27 prove cadute, come dovevano |
 
 `checkReleaseManifestComponents` è passato in tutte le corse dopo l'unione, tranne in quella rossa (dove è caduto, come
 doveva) e nelle sequenze a caso, dove non c'era. `:wear-protocol` non è stato rifatto con la base definitiva: non è cambiato.
@@ -221,8 +261,11 @@ di `networkPresent` mancava dal file: l'ho scritta, e senza `networkPresent` cad
   giusto. La correzione la provano quella col brano messo in coda a mano e quella con Soloist.
 - **Non viste cadere** le prove che controllano soltanto che un caso già giusto resti giusto: per esempio il messaggio di
   un'aggiunta riuscita, o nessun «Esci» per chi non è dentro.
+- **D-* e C-*:** 24 difetti rimessi insieme, poi due di C-5 uno alla volta perché un altro li copriva: ognuno fa cadere la
+  sua prova. `:core`, `:wear` e `:wear-protocol` non sono cambiati dopo la corsa precedente.
 - **Senza prova propria:** CB-5, gli avvisi in `MainActivity` (CB-4, CB-8), il collegamento di CA-2 in `MainViewModel` e
-  quello del menu della coda in `SquareApp`. Del menu sono provate la riga e la richiesta.
+  quello del menu della coda in `SquareApp`. Del menu sono provate la riga, la richiesta e che la musica parta. In D-9 non è
+  provato il nome «Brani che ti piacciono».
 
 **F-33.** La correzione era già nel ramo di partenza (`3386126f`). Controllato nel manifest unito e nelle risorse finali:
 debug e dev sono `dev.pampa.fluidify.e4` e le tre scorciatoie puntano lì; release è `dev.pampa.fluidify` e punta a sé

@@ -38,12 +38,13 @@ class OnboardingKeyStepTest {
     private fun show(
         webApi: MainViewModel.WebApiState = MainViewModel.WebApiState(),
         state: MainViewModel.UiState = MainViewModel.UiState.Ready("Fixture", emptyList()),
+        signedIn: Boolean = state is MainViewModel.UiState.Ready,
     ) = compose.setContent {
         SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
             CompositionLocalProvider(LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
                 OnboardingScreen(state = state, webApi = webApi,
                     onLogIn = { logins++ }, onClientIdChange = {}, onConnectWebApi = {}, language = "", onLanguage = {},
-                    onFinish = { finished++ }, onOpenAirPods = {}, onCancelWebApi = { cancelled++ })
+                    onFinish = { finished++ }, onOpenAirPods = {}, onCancelWebApi = { cancelled++ }, signedIn = signedIn)
             }
         }
     }
@@ -74,6 +75,14 @@ class OnboardingKeyStepTest {
         compose.waitForIdle()
         compose.onNodeWithText(word(R.string.onboarding_done_title)).assertIsDisplayed()
         compose.runOnIdle { assertEquals(before + 1, cancelled) }
+    }
+
+    /** D-3: seen again with the library not loaded, it offered to sign in to whoever already is: a tap stops the music. */
+    @Test fun whoeverIsInIsNotAskedToSignInWhenTheLibraryDidNotLoad() {
+        show(state = MainViewModel.UiState.Failed("Offline"), signedIn = true)
+        next()
+        compose.onNodeWithText(word(R.string.log_in_with_spotify)).assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.onboarding_login_done)).assertExists()
     }
 
     /** G3b-06: got to without signing in, the last page said «All set» and «Start listening». */

@@ -216,6 +216,9 @@ class PlaybackCoherenceTest {
             albumUri = "spotify:album:r", durationMs = it.durationMs, artworkUri = null) }, null, 1, 12_345, 0, null, false, "")
         shadowOf(Looper.getMainLooper()).idle()
         val opened = mutableListOf<String>()
+        var gone = 0
+        var asked = 0
+        p.transport.clear()
         fun menu(asked: dev.lelonio.square.ui.TrackMenuRequest) = dev.lelonio.square.ui.components.trackContextActions(
             track = asked.track, word = { id, name -> if (name == null) context.getString(id) else context.getString(id, name) },
             kept = false, onPlay = asked.playHere ?: { fail("a list of one song in place of the queue") },
@@ -229,7 +232,8 @@ class PlaybackCoherenceTest {
                 CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides modal,
                     LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
                     dev.lelonio.square.ui.player.LocalQueueActions provides { entry ->
-                        menu(dev.lelonio.square.ui.queueMenuRequest(displayed, entry, displayed::select))
+                        asked++
+                        menu(dev.lelonio.square.ui.queueMenuRequest(displayed, entry) { gone++ })
                     }) {
                     androidx.compose.foundation.layout.Box {
                         QueueList(displayed.entries, displayed::select, { displayed.remove(it) }, displayed::move)
@@ -238,6 +242,7 @@ class PlaybackCoherenceTest {
                 }
             }
         }
+        compose.runOnIdle { assertEquals("a menu nobody has opened (D-12)", 0, asked) }
         compose.onNodeWithText("Song 3").performTouchInput { longClick() }
         compose.onNodeWithText(context.getString(R.string.go_to_album)).performClick()
         compose.runOnIdle { assertEquals(listOf("spotify:album:r"), opened) }
@@ -246,7 +251,74 @@ class PlaybackCoherenceTest {
         compose.runOnIdle {
             assertEquals(3, p.queue.currentIndex)
             assertEquals("the queue is the one it was", tracks.take(5).map { it.uri }, p.queue.items.map { it.uri })
+            // It was paused: the same word starts the music in every other list (D-2).
+            assertTrue("«Play» left it silent", p.player.playWhenReady)
+            assertEquals(3, p.loads.last().first)
+            assertEquals(0, gone)
         }
+    }
+
+    /** C-5: the menu open, and the queue under it goes on, is put in another order, or loses the song. */
+    @Test fun playFindsTheSongInTheQueueAsItIsNow() {
+        val twice = listOf(tracks[0], tracks[1], tracks[2], tracks[3], tracks[2], tracks[5])
+        fun queue(): Pair<Producer, DisplayedPlaybackQueue> {
+            val p = producer(twice, index = 0)
+            return p to DisplayedPlaybackQueue(p.player, videoOwner = null)
+        }
+        fun settle() = shadowOf(Looper.getMainLooper()).idle()
+
+        // Of two copies the one that was held, and it plays.
+        queue().let { (p, menu) ->
+            assertTrue(menu.play(menu.entries[4])); settle()
+            assertEquals(4, p.queue.currentIndex)
+            assertTrue(p.player.playWhenReady)
+        }
+        // The song in front has ended meanwhile: the rows are where they were.
+        queue().let { (p, menu) ->
+            p.player.seekTo(1, 0L); settle()
+            assertFalse(menu.isCurrent())
+            assertTrue(menu.play(menu.entries[4])); settle()
+            assertEquals(4, p.queue.currentIndex)
+            assertTrue(p.player.playWhenReady)
+        }
+        // Moved: the song, and not whatever has its place now.
+        queue().let { (p, menu) ->
+            p.player.moveMediaItem(3, 1); settle()
+            assertTrue(menu.play(menu.entries[3])); settle()
+            assertEquals(tracks[3].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Moved, and there are two of it: not a guess.
+        queue().let { (p, menu) ->
+            p.player.moveMediaItem(1, 5); settle()
+            assertFalse(menu.play(menu.entries[2])); settle()
+            assertEquals(tracks[0].uri, p.player.currentMediaItem?.mediaId)
+        }
+        // Gone from it: it is said, and nothing is played in its place.
+        queue().let { (p, menu) ->
+            var gone = 0
+            val asked = dev.lelonio.square.ui.queueMenuRequest(menu, menu.entries[5]) { gone++ }
+            p.player.removeMediaItem(5); settle()
+            asked.playHere!!(); settle()
+            assertEquals("silence, and not a word", 1, gone)
+            assertEquals(0, p.queue.currentIndex)
+            assertFalse(p.player.playWhenReady)
+        }
+        // Another account's queue is not touched.
+        val p = producer(twice, index = 0)
+        var epoch = 7L
+        val menu = DisplayedPlaybackQueue(p.player, videoOwner = null, epoch = 7L, currentEpoch = { epoch })
+        epoch = 8L
+        assertFalse(menu.play(menu.entries[3]))
+        assertEquals(0, p.queue.currentIndex)
+    }
+
+    /** With no connection «Play» on a song that is not here says why; the one in front is being heard, and is not «not here». */
+    @Test fun theSongInFrontIsNeverCalledNotDownloaded() {
+        val p = producer()
+        val displayed = DisplayedPlaybackQueue(p.player, videoOwner = null)
+        assertEquals(listOf(true, false, false, false),
+            displayed.entries.map { dev.lelonio.square.ui.queueMenuRequest(displayed, it) {}.let { asked ->
+                asked.playable(offline = true, downloaded = false) } })
     }
 
     @Test fun videoQueueRemovalChangesSpotifyAndRefreshesTheDisplayedRows() {

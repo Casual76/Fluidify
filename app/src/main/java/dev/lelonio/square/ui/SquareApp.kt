@@ -1115,8 +1115,7 @@ fun SquareApp(
                         albumPage = asked.albumPage,
                         kept = downloadSingles.contains(track.uri),
                         downloaded = downloadedFiles.containsKey(track.uri),
-                        unavailable = !asked.current && dev.lelonio.square.ui.components.trackUnavailable(
-                            track.uri, offlineNow, downloadedFiles.containsKey(track.uri)),
+                        unavailable = !asked.playable(offlineNow, downloadedFiles.containsKey(track.uri)),
                         onUnavailable = { AppNotices.say(context, context.getString(R.string.track_not_on_phone)) },
                         onPlay = asked.playHere ?: { playSelection(listOf(track), 0, null, false, "", 0L) },
                         onQueue = { onEnqueue(track) },
@@ -2332,7 +2331,9 @@ fun SquareApp(
                 }
                 val queueActions: (dev.lelonio.square.ui.player.QueueEntry) ->
                     List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { entry ->
-                    trackActions(queueMenuRequest(displayedQueue, entry, onPlayQueueItemAction))
+                    trackActions(queueMenuRequest(displayedQueue, entry, begins = viewModel::cancelRadio) {
+                        say(R.string.action_failed_retry, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, "queue-refused")
+                    })
                 }
                 val onRemoveQueueItemAction: (Int) -> Unit = { index ->
                     // At once, and offered back: a swipe is easily one row off (F-15).
