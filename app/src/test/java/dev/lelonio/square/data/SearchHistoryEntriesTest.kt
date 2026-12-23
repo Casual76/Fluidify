@@ -58,7 +58,7 @@ class SearchHistoryEntriesTest {
         store.remove(a, album.uri)
         assertEquals(listOf("spotify:track:song"), store.entries.value.map { it.uri })
         store.record(a, playlist)
-        store.clear(a)
+        store.remove(a, setOf(song.uri, playlist.uri))
         assertTrue(store.entries.value.isEmpty())
         assertTrue(store.tracks.value.isEmpty())
     }
@@ -101,7 +101,7 @@ class SearchHistoryEntriesTest {
         assertEquals(listOf(album.uri, "spotify:track:old"), store.entries.value.map { it.uri })
         val prefs = context.getSharedPreferences("square_search_history", 0)
         assertTrue(prefs.getString("tracks:v2:${a.namespace}", null) == null)
-        store.clear(a)
+        store.remove(a, store.entries.value.mapTo(HashSet()) { it.uri })
         // Cleared stays cleared: the old list does not come back.
         val reopened = SearchHistoryStore(context, fixture.accounts, StandardTestDispatcher(testScheduler))
         assertTrue(reopened.entries.value.isEmpty())

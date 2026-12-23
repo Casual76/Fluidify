@@ -26,7 +26,6 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidCollapseScroll
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleCollapse
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
-import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
 import androidx.compose.animation.togetherWith
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -91,9 +90,9 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.loadingSemantics
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
+import dev.lelonio.square.ui.components.menuTile
 import dev.lelonio.square.ui.components.accountButton
 import dev.lelonio.square.ui.components.panelRoom
-import dev.antigravity.fluidengine.ui.fluid.fluidPressable
 import dev.lelonio.square.ui.player.GlassFilm
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
@@ -173,7 +172,6 @@ fun LibraryScreen(
     ground: GlassBackdropState,
     onLogIn: () -> Unit,
     onRetry: () -> Unit,
-    onLogOut: () -> Unit,
     onOpenPlaylist: (CatalogPlaylist) -> Unit,
     /** The way into the settings when signed out; see the note in the LoggedOut branch. */
     onOpenSettings: () -> Unit = {},
@@ -184,8 +182,6 @@ fun LibraryScreen(
     /** False when the source cannot be written to; see MusicBackend. */
     canEdit: Boolean = false,
     onCreatePlaylist: () -> Unit = {},
-    /** Long press: rename and delete live in a sheet, like a track's actions. */
-    onPlaylistMenu: (CatalogPlaylist) -> Unit = {},
     /**
      * What a long press on a playlist offers. Built by the caller — it owns
      * the pin store and the rename/delete plumbing — and served here through
@@ -196,18 +192,18 @@ fun LibraryScreen(
     /** The artists the account follows; empty leaves the shelf out entirely. */
     artists: List<dev.lelonio.square.data.SearchItem> = emptyList(),
     onOpenArtist: (dev.lelonio.square.data.SearchItem) -> Unit = {},
+    /** What a long press on one of them offers, as on a playlist. */
+    artistActions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> =
+        { emptyList() },
     /** The albums the account has saved; see MainViewModel.savedAlbums. */
     albums: List<CatalogPlaylist> = emptyList(),
     /** Which pages are kept offline, for the Downloads chip. */
     downloaded: Set<String> = emptySet(),
-    /**
-     * False when the account's own Spotify application is not connected.
-     *
-     * Two of the five chips are empty without it — followed artists and saved
-     * albums both come from the Web API — and empty with nothing said is
-     * indistinguishable from an account that follows nobody.
-     */
+    /** False when the listener's own key is not connected: the second road to the two lists below. */
     webApiConnected: Boolean = true,
+    /** Asked for and not had: only then would a key help. The account's own sign-in reads them first (CA-7). */
+    artistsMissing: Boolean = false,
+    albumsMissing: Boolean = false,
     onConnectWebApi: () -> Unit = {},
     /**
      * The shelf of songs downloaded on their own, or null when there are none.
@@ -225,6 +221,8 @@ fun LibraryScreen(
     onOpenListeningHistory: (() -> Unit)? = null,
     /** The listener explicitly forbids Spotify traffic; retry must not imply leaving this mode. */
     manualOffline: Boolean = false,
+    /** Signed in, library or not: a failure without an account offers the way in, not «Retry» (CA-1). */
+    signedIn: Boolean = true,
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
@@ -271,8 +269,15 @@ fun LibraryScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
-            GlassAction(stringResource(R.string.retry), onRetry)
-            GlassAction(stringResource(R.string.log_out), onLogOut)
+            if (signedIn) GlassAction(stringResource(R.string.retry), onRetry)
+            else GlassAction(stringResource(R.string.log_in_with_spotify), onLogIn)
+            // «Log out» stood here, as large as the retry above it: one wrong tap with the network down, and
+            // no way back in. The settings have it, with a question first (F-14, G1-06).
+            FluidButton(
+                text = stringResource(R.string.settings),
+                onClick = onOpenSettings,
+                style = FluidButtonStyle.Plain,
+            )
         }
 
         is MainViewModel.UiState.Ready -> {
@@ -472,6 +477,14 @@ fun LibraryScreen(
                         // heavy enough that it does not read as stopping.
                         .glassBackdropSource(bodyGlass, frozen = { scrolling }),
                 ) { shownFilter ->
+                // Only where it is the answer to what is on screen: a list that is there, or is still
+                // being read, has no need of a key, and a standing warning that does not apply is how
+                // people learn to stop reading them.
+                val needsKey = !webApiConnected && !state.offline && when (shownFilter) {
+                    Filter.ARTISTS -> artistsMissing
+                    Filter.ALBUMS -> albumsMissing
+                    else -> false
+                }
                 // `downloaded` and `downloadedSongs` belong in here as much
                 // as in the outer one: without them the Downloads chip went on
                 // showing the list it had when it was opened, and a download
@@ -530,9 +543,8 @@ fun LibraryScreen(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
                                 onRetry = onRetry,
-                                webApiConnected = webApiConnected,
+                                needsKey = needsKey,
                                 onConnectWebApi = onConnectWebApi,
-                                filter = shownFilter,
                             )
                         }
 
@@ -550,7 +562,7 @@ fun LibraryScreen(
 
                         if (matchingArtists.isNotEmpty() && shownFilter == Filter.ALL) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "artists") {
-                                ArtistShelf(matchingArtists, onOpenArtist)
+                                ArtistShelf(matchingArtists, artistActions, onOpenArtist)
                             }
                         }
 
@@ -562,7 +574,7 @@ fun LibraryScreen(
                                 playlist,
                                 pinned = playlist.uri in pinned,
                                 onClick = { open(playlist, artists, onOpenPlaylist, onOpenArtist) },
-                                contextActions = playlistActions(playlist),
+                                contextActions = { playlistActions(playlist) },
                             )
                         }
                     }
@@ -601,9 +613,8 @@ fun LibraryScreen(
                                 offline = state.offline,
                                 manualOffline = manualOffline,
                                 onRetry = onRetry,
-                                webApiConnected = webApiConnected,
+                                needsKey = needsKey,
                                 onConnectWebApi = onConnectWebApi,
-                                filter = shownFilter,
                             )
                         }
 
@@ -629,7 +640,7 @@ fun LibraryScreen(
                         }
 
                         if (matchingArtists.isNotEmpty() && shownFilter == Filter.ALL) {
-                            item(key = "artists") { ArtistShelf(matchingArtists, onOpenArtist) }
+                            item(key = "artists") { ArtistShelf(matchingArtists, artistActions, onOpenArtist) }
                         }
 
                         // An empty search says so inside the glass that opened under the bar.
@@ -639,7 +650,7 @@ fun LibraryScreen(
                                 playlist,
                                 pinned = playlist.uri in pinned,
                                 onClick = { open(playlist, artists, onOpenPlaylist, onOpenArtist) },
-                                contextActions = playlistActions(playlist),
+                                contextActions = { playlistActions(playlist) },
                             )
                         }
                     }
@@ -920,30 +931,13 @@ private fun GridTile(
     playlist: CatalogPlaylist,
     pinned: Boolean,
     onClick: () -> Unit,
-    contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
+    contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
 ) {
     // The engine's context menu: a long press lifts this very tile in place
     // and grows the actions from its nearest corner. The anchor form, because
     // the tile already answers taps of its own.
-    val contextMenu = dev.antigravity.fluidengine.ui.fluid.rememberFluidContextMenu(
-        actions = { contextActions },
-    )
-    // The menu's own word, the engine's Open, and only if it opens: the
-    // platform LongPress that was here came on top of it, outside the 70 ms
-    // net, and read as a knock-knock.
-    val haptics = dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics.current
     Column(
-        Modifier
-            .fluidContextMenuAnchor(contextMenu)
-            .fluidPressable(
-                onClick = onClick,
-                onLongClick = {
-                    if (contextMenu.open()) {
-                        haptics.play(dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Open)
-                    }
-                },
-                longClickHaptic = null,
-            ),
+        Modifier.menuTile(onClick = onClick, actions = contextActions),
     ) {
         PlaylistCover(
             playlist = playlist,
@@ -974,7 +968,7 @@ private fun ListRow(
     playlist: CatalogPlaylist,
     pinned: Boolean,
     onClick: () -> Unit,
-    contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
+    contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
 ) {
     FluidListRow(
         title = playlist.name,
@@ -994,7 +988,7 @@ private fun ListRow(
         disclosure = false,
         badge = if (pinned) ({ PinMark() }) else null,
         onClick = onClick,
-        contextActions = { contextActions },
+        contextActions = contextActions,
     )
 }
 
@@ -1025,17 +1019,9 @@ private fun LibraryNotices(
     offline: Boolean,
     manualOffline: Boolean,
     onRetry: () -> Unit,
-    webApiConnected: Boolean,
+    needsKey: Boolean,
     onConnectWebApi: () -> Unit,
-    filter: Filter,
 ) {
-    // Only where it is the answer to what is on screen. Under Playlists a
-    // missing application changes nothing, and a standing warning that does not
-    // apply is how people learn to stop reading them.
-    val needsApp = !webApiConnected &&
-        !offline &&
-        (filter == Filter.ARTISTS || filter == Filter.ALBUMS)
-
     Column(Modifier.fillMaxWidth()) {
         if (offline) {
             Notice(
@@ -1045,7 +1031,7 @@ private fun LibraryNotices(
                 onAction = onRetry,
             )
         }
-        if (needsApp) {
+        if (needsKey) {
             Notice(
                 icon = PhosphorIcons.Regular.Plugs,
                 text = stringResource(R.string.library_needs_app),
@@ -1116,6 +1102,7 @@ private fun Centered(content: @Composable () -> Unit) {
 @Composable
 private fun ArtistShelf(
     artists: List<dev.lelonio.square.data.SearchItem>,
+    actions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     onOpen: (dev.lelonio.square.data.SearchItem) -> Unit,
 ) {
     Column(Modifier.padding(bottom = 18.dp)) {
@@ -1130,7 +1117,7 @@ private fun ArtistShelf(
                 Column(
                     Modifier
                         .width(76.dp)
-                        .fluidPressable(onClick = { onOpen(artist) }),
+                        .menuTile(onClick = { onOpen(artist) }) { actions(artist) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Artwork(

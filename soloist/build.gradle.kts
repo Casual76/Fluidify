@@ -140,7 +140,7 @@ val compileSoloistRuntime by tasks.registering {
     outputs.dir(out)
 
     // Resolved here, not in the action: the configuration cache keeps only
-    // plain values (see fetchBungee in app/build.gradle.kts).
+    // plain values (a task action must not capture the script).
     val os = System.getProperty("os.name").lowercase()
     val host = when {
         os.contains("windows") -> "windows-x86_64"

@@ -84,12 +84,14 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         tone = FluidTone.Warning,
         leading = { Icon(PhosphorIcons.Regular.Warning, contentDescription = null) },
         glass = true,
+        // Not a way to the setup: it is about this version of the app, and choosing a pair changes nothing (CA-12).
         modifier = Modifier.testTag("airpods-gate"),
     ) else if (state.controlsReady && identity == null) FluidInlineMessage(
         message = stringResource(R.string.airpods_reason_information),
         tone = FluidTone.Info,
         leading = { Icon(PhosphorIcons.Regular.Info, contentDescription = null) },
         glass = true,
+        onClick = { onOpen(AirPodsSettingsPage.Setup) },
         modifier = Modifier.testTag("airpods-information-needed"),
     )
 
@@ -104,6 +106,11 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         // would be read as one of theirs.
         OpenRow(R.string.airpods_feature_setting_host_head_gestures, AirPodsSettingsPage.HeadGestures, onOpen)
         FluidListDivider()
+        // Where a pair is chosen and verified, while nothing is answering: only Diagnostics led to it (F-21).
+        if (!state.controlsReady) {
+            OpenRow(R.string.airpods_ui_connect_setup, AirPodsSettingsPage.Setup, onOpen)
+            FluidListDivider()
+        }
         OpenRow(R.string.airpods_feature_diagnostics_group, AirPodsSettingsPage.Diagnostics, onOpen)
     }
     if (identity != null) {

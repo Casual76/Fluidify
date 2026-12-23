@@ -1,5 +1,6 @@
 package dev.lelonio.square.ui.library
 
+import androidx.compose.ui.platform.LocalContext
 import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidGlassButton
@@ -107,6 +108,7 @@ import dev.lelonio.square.data.DownloadState
 import dev.lelonio.square.data.OwnerState
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
+import dev.lelonio.square.ui.components.menuTile
 import dev.antigravity.fluidengine.ui.fluid.FluidFastScroller
 import dev.lelonio.square.ui.components.BarEdge
 import dev.lelonio.square.ui.components.BarGroupGap
@@ -185,14 +187,6 @@ fun PlaylistScreen(
     playingThis: Boolean = false,
     /** Opens the app-wide "add to playlist" sheet for one track. */
     onAddToPlaylist: (CatalogTrack) -> Unit,
-    /**
-     * Opens the track menu, which the app draws rather than this screen.
-     *
-     * It has to be above the tab bar and the now-playing bar, and those are
-     * drawn over the whole navigation host — nothing inside a screen can reach
-     * that far up.
-     */
-    onTrackMenu: (CatalogTrack) -> Unit,
     /** What a row's menu offers; the row raises it itself, lifted in place. */
     trackActions: (CatalogTrack) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> =
         { emptyList() },
@@ -240,6 +234,9 @@ fun PlaylistScreen(
     /** Turns the listener's own offline switch back off. */
     onLeaveOffline: () -> Unit = {},
     onOpenItem: (dev.lelonio.square.data.SearchItem) -> Unit = {},
+    /** What a long press on one of the page's records, playlists or artists offers. */
+    itemActions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> =
+        { emptyList() },
     /** Follows or unfollows the artist this page is about. */
     onToggleFollow: () -> Unit = {},
     /** Hands the page's own link to whoever wants it. */
@@ -887,13 +884,12 @@ fun PlaylistScreen(
                         isCurrent = track.uri == nowPlayingUri,
                         playing = playing,
                         onClick = { onPlay(visible, index, asContext) },
-                        contextActions = trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track),
+                        contextActions = { trackActionsAt?.invoke(track, visibleRows[index].index) ?: trackActions(track) },
                         download = trackDownload(track),
                         // The phone's own files play offline like anything
                         // else — they were never coming over the network.
-                        unavailable = offline &&
-                            !track.uri.startsWith("local:") &&
-                            trackDownload(track) != DownloadState.Done,
+                        unavailable = dev.lelonio.square.ui.components.trackUnavailable(
+                            track.uri, offline, downloaded = trackDownload(track) == DownloadState.Done),
                         modifier = Modifier.seeThroughSwipe(swipe, endAction = queueAction),
                     )
                 }
@@ -911,6 +907,7 @@ fun PlaylistScreen(
                     AlbumStrip(
                         albums = state.albums,
                         title = stringResource(R.string.albums),
+                        actions = itemActions,
                         onOpen = onOpenItem,
                     )
                 }
@@ -921,6 +918,7 @@ fun PlaylistScreen(
                     AlbumStrip(
                         albums = state.singles,
                         title = stringResource(R.string.singles_and_eps),
+                        actions = itemActions,
                         onOpen = onOpenItem,
                     )
                 }
@@ -931,6 +929,7 @@ fun PlaylistScreen(
                     AlbumStrip(
                         albums = state.appearsOn,
                         title = stringResource(R.string.appears_on),
+                        actions = itemActions,
                         onOpen = onOpenItem,
                     )
                 }
@@ -941,6 +940,7 @@ fun PlaylistScreen(
                     AlbumStrip(
                         albums = state.artistPlaylists,
                         title = stringResource(R.string.artist_playlists),
+                        actions = itemActions,
                         onOpen = onOpenItem,
                     )
                 }
@@ -953,6 +953,7 @@ fun PlaylistScreen(
                     AlbumStrip(
                         albums = state.relatedArtists,
                         title = stringResource(R.string.fans_also_like),
+                        actions = itemActions,
                         onOpen = onOpenItem,
                         round = true,
                     )
@@ -1037,7 +1038,11 @@ fun PlaylistScreen(
                         ) { value, _ -> collapsed = value }
                     }
                 },
-                onShare = onShare,
+                // Liked Songs, the downloads, the phone's own files: no page of Spotify's to link to (CA-5).
+                onShare = onShare.takeUnless {
+                    state.uri?.let(dev.lelonio.square.ui.components.CollectionKind::of) ==
+                        dev.lelonio.square.ui.components.CollectionKind.FIXTURE
+                },
                 pageActions = pageActions,
                 searching = searching,
                 onToggleSearch = toggleSearch,
@@ -1073,7 +1078,7 @@ private fun RecordBar(
     open: Boolean,
     onBack: () -> Unit,
     onTapTop: () -> Unit,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?,
     pageActions: (() -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)?,
     searching: Boolean,
     onToggleSearch: () -> Unit,
@@ -1089,7 +1094,7 @@ private fun RecordBar(
     downloadEnabled: Boolean,
     onToggleDownload: () -> Unit,
 ) {
-    val shareLabel = stringResource(R.string.copy_link)
+    val shareLabel = stringResource(R.string.action_share)
     val moreLabel = stringResource(R.string.more)
     val searchLabel = stringResource(R.string.search_in_tracks)
     val shuffleLabel = stringResource(R.string.shuffle)
@@ -1103,7 +1108,7 @@ private fun RecordBar(
     val error = MaterialTheme.colorScheme.error
     PageBarButtons(backdrop = backdrop, onTapTop = onTapTop, onBack = onBack) {
         if (open) {
-            button(PageBarIds.Share, PhosphorIcons.Regular.Export, shareLabel, onClick = onShare)
+            if (onShare != null) button(PageBarIds.Share, PhosphorIcons.Regular.Export, shareLabel, onClick = onShare)
             if (pageActions != null) {
                 action(PageBarIds.More, PhosphorIcons.Regular.DotsThree, moreLabel, menu = pageActions)
             }
@@ -1814,6 +1819,7 @@ private fun DownloadAction(
 private fun AlbumStrip(
     albums: List<dev.lelonio.square.data.SearchItem>,
     title: String,
+    actions: (dev.lelonio.square.data.SearchItem) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     onOpen: (dev.lelonio.square.data.SearchItem) -> Unit,
     /** Artists are circles everywhere in the app; records stay square. */
     round: Boolean = false,
@@ -1834,7 +1840,7 @@ private fun AlbumStrip(
                 Column(
                     Modifier
                         .width(132.dp)
-                        .fluidPressable(onClick = { onOpen(album) }),
+                        .menuTile(onClick = { onOpen(album) }) { actions(album) },
                     horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     Artwork(
@@ -1997,7 +2003,7 @@ private fun TrackRow(
     isCurrent: Boolean,
     playing: Boolean,
     onClick: () -> Unit,
-    contextActions: List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
+    contextActions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     /** Nothing is drawn until a download for this track exists; see below. */
     download: DownloadState = DownloadState.None,
     /**
@@ -2016,7 +2022,7 @@ private fun TrackRow(
     // One menu, two ways in: the long press the hand expects, and the dots the
     // eye does. Both lift this very row; see the library's tiles.
     val contextMenu = dev.antigravity.fluidengine.ui.fluid.rememberFluidContextMenu(
-        actions = { contextActions },
+        actions = contextActions,
     )
     // The menu's own word, the engine's Open, and only if it opens: the
     // platform LongPress that was here came on top of it, outside the 70 ms
@@ -2027,6 +2033,8 @@ private fun TrackRow(
             haptics.play(dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent.Open)
         }
     }
+    val noticeContext = LocalContext.current
+    val notHere = stringResource(R.string.track_not_on_phone)
     // Eased rather than snapped: rows change state on every track advance, and
     // a hard cut in the middle of a list draws the eye more than the change
     // deserves.
@@ -2064,15 +2072,19 @@ private fun TrackRow(
             }
             .fluidContextMenuAnchor(contextMenu)
             .fluidPressable(
-                // Inert rather than disabled: `enabled = false` would take the
-                // long press with it, and copying a link or queueing a song for
-                // when there is a connection again are still worth doing.
-                onClick = { if (!unavailable) onClick() },
+                // Says why rather than doing nothing (F-11, G1-22), and is not disabled:
+                // `enabled = false` would take the long press with it, and copying a link or
+                // queueing a song for when there is a connection again are still worth doing.
+                onClick = {
+                    if (!unavailable) onClick()
+                    else dev.lelonio.square.ui.AppNotices.say(noticeContext, notHere)
+                },
                 onLongClick = { raiseMenu() },
                 pressedScale = if (unavailable) 1f else 0.985f,
                 // The menu says Open when it opens; nothing else on the hold.
                 longClickHaptic = null,
             )
+            .then(if (unavailable) Modifier.semantics { stateDescription = notHere } else Modifier)
             .padding(horizontal = 12.dp, vertical = 11.dp)
             // Only when it is actually dimmed. `graphicsLayer` gives every row
             // it is applied to a render layer of its own, whatever the alpha —

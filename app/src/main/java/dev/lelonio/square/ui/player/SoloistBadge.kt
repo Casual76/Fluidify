@@ -48,7 +48,7 @@ object SoloistPlayerEffects {
 }
 
 /**
- * «FLAC 24/44.1 · Bit-perfect», «Lossless», or «Soloist», over the cover
+ * «FLAC 24/44.1», «Lossless», or «Soloist», over the cover
  * while Soloist plays. A tap says what Soloist is and why the effects are gone.
  */
 @Composable
@@ -57,12 +57,11 @@ internal fun SoloistPlayerBadge() {
     val soloist = remember { Soloist.get(context) }
     val status by soloist.engine.status.collectAsStateWithLifecycle()
     val audio by soloist.audioBridge.state.collectAsStateWithLifecycle()
-    val badge = SoloistBadges.of(status, audio, front = true, normalize = soloist.settings.normalize)
+    val badge = SoloistBadges.of(status, audio, front = true)
     val locale = LocalConfiguration.current.locales[0]
     val flac = badge?.let { SoloistBadges.format(it, locale) }
     val text = when {
         badge == null -> stringResource(R.string.soloist_badge_soloist)
-        flac != null && badge.bitPerfect -> stringResource(R.string.soloist_badge_bit_perfect, flac)
         flac != null -> flac
         badge.lossless -> stringResource(R.string.soloist_quality_lossless)
         else -> stringResource(R.string.soloist_badge_soloist)

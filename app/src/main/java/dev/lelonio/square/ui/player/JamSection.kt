@@ -6,6 +6,8 @@
 // in Square; only in the builds that carry Soloist, see JamScanner).
 package dev.lelonio.square.ui.player
 
+import dev.antigravity.fluidengine.ui.theme.FluidTone
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,7 +68,10 @@ enum class JamScanProblem { NOT_A_JAM, FAILED, CANCELLED, INSTALLING }
  * (librespot does not follow a Jam), or while the account is in one (to leave it).
  */
 @Composable
-internal fun JamSection() {
+internal fun JamSection(
+    /** False where the build has no Soloist to ask for: the Jam is not mentioned there. */
+    soloistInBuild: Boolean = JamScanner.AVAILABLE,
+) {
     val front by SoloistFront.active.collectAsStateWithLifecycle()
     val session by SpotifyJam.session.collectAsStateWithLifecycle()
     val busy by SpotifyJam.busy.collectAsStateWithLifecycle()
@@ -84,7 +89,25 @@ internal fun JamSection() {
             delay(Jam.refreshEveryMs(inJam))
         }
     }
-    if (stage == JamStage.UNAVAILABLE) return
+    if (stage == JamStage.UNAVAILABLE) {
+        // It used to vanish, and nothing said what brings it back (F-32).
+        if (soloistInBuild) Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            FluidSectionHeader(
+                title = stringResource(R.string.jam_title),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
+            )
+            FluidInlineMessage(
+                message = stringResource(R.string.jam_no_soloist),
+                tone = FluidTone.Neutral,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+            )
+        }
+        return
+    }
+    val notReady = {
+        dev.lelonio.square.ui.AppNotices.say(context, context.getString(R.string.jam_not_ready),
+            dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+    }
     val scope = rememberCoroutineScope()
     val device = {
         Soloist.existing()?.engine?.let { engine ->
@@ -107,14 +130,14 @@ internal fun JamSection() {
             }
             JamStage.IDLE -> {
                 JamRow(PhosphorIcons.Regular.UsersThree, stringResource(R.string.jam_start), stringResource(R.string.jam_start_note)) {
-                    val id = device() ?: return@JamRow
+                    val id = device() ?: return@JamRow notReady()
                     scope.launch { SpotifyJam.start(accounts, id) }
                 }
                 // Joining takes the scanner, which only the builds with Soloist carry.
                 if (JamScanner.AVAILABLE) {
                     JamRow(PhosphorIcons.Regular.QrCode, stringResource(R.string.jam_join), stringResource(R.string.jam_join_note)) {
-                        val account = accounts.captureOnline() ?: return@JamRow
-                        val id = device() ?: return@JamRow
+                        val account = accounts.captureOnline() ?: return@JamRow notReady()
+                        val id = device() ?: return@JamRow notReady()
                         scanProblem = null
                         JamScanner.scan(
                             context,

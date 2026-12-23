@@ -373,6 +373,33 @@ class Lettore2112CanvasTest {
         }
     }
 
+    /** What is laid at its ends is for the words there: it goes with them when a tap takes them away, and not at once. */
+    @Test fun theEndsOfAWhiteClipGoAndComeWithTheControls() {
+        compose.mainClock.autoAdvance = false
+        clip = CanvasClip(flat(1f), false)
+        sleeve = "blu notte"
+        player(page = Color(0xFF202024))
+        pass(2_500, really = 600)
+        val rows = listOf(100, 390, 770)
+        fun ends(y: Int) = 0.09f * (0.5f + 0.5f * kotlin.math.cos(2 * Math.PI.toFloat() * y / 780f))
+        for (away in listOf(true, false)) {
+            compose.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(180f, 300f)); up() }
+            val levels = (0..60).map {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                shot("canvas-comandi").let { picture -> rows.map { y -> level(picture.at(3, y)) } }
+            }
+            for ((index, y) in rows.withIndex()) {
+                val here = levels.map { it[index] }
+                val then = if (away) 1f - (1f - veiled(1f, y)) * IMMERSIVE_VEIL else veiled(1f, y) * (1f - ends(y))
+                org.junit.Assert.assertEquals("away $away, at $y", then, here.last(), 0.012f)
+                // At the foot the clip's own veil, which is the thickest there, goes at the same time.
+                val step = if (y > 700) 0.06f else 0.035f
+                assertTrue("away $away, at $y: $here", here.zipWithNext().all { (one, next) -> kotlin.math.abs(next - one) <= step })
+            }
+        }
+    }
+
     /** And one that is light only where nothing is written on it, a sky over the middle, is as it was all over too. */
     @Test fun aClipThatIsLightInTheMiddleIsAsItWas() {
         compose.mainClock.autoAdvance = false

@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -112,6 +114,18 @@ class AppNoticesTest {
         compose.mainClock.advanceTimeBy(900)
         assertEquals("the same words as a title and as the text", 1, shown("Album non trovato"))
         assertEquals(0, ShadowToast.shownToastCount())
+    }
+
+    /** CB-4: something half done can be gone on with, from the notice that says so. */
+    @Test fun aNoticeWithARetryGoesOnFromWhereItStopped() {
+        relayAndHost()
+        var again = 0
+        compose.runOnIdle { AppNotices.say(context, "Aggiunti 4 brani su 14", FluidNotificationTone.Warning, retry = { again++ }) }
+        compose.mainClock.advanceTimeBy(900)
+        assertEquals(1, shown("Aggiunti 4 brani su 14"))
+        compose.onNodeWithText(context.getString(dev.lelonio.square.R.string.retry), useUnmergedTree = true).performClick()
+        compose.mainClock.advanceTimeBy(900)
+        compose.runOnIdle { assertEquals(1, again) }
     }
 
     @Test fun inTheBackgroundTheToastSaysIt() {

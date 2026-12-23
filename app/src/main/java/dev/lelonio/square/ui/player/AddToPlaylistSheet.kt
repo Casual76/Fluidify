@@ -159,13 +159,18 @@ fun PlaylistPicker(
         }
 
         if (state.done != null || state.removed != null) {
+            // Liked Songs, the one list a second press takes the song out of: at once, and offered back (F-15).
+            val undo = state.removed?.let { state.playlists.firstOrNull { row -> row.uri.endsWith(":collection") } }
+                ?.takeIf { state.trackUri != null }
             FluidInlineMessage(
                 message = if (state.removed != null) {
-                    stringResource(R.string.removed_from, state.removed.orEmpty())
+                    stringResource(R.string.removed_from, state.removed)
                 } else {
                     stringResource(R.string.added_to, state.done.orEmpty())
                 },
                 tone = FluidTone.Success,
+                action = undo?.let { stringResource(R.string.undo) },
+                onClick = undo?.let { liked -> { onSelect(liked) } },
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
             )
         }

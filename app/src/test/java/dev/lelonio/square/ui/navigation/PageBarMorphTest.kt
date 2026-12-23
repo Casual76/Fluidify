@@ -126,7 +126,7 @@ class PageBarMorphTest {
                             when (shown) {
                                 Page.Home -> HomeScreen(
                                     state = ready, contentPadding = PaddingValues(0.dp), ground = ground,
-                                    onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {}, playlistOrder = emptyList(),
+                                    onLogIn = {}, onRetry = {}, onOpenPlaylist = {}, playlistOrder = emptyList(),
                                     recent = emptyList(), onPlayRecent = { _, _ -> }, onPlayFeed = { _, _, _ -> },
                                     feed = MainViewModel.FeedState(newReleases = List(8) {
                                         SearchItem("fixture:album:$it", "Album $it", "Fixture", art)
@@ -135,7 +135,7 @@ class PageBarMorphTest {
                                 )
                                 Page.Library -> LibraryScreen(
                                     ready, PaddingValues(bottom = 80.dp), ground,
-                                    onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                                    onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                                     playlistOrder = emptyList(), canEdit = true,
                                     onOpenSettings = { settingsOpened++ },
                                 )
@@ -148,7 +148,7 @@ class PageBarMorphTest {
                                     PaddingValues(0.dp), null, onBack = { stack = stack.dropLast(1) },
                                     onPlay = { _, _, _ -> plays++ }, onPlayPrimary = { _, _ -> plays++ },
                                     onEnqueue = {}, shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {},
-                                    onTrackMenu = {}, canDownload = known, downloadState = download,
+                                    canDownload = known, downloadState = download,
                                     watchKept = if (known) false else null,
                                     pageActions = { listOf(FluidContextAction("Voce del menu") { chosen++ }) },
                                 )
@@ -234,7 +234,7 @@ class PageBarMorphTest {
             assertTrue(label(id), bounds(id).right <= edge)
         }
         compose.runOnIdle { stack = listOf(Page.Library, Page.Record) }
-        for (id in listOf(R.string.copy_link, R.string.more)) assertTrue(label(id), bounds(id).right <= edge)
+        for (id in listOf(R.string.action_share, R.string.more)) assertTrue(label(id), bounds(id).right <= edge)
     }
 
     private fun close() = compose.onNodeWithTag("playlist-track-list").performTouchInput { swipeUp() }
@@ -242,7 +242,7 @@ class PageBarMorphTest {
     @Test fun playLeavesTheBarAsTheRecordClosesAndGoesBackAsItOpens() {
         stack = listOf(Page.Library, Page.Record)
         mount()
-        button(R.string.copy_link).assertIsDisplayed()
+        button(R.string.action_share).assertIsDisplayed()
         button(R.string.search_in_tracks).assertDoesNotExist()
         java.io.File("build/morph-tasti").mkdirs()
         compose.onRoot().captureRoboImage("build/morph-tasti/raccolta-aperta.png")
@@ -250,7 +250,7 @@ class PageBarMorphTest {
             compose.onNodeWithTag("playlist-track-list").performTouchInput { swipeUp(durationMillis = 120) }
         }
         compose.onRoot().captureRoboImage("build/morph-tasti/raccolta-chiusa.png")
-        button(R.string.copy_link).assertDoesNotExist()
+        button(R.string.action_share).assertDoesNotExist()
         val play = bounds(R.string.play)
         assertTrue("play is the last", play.left > bounds(R.string.shuffle).left)
         button(R.string.play).performClick()
@@ -261,7 +261,7 @@ class PageBarMorphTest {
         repeat(4) { compose.onNodeWithTag("playlist-track-list").performTouchInput { swipeDown() } }
         compose.waitForIdle()
         button(R.string.search_in_tracks).assertDoesNotExist()
-        button(R.string.copy_link).assertIsDisplayed()
+        button(R.string.action_share).assertIsDisplayed()
     }
 
     /** The header closes from the bottom; the small title stays between the bar's buttons all the same. */

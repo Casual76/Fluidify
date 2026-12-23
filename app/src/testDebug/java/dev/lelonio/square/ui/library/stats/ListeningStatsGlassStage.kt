@@ -156,7 +156,7 @@ internal fun ListeningStatsGlassStage(
                                 state = MainViewModel.UiState.Ready("DEMO", ListeningStatsDemo.playlists),
                                 contentPadding = PaddingValues(top = statusBar, bottom = navigationBar + 24.dp),
                                 ground = ground,
-                                onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                                onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                                 playlistOrder = emptyList(),
                                 onOpenListeningStats = { if (stack.last() == "library") stack = stack + "stats" },
                             ) else ListeningStatsPage(state, ListeningStatsDemo.period.month, {}, {}, {}, {},

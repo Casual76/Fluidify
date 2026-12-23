@@ -43,7 +43,7 @@ class SearchDownloadScopeTest {
                     onClientIdChange = {}, onConnectWebApi = {},
                     onPlayTrack = { list, index -> played = list to index },
                     history = history, onClearHistory = {}, onEnqueue = {},
-                    onTrackMenu = {}, onOpenContext = {},
+                    onOpenContext = {},
                 )
             }
         }

@@ -186,4 +186,12 @@ class MediaBrowseTreeTrustTest {
             tree.onCustomCommand(session, foreign, command(shuffle), Bundle.EMPTY).get(3, TimeUnit.SECONDS).resultCode)
         assertTrue(player.shuffleModeEnabled)
     }
+
+    /** F-4: no control in the app could put a slowed song right again, so nobody outside it can slow one. */
+    @Test fun nobodyIsOfferedTheSpeed() {
+        for (who in listOf(controller(own = true, packageName = app.packageName), controller(own = false, trusted = true))) {
+            assertFalse(tree.onConnect(session, who).availablePlayerCommands.contains(Player.COMMAND_SET_SPEED_AND_PITCH))
+        }
+        assertTrue(tree.onConnect(session, controller(own = true)).availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+    }
 }

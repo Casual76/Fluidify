@@ -423,11 +423,8 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             host.context,
             host.looper,
             queue,
-            audioOutput::setSpeedAndPitch,
             audioOutput::fadeOutThen,
             audioOutput::fadeIn,
-            audioOutput::setPlaybackActive,
-            audioOutput::duckReverb,
         )
     }
 

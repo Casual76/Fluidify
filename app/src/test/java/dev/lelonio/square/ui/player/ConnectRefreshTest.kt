@@ -5,16 +5,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.lelonio.square.R
+import dev.lelonio.square.data.RemoteDevice
 import dev.lelonio.square.ui.MainViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class)
 class ConnectRefreshTest {
@@ -43,29 +47,38 @@ class ConnectRefreshTest {
         }
     }
 
-    @Test fun withoutWebApiAFullListHasNoWarning() {
-        val speaker = MainViewModel.SpotifyDevice(
-            id = "cluster-speaker", name = "Salotto", type = "Speaker", isActive = false,
-        )
-        val state = runConnectWithoutWebApi(
-            MainViewModel.DevicesState(devices = listOf(speaker), loading = true, error = "HTTP 503"),
-        )
-        var selected: String? = null
-        compose.setContent { MaterialTheme { DeviceList(state, { selected = it }, {}) } }
-        compose.onNodeWithText("HTTP 503").assertDoesNotExist()
-        compose.onNodeWithText("Salotto").performClick()
-        compose.runOnIdle {
-            assertEquals("cluster-speaker", selected)
-            assertNull(state.error)
-            assertFalse(state.loading)
-        }
+    private fun remote(id: String) = RemoteDevice(id = id, name = "Salotto", type = "Speaker", active = false, volume = -1, isThisPhone = false)
+
+    /** CA-7: without a key the engine's list was there, and a red line over it asked for the key. */
+    @Test fun withoutAKeyTheEngineRefreshesTheListAndNothingIsAskedFor() = runTest {
+        val cluster = MutableStateFlow(listOf(remote("a")))
+        val state = MutableStateFlow(MainViewModel.DevicesState(open = true, error = "from before").withCluster(cluster.value))
+        refreshFromEngine(state, cluster) { cluster.value = listOf(remote("a"), remote("b")); true }
+        assertEquals(listOf("a", "b"), state.value.devices.map { it.id })
+        assertNull(state.value.error)
+        assertFalse(state.value.loading)
+        assertTrue(state.value.open)
+        // The same picture again is no news: the list stays, and nothing waits for an answer that does not come.
+        refreshFromEngine(state, cluster) { false }
+        assertEquals(2, state.value.devices.size)
+        assertFalse(state.value.loading)
     }
 
-    @Test fun withoutWebApiAnEmptyListSaysWhatToDo() {
-        val state = runConnectWithoutWebApi(MainViewModel.DevicesState(loading = true))
-        compose.setContent { MaterialTheme { DeviceList(state, {}, {}) } }
-        val words = ApplicationProvider.getApplicationContext<Application>().getString(R.string.no_devices)
-        compose.onNodeWithText(words).assertIsDisplayed()
+    @Test fun theFirstListIsWaitedForAndNotForEver() = runTest {
+        val cluster = MutableStateFlow(emptyList<RemoteDevice>())
+        val state = MutableStateFlow(MainViewModel.DevicesState())
+        val asked = launch { refreshFromEngine(state, cluster) { true } }
+        runCurrent()
+        assertTrue(state.value.loading)
+        cluster.value = listOf(remote("a"))
+        asked.join()
+        assertEquals(listOf("a"), state.value.devices.map { it.id })
+
+        cluster.value = emptyList()
+        state.value = MainViewModel.DevicesState()
+        refreshFromEngine(state, cluster) { true }
+        assertFalse(state.value.loading)
+        assertNull(state.value.error)
     }
 
     @Test fun httpFailureRetainsClusterSelectionWithoutFreshCluster() =

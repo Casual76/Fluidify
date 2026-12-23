@@ -10,8 +10,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CrossfadeStore
-import dev.lelonio.square.data.EffectQuality
-import dev.lelonio.square.data.EffectQualityStore
 import dev.lelonio.square.playback.AudioEffects
 import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.ui.theme.SquareTheme
@@ -31,41 +29,31 @@ class SoloistEffectsUiTest {
     @Test fun onlyThePlayerInFrontHidesEffectsAndTheSameChoicesReturnOnFallback() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val fade = CrossfadeStore(app).apply { set(9) }
-        val quality = EffectQualityStore(app).apply { set(EffectQuality.Light) }
         AudioEffects.load(app)
-        AudioEffects.rememberSpeedAndPitch(0.9f, 1.1f)
-        AudioEffects.setReverb(0.3f)
         AudioEffects.setKaraoke(0.6f)
         val explanation = app.getString(R.string.soloist_effects_off)
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
                 Column {
                     CrossfadeSection(fade, soloistOn = true)
-                    EffectQualitySection(quality)
                 }
             }
         }
 
         fun checkChoices() {
             compose.onNodeWithText("9 seconds").assertIsSelected()
-            compose.onNodeWithText("Light").assertIsSelected()
             compose.onNodeWithText(explanation).assertDoesNotExist()
         }
         checkChoices()
         try {
             compose.runOnIdle { SoloistFront.active.value = true }
             compose.onNodeWithText("9 seconds").assertDoesNotExist()
-            compose.onNodeWithText("Light").assertDoesNotExist()
             compose.onNodeWithText(explanation).assertExists()
             assertEquals(9, CrossfadeStore(app).seconds.value)
-            assertEquals(EffectQuality.Light, EffectQualityStore(app).quality.value)
         } finally {
             compose.runOnIdle { SoloistFront.active.value = false }
         }
         checkChoices()
-        assertEquals(0.9f, AudioEffects.speed.value)
-        assertEquals(1.1f, AudioEffects.pitch.value)
-        assertEquals(0.3f, AudioEffects.reverb.value)
         assertEquals(0.6f, AudioEffects.karaoke.value)
     }
 }

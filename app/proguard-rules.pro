@@ -45,11 +45,6 @@
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.classfile.ClassFileWriter { *; }
 
-# Resolved by name from app/src/main/cpp/stretch.cpp, whose JNI symbols embed
-# the fully qualified class name.
--keepclasseswithmembernames class dev.lelonio.square.playback.Stretcher { native <methods>; }
--keep class dev.lelonio.square.playback.Stretcher { *; }
-
 # Installing the watch app from the phone (wear/install, libadb-android): libadb looks the
 # TLS 1.3 provider up by name and instantiates it, and talks to the watch through its own
 # classes by reflection in places. Small enough to keep whole.

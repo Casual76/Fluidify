@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -150,25 +149,24 @@ fun SharedTrackCard(
                     )
                 }
 
-                Row(
+                // One over the other: «Add to a playlist» does not fit in half a card in every language.
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     CardButton(
                         label = stringResource(R.string.play),
                         icon = PhosphorIcons.Fill.Play,
                         filled = true,
                         onClick = onPlay,
-                        modifier = Modifier.weight(1f),
                     )
                     CardButton(
-                        label = stringResource(R.string.save),
+                        label = stringResource(R.string.add_to_playlist),
                         icon = PhosphorIcons.Regular.Plus,
                         filled = false,
                         onClick = onAddToPlaylist,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }

@@ -101,8 +101,7 @@ class I05PlaybackPersistenceRegressionTest {
         }, 0)
         ReflectionHelpers.setField(app.spotifyBackend, "queue", queue)
         val parked = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> }, refreshRemoteState = {},
             playCommand = {}, pauseCommand = {}, queueIsAdopted = { false })
         parked.shutdownEngineOnRelease = false

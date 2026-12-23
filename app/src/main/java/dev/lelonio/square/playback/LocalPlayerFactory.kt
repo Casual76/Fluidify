@@ -59,14 +59,6 @@ object LocalPlayerFactory {
         .build().let { trackFocus(it, host.context, renderers) }
     }
 
-    /**
-     * The sink, with the app's own vocoder in its chain.
-     *
-     * Speed and pitch otherwise fall to the platform's stretcher, which is
-     * built for speech and sounds like it on music — and the same song altered
-     * the same amount would sound worse from the phone than from Spotify. See
-     * BungeeAudioProcessor.
-     */
     internal fun trackFocus(player: ExoPlayer, context: android.content.Context, renderers: AirPodsRenderersFactory): ExoPlayer =
         AirPodsFocusedExoPlayer(player, context, renderers.airPodsOutput).also {
             AirPodsExoOutputs.bind(it, renderers.airPodsOutput)
@@ -89,11 +81,9 @@ object LocalPlayerFactory {
                     androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackProvider.DEFAULT
                         .getAudioTrack(config, attributes, sessionId, trackContext).also(airPodsOutput::trackCreated)
                 }
-                // The hardware path applies speed itself, below the processors,
-                // which would leave the vocoder with nothing to do and the
-                // platform doing it after all.
+                // The chain is the one that answers about speed; the hardware path would apply it on its own.
                 .setEnableAudioTrackPlaybackParams(false)
-                .setAudioProcessorChain(BungeeProcessorChain(light = light))
+                .setAudioProcessorChain(AppAudioProcessorChain(light))
                 .build()
                 return object : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
                     override fun play() { super.play(); airPodsOutput.played() }

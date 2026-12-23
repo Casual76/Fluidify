@@ -27,6 +27,7 @@ Immagini disegnate dal codice del ramo, non da un telefono. Copertine e titoli s
 | `dopo-canvas.png` | Canvas quasi bianco, chiuso e con la coda aperta, e un Canvas non chiaro, che non cambia |
 | `dopo-momenti.png` | Le luci fanno un giro in un minuto: quattro momenti di cinque copertine, le più difficili |
 | `dopo-titolo.png` | Il titolo lungo: fermo, mentre scorre, mentre torna, di nuovo fermo |
+| `dopo-titolo-due-righe.png` | Lo stesso con le lettere al 200%: la prima riga resta ferma, scorre solo la seconda. Fatta dopo il sì di Alessio, nell'ultimo giro |
 
 **Alessio le ha guardate il 22 dicembre: va bene così.** Da sapere:
 - **Il nome su una copertina bianca, in Scuro** (prima riga di `dopo-momenti.png`). Nei quattro momenti è fra 2,2 e 3,7,

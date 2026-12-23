@@ -163,6 +163,8 @@ internal fun AddFriendField(
                 R.string.add_friend_done to FluidTone.Success
             dev.lelonio.square.ui.MainViewModel.AddFriend.FAILED ->
                 R.string.add_friend_failed to FluidTone.Danger
+            dev.lelonio.square.ui.MainViewModel.AddFriend.ERROR ->
+                R.string.add_friend_error to FluidTone.Danger
             else -> null
         }
         if (status != null) {

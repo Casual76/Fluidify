@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi della coerenza funzionale (revisione F del 21/12/2026). -->
+<resources>
+    <!-- Azioni di brano, playlist, album e artista -->
+    <string name="action_share">Share</string>
+    <string name="action_unfollow">Unfollow</string>
+    <string name="action_keep_download">Keep on its own</string>
+    <string name="link_copied">Link copied</string>
+    <string name="library_now_in">%1$s is now in your library.</string>
+    <string name="library_no_longer_in">%1$s is no longer in your library.</string>
+    <string name="artist_now_followed">You now follow %1$s.</string>
+    <string name="artist_no_longer_followed">You no longer follow %1$s.</string>
+    <!-- Risposte quando un’azione non riesce -->
+    <string name="action_failed">That didn’t work. Check your connection and try again.</string>
+    <string name="action_failed_retry">That didn’t work. Try again.</string>
+    <string name="download_list_incomplete">The list hasn’t finished loading. Try again in a moment.</string>
+    <string name="link_failed">Couldn’t open this link.</string>
+    <string name="track_not_on_phone">This song isn’t downloaded.</string>
+    <string name="jam_not_ready">Soloist isn’t ready yet. Try again in a moment.</string>
+    <string name="add_friend_error">Couldn’t add them. Check your connection and try again.</string>
+    <!-- Annulla e conferme -->
+    <string name="queue_removed">Removed from the queue: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” is back in the queue, but not where it was.</string>
+    <string name="queue_back_gone">The queue has changed. The song wasn’t put back.</string>
+    <string name="search_history_cleared">Recent searches cleared.</string>
+    <string name="log_out_question">Log out?</string>
+    <string name="log_out_keeps">Downloads and listening history stay. Pinned playlists, their order and Home’s recent plays are cleared. Your personal key and the watch are signed out too.</string>
+    <string name="download_removal_watch">Remove “%1$s” from the watch? To hear it there without the phone you’ll have to download it again.</string>
+    <string name="disconnect_key_question">Disconnect your key?</string>
+    <string name="disconnect_key_keeps">Saved albums, followed artists and imported plays may stop updating. Music keeps playing, and you can connect it again.</string>
+    <!-- Guida iniziale -->
+    <string name="onboarding_missing_title">Spotify sign-in is missing</string>
+    <string name="onboarding_missing_body">Fluidify needs it to play music. You can also sign in later, from Home.</string>
+    <string name="onboarding_later">Later</string>
+    <string name="onboarding_key_optional">Optional. Search, Home and playlists work without it.</string>
+    <string name="onboarding_key_skip">Skip this step</string>
+    <!-- Impostazioni -->
+    <string name="quality_built_in">Fluidify player quality</string>
+    <string name="crossfade_restarts">Changing the length reloads what is playing.</string>
+    <string name="download_quality_next">Applies to new downloads.</string>
+    <string name="download_clear_turns_off">“%1$s” will be turned off too.</string>
+    <string name="bar_folds_wide">Not used on wide screens.</string>
+    <string name="audio_light_when_off">Off in battery saver and when animations are off.</string>
+    <string name="permissions_main_sign_in">The main sign-in is separate: it lets Fluidify play music, see what you listen to, read and change your library and playlists, follow people and artists, read your name, email and plan, and change your account details.</string>
+    <string name="scope_follow_read">Artists you follow</string>
+    <string name="scope_follow_modify">Follow and unfollow artists</string>
+    <string name="scope_library_read">Liked songs and saved albums</string>
+    <string name="scope_library_modify">Change liked songs and saved albums</string>
+    <string name="scope_playlists_private">Read your private playlists</string>
+    <string name="scope_playlists_collaborative">Read shared playlists</string>
+    <!-- Dispositivi -->
+    <string name="device_kind_computer">Computer</string>
+    <string name="device_kind_phone">Phone</string>
+    <string name="device_kind_tablet">Tablet</string>
+    <string name="device_kind_speaker">Speaker</string>
+    <string name="device_kind_tv">TV</string>
+    <string name="device_kind_car">Car</string>
+    <string name="device_kind_watch">Watch</string>
+    <string name="device_kind_console">Game console</string>
+    <string name="device_kind_other">Device</string>
+    <!-- AirPods -->
+    <string name="airpods_automations_what">Lets Fluidify pause and resume music when you take your AirPods off or talk.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">Added %1$d of %2$d songs</item>
+        <item quantity="other">Added %1$d of %2$d songs</item>
+    </plurals>
+</resources>

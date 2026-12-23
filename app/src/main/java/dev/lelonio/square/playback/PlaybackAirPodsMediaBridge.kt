@@ -115,6 +115,8 @@ internal class PlaybackAirPodsProvider(
     private val routeSnapshot: () -> AirPodsOutputRoute? = { output?.readAirPodsRoute() },
     private val connectedDeviceIds: (() -> Set<Int>)? = null,
     private val remotePlayback: () -> Boolean = { (raw as? LibrespotPlayer)?.airPodsAutomationLocal == false },
+    /** A gesture reaches [raw] with no session in between: told to whoever counts what the person asks for. */
+    private val onGesture: () -> Unit = {},
 ) : LocalAirPodsMediaBridge, Closeable {
     private val applicationId = context.packageName
     private val manager = context.getSystemService(AudioManager::class.java)
@@ -449,6 +451,7 @@ internal class PlaybackAirPodsProvider(
     override fun gesture(target: MediaTarget, action: AirPodsMediaGesture): Boolean {
         if (!valid(target)) return false
         personCommand()
+        onGesture()
         return runCatching {
             when (action) {
                 AirPodsMediaGesture.NEXT -> {

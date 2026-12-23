@@ -37,6 +37,8 @@ class NativeBridgeShadow {
 
     @Implementation fun play() { say("playing") }
     @Implementation fun pause() { say("paused") }
+    @Implementation fun playingHere(): String = playingHere
+    @Implementation fun tracksMetadata(urisJson: String): String = names
 
     private fun load(uris: List<String>, index: Int, playing: Boolean, positionMs: Int) {
         check(events != null) { "engine not started" }
@@ -58,10 +60,14 @@ class NativeBridgeShadow {
 
         /** It takes what it is told and answers nothing, as the real one with a song it cannot have. */
         @Volatile var silent = false
+
+        /** What it plays by its own word, and the names of songs asked for, as the real one writes them. */
+        @Volatile var playingHere = "{}"
+        @Volatile var names = "[]"
         val loads: MutableList<List<String>> = java.util.concurrent.CopyOnWriteArrayList()
         @Volatile private var song = ""
         @Volatile private var place = 0L
 
-        fun reset() { events = null; starts = 0; shutdowns = 0; held = false; refuses = false; silent = false; loads.clear(); song = ""; place = 0 }
+        fun reset() { events = null; starts = 0; shutdowns = 0; held = false; refuses = false; silent = false; playingHere = "{}"; names = "[]"; loads.clear(); song = ""; place = 0 }
     }
 }

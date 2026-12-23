@@ -107,10 +107,8 @@ import dev.lelonio.square.data.AppThemeMode
 import dev.lelonio.square.data.AppLanguages
 import dev.lelonio.square.data.CrossfadeSteps
 import dev.lelonio.square.data.CrossfadeStore
-import dev.lelonio.square.data.EffectQualityStore
 import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.ui.player.SoloistPlayerEffects
-import dev.lelonio.square.data.EffectQuality
 import dev.lelonio.square.data.Quality
 import dev.lelonio.square.data.QualityStore
 import dev.lelonio.square.ui.MainViewModel
@@ -176,6 +174,11 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAirPods: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
+    /**
+     * Signed in to Spotify, whether or not the library has arrived. It is what the way out goes by: with
+     * the library refused, this page is the only place that has it (CA-1).
+     */
+    signedIn: Boolean = state is MainViewModel.UiState.Ready,
 ) {
     val ready = state as? MainViewModel.UiState.Ready
     val context = LocalContext.current
@@ -193,13 +196,13 @@ fun SettingsScreen(
      */
     var open by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
 
-    // The watch-update notification asks for the Watch page (see WatchPageRequest): taken here,
+    // A page asked for from outside (the watch's notifications, the statistics): taken here,
     // whether the screen was already showing or has only now been reached.
-    val watchPageRequested by WatchPageRequest.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(watchPageRequested) {
-        if (watchPageRequested) {
-            open = SettingsPage.Watch
-            WatchPageRequest.consume()
+    val pageRequested by SettingsPageRequest.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pageRequested) {
+        pageRequested?.let {
+            open = it
+            SettingsPageRequest.consume()
         }
     }
     // The same for the Soloist page (the renewal notification's tap, S6).
@@ -361,11 +364,13 @@ fun SettingsScreen(
             Section(stringResource(R.string.account)) {
                 FluidListRow(
                     title = ready?.displayName?.ifBlank { stringResource(R.string.backend_spotify) }
-                        ?: stringResource(R.string.not_connected),
-                    subtitle = if (ready != null) {
-                        pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
-                    } else {
-                        stringResource(R.string.log_in_to_resume)
+                        ?: stringResource(if (signedIn) R.string.backend_spotify else R.string.not_connected),
+                    subtitle = when {
+                        ready != null ->
+                            pluralStringResource(R.plurals.playlist_count, ready.playlists.size, ready.playlists.size)
+                        // In, and the library did not come: why, not an invitation to sign in again.
+                        signedIn -> (state as? MainViewModel.UiState.Failed)?.message.orEmpty()
+                        else -> stringResource(R.string.log_in_to_resume)
                     },
                     titleMaxLines = 1,
                     leading = {
@@ -398,7 +403,7 @@ fun SettingsScreen(
                 title = stringResource(R.string.web_api),
                 footnote = if (webApi.connected && webApi.incomplete) stringResource(R.string.web_api_regrant_why) else null,
             ) {
-                if (webApi.connected) {
+                if (webApi.connected && !webApi.connecting) {
                     InfoRow(stringResource(R.string.key_status), stringResource(R.string.connected))
                     FluidListDivider()
                     InfoRow(
@@ -416,8 +421,15 @@ fun SettingsScreen(
                             onClick = onConnectWebApi,
                         )
                     }
+                    // A new sign-in that did not go through: the key above is still the one in use.
+                    webApi.error?.let { SectionNote(it) }
                     FluidListDivider()
-                    ActionRow(stringResource(R.string.disconnect), destructive = true, onClick = onDisconnectWebApi)
+                    AskedActionRow(
+                        label = stringResource(R.string.disconnect),
+                        question = stringResource(R.string.disconnect_key_question),
+                        what = stringResource(R.string.disconnect_key_keeps),
+                        onConfirm = onDisconnectWebApi,
+                    )
                 } else {
                     // The full explanation, because with no application
                     // connected search does not work at all and the reason is
@@ -441,7 +453,7 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.Playback) item("quality") {
-            QualitySection(app.quality, app.experimentLab)
+            QualitySection(app.quality, app.experimentLab, soloistOn)
 
             DownloadsSection()
         }
@@ -488,10 +500,6 @@ fun SettingsScreen(
             }
         }
 
-        if (open == SettingsPage.Playback) item("effect-quality") {
-            EffectQualitySection(app.effectQuality)
-        }
-
         // First under App, and deliberately above the glass: this is the one
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
@@ -536,6 +544,7 @@ fun SettingsScreen(
             val enabled by prefs.enabled.collectAsStateWithLifecycle()
             Section(stringResource(R.string.audio_light_section)) {
                 FluidToggleRow(title = stringResource(R.string.audio_light_title),
+                    subtitle = stringResource(R.string.audio_light_when_off),
                     checked = enabled, onCheckedChange = prefs::setEnabled)
             }
         }
@@ -678,10 +687,15 @@ fun SettingsScreen(
             )
         }
 
-        if (ready != null && open == SettingsPage.Account) {
+        if ((signedIn || ready != null) && open == SettingsPage.Account) {
             item("logout") {
                 Section(null) {
-                    ActionRow(stringResource(R.string.log_out), destructive = true, onClick = onLogOut)
+                    AskedActionRow(
+                        label = stringResource(R.string.log_out),
+                        question = stringResource(R.string.log_out_question),
+                        what = stringResource(R.string.log_out_keeps),
+                        onConfirm = onLogOut,
+                    )
                 }
             }
         }
@@ -767,7 +781,7 @@ private const val RootPageKey = "root"
  * comes here for, playback is what a settled install comes back for, and the
  * rest is read once.
  */
-private enum class SettingsPage(
+internal enum class SettingsPage(
     @StringRes val title: Int,
 ) {
     Account(R.string.account),
@@ -821,26 +835,6 @@ private fun CanvasSection() {
             checked = enabled,
             onCheckedChange = store::setCanvasEnabled,
         )
-    }
-}
-
-@Composable
-internal fun EffectQualitySection(store: EffectQualityStore) {
-    val soloistFront by SoloistFront.active.collectAsStateWithLifecycle()
-    if (!SoloistPlayerEffects.available(soloistFront)) return
-    val chosen by store.quality.collectAsStateWithLifecycle()
-
-    Section(
-        title = stringResource(R.string.effect_quality),
-        footnote = stringResource(chosen.note),
-    ) {
-        EffectQuality.entries.forEachIndexed { index, quality ->
-            if (index > 0) FluidListDivider()
-            ChoiceRow(
-                label = stringResource(quality.label),
-                selected = quality == chosen,
-            ) { store.set(quality) }
-        }
     }
 }
 
@@ -993,7 +987,7 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
     Section(
         title = stringResource(R.string.crossfade),
         footnote = stringResource(R.string.crossfade_note) + " " +
-            stringResource(R.string.quality_restarts),
+            stringResource(R.string.crossfade_restarts),
     ) {
         CrossfadeSteps.forEachIndexed { index, seconds ->
             if (index > 0) FluidListDivider()
@@ -1011,11 +1005,12 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
 }
 
 @Composable
-internal fun QualitySection(store: QualityStore, lab: FluidLab) {
+internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boolean = false) {
     val chosen by store.quality.collectAsStateWithLifecycle()
 
     Section(
-        title = stringResource(R.string.quality),
+        // Two sections in a row were called «Audio quality» while Soloist is on, whose own is just above (F-19).
+        title = stringResource(if (soloistOn) R.string.quality_built_in else R.string.quality),
         footnote = stringResource(R.string.quality_restarts),
     ) {
         Quality.entries.forEachIndexed { index, quality ->
@@ -1113,6 +1108,7 @@ private fun DownloadsSection() {
                 selected = entry == quality,
             ) { settings.setQuality(entry) }
         }
+        SectionNote(stringResource(R.string.download_quality_next))
 
         FluidListDivider()
         FluidToggleRow(
@@ -1165,7 +1161,10 @@ private fun DownloadsSection() {
     }
 
     val clearTitle = stringResource(R.string.remove_all_downloads)
-    val clearMessage = stringResource(R.string.remove_all_downloads_confirm)
+    val clearMessage = stringResource(R.string.remove_all_downloads_confirm).let { said ->
+        if (!likedSongs) said
+        else said + " " + stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs))
+    }
     val cancelLabel = stringResource(R.string.cancel)
     FluidAlert(
         item = if (confirmingClear) clearAccount else null,
@@ -1180,8 +1179,13 @@ private fun DownloadsSection() {
                     {
                         confirmingClear = false
                         scope.launch {
-                            (context.applicationContext as dev.lelonio.square.SquareApplication).downloadQueue.stopAndJoin()
-                            store.clearAll(access, dev.lelonio.square.nativecore.NativeBridge::removeDownload)
+                            try {
+                                dev.lelonio.square.download.removeAllDownloads(
+                                    access, store, settings, app.downloadQueue::stopAndJoin,
+                                    dev.lelonio.square.nativecore.NativeBridge::removeDownload,
+                                )
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { sayFailed(context) }
                         }
                     },
                     FluidAlertAction.Emphasis.Destructive,
@@ -1195,7 +1199,7 @@ private fun DownloadsSection() {
 /**
  * The third-party code this app ships, and under what.
  *
- * Not a nicety: Bungee is MPL-2.0 and librespot is MIT, and both licences
+ * Not a nicety: librespot is MIT and Symphonia MPL-2.0, and both licences
  * require the notice to travel with the binary. The glass (AndroidLiquidGlass)
  * and the buttons and pages (LibrePods, GPL-3.0) come with the engine, and the
  * engine's own section below lists them. Collapsed by
@@ -1318,34 +1322,83 @@ internal fun ActionRow(label: String, destructive: Boolean, onClick: () -> Unit)
     )
 }
 
+/** One line about the choices just above it, inside their own group: what they do not say of themselves. */
+@Composable
+internal fun SectionNote(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 12.dp),
+    )
+}
+
+/** A row in red that asks first, and says [what] is lost and what stays: for what cannot be put back (F-14). */
+@Composable
+internal fun AskedActionRow(label: String, question: String, what: String, onConfirm: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    val cancel = stringResource(R.string.cancel)
+    ActionRow(label, destructive = true) { asking = true }
+    FluidAlert(
+        item = if (asking) Unit else null,
+        onDismissRequest = { asking = false },
+        title = { question },
+        message = { what },
+        actions = {
+            listOf(
+                FluidAlertAction(cancel, { asking = false }),
+                FluidAlertAction(
+                    label,
+                    // Once: the alert is still there on its way out.
+                    { if (asking) { asking = false; onConfirm() } },
+                    FluidAlertAction.Emphasis.Destructive,
+                ),
+            )
+        },
+    )
+}
+
 /** One of a list where one is picked: the engine's choice row, a tick on the one that is. */
 @Composable
 internal fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     FluidChoiceRow(title = label, selected = selected, onSelect = onClick)
 }
 
-/** Kept next to the request that asks for them; see MainViewModel.connectWebApi. */
-private val SCOPES = listOf(
-    "user-top-read" to R.string.scope_top_artists,
-    "user-read-recently-played" to R.string.scope_history,
-    "user-read-playback-state" to R.string.scope_devices,
-    "user-modify-playback-state" to R.string.scope_transfer,
-    "playlist-modify-private" to R.string.scope_private_playlists,
-    "playlist-modify-public" to R.string.scope_public_playlists,
-)
+/**
+ * What each permission of [dev.lelonio.square.auth.SpotifyOAuth.WEB_API_SCOPES] is for, in the listener's words.
+ *
+ * The page lists that very list: a copy of its own had been left at six of the twelve asked for (F-6).
+ */
+@StringRes
+internal fun scopeText(scope: String): Int? = when (scope) {
+    "user-top-read" -> R.string.scope_top_artists
+    "user-read-recently-played" -> R.string.scope_history
+    "user-read-playback-state" -> R.string.scope_devices
+    "user-modify-playback-state" -> R.string.scope_transfer
+    "playlist-modify-private" -> R.string.scope_private_playlists
+    "playlist-modify-public" -> R.string.scope_public_playlists
+    "user-follow-read" -> R.string.scope_follow_read
+    "user-follow-modify" -> R.string.scope_follow_modify
+    "user-library-read" -> R.string.scope_library_read
+    "user-library-modify" -> R.string.scope_library_modify
+    "playlist-read-private" -> R.string.scope_playlists_private
+    "playlist-read-collaborative" -> R.string.scope_playlists_collaborative
+    else -> null
+}
 
 @Composable
 internal fun SpotifyPermissionsSection() {
     Section(
         title = stringResource(R.string.permissions_asked),
-        footnote = stringResource(R.string.permissions_note),
+        // These are the key's; the account's own sign-in asks for others, and nothing said so.
+        footnote = stringResource(R.string.permissions_note) + "\n\n" + stringResource(R.string.permissions_main_sign_in),
     ) {
-        SCOPES.forEachIndexed { index, (scope, why) ->
+        dev.lelonio.square.auth.SpotifyOAuth.WEB_API_SCOPES.forEachIndexed { index, scope ->
             if (index > 0) FluidListDivider()
             FluidListRow(
                 // Give the identifier the whole row and allow a break after each hyphen.
                 title = scope.replace("-", "-\u200B"),
-                subtitle = stringResource(why),
+                subtitle = scopeText(scope)?.let { stringResource(it) }.orEmpty(),
                 disclosure = false,
             )
         }
@@ -1355,7 +1408,6 @@ internal fun SpotifyPermissionsSection() {
 private val LICENCES = listOf(
     "LibrePods (AirPods UI and images)" to "GPL-3.0-or-later",
     "librespot" to "MIT",
-    "Bungee" to "MPL-2.0",
     // The audio decoders of the Rust core (librespot-playback) and a queue it uses; sources in LICENSES/Rust-Core-MPL.md.
     "Symphonia, priority-queue" to "MPL-2.0",
     "Phosphor Icons" to "MIT",
@@ -1376,6 +1428,7 @@ private const val UPSTREAM_URL = "https://github.com/Lelonio/Square"
 /** Account controls share the existing grouped settings and confirmation material. */
 @Composable
 private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
+    val context = LocalContext.current
     val history = app.listeningHistory
     val session by history.session.collectAsStateWithLifecycle()
     val access = session.access
@@ -1436,7 +1489,11 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
                     deleteTitle,
                     {
                         confirming = null
-                        scope.launch { runCatching { history.deleteAccount(deleting) } }
+                        scope.launch {
+                            try { history.deleteAccount(deleting) }
+                            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (_: Exception) { sayFailed(context) }
+                        }
                     },
                     FluidAlertAction.Emphasis.Destructive,
                 ),
@@ -1444,3 +1501,10 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
         },
     )
 }
+
+/** Something of this phone's own that did not work: nothing used to be said (F-11). */
+private fun sayFailed(context: android.content.Context) = dev.lelonio.square.ui.AppNotices.say(
+    context,
+    context.getString(R.string.action_failed_retry),
+    dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
+)

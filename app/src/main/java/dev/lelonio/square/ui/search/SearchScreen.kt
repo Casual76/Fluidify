@@ -4,7 +4,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidButton
 import androidx.compose.ui.draw.clipToBounds
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonSize
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
-import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleAction
 import dev.antigravity.fluidengine.ui.fluid.FluidLoadingBlock
 import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidSwipeActionsContainer
@@ -66,6 +65,7 @@ import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.data.countOf
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.components.Artwork
+import dev.lelonio.square.ui.components.TrackMenuButton
 import dev.lelonio.square.ui.components.seeThroughSwipe
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +82,6 @@ import dev.lelonio.square.ui.theme.InkDim
 import dev.lelonio.square.ui.theme.inkOn
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.DotsThree
 
 /** Which kind of result the page is showing. */
 private enum class Kind(
@@ -129,8 +128,13 @@ fun SearchScreen(
     onEnqueue: (CatalogTrack) -> Unit,
     /** The long press on a song: the menu of a playlist's rows. */
     trackActions: (CatalogTrack) -> List<FluidContextAction> = { emptyList() },
-    /** Opens the same track sheet the library rows open. */
-    onTrackMenu: (CatalogTrack) -> Unit,
+    /** The same for a recent song, which can also be taken out of the recent searches. */
+    historyTrackActions: (CatalogTrack) -> List<FluidContextAction> = trackActions,
+    /** The long press on an artist, an album or a playlist, and on a recent one. */
+    itemActions: (SearchItem) -> List<FluidContextAction> = { emptyList() },
+    historyItemActions: (SearchItem) -> List<FluidContextAction> = itemActions,
+    /** The day a song came out, for the card its «…» opens beside; see `TrackMenuButton`. */
+    releaseDate: suspend (String) -> String? = { null },
     onOpenContext: (SearchItem) -> Unit,
     onRetrySearch: () -> Unit = {},
     retryOnline: Boolean = false,
@@ -140,8 +144,6 @@ fun SearchScreen(
     /** L10 (Square 9d6f7d33): one recent search out, dragged off to the right. */
     onRemoveHistory: (SearchHistoryEntry) -> Unit = {},
     hasPendingHistoryRemoval: Boolean = false,
-    /** The menu of a recent song, which can also take it out; the track menu otherwise. */
-    onHistoryMenu: ((CatalogTrack) -> Unit)? = null,
 ) {
     var kind by remember(state.query, state.resultScope) { mutableStateOf(Kind.ALL) }
     // A new search answers a new question, so the page goes back to showing all
@@ -305,8 +307,8 @@ fun SearchScreen(
                             // be: playing the third song leaves the two after it
                             // to follow.
                             onClick = { onPlayTrack(historyTracks, historyTracks.indexOf(track).coerceAtLeast(0)) },
-                            onMenu = { (onHistoryMenu ?: onTrackMenu)(track) },
-                            contextActions = { trackActions(track) },
+                            more = { TrackMenuButton(track, { historyTrackActions(track) }, releaseDate = releaseDate) },
+                            contextActions = { historyTrackActions(track) },
                             explicit = track.explicit,
                             modifier = Modifier
                                 .testTag("search-history-row")
@@ -323,7 +325,7 @@ fun SearchScreen(
                             highlighted = false,
                             round = opened.uri.startsWith(ARTIST_PREFIX),
                             onClick = { onOpenContext(opened.toSearchItem()) },
-                            onMenu = null,
+                            contextActions = { historyItemActions(opened.toSearchItem()) },
                             modifier = Modifier
                                 .testTag("search-history-row")
                                 .seeThroughSwipe(swipe, startAction = removeAction),
@@ -400,11 +402,7 @@ fun SearchScreen(
                             highlighted = track.uri == nowPlayingUri,
                             round = false,
                             onClick = { onPlayTrack(tracks, index) },
-                            // Only tracks have one: an artist row opens a
-                            // page, and there is nothing to queue, add or
-                            // share about it that the page does not do
-                            // better.
-                            onMenu = { onTrackMenu(track) },
+                            more = { TrackMenuButton(track, { trackActions(track) }, releaseDate = releaseDate) },
                             contextActions = { trackActions(track) },
                             badge = stringResource(R.string.lyrics_match)
                                 .takeIf { track.uri in state.results.lyricMatches },
@@ -415,13 +413,13 @@ fun SearchScreen(
                 }
 
                 if (all || kind == Kind.ARTISTS) {
-                    section(R.string.artists, state.results.artists, all, round = true, onOpenContext)
+                    section(R.string.artists, state.results.artists, all, round = true, itemActions, onOpenContext)
                 }
                 if (all || kind == Kind.ALBUMS) {
-                    section(R.string.albums, state.results.albums, all, round = false, onOpenContext)
+                    section(R.string.albums, state.results.albums, all, round = false, itemActions, onOpenContext)
                 }
                 if (all || kind == Kind.PLAYLISTS) {
-                    section(R.string.playlists, state.results.playlists, all, round = false, onOpenContext)
+                    section(R.string.playlists, state.results.playlists, all, round = false, itemActions, onOpenContext)
                 }
                 if (state.loadingMore) item(contentType = "more") {
                     Box(
@@ -471,6 +469,7 @@ private fun LazyListScope.section(
     /** True on the combined page, where each kind shows only its best few. */
     trimmed: Boolean,
     round: Boolean,
+    actions: (SearchItem) -> List<FluidContextAction>,
     onOpen: (SearchItem) -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -489,7 +488,7 @@ private fun LazyListScope.section(
             highlighted = false,
             round = round,
             onClick = { onOpen(item) },
-            onMenu = null,
+            contextActions = { actions(item) },
         )
     }
 }
@@ -534,7 +533,8 @@ private fun ResultRow(
     highlighted: Boolean,
     round: Boolean,
     onClick: () -> Unit,
-    onMenu: (() -> Unit)?,
+    /** The «…» of a song; the others open a page, and their menu is the long press. */
+    more: (@Composable () -> Unit)? = null,
     contextActions: (() -> List<FluidContextAction>)? = null,
     /**
      * Why this row is here, when the title does not say it.
@@ -550,18 +550,6 @@ private fun ResultRow(
     val artwork: @Composable () -> Unit = {
         Artwork(url = artworkUrl, title = title, modifier = Modifier.size(48.dp),
             corner = if (round) 24.dp else 8.dp, decodeSize = 48.dp)
-    }
-    val menu: (@Composable () -> Unit)? = onMenu?.let { open ->
-        {
-            FluidCapsuleAction(
-                icon = PhosphorIcons.Regular.DotsThree,
-                contentDescription = stringResource(R.string.more),
-                onClick = open,
-                tint = InkDim,
-                size = 48.dp,
-                grip = FluidPressGrip.YieldsToScroll,
-            )
-        }
     }
     val row = modifier.padding(horizontal = 8.dp)
     val heading = if (highlighted) AnnotatedString(title, SpanStyle(color = accent)) else AnnotatedString(title)
@@ -586,7 +574,7 @@ private fun ResultRow(
         leading = artwork,
         leadingTile = false,
         labels = if (badge == null) null else ({ FluidStatusBadge(label = badge, tone = FluidTone.Neutral) }),
-        badge = menu,
+        badge = more,
         disclosure = false,
         onClick = onClick,
         contextActions = contextActions,

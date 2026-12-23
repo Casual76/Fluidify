@@ -82,7 +82,7 @@ class PlaylistEditUiTest {
                     Box {
                         PlaylistScreen(state = page, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                             onBack = {}, onPlay = { _, _, _ -> }, onEnqueue = {}, shuffleOn = false,
-                            onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {}, storedSort = sort.name,
+                            onToggleShuffle = {}, onAddToPlaylist = {}, storedSort = sort.name,
                             trackActionsAt = { track, index ->
                                 val remove = edits.removalAction(page, track, index)
                                 listOf(FluidContextAction(label = "Remove occurrence") { remove() })

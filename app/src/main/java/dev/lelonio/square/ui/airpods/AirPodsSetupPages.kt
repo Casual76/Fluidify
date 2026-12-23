@@ -139,16 +139,16 @@ import dev.lelonio.square.airpods.protocol.*
             SetupAction.STOP_DIAGNOSTICS to R.string.airpods_ui_collect_stop,
             SetupAction.EXPORT_DIAGNOSTICS to R.string.airpods_ui_export,
             SetupAction.DELETE_DIAGNOSTICS to R.string.airpods_ui_delete,
-            leadingDivider = false)
+            leadingDivider = false, onOpenSetup = { onOpen(AirPodsSettingsPage.Setup) })
     }
     HeadTrackingDiagnostics(state, dispatch)
     Pane { OpenRow(R.string.airpods_ui_connect_setup, AirPodsSettingsPage.Setup, onOpen) }
 }
 @Composable private fun SetupRows(s: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit,
-    vararg rows: Pair<SetupAction, Int>, leadingDivider: Boolean = true) {
+    vararg rows: Pair<SetupAction, Int>, leadingDivider: Boolean = true, onOpenSetup: (() -> Unit)? = null) {
     rows.forEachIndexed { index, row ->
         if (leadingDivider || index > 0) FluidListDivider()
-        SetupButton(s, row.first, row.second, dispatch)
+        SetupButton(s, row.first, row.second, dispatch, onOpenSetup)
     }
 }
 
@@ -157,16 +157,23 @@ private val leavingActions = setOf(SetupAction.BLUETOOTH_PERMISSION, SetupAction
     SetupAction.CALL_PERMISSION, SetupAction.MEDIA_ACCESS, SetupAction.COMPANION_ASSOCIATION,
     SetupAction.BLUETOOTH_SETTINGS, SetupAction.EXPORT_DIAGNOSTICS)
 
-@Composable internal fun SetupButton(s: AirPodsUiState, action: SetupAction, label: Int, dispatch: (AirPodsUiAction) -> Unit) {
+/**
+ * [onOpenSetup] is the way to the page where a pair is chosen and verified, on the pages that are not it: a
+ * row that asks for one of the two takes there, instead of leaving it to be found (F-21).
+ */
+@Composable internal fun SetupButton(s: AirPodsUiState, action: SetupAction, label: Int, dispatch: (AirPodsUiAction) -> Unit,
+    onOpenSetup: (() -> Unit)? = null) {
     val allowed = s.allowed("setup.$action")
     val scheme = MaterialTheme.colorScheme
     // An available action is written in the accent, like every plain button of the app; a blocked
     // one steps back and leaves the row to its reason.
     val ink = if (allowed) dev.lelonio.square.ui.actionAccent(word = true) else scheme.onSurface.copy(alpha = 0.38f)
+    val toSetup = onOpenSetup?.takeIf { !allowed && s.availability["setup.$action"]?.reason in listOf(
+        stringResource(R.string.airpods_reason_selection), stringResource(R.string.airpods_reason_setup)) }
     FluidListRow(AnnotatedString(stringResource(label), SpanStyle(color = ink,
         fontWeight = if (allowed) androidx.compose.ui.text.font.FontWeight.SemiBold else null)), if (allowed) ""
         else s.availability["setup.$action"]?.reason ?: stringResource(R.string.airpods_ui_unavailable),
         modifier = Modifier.testTag("airpods-setup-$action"),
-        disclosure = action in leavingActions,
-        onClick = if (allowed) ({ dispatch(AirPodsUiAction.Setup(action)) }) else null)
+        disclosure = action in leavingActions || toSetup != null,
+        onClick = if (allowed) ({ dispatch(AirPodsUiAction.Setup(action)) }) else toSetup)
 }
