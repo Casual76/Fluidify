@@ -85,7 +85,13 @@ class SoloistLookTest {
 
     private fun laterIsInSight(step: SoloistGuideState) {
         show { SoloistGuideSheet(visible = true, onClose = { closed++ }, state = step) }
-        compose.onNodeWithText(word(R.string.soloist_guide_later)).assertIsDisplayed().performClick()
+        val later = compose.onNodeWithText(word(R.string.soloist_guide_later)).assertIsDisplayed()
+        // Under the guide's own button, and not in what scrolls over it: there it faded into the foot.
+        val button = compose.onNodeWithText("Continue").fetchSemanticsNode().boundsInRoot
+        val place = later.fetchSemanticsNode()
+        assertTrue("$button, ${place.boundsInRoot}", place.boundsInRoot.top >= button.bottom - 1f)
+        assertEquals("cut", place.size.height.toFloat(), place.boundsInRoot.height, 1f)
+        later.performClick()
         compose.runOnIdle { assertEquals(1, closed) }
     }
 
@@ -97,6 +103,7 @@ class SoloistLookTest {
     @Config(qualifiers = "w800dp-h360dp-land-mdpi") @Test fun onAPhoneOnItsSideTheStepHasItsRoom() {
         show { SoloistGuideSheet(visible = true, onClose = { closed++ }, state = atTheKey) }
         compose.onNodeWithText(word(R.string.soloist_guide_key_title)).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.soloist_guide_key_create)).assertIsDisplayed()
         compose.onNodeWithText(word(R.string.soloist_guide_later)).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, closed) }
     }

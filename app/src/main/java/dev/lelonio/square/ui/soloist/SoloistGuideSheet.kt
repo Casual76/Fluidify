@@ -148,11 +148,14 @@ internal fun SoloistGuideSheet(
     // is read inside the lambdas and the content, in the composition.
     val current = rememberUpdatedStateOf(state)
     val markActed = rememberSoloistReadyTracker(visible, state?.complete)
-    val pages = remember(keyTitle, pairTitle, pairBlocked, connected) {
+    // On a phone on its side the foot and the picture had taken the whole sheet: there the step starts from its title,
+    // and «Later» stands in the corner at the top.
+    val low = LocalConfiguration.current.screenHeightDp < 480
+    val pages = remember(keyTitle, pairTitle, pairBlocked, connected, low) {
         listOf(
             FluidWelcomePage(
                 title = keyTitle,
-                icon = PhosphorIcons.Regular.Key,
+                icon = PhosphorIcons.Regular.Key.takeUnless { low },
                 features = listOf(
                     FluidWelcomeFeature(PhosphorIcons.Regular.UserCircle, keyCreate, keyCreateText),
                     FluidWelcomeFeature(PhosphorIcons.Regular.LockSimple, keyKept, keyKeptText),
@@ -163,7 +166,7 @@ internal fun SoloistGuideSheet(
             ),
             FluidWelcomePage(
                 title = downloadTitle,
-                icon = PhosphorIcons.Regular.DownloadSimple,
+                icon = PhosphorIcons.Regular.DownloadSimple.takeUnless { low },
                 message = download,
                 content = { DownloadStep(current.value, markActed) },
                 canContinue = { current.value?.downloadDone == true },
@@ -171,7 +174,7 @@ internal fun SoloistGuideSheet(
             ),
             FluidWelcomePage(
                 title = pairTitle,
-                icon = PhosphorIcons.Regular.Devices,
+                icon = PhosphorIcons.Regular.Devices.takeUnless { low },
                 features = if (connected) {
                     emptyList()
                 } else {
@@ -201,8 +204,6 @@ internal fun SoloistGuideSheet(
         // A sheet as tall as the window is opaque: nothing under it to be seen through (engine M-164).
         CompositionLocalProvider(LocalFluidCanvasBackdrop provides null, LocalFluidCanvasIsGlass provides false) {
             val later = current.value?.complete != true
-            // On a phone on its side the foot had taken the whole sheet: there «Later» stands in the corner at the top.
-            val low = LocalConfiguration.current.screenHeightDp < 480
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 FluidWelcomeContent(
                     pages = pages,
