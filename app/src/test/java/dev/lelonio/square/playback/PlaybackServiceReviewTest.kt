@@ -4378,6 +4378,7 @@ class PlaybackServiceReviewTest {
         assertFalse(accountMutex.isLocked)
         // The account knows where it began, the engine where it is.
         local.onEvent("position", theirs.uri, 12_000L)
+        main.idle()
         read("spotify:playlist:handed").complete(listOf(theirs, tracks[0]))
         pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
         assertEquals(2, local.mediaItemCount)
