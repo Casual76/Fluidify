@@ -535,6 +535,30 @@ class SoloistQueueSequencesTest {
         rig.goesOnAs("a", "c", "b", "1", "2", "3", "4", "5")
     }
 
+    /** D-2: of its queue Soloist tells ten rows by itself, and a row past those went back where it was, without a word. */
+    @Test fun aSongPastTheTenthRowStaysWhereItIsPut() {
+        for (link in listOf("spotify:playlist:p", null)) for (wait in listOf(0L, 300L, 6_000L)) for ((from, to) in listOf(11 to 1, 2 to 12)) rig(lag = 300) { rig ->
+            rig.plays(link = link)
+            val songs = (1..14).map { "n$it" }.toMutableList()
+            rig.add(*songs.toTypedArray())
+            rig.time(wait)
+            rig.player.moveMediaItem(1 + from, 1 + to)
+            songs.add(to, songs.removeAt(from))
+            rig.goesOnAs("0", *songs.toTypedArray(), "1", "2", "3", "4", "5")
+        }
+    }
+    @Test fun aSongOfAPlaylistPastTheTenthRowStaysWhereItIsPut() = rig(lag = 300) { rig ->
+        rig.plays((0..29).map { "$it" })
+        for ((from, to) in listOf(15 to 2, 18 to 3, 5 to 2)) {
+            val songs = rig.coming().toMutableList()
+            rig.player.moveMediaItem(1 + from, 1 + to)
+            songs.add(to, songs.removeAt(from))
+            rig.time(8_000)
+            assertEquals("row $from to $to", songs, rig.coming())
+        }
+        assertEquals(rig.rest(), rig.listen())
+    }
+
     /** Moved to the end of those queued it went in front of what was the next song here, which there was another. */
     @Test fun aSongMovedJustAfterAShuffleStaysAmongThoseQueued() = rig { rig ->
         rig.plays()

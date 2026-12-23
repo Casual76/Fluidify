@@ -243,6 +243,8 @@ internal class SoloistQueuePlan(
             return Report(users, ours.size, settled = false, order = uris, whole = uris.size < LIMIT - 2 - rows.size)
         }
         if (snapshot.cut || tail.isNotEmpty() && count == 0) return report(false, "80 queued songs, maybe more out of sight")
+        // Their order is written once they are all there.
+        if (reordered && placed.any { it.second == null }) return report(false)
         if (writes == WRITES) return report(false, "the queue keeps changing")
         writes++
         val generated = tail.take(count).mapIndexed { i, uri -> row(uri, "$OWNER$id-$writes-$i") }

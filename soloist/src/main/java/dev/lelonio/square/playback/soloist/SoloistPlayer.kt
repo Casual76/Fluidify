@@ -1399,9 +1399,9 @@ class SoloistPlayer(
             send(SoloistCommand.Socket(SoloistMessages.getState()))
             check(window(event))
         } else if (event is SoloistEvent.QueueChanged) plan?.window = window(event)
-        // Soloist tells ten rows of its queue: its own on screen (somebody else's list) is asked for whole. Once: the
-        // same ten in answer are all there is.
-        if (event is SoloistEvent.QueueChanged && !queue.shownInApp) {
+        // Soloist tells ten rows of its queue, and is asked for the others: they are on the screen, in somebody else's
+        // list, and moved by the names they have there, in one of ours (D-2). Once: the same ten in answer are all there is.
+        if (event is SoloistEvent.QueueChanged) {
             val ten = event.upcoming.map { it.uid ?: it.item?.uri }.takeIf { it.size == BROADCAST }
             if (ten != null && ten != askedWhole) send(SoloistCommand.Socket(SoloistMessages.getQueue()))
             askedWhole = ten
@@ -2712,6 +2712,8 @@ class SoloistPlayer(
             if (listGeneration == generation && starting == null && plays) check()
         }
         if (edits.size < rows.size) {
+            // Soloist has not said its rows yet, and all these were queued by hand: the check puts them in their order.
+            if (reordered && rows.all(::isManual)) return check()
             count?.told?.set(0)
             undo(rows)
             return follow()
