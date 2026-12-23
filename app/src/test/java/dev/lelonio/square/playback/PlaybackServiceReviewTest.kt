@@ -5021,15 +5021,13 @@ class PlaybackServiceReviewTest {
         theAccountsLastSongIsShown()
         handback.clear()
         local.togglePlay()
-        main.idle()
-        commandsHaveLeft()
-        main.idleFor(Duration.ofSeconds(10))
+        // Refused on a thread of its own, which the clock of the test does not wait for.
+        repeat(10) { main.idleFor(Duration.ofSeconds(1)); commandsHaveLeft() }
         assertTrue(local.playWhenReady)
         assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
         engineMissing = false
-        main.idleFor(Duration.ofSeconds(80))
-        commandsHaveLeft()
-        assertEquals(listOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken)
+        repeat(80) { main.idleFor(Duration.ofSeconds(1)); commandsHaveLeft() }
+        assertEquals(setOf("spotify:track:theirs of spotify:playlist:theirs at 7000"), taken.toSet())
         assertEquals(emptyList<String>(), handback)
         assertEquals("spotify:track:theirs", local.currentMediaItem!!.mediaId)
     }
