@@ -60,13 +60,19 @@ class ListeningStatsPageTest {
 
     private fun hasExpandAction() = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Expand)
 
-    /** B-10: the notice stands over the list, and the last line of the page still comes out from under it. */
-    private fun assertTheEndIsAboveTheNotice() {
-        // One at a time: reached by a test and not by a finger, the end of the list is still pulled past itself.
-        repeat(6) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }; compose.waitForIdle() }
+    /** A2: over the list it covered a title or the numbers of a row at every moment. It is a line of the page. */
+    private fun assertTheNoticeCoversNothing() {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("listening-stats-partial"))
+        val month = compose.onNodeWithTag("listening-stats-month").fetchSemanticsNode().boundsInRoot
         val notice = compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val last = compose.onNodeWithTag("listening-stats-details-toggle").fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("last=$last notice=$notice", last.bottom <= notice.top)
+        org.junit.Assert.assertTrue("$notice under $month", notice.top >= month.bottom)
+        val first = compose.onAllNodesWithText(context.getString(R.string.listening_stats_song), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
+        if (first != null) org.junit.Assert.assertTrue("$notice over ${first.boundsInRoot}", notice.bottom <= first.boundsInRoot.top)
+        // And it goes with them: nothing of it is left at the foot of the page.
+        repeat(6) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }; compose.waitForIdle() }
+        compose.onAllNodes(hasTestTag("listening-stats-partial")).fetchSemanticsNodes().forEach {
+            org.junit.Assert.assertTrue("still there: ${it.boundsInRoot}", it.boundsInRoot.height < 1f)
+        }
     }
 
     @Test fun monthButtonsRemainUsableAndCannotAdvancePastCurrentMonth() {
@@ -100,7 +106,7 @@ class ListeningStatsPageTest {
         val second = ListeningStatsFixtures.summary.tracks[1].track.name
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(second))
         compose.onNode(hasText(second) and hasText("2") and hasText("25 listens")).assertExists()
-        assertTheEndIsAboveTheNotice()
+        assertTheNoticeCoversNothing()
     }
 
     @Test fun loadingErrorEmptyAndAbsentAccountHaveSeparateSemanticsAndNoOldSong() {
@@ -175,7 +181,7 @@ class ListeningStatsPageTest {
         }
     }
 
-    @Test fun detailsAreSecondaryAndCanCloseWhileThePartialNoticeStaysVisible() {
+    @Test fun detailsAreSecondaryAndCanClose() {
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
                 ListeningStatsPage(ListeningStatsFixtures.ready, ListeningStatsFixtures.period.month,
@@ -186,10 +192,9 @@ class ListeningStatsPageTest {
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
         pressDetails()
         compose.onNodeWithTag("listening-stats-coverage").assertExists()
-        assertTheEndIsAboveTheNotice()
         pressDetails()
         compose.onNodeWithTag("listening-stats-coverage").assertDoesNotExist()
-        assertTheEndIsAboveTheNotice()
+        assertTheNoticeCoversNothing()
     }
 
     /** B-10: «partial» over an error, a month being read or nobody signed in said it of nothing. */
@@ -210,7 +215,7 @@ class ListeningStatsPageTest {
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
     }
 
-    /** On a phone on its side it floated in the middle of the page: there it is under the month, and goes with it. */
+    /** On a phone on its side as well, where it floated in the middle of the page. */
     @Test @Config(qualifiers = "en-rUS-w780dp-h360dp-land-xhdpi")
     fun theNoticeIsInItsPlaceOnAPhoneOnItsSide() {
         showReady()

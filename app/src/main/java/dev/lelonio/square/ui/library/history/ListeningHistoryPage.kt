@@ -8,7 +8,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -24,7 +26,6 @@ import dev.antigravity.fluidengine.ui.fluid.FluidPressGrip
 import dev.antigravity.fluidengine.ui.fluid.FluidScreen
 import dev.antigravity.fluidengine.ui.fluid.FluidSearchField
 import dev.antigravity.fluidengine.ui.fluid.LocalFluidLabels
-import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
 import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
@@ -47,6 +48,11 @@ import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import com.adamglin.phosphoricons.regular.WarningCircle
 import androidx.compose.material3.MaterialTheme
 import dev.antigravity.fluidengine.ui.theme.FluidToneTile
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.lelonio.square.ui.components.PageNote
+import dev.lelonio.square.ui.components.rememberWaitingRows
 
 /** I09 can place this same entry in Library's grid and list; the callback belongs to the host. */
 @Composable
@@ -94,8 +100,19 @@ internal fun ListeningHistoryPage(
     // Keep the input/focus mounted while typing. Only the list position resets for a new query.
     key(state.request.session.access) {
         val list = rememberLazyListState()
-        // Not at a song heard in the meantime, which is a row more and not another list (G1-07).
-        LaunchedEffect(state.request.query, state.request.reload) { list.scrollToItem(0) }
+        // Not at a song heard in the meantime, which is a row more and not another list (G1-07); nor at coming back from
+        // the page of an album, which its rows can open now (A4).
+        val asked = "${state.request.reload} ${state.request.query}"
+        var shownFor by rememberSaveable { mutableStateOf(asked) }
+        LaunchedEffect(asked) {
+            if (shownFor == asked) return@LaunchedEffect
+            shownFor = asked
+            list.scrollToItem(0)
+        }
+        // Other words, and not a song heard in the meantime: that comes among the rows as they are.
+        var answered by remember { mutableStateOf(asked) }
+        SideEffect { if (!state.refreshing) answered = asked }
+        val waiting = rememberWaitingRows(state.refreshing && answered != asked)
         FluidScreen(
             title = stringResource(R.string.wf_i14_title),
             onBack = onBack,
@@ -114,9 +131,9 @@ internal fun ListeningHistoryPage(
                     )
                 }
                 item("wf_i14_scope") {
-                    FluidSectionFootnote(stringResource(
+                    PageNote(stringResource(
                         if (state.request.session.recording) R.string.wf_i14_scope else R.string.wf_i14_recording_paused,
-                    ), Modifier.padding(top = 8.dp, bottom = 8.dp))
+                    ), Modifier.padding(top = 10.dp, bottom = 8.dp), margin = 0.dp)
                 }
             }
             when (state.phase) {
@@ -163,7 +180,7 @@ internal fun ListeningHistoryPage(
                             onClick = onPlay?.let { play -> { play(entry) } },
                             note = if (entry.event.listenedMs == null)
                                 stringResource(R.string.wf_i14_imported_time, time) else time,
-                            modifier = Modifier.toTheEdges(TrackRowDefaults.Inset, TrackRowDefaults.Inset),
+                            modifier = waiting.toTheEdges(TrackRowDefaults.Inset, TrackRowDefaults.Inset),
                             margin = TrackRowDefaults.InPage,
                         )
                     }
@@ -172,7 +189,7 @@ internal fun ListeningHistoryPage(
                             if (state.moreFailed) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FluidSectionFootnote(stringResource(R.string.wf_i14_more_error))
+                                    PageNote(stringResource(R.string.wf_i14_more_error), margin = 0.dp)
                                     FluidButton(stringResource(R.string.wf_i14_retry), onLoadMore,
                                         style = FluidButtonStyle.Tinted, grip = FluidPressGrip.YieldsToScroll)
                                 }

@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -83,7 +80,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
-import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.lelonio.square.ui.components.CollectionRow
 import dev.lelonio.square.ui.components.PageMessage
@@ -97,11 +93,20 @@ import kotlinx.coroutines.delay
 import com.adamglin.phosphoricons.regular.ChartBar
 import com.adamglin.phosphoricons.regular.WarningCircle
 import androidx.compose.foundation.layout.PaddingValues
-import dev.lelonio.square.ui.components.lowWindow
 import dev.lelonio.square.ui.theme.LocalAccentGrounds
 import dev.lelonio.square.ui.theme.artworkGroupReference
 import dev.lelonio.square.ui.theme.artworkPageReference
 import dev.lelonio.square.ui.theme.readableColor
+import dev.lelonio.square.ui.components.PageNote
+import dev.lelonio.square.ui.components.SectionTop
+import dev.lelonio.square.ui.components.TrackMenuButton
+import dev.lelonio.square.ui.components.PlayingWave
+import dev.lelonio.square.ui.components.UnavailableInk
+import dev.lelonio.square.ui.AppNotices
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
 
 // One material for the whole section, and none of it is the app's own.
 //
@@ -117,14 +122,11 @@ import dev.lelonio.square.ui.theme.readableColor
 /** Inner margin of a pane that is not a list row. */
 private val PanePadding = 20.dp
 
-/** Room between the month selector and whatever state the page has to say under it. */
-private val StateGap = 14.dp
+/** Between the cards of the page, and between the month and what the page has to say under it. */
+private val CardGap = 14.dp
 
-/** Room between the notice and what is under it, and between the notice and the list. */
-private val NoticeGap = 8.dp
-
-/** What the list leaves at its end for the notice over it, with letters of the usual size. */
-private val NoticeRoom = 46.dp
+/** Between the month and the notice under it. */
+private val NoticeGap = 10.dp
 
 /** A capsule while the notice is one line; a rounded pane once a large font wraps it. */
 private val NoticeShape = ContinuousCornerShape(FluidRadius.Group)
@@ -205,21 +207,20 @@ internal fun ListeningStatsPage(
     val stats = (state.content as? StatsContent.Ready)?.stats
     // A summary with something in it: «partial» over an error, or with nobody signed in, said it of nothing (B-10).
     val summed = stats?.hasActivity == true
-    // Over the list, and under the month on a phone on its side: there the bar and the player leave it the middle of
-    // the page to float in.
-    val floating = summed && !lowWindow
-    val bottom = contentPadding.calculateBottomPadding()
-    Box(Modifier.fillMaxSize().padding(end = LocalPageEndInset.current)) {
     FluidScreen(
         title = stringResource(R.string.listening_stats_title),
         onBack = onBack,
-        extraBottomPadding = bottom + if (floating) NoticeRoom * LocalDensity.current.fontScale.coerceAtLeast(1f) else 0.dp,
-        modifier = Modifier.fillMaxSize().testTag("listening-stats-page"),
+        // The sections bring their own air, as on every other page.
+        itemSpacing = 0.dp,
+        extraBottomPadding = contentPadding.calculateBottomPadding(),
+        modifier = Modifier.fillMaxSize().padding(end = LocalPageEndInset.current).testTag("listening-stats-page"),
     ) {
         item("month") {
             Column {
                 MonthSelector(asked, currentMonth, onPrevious, onNext)
-                if (summed && !floating) PartialNotice(pageCanvas(), demo, Modifier.padding(top = NoticeGap).then(month.dissolve))
+                // Under the month it speaks of, and it goes with it (A2). It stood over the list, at the foot of the
+                // page, where at every moment it covered a title or the numbers of a row.
+                if (summed) PartialNotice(demo, Modifier.padding(top = NoticeGap).then(month.dissolve))
                 // Always composed, so a change of state is announced; empty while the month has data.
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.then(month.dissolve)) {
                     when (val content = state.content) {
@@ -231,8 +232,8 @@ internal fun ListeningStatsPage(
                             onAction = onSettings,
                             modifier = Modifier.testTag("listening-stats-no-account"),
                         )
-                        StatsContent.Loading -> Column(Modifier.padding(top = StateGap).testTag("listening-stats-loading")) {
-                            FluidSectionFootnote(stringResource(R.string.listening_stats_loading))
+                        StatsContent.Loading -> Column(Modifier.padding(top = CardGap).testTag("listening-stats-loading")) {
+                            PageNote(stringResource(R.string.listening_stats_loading), margin = 0.dp)
                             FluidLoadingBlock()
                         }
                         StatsContent.Error -> PageMessage(
@@ -264,7 +265,7 @@ internal fun ListeningStatsPage(
                             track = song.track,
                             plays = pluralStringResource(R.plurals.listening_stats_plays_value, song.plays.quantity(), count(song.plays)),
                             onClick = onPlay?.let { play -> { play(song.track) } },
-                            actions = songs.menu(song.track),
+                            songs = songs,
                         )
                     }
                 }
@@ -279,7 +280,7 @@ internal fun ListeningStatsPage(
                     minutesLabel = pluralStringResource(
                         R.plurals.listening_stats_minutes_metric, if (underMinute) 1 else minutes.quantity(),
                     ),
-                    modifier = month.dissolve,
+                    modifier = Modifier.padding(top = CardGap).then(month.dissolve),
                 )
             }
             // The rows of every other list of songs, with their place before the cover and the count under the names.
@@ -327,7 +328,7 @@ internal fun ListeningStatsPage(
                     backdrop = currentCanvasBackdrop(),
                     onExpandedChange = { detailsExpanded = it },
                     labels = detailLabels,
-                    modifier = Modifier.padding(top = StateGap).testTag("listening-stats-details-toggle"),
+                    modifier = Modifier.padding(top = SectionTop).testTag("listening-stats-details-toggle"),
                 ) {
                     Column(Modifier.testTag("listening-stats-coverage")) {
                         DetailTitle(R.string.listening_stats_coverage)
@@ -413,12 +414,6 @@ internal fun ListeningStatsPage(
             }
         }
     }
-    if (floating) PartialNotice(
-        pageCanvas(), demo,
-        Modifier.align(Alignment.BottomCenter).padding(top = NoticeGap,
-            bottom = maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), bottom) + NoticeGap),
-    )
-    }
 }
 
 /** One of the parts of the details, inside their glass. */
@@ -461,17 +456,13 @@ private const val MonthOutMs = 110
 private const val MonthInMs = 180
 private const val SlowReadMs = 350L
 
-/**
- * What is always there with a summary: that it is one. A pane over the list, which goes on under it as it does under
- * the bar, and whose last row can be brought out from under it; it stood under the list, and every card was cut off
- * on its edge (B-10). It takes no touch.
- */
+/** What is always there with a summary: that it is one. A pane of the page, and it takes no touch. */
 @Composable
-private fun PartialNotice(backdrop: GlassBackdropState, demo: Boolean, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+private fun PartialNotice(demo: Boolean, modifier: Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
             Modifier
-                .glassSurface(state = backdrop, tint = GlassDefaults.floatingTint(), shape = NoticeShape,
+                .glassSurface(state = pageCanvas(), tint = GlassDefaults.floatingTint(), shape = NoticeShape,
                     role = GlassRole.Floating)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -541,42 +532,69 @@ private fun MonthStep(next: Boolean, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** A real cover leads the month, with the title and count readable beside it or below it. It plays, and has its menu. */
+/**
+ * A real cover leads the month, with the title and count readable beside it or below it. The card is a row of songs
+ * made large: it plays, has the «…» and the long press of the rows under it, and says as they do that it is the song
+ * on now, or that it is not on the phone when there is no connection (A6).
+ */
 @Composable
-private fun SongOfTheMonth(track: CatalogTrack, plays: String, onClick: (() -> Unit)?, actions: (() -> List<FluidContextAction>)?) {
+private fun SongOfTheMonth(track: CatalogTrack, plays: String, onClick: (() -> Unit)?, songs: SongsNow) {
     val scale = LocalDensity.current.fontScale
+    val actions = songs.menu(track)
+    val current = songs.isCurrent(track)
+    val missing = songs.missing(track)
+    val context = LocalContext.current
+    val nowPlaying = stringResource(R.string.now_playing)
+    val offline = stringResource(R.string.lettore_not_offline)
+    val notHere = stringResource(R.string.track_not_on_phone)
+    val spoken = listOfNotNull(offline.takeIf { missing }, nowPlaying.takeIf { current }).joinToString(", ")
     FluidListGroup(
-        Modifier.testTag("listening-stats-song").then(if (onClick == null) Modifier else Modifier.menuTile(onClick, actions = actions)),
+        Modifier.testTag("listening-stats-song")
+            .semantics(mergeDescendants = onClick != null) { if (spoken.isNotEmpty()) stateDescription = spoken }
+            .then(if (onClick == null) Modifier else Modifier.menuTile(
+                { if (missing) AppNotices.say(context, notHere) else onClick() }, actions = actions)),
         glass = true,
     ) {
-        Column(Modifier.fillMaxWidth().padding(PanePadding)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val stacked = maxWidth / scale < 280.dp
-                val coverSize = if (stacked) 136.dp else 112.dp
-                val cover: @Composable () -> Unit = {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(PanePadding).then(if (missing) Modifier.alpha(UnavailableInk) else Modifier)) {
+            val stacked = maxWidth / scale < 280.dp
+            val coverSize = if (stacked) 136.dp else 112.dp
+            val cover: @Composable () -> Unit = {
+                Box(contentAlignment = Alignment.Center) {
                     Artwork(track.artworkUrl, track.name,
                         Modifier.size(coverSize).testTag("listening-stats-song-cover"),
                         corner = FluidRadius.Card, decodeSize = coverSize)
+                    if (current && songs.isPlaying()) PlayingWave(coverSize, FluidRadius.Card)
                 }
-                val words: @Composable () -> Unit = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            }
+            val words: @Composable (Modifier) -> Unit = { place ->
+                Row(place, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(track.name, style = MaterialTheme.typography.headlineSmall)
                         Text(track.artist, style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(plays, style = FluidTextStyles.numeric, color = MaterialTheme.colorScheme.primary)
                     }
+                    if (actions != null) TrackMenuButton(track, actions, Modifier.dotsAtTheEdge(), releaseDate = songs.releaseDate)
                 }
-                if (stacked) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    cover()
-                    words()
-                } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    cover()
-                    Box(Modifier.weight(1f)) { words() }
-                }
+            }
+            if (stacked) Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                cover()
+                words(Modifier.fillMaxWidth())
+            } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                cover()
+                words(Modifier.weight(1f))
             }
         }
     }
 }
+
+/** The three dots, and not the air of their target, end where the card's words may. */
+private fun Modifier.dotsAtTheEdge(): Modifier = layout { measurable, constraints ->
+    val button = measurable.measure(constraints)
+    layout(button.width - DotsAir.roundToPx(), button.height) { button.placeRelative(0, 0) }
+}
+
+private val DotsAir = 14.dp
 
 @Composable
 private fun StatsTotals(plays: String, playsLabel: String, minutes: String, minutesLabel: String, modifier: Modifier = Modifier) {
