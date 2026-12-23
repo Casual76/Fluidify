@@ -24,28 +24,27 @@
     <string name="queue_back_gone">कतार बदल गई है। गाना वापस नहीं रखा गया।</string>
     <string name="search_history_cleared">हाल की खोजें हटा दी गईं।</string>
     <string name="log_out_question">लॉग आउट करें?</string>
-    <string name="log_out_keeps">डाउनलोड और सुनने का इतिहास रहेंगे। पिन की गई प्लेलिस्ट, प्लेलिस्ट का क्रम और होम पर हाल में सुना हुआ हट जाएगा। आपकी निजी कुंजी और घड़ी भी साइन आउट होंगी।</string>
+    <string name="log_out_keeps">डाउनलोड और सुनने का इतिहास रहेंगे। पिन, प्लेलिस्ट का क्रम और होम पर हाल में सुना हुआ हट जाएगा। आपकी निजी कुंजी डिस्कनेक्ट होगी और घड़ी भी लॉग आउट होगी।</string>
     <string name="download_removal_watch">“%1$s” को घड़ी से हटाएँ? फ़ोन के बिना वहाँ सुनने के लिए इसे फिर डाउनलोड करना होगा।</string>
     <string name="disconnect_key_question">अपनी कुंजी डिस्कनेक्ट करें?</string>
-    <string name="disconnect_key_keeps">सहेजे गए एल्बम, फ़ॉलो किए गए कलाकार और आयात किए गए प्ले शायद अपडेट न हों। संगीत चलता रहेगा, और आप इसे फिर जोड़ सकते हैं।</string>
+    <string name="disconnect_key_keeps">हाल में सुने गए गाने अब आयात नहीं होंगे, और प्लेलिस्ट के विवरण जैसी कुछ चीज़ें गायब हो सकती हैं। संगीत चलता रहेगा। आप कुंजी कभी भी फिर जोड़ सकते हैं।</string>
     <!-- Guida iniziale -->
-    <string name="onboarding_missing_title">Spotify में साइन इन बाकी है</string>
-    <string name="onboarding_missing_body">संगीत चलाने के लिए Fluidify को इसकी ज़रूरत है। आप बाद में होम से भी साइन इन कर सकते हैं।</string>
+    <string name="onboarding_missing_title">Spotify में लॉग इन बाकी है</string>
+    <string name="onboarding_missing_body">संगीत चलाने के लिए Fluidify को इसकी ज़रूरत है। आप बाद में होम से भी लॉग इन कर सकते हैं।</string>
     <string name="onboarding_later">बाद में</string>
     <string name="onboarding_key_optional">वैकल्पिक। खोज, होम और प्लेलिस्ट इसके बिना भी चलते हैं।</string>
     <string name="onboarding_key_skip">यह चरण छोड़ें</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Fluidify प्लेयर की क्वालिटी</string>
-    <string name="crossfade_restarts">अवधि बदलने पर चल रहा गाना फिर से लोड होता है।</string>
     <string name="download_quality_next">नए डाउनलोड पर लागू होता है।</string>
     <string name="download_clear_turns_off">“%1$s” भी बंद हो जाएगा।</string>
     <string name="bar_folds_wide">चौड़ी स्क्रीन पर लागू नहीं।</string>
     <string name="audio_light_when_off">बैटरी सेवर में और ऐनिमेशन बंद होने पर बंद रहते हैं।</string>
-    <string name="permissions_main_sign_in">मुख्य साइन-इन अलग है: इससे Fluidify संगीत चला सकता है, देख सकता है कि आप क्या सुनते हैं, आपकी लाइब्रेरी और प्लेलिस्ट पढ़ और बदल सकता है, लोगों और कलाकारों को फ़ॉलो कर सकता है, आपका नाम, ईमेल और प्लान पढ़ सकता है, और आपके खाते का विवरण बदल सकता है।</string>
+    <string name="permissions_main_sign_in">मुख्य लॉग इन अलग है: इससे Fluidify संगीत चला सकता है, देख सकता है कि आप क्या सुनते हैं, आपकी लाइब्रेरी और प्लेलिस्ट पढ़ और बदल सकता है, लोगों और कलाकारों को फ़ॉलो कर सकता है, आपका नाम, ईमेल और प्लान पढ़ सकता है, और आपके खाते का विवरण बदल सकता है।</string>
     <string name="scope_follow_read">फ़ॉलो किए गए कलाकार</string>
     <string name="scope_follow_modify">कलाकारों को फ़ॉलो और अनफ़ॉलो करना</string>
-    <string name="scope_library_read">पसंदीदा गाने और सहेजे गए एल्बम</string>
-    <string name="scope_library_modify">पसंदीदा गाने और सहेजे गए एल्बम बदलना</string>
+    <string name="scope_library_read">पसंद किए गए गाने और सहेजे गए एल्बम</string>
+    <string name="scope_library_modify">पसंद किए गए गाने और सहेजे गए एल्बम बदलना</string>
     <string name="scope_playlists_private">आपकी निजी प्लेलिस्ट पढ़ना</string>
     <string name="scope_playlists_collaborative">साझा प्लेलिस्ट पढ़ना</string>
     <!-- Dispositivi -->
@@ -59,7 +58,7 @@
     <string name="device_kind_console">गेम कंसोल</string>
     <string name="device_kind_other">डिवाइस</string>
     <!-- AirPods -->
-    <string name="airpods_automations_what">जब आप AirPods निकालते हैं या बोलते हैं, तब Fluidify संगीत रोक और फिर चला सकता है।</string>
+    <string name="airpods_automations_what">जब आप AirPods निकालते हैं या बोलते हैं, तब Fluidify संगीत रोक या धीमा कर सकता है।</string>
     <!-- Coda: aggiunti solo in parte -->
     <plurals name="queue_added_part">
         <item quantity="one">%2$d में से %1$d गाना जोड़ा गया</item>

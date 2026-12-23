@@ -8,8 +8,6 @@
     <string name="wf_root_queue_unknown">Dauer nicht verfügbar</string>
     <string name="wf_root_enqueue_album">Album zur Warteschlange</string>
     <string name="wf_root_enqueue_collection">Zur Warteschlange</string>
-    <string name="wf_root_queue_loading">Songs werden geladen…</string>
     <string name="wf_root_queue_added">Zur Warteschlange hinzugefügt</string>
-    <string name="wf_root_queue_failed">Diese Songs konnten nicht hinzugefügt werden. Versuche es erneut.</string>
-    <string name="wf_root_queue_empty">Keine Songs zum Hinzufügen verfügbar</string>
+    <string name="wf_root_queue_failed">Konnte nicht zur Warteschlange hinzugefügt werden. Versuche es erneut.</string>
 </resources>

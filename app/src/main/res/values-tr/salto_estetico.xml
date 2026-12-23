@@ -2,7 +2,7 @@
 <resources>
     <string name="salto_soloist_downloading">İndiriliyor</string>
     <string name="salto_soloist_downloaded">İndirildi</string>
-    <string name="salto_soloist_waiting_pc">PC bekleniyor</string>
+    <string name="salto_soloist_waiting_pc">Başka bir cihaz bekleniyor</string>
     <string name="salto_soloist_starting">Başlatılıyor</string>
     <string name="salto_soloist_connected">Bağlandı</string>
     <string name="salto_soloist_ready_title">Soloist hazır</string>

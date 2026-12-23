@@ -1,5 +1,7 @@
 package dev.lelonio.square.ui.library
 
+import android.content.res.Resources
+import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
 import kotlinx.coroutines.CancellationException
@@ -30,6 +32,14 @@ import kotlinx.coroutines.withContext
  */
 internal fun batchTrackUris(tracks: List<CatalogTrack>): List<String> =
     tracks.asSequence().map { it.uri }.filter { it.startsWith("spotify:track:") }.distinct().toList()
+
+/**
+ * What to say when a batch stops part-way. The write goes through the account's session, not
+ * through the personal key, so a refusal is never the key's to mend.
+ */
+internal fun batchFailureText(resources: Resources, batch: BatchAdd): String =
+    resources.getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" +
+        resources.getString(R.string.add_failed, batch.destination.name)
 
 /** One whole album or playlist on its way into [destination]. */
 data class BatchAdd(

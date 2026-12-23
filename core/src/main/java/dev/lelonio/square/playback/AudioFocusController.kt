@@ -40,6 +40,9 @@ class AudioFocusController(
     }
     private fun notifyAirPodsFocus() { airPodsObservers.forEach { runCatching { it() } } }
 
+    /** Another app is heard: nobody here has the output, and there is music on it. */
+    val anotherAppSounds: Boolean get() = shared.players.isEmpty() && shared.audioManager.isMusicActive
+
     /**
      * Only the listener's play may ask Android to take focus back during an interruption.
      * An engine echo, even from a newly created player, must wait for the call to end.

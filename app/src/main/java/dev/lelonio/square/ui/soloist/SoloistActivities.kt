@@ -74,7 +74,7 @@ internal fun SoloistActivities() {
         if (!progress.downloading) shown -= DOWNLOAD
     }
 
-    val pairing = stringResource(R.string.soloist_activity_pairing)
+    val pairing = stringResource(R.string.salto_soloist_waiting_pc)
     val paired = stringResource(R.string.soloist_guide_paired)
     val name = remember { soloist.connectName() }
     LaunchedEffect(status.pairing, status.loggedIn, labels) {

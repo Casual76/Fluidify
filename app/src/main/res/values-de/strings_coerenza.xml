@@ -21,13 +21,13 @@
     <!-- Annulla e conferme -->
     <string name="queue_removed">Aus der Warteschlange entfernt: %1$s</string>
     <string name="queue_back_elsewhere">„%1$s“ ist wieder in der Warteschlange, aber an anderer Stelle.</string>
-    <string name="queue_back_gone">Die Warteschlange hat sich geändert. Der Song wurde nicht zurückgelegt.</string>
+    <string name="queue_back_gone">Die Warteschlange hat sich geändert. Der Song wurde nicht wieder eingefügt.</string>
     <string name="search_history_cleared">Letzte Suchen gelöscht.</string>
     <string name="log_out_question">Abmelden?</string>
-    <string name="log_out_keeps">Downloads und Hörverlauf bleiben. Angepinnte Playlists, ihre Reihenfolge und zuletzt Gehörtes auf der Startseite werden gelöscht. Auch dein persönlicher Schlüssel und die Uhr werden abgemeldet.</string>
-    <string name="download_removal_watch">„%1$s“ von der Uhr entfernen? Um es dort ohne Telefon zu hören, musst du es erneut herunterladen.</string>
+    <string name="log_out_keeps">Downloads und Hörverlauf bleiben. Angeheftetes, die Reihenfolge der Playlists und zuletzt Gehörtes auf der Startseite werden gelöscht. Dein persönlicher Schlüssel wird getrennt und auch die Uhr abgemeldet.</string>
+    <string name="download_removal_watch">„%1$s“ von der Uhr entfernen? Um dort ohne Telefon zu hören, musst du es erneut herunterladen.</string>
     <string name="disconnect_key_question">Schlüssel trennen?</string>
-    <string name="disconnect_key_keeps">Gespeicherte Alben, gefolgte Künstler und importierte Wiedergaben werden evtl. nicht mehr aktualisiert. Die Musik läuft weiter, und du kannst ihn wieder verbinden.</string>
+    <string name="disconnect_key_keeps">Zuletzt Gehörtes wird nicht mehr importiert, und manches, etwa Playlist-Beschreibungen, kann fehlen. Die Musik läuft weiter, und du kannst ihn wieder verbinden.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Die Spotify-Anmeldung fehlt</string>
     <string name="onboarding_missing_body">Fluidify braucht sie, um Musik abzuspielen. Du kannst dich auch später auf der Startseite anmelden.</string>
@@ -36,7 +36,6 @@
     <string name="onboarding_key_skip">Diesen Schritt überspringen</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Qualität des Fluidify-Players</string>
-    <string name="crossfade_restarts">Beim Ändern der Dauer wird der laufende Titel neu geladen.</string>
     <string name="download_quality_next">Gilt für neue Downloads.</string>
     <string name="download_clear_turns_off">„%1$s“ wird ebenfalls ausgeschaltet.</string>
     <string name="bar_folds_wide">Gilt nicht auf breiten Bildschirmen.</string>
@@ -59,7 +58,7 @@
     <string name="device_kind_console">Spielkonsole</string>
     <string name="device_kind_other">Gerät</string>
     <!-- AirPods -->
-    <string name="airpods_automations_what">So kann Fluidify Musik anhalten und fortsetzen, wenn du die AirPods abnimmst oder sprichst.</string>
+    <string name="airpods_automations_what">So kann Fluidify die Musik anhalten oder leiser machen, wenn du die AirPods abnimmst oder sprichst.</string>
     <!-- Coda: aggiunti solo in parte -->
     <plurals name="queue_added_part">
         <item quantity="one">%1$d von %2$d Songs hinzugefügt</item>

@@ -11,6 +11,6 @@
     <string name="credit_mixing">Miks</string>
     <string name="credit_mastering">Mastering</string>
     <string name="credit_engineer">Ses mühendisi</string>
-    <string name="glass_store_update">Pampa Store’un bu sürümü cam ayarlarını paylaşmıyor. Ortak ayarları kullanmak için mağazayı güncelleyin.</string>
+    <string name="glass_store_update">Pampa Store’un bu sürümü cam ayarlarını paylaşmıyor. Ortak ayarları kullanmak için mağazayı güncelle.</string>
     <string name="glass_store_unavailable">Pampa Store’un ortak cam ayarı kullanılamıyor. Değişiklikler yalnızca Fluidify için geçerli.</string>
 </resources>

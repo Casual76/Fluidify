@@ -6,7 +6,7 @@
     <string name="orologio_add_to_queue">Einreihen</string>
     <string name="orologio_added_to_queue">Eingereiht: %1$s</string>
     <string name="orologio_queue_source">Das Telefon spielt eigene Dateien</string>
-    <string name="orologio_queue_unconfirmed">Nicht bestätigt: „Als Nächstes“ ansehen</string>
+    <string name="orologio_queue_unconfirmed">Nicht bestätigt: Warteschlange ansehen</string>
     <string name="orologio_no_volume">Lautstärke hier nicht regelbar</string>
     <string name="orologio_no_other_devices">Keine anderen Geräte</string>
     <string name="orologio_preparing">Wird vorbereitet</string>
@@ -23,6 +23,12 @@
     <string name="orologio_name_update">Update</string>
     <string name="orologio_name_queue">Als Nächstes</string>
     <string name="orologio_name_add_to_playlist">Zur Playlist hinzufügen</string>
+    <string name="rete_in_attesa">Warten auf das Netz</string>
+    <string name="rete_brano_riprovo">Der Titel lädt nicht, neuer Versuch läuft</string>
+    <string name="rete_non_tornata">Das Netz ist nicht zurückgekommen</string>
+    <string name="rete_brano_non_caricato">Der Titel wurde nicht geladen</string>
+    <string name="rete_brani_non_disponibili">Diese Titel sind mit deinem Konto nicht verfügbar</string>
+    <string name="orologio_music_elsewhere">Die Musik läuft auf einem anderen Gerät</string>
     <!-- The engine's own words for its dialogs and its pull to refresh: it only has English and Italian. -->
     <string name="fluid_wear_confirm">Bestätigen</string>
     <string name="fluid_wear_cancel">Abbrechen</string>

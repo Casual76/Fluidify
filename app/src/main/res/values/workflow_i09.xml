@@ -10,11 +10,11 @@
         <item quantity="other">%1$d of %2$d downloaded</item>
     </plurals>
     <string name="wf_i09_partial">Download incomplete</string>
-    <string name="wf_i09_retry_download">Retry missing downloads</string>
+    <string name="wf_i09_retry_download">Try missing downloads again</string>
     <string name="wf_i09_file_failed">Download failed</string>
     <plurals name="wf_i09_retry_pending">
-        <item quantity="one">%1$d failed · retry pending</item>
-        <item quantity="other">%1$d failed · retry pending</item>
+        <item quantity="one">%1$d failed · will try again</item>
+        <item quantity="other">%1$d failed · will try again</item>
     </plurals>
     <plurals name="wf_i09_download_failed">
         <item quantity="one">%1$d failed</item>

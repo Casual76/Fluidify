@@ -467,13 +467,14 @@ private fun standaloneStatus(app: WearApp): String? {
     val moving by app.playback.moving.collectAsStateWithLifecycle()
     if (moving) return stringResource(R.string.moving_to_watch)
     val status by app.standalone.engine.status.collectAsStateWithLifecycle()
+    val waiting by app.standalone.wait.words.collectAsStateWithLifecycle()
     val id = when (status) {
         EngineStatus.STARTING -> R.string.engine_starting
         EngineStatus.NEEDS_PHONE -> R.string.engine_needs_phone
         EngineStatus.SIGNED_OUT -> R.string.engine_signed_out
         EngineStatus.PREMIUM_REQUIRED -> R.string.engine_premium
         EngineStatus.FAILED -> R.string.engine_failed
-        else -> return null
+        else -> waiting ?: return null
     }
     return stringResource(id)
 }

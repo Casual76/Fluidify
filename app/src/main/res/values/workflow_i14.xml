@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i14_title">Listening history</string>
-    <string name="wf_i14_library_detail">Your saved listens</string>
     <string name="wf_i14_search">Search title or artist</string>
     <string name="wf_i14_clear">Clear search</string>
     <string name="wf_i14_close_search">Close search</string>
-    <string name="wf_i14_scope">Listens kept on this phone, including Spotify imports.</string>
+    <string name="wf_i14_scope">Listens kept on this device, including Spotify imports.</string>
     <string name="wf_i14_recording_paused">Recording paused. Saved listens remain here.</string>
     <string name="wf_i14_no_account">Sign in to view your history</string>
     <string name="wf_i14_no_account_detail">History belongs to each account.</string>

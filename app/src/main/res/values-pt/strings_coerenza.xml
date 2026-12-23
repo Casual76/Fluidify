@@ -24,10 +24,10 @@
     <string name="queue_back_gone">A fila mudou. A música não foi recolocada.</string>
     <string name="search_history_cleared">Buscas recentes apagadas.</string>
     <string name="log_out_question">Sair da conta?</string>
-    <string name="log_out_keeps">Os downloads e o histórico ficam. São apagadas as playlists fixadas, a ordem das playlists e as últimas reproduções do Início. A chave pessoal e o relógio também saem.</string>
+    <string name="log_out_keeps">Os downloads e o histórico ficam. São apagados os fixados, a ordem das playlists e as últimas reproduções do Início. A chave pessoal é desconectada e o relógio também sai.</string>
     <string name="download_removal_watch">Remover “%1$s” do relógio? Para ouvir lá sem o telefone, será preciso baixar de novo.</string>
     <string name="disconnect_key_question">Desconectar sua chave?</string>
-    <string name="disconnect_key_keeps">Álbuns salvos, artistas seguidos e reproduções importadas podem parar de atualizar. A música continua e você pode conectar de novo.</string>
+    <string name="disconnect_key_keeps">O que você ouviu recentemente não será mais importado, e alguns detalhes, como as descrições das playlists, podem sumir. A música continua. Você pode reconectar a chave quando quiser.</string>
     <!-- Guida iniziale -->
     <string name="onboarding_missing_title">Falta entrar no Spotify</string>
     <string name="onboarding_missing_body">O Fluidify precisa disso para tocar música. Você também pode entrar depois, pelo Início.</string>
@@ -36,11 +36,10 @@
     <string name="onboarding_key_skip">Pular esta etapa</string>
     <!-- Impostazioni -->
     <string name="quality_built_in">Qualidade do player do Fluidify</string>
-    <string name="crossfade_restarts">Mudar a duração recarrega o que está tocando.</string>
     <string name="download_quality_next">Vale para os próximos downloads.</string>
     <string name="download_clear_turns_off">“%1$s” também será desativado.</string>
     <string name="bar_folds_wide">Não vale em telas largas.</string>
-    <string name="audio_light_when_off">Desligam na economia de bateria e sem animações.</string>
+    <string name="audio_light_when_off">Desliga na economia de bateria e sem animações.</string>
     <string name="permissions_main_sign_in">O login principal é separado: ele permite ao Fluidify tocar música, ver o que você ouve, ler e alterar sua biblioteca e playlists, seguir pessoas e artistas, ler seu nome, e-mail e plano, e alterar os dados da sua conta.</string>
     <string name="scope_follow_read">Artistas que você segue</string>
     <string name="scope_follow_modify">Seguir e deixar de seguir artistas</string>
@@ -59,7 +58,7 @@
     <string name="device_kind_console">Console</string>
     <string name="device_kind_other">Dispositivo</string>
     <!-- AirPods -->
-    <string name="airpods_automations_what">Permite ao Fluidify pausar e retomar a música quando você tira os AirPods ou fala.</string>
+    <string name="airpods_automations_what">Permite ao Fluidify pausar ou baixar a música quando você tira os AirPods ou fala.</string>
     <!-- Coda: aggiunti solo in parte -->
     <plurals name="queue_added_part">
         <item quantity="one">%1$d música adicionada de %2$d</item>
