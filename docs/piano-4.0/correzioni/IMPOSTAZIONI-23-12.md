@@ -6,7 +6,8 @@ Ramo `t3/fluidify-impostazioni-23-12`, partito da `e08af88b`. Corregge le voci d
 Percorsi: `S/` = `app/src/main/java/dev/lelonio/square/ui/settings/`, `A/` = `…/ui/airpods/`, `O/` = `…/ui/onboarding/`,
 `L/` = `…/ui/soloist/`. Le immagini stanno in
 `/home/builder/verifiche-private/fluidify-revisione-app-21-12/impostazioni-dopo/` (le stesse di prima in
-`impostazioni-prima/`), tutte insieme in `tutte.html`.
+`impostazioni-prima/`), tutte insieme in `tutte.html`. Le principali sono in
+`revisioni/APP-21-12/scelte-alessio/dopo-impostazioni.png`.
 
 ## Che cosa cambia per chi usa l'app
 
@@ -24,8 +25,9 @@ Percorsi: `S/` = `app/src/main/java/dev/lelonio/square/ui/settings/`, `A/` = `�
 azione (`ActionRow`), domanda (`AskFirst`), freccia (`LeavesArrow`), riga che si apre (`ExpandingGroup`), interruttore che
 dice perché non si può usare (`ToggleRow`). Le pagine AirPods usano gli stessi, attraverso `Pane`.
 
-`SettingsTitle` è uguale a `SectionTitle`, che il ramo `t3/fluidify-pagine-23-12` sta facendo in `ui/components`: stessa
-misura, stesso inchiostro, stesso margine. Dopo l'unione se ne può tenere uno solo.
+`SettingsTitle` e il `SectionTitle` delle altre pagine si vedono uguali ma **non sono intercambiabili**: il primo ha 6 dp sopra
+e 8 sotto, il secondo 22 e 6 e aggiunge da solo 20 dp ai lati. Per tenerne uno servono i margini come parametro; intanto
+possono convivere. **I titoli a inchiostro pieno sono una scelta di Alessio (23 dicembre):** è scritto anche nel codice.
 
 ## Le voci
 
@@ -61,7 +63,7 @@ Prove: `Look` = `ui/settings/SettingsLookTest.kt`, `Sol` = `ui/soloist/SoloistLo
 | G3b-09 | Testo tagliato di netto dove scorre | Sfuma ai due bordi | `O/OnboardingScreen.kt` | `guida` |
 | G3b-10 | Lingue tagliate a 26 dp dal bordo | Arrivano al bordo dello schermo | `O/OnboardingScreen.kt` | `guida-1` |
 | G3b-11 | Al 200% il tasto toccava i pallini | Da 130% pallini sopra e tasto largo | `O/OnboardingScreen.kt` | `Look.withLargeTextTheDotsLeaveTheButtonItsRoom` |
-| G3b-21 | Freccia Indietro diversa dalle altre pagine | La stessa | `O/OnboardingScreen.kt` | `guida` |
+| G3b-21, B-1 | Freccia Indietro diversa dalle altre pagine | La stessa, al centro del suo cerchio e nello stesso posto, anche sul tablet | `O/OnboardingScreen.kt` | `Look.theGuidesArrowIsTheOneOfEveryPage` |
 | G3-33 | Pagina di fine accesso piccola e bianca anche al buio | Leggibile, e scura quando il telefono è scuro | `auth/OAuthLoopbackReceiver.kt` | `OAuthLoopbackReceiverTest` |
 | G3-34 | La notifica dell'accesso non faceva niente | **Già risolta** prima di questo ramo: apre l'app | — | — |
 
@@ -79,16 +81,14 @@ Prove: `Look` = `ui/settings/SettingsLookTest.kt`, `Sol` = `ui/soloist/SoloistLo
 
 | Voce | Prima | Adesso | File | Prova o immagine |
 |---|---|---|---|---|
-| G3-13 | Senza Wi-Fi «Inizia il collegamento» aspettava dieci minuti per niente | Dice che manca il Wi-Fi e apre le impostazioni di rete | `L/SoloistLocalNetwork.kt`, `L/SoloistGuideSheet.kt` | `Sol.onlyANetworkSharedWithOtherDevicesWillDo` |
-| G3-24 | «Scarica» di vetro, «Inizia il collegamento» pieno; niente percentuale | Tutti e due pieni. **La percentuale manca ancora** (vedi sotto) | `L/SoloistGuideSheet.kt` | `guida-soloist` |
+| G3-13 | Senza Wi-Fi «Inizia il collegamento» aspettava dieci minuti per niente | Dice che manca il Wi-Fi e apre le impostazioni di rete, anche se cade a collegamento avviato | `L/SoloistLocalNetwork.kt`, `L/SoloistGuideSheet.kt` | `Sol.onlyANetworkSharedWithOtherDevicesWillDo`, `withoutWiFiTheLastStepAsksForIt` |
+| G3-24 | «Scarica» di vetro, «Inizia il collegamento» pieno; niente percentuale | Tutti e due pieni, e il primo dice «Scaricamento 40%» (di cinque in cinque) con l'anello che si riempie | `soloist/…/Soloist.kt` (`downloaded`), `L/SoloistSetup.kt`, `L/SoloistGuideSheet.kt` | `Sol.theDownloadSaysHowFarItIs` |
 | G3-25 | «Lossless: No» prima di averlo letto; un riquadro vuoto | «…» finché non si sa; niente riquadro se non c'è niente da fare | `S/SoloistSettings.kt` | `Sol.untilItIsReadThePageSaysNothingOfSoloist` |
 | G3b-19 | «Più tardi» sotto il bordo sul tablet e col testo grande | Nel piede del foglio, sempre in vista; col telefono girato in alto a destra, così il passo ha il suo posto | `L/SoloistGuideSheet.kt` | `Sol.laterIsInSightOnATabletOnItsSide`, `laterIsInSightWithLargeText`, `onAPhoneOnItsSideTheStepHasItsRoom` |
 | M-6 | Nessun segno dopo aver copiato il registro | «Copiato» per due secondi e mezzo | `S/SoloistSettings.kt` | `soloist` |
 
 ## Che cosa resta, e perché
 
-- **G3-24, la percentuale dello scaricamento.** `SoloistDownloader` la sa, ma `soloist/Soloist.kt` non la passa a nessuno,
-  ed è fuori dai confini di questo ramo. Serve che esponga l'avanzamento; poi la guida la scrive nel tasto.
 - **G3b-04, i pallini a 3:1.** Il 35% dei pallini spenti è fisso nell'engine.
 
 ## Fuori dai confini, dichiarato
@@ -96,16 +96,10 @@ Prove: `Look` = `ui/settings/SettingsLookTest.kt`, `Sol` = `ui/soloist/SoloistLo
 - `ui/SquareApp.kt`: una riga, `showTutorial` in `rememberSaveable`. Senza, G3-08 non si può correggere.
 - `auth/OAuthLoopbackReceiver.kt`: solo l'aspetto della pagina (G3-33).
 
-## Una scelta per Alessio
-
-`revisioni/APP-21-12/scelte-alessio/impostazioni-titoli.png`: i titoli dei gruppi a inchiostro pieno (**A**, com'è ora, uguale
-al ramo delle pagine) o grigi (**B**). B è un ritocco sull'immagine, non una versione dell'app. Per passare a B basta il colore
-in `SettingsTitle` (`S/SettingsPieces.kt`), ma va cambiato anche nelle altre pagine.
-
 ## Da sapere
 
-- Nella guida di Soloist, tirare giù il foglio o premere Indietro al primo passo ora vale come «Più tardi». Prima il foglio
-  restava fermo.
+- Nella guida di Soloist, tirare giù il foglio o premere Indietro al primo passo vale come «Più tardi». Con qualcosa di
+  scritto e non salvato nel campo della chiave il foglio resta fermo: si esce solo con «Più tardi».
 - Nelle pagine AirPods la nota «Usa una sola app alla volta» resta **prima** della scelta della coppia: è una regola già
   provata da `AirPodsOnboardingModalTest`.
 - In `AirPodsGlassScreenshots`, `S25AirPodsTest` e le altre prove AirPods nessuna regola vecchia è stata tolta. In
@@ -120,20 +114,53 @@ in `SettingsTitle` (`S/SettingsPieces.kt`), ma va cambiato anche nelle altre pag
 4. `FluidWelcomeSheet`: un posto per il secondo tasto («Più tardi») nel piede. Nell'app il foglio è composto a mano.
 5. `fluidUpdateSection` e `fluidLicensesSection`: titolo e spazi scelti da chi le usa; presumono 14 dp fra le voci della lista.
 6. Licenze e «Cerca aggiornamenti»: hanno la punta di «apre una pagina» anche quando portano fuori dall'app.
-7. `FluidDiagnosticsDataPage`: due titoli uno sull'altro, in maiuscoletto, e la nota rientrata di 4 dp.
+7. `FluidDiagnosticsDataPage`: due titoli uno sull'altro, in maiuscoletto, riquadri senza bordo e nota rientrata di 4 dp. Da
+   spingere: vale anche per il gruppo della diagnostica in Informazioni.
+8. `FluidGlassSheet`: `held` pubblico (c'è già, interno) per tenere fermo il foglio.
+
+## Il secondo giro, dopo la revisione
+
+Revisione: `REV-IMPOSTAZIONI.md`. Dentro c'è già `t3/fluidify-4`.
+
+| Punto | Adesso | Prova |
+|---|---|---|
+| B-1 freccia della guida | Al centro (`ArrowBackIosNew`), 46 dp, al bordo della finestra come nelle altre pagine | `Look.theGuidesArrowIsTheOneOfEveryPage` |
+| B-2 larghezza | 760 dp per Impostazioni, AirPods e guida: un pezzo solo, `settingsColumn` | `Look.theAirPodsPagesAndTheGuideAreInTheSameColumn` |
+| B-3 «Più tardi», telefono girato | Ha un fondo suo: quello che scorre ci passa sotto | `Sol.whatScrollsGoesUnderLater` |
+| B-4 lingue sul tablet | Tutte intere; il margine si misura dalla finestra | `Look.onATabletEveryLanguageIsWhole` |
+| M-1 nomi dei modi | Vanno a capo solo a uno spazio o con un trattino, in otto lingue e a 130, 150 e 200% | `S25.aLong…NameBreaksWithAHyphen` (8) |
+| M-2 pannello girato, testo grande | Pannello più largo; da 130% niente figure, restano le percentuali; nomi su due righe al massimo | `Look.onItsSideWithLargeTextNothingIsCut`, `onItsSideInGermanNothingIsCut` |
+| M-3 rosso delle AirPods | Gli stessi colori delle Impostazioni (`settingsColors`) | `Look.forgettingTheAirPodsIsARedRow` |
+| M-4 chiave scritta | Il foglio non segue il dito finché c'è qualcosa di non salvato | `Sol.aKeyBeingWrittenHoldsTheSheet` |
+| M-5 | Il sito di Spotify è una riga sola, con un nome solo, nei due posti; «Apri impostazioni Bluetooth» colorata con la freccia obliqua; la nota di un menu spento resta leggibile; niente più tasto rientrato al 200%; Wi-Fi che cade dopo | `Sol.withoutWiFiTheLastStepAsksForIt` per l'ultima |
+| Titolo delle pagine AirPods | Grande a sinistra, sale nella barra scorrendo, come nelle Impostazioni. La struttura è la stessa | `S25.everyInnerPageStartsBelowTheBarOnS25` |
+| Menu AirPods | Valore a destra; sotto il nome col testo grande | immagini |
+| Titoli dentro i riquadri | Uno stile solo (`PaneTitle`) | immagini |
+| «Dimentica» e «Scollega» | Righe; la prima rossa, e chiede | `Look.forgettingTheAirPodsIsARedRow` |
+| Qualità dei download | «Alta, Media, Bassa» anche per l'orologio (320, 160, 96) | immagini |
+| «Copia» nella guida | Senza capsula bianca, come nelle Impostazioni | immagini |
+| Licenze di Soloist al 200% | Il testo è intero, non finisce più con «…» | immagini |
+| Guida riaperta dalle Impostazioni | Provata sull'app intera | `TutorialKeptTest` |
+| Ordine con Soloist | Terzo, fra Riproduzione e AirPods | `Look.soloistsPageIsThirdWhereThereIsOne` |
+
+**Restano fra le richieste all'engine:** Dati di diagnostica (7), che è la pagina che sembra più di un'altra mano, e un modo
+pubblico di tenere fermo un foglio (8): oggi l'app lo fa prendendo per sé il gesto.
+
+**Testi rimasti senza uso:** `onboarding_open_dashboard` e `kbps_value`. Non li ho tolti.
 
 ## Che cosa guardare
 
 **Sul telefono**
-1. Impostazioni › Rivedi la configurazione guidata: al primo passo cambia lingua. La guida deve restare aperta.
-2. Guida di Soloist, terzo passo, col Wi-Fi spento: deve dire che manca il Wi-Fi, e il tasto deve aprire la rete.
-3. Pannello rapido AirPods col telefono girato: batteria a sinistra, modi a destra, nomi interi.
-4. Impostazioni col testo al 200%: niente tagliato, valori sotto i nomi.
-5. TalkBack su una scelta qualunque: deve dire «1 di 3».
+1. Guida di Soloist: scrivi qualcosa nel campo della chiave e tira giù il foglio. Deve restare fermo.
+2. Guida di Soloist, secondo passo: la percentuale mentre scarica.
+3. Guida di Soloist, terzo passo: spegni il Wi-Fi prima di iniziare, poi un'altra volta dopo.
+4. Pagine AirPods: il titolo grande che sale nella barra scorrendo.
+5. Pannello rapido AirPods girato, col testo normale e grande.
+6. Impostazioni › Rivedi la configurazione guidata: al primo passo cambia lingua. La guida deve restare aperta.
 
 **Sul tablet**
-1. Impostazioni in orizzontale: righe ferme al centro, titolo della pagina sulla stessa riga dei gruppi.
-2. Guida di Soloist: «Salva la chiave» e «Più tardi» in vista insieme.
+1. Impostazioni › AirPods in orizzontale: la colonna non si sposta.
+2. Guida, primo passo: tutte le lingue in fila, intere.
 
 **Non visto in nessuna immagine:** l'avviso del Wi-Fi che manca, al terzo passo di Soloist (nelle prove la rete c'è sempre: è
 provata solo la regola che la riconosce), e «Riprova» sotto i download non riusciti.
@@ -144,19 +171,20 @@ Java 21, coda condivisa, a pezzi. «Con» e «senza» vuol dire con e senza Solo
 
 | Prove | Con | Senza |
 |---|---|---|
-| Impostazioni, guida, Soloist, accesso | 129, tutte passate | 129, tutte passate |
+| Impostazioni, guida, Soloist, accesso, `TutorialKeptTest` | 141, tutte passate | 141: 140 passate, 1 saltata |
+| `ui/airpods/host`, `S25AirPodsTest` e le pagine che usano le AirPods | 213, tutte passate | 213, tutte passate |
 | Pagine AirPods (`ui/airpods/AirPods*`) | 336, tutte passate | 336, tutte passate |
-| `ui/airpods/host` | 135, tutte passate | 135, tutte passate |
-| `S25AirPodsTest` e le pagine che usano le AirPods | 72, tutte passate | 72, tutte passate |
 | `AirPodsGlassScreenshots` | 111, tutte passate | 111, tutte passate |
-| **In tutto** | **783** | **783** |
-| `checkReleaseManifestComponents` | – | passato |
+| **In tutto** | **801** | **801** |
+| `checkReleaseManifestComponents`, `SoloistDownloadTest` | – | passati |
 
-Non è la suite di tutta l'app: sono le prove di queste pagine e di quelle che le usano.
+Quella saltata è l'ordine con Soloist: senza Soloist nella versione la pagina non c'è. Non è la suite di tutta l'app: sono le
+prove di queste pagine e di quelle che le usano, dopo l'unione con `t3/fluidify-4` (`15ae404f`).
 
-**Corse rosse.** Le 15 prove di `SettingsLookTest` cadono tutte sul codice di partenza `e08af88b`, e per il difetto che
-descrivono. Le 5 di `SoloistLookTest` che provano un difetto, le 3 nuove di `S25AirPodsTest` e quella di
-`OAuthLoopbackReceiverTest` cadono rimettendo il comportamento vecchio nel codice nuovo.
+**Corse rosse.** Primo giro: le 15 prove di `SettingsLookTest` cadono sul codice di partenza `e08af88b`; quelle di Soloist, S25 e
+della pagina di accesso cadono rimettendo il comportamento vecchio. Secondo giro: con i difetti rimessi tutti insieme cadono 19
+prove, ognuna per il suo: freccia, colonna, lingue, ordine con Soloist, `showTutorial`, avviso del Wi-Fi, percentuale, chiave
+scritta, «Più tardi», rosso, nomi in otto lingue, pannello girato.
 
 La prova che ha disegnato le immagini non è nel ramo: sta in
 `/home/builder/verifiche-private/fluidify-revisione-app-21-12/prove-temporanee/Impostazioni2312Shots.kt`.
