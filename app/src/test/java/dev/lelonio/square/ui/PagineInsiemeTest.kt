@@ -726,6 +726,28 @@ class PagineInsiemeTest {
         compose.onNodeWithText(word(R.string.settings)).assertExists()
     }
 
+    /** B-11: with nobody signed in the history says so, and the way there is under it. */
+    @Test fun theHistoryOfNobodySendsToTheSettings() {
+        var sent = 0
+        show { ListeningHistoryPage(ListeningHistoryState(ListeningHistoryRequest(HistorySession(null), "", 0, 0), ListeningHistoryPhase.NO_ACCOUNT), {}, {}, {}, {}, onSettings = { sent++ }) }
+        compose.onNodeWithText(word(R.string.settings)).performClick(); compose.waitForIdle()
+        assertEquals(1, sent)
+    }
+
+    /** S4: of the buttons on an artist's cover Play alone is solid. «Follow» is glass, as the others are. */
+    @Test fun followIsNotAsLoudAsPlay() {
+        val red = cover(Color(0xFFE01020))
+        show { Record(record.copy(kind = MainViewModel.DetailKind.ARTIST, artworkUrl = red, following = false)) }
+        repeat(5) { compose.waitForIdle(); Thread.sleep(40) }
+        val shot = picture()
+        fun side(at: Rect) = Color(shot.getPixel(at.left.toInt() + 14, at.center.y.toInt()))
+        val follow = side(compose.onAllNodes(hasText(word(R.string.follow))).onFirst().bounds())
+        val shuffle = side(compose.onAllNodes(hasContentDescription(word(R.string.shuffle))).onFirst().bounds())
+        val play = side(compose.onAllNodes(hasText(word(R.string.play)) or hasContentDescription(word(R.string.play))).onFirst().bounds())
+        fun apart(a: Color, b: Color) = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
+        assertTrue("follow $follow, shuffle $shuffle, play $play", apart(follow, play) > apart(play, shuffle) / 4)
+    }
+
     /** G1-10: over the songs, and not over the middle of a window the panel has a part of. */
     @Config(qualifiers = "it-rIT-sw800dp-w1280dp-h800dp-land-mdpi")
     @Test fun aRecordsNameStandsOverItsSongsBesideThePanel() {
