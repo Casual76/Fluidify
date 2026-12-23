@@ -160,6 +160,8 @@ class DownloadStore internal constructor(
 
     /** Where the engine keeps the audio. Handed to it once, at startup. */
     private val appContext = context.applicationContext
+    /** In the language chosen in the app; asked every time (D-9). */
+    private val words: Context get() = (appContext as? dev.lelonio.square.SquareApplication)?.words ?: appContext
     val root: File = File(appContext.filesDir, DIR_NAME)
 
     private val indexFile = File(root, "account-index-v1.json")
@@ -464,8 +466,8 @@ class DownloadStore internal constructor(
 
     private fun ownerLabel(index: Index, ownerUri: String): OwnerLabel? = index.labels[ownerUri]
         ?: if (ownerUri in index.owners) when (ownerUri) {
-            SINGLES -> OwnerLabel(appContext.getString(dev.lelonio.square.R.string.downloaded_tracks))
-            LIKED -> OwnerLabel(appContext.getString(dev.lelonio.square.R.string.liked_songs))
+            SINGLES -> OwnerLabel(words.getString(dev.lelonio.square.R.string.downloaded_tracks))
+            LIKED -> OwnerLabel(words.getString(dev.lelonio.square.R.string.liked_songs))
             else -> null
         } else null
 
@@ -862,8 +864,8 @@ class DownloadStore internal constructor(
             val archived = "downloads:legacy:" + digest(originalUri)
             val occurrences = occurrencesFor(legacy, originalUri)
             val label = legacy.labels[originalUri] ?: OwnerLabel(when (originalUri) {
-                SINGLES -> appContext.getString(dev.lelonio.square.R.string.downloaded_tracks)
-                LIKED -> appContext.getString(dev.lelonio.square.R.string.liked_songs)
+                SINGLES -> words.getString(dev.lelonio.square.R.string.downloaded_tracks)
+                LIKED -> words.getString(dev.lelonio.square.R.string.liked_songs)
                 else -> originalUri
             })
             merged = merged.copy(

@@ -145,7 +145,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         if (uri.isEmpty()) return null
         return CatalogPlaylist(
             uri = uri,
-            name = container.getString(dev.lelonio.square.R.string.liked_songs),
+            name = container.words.getString(dev.lelonio.square.R.string.liked_songs),
             artworkUrl = LIKED_SONGS_COVER,
         )
     }
@@ -198,7 +198,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         uri.endsWith(":collection") ->
             container.gateway.readAll { offset -> container.gateway.savedTracks(offset) } ?: run {
                 check(container.webApi.isReady) {
-                    container.getString(dev.lelonio.square.R.string.liked_songs_failed)
+                    container.words.getString(dev.lelonio.square.R.string.liked_songs_failed)
                 }
                 savedTracks()
             }
@@ -234,7 +234,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             ?.takeIf { it.isNotEmpty() }
             ?.let { return it }
         check(container.webApi.isReady) {
-            container.getString(dev.lelonio.square.R.string.wf_i10_artist_requirement)
+            container.words.getString(dev.lelonio.square.R.string.wf_i10_artist_requirement)
         }
         return container.api.artistTopTracks(uri.substringAfterLast(':')).tracks.map { it.toCatalogTrack() }
     }

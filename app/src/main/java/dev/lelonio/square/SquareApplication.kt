@@ -343,7 +343,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
      * being broken. The player has already made it once per run of refusals.
      */
     override fun onPlaybackRefused(accountWide: Boolean) {
-        val message = getString(
+        val message = words.getString(
             if (accountWide) R.string.playback_refused_account else R.string.playback_refused,
         )
         android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -352,7 +352,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     }
 
     override fun onNothingPlayable() {
-        val message = language.wrap(this).getString(R.string.rete_brani_non_disponibili)
+        val message = words.getString(R.string.rete_brani_non_disponibili)
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
         }
@@ -388,7 +388,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             write = { destination, chunk, session ->
                 val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(accountLocalData)
                     ?.takeIf { session != null && accountLocalData.captureOnline()?.requestSession == session }
-                    ?: throw IllegalStateException(getString(R.string.offline_banner_no_network))
+                    ?: throw IllegalStateException(words.getString(R.string.offline_banner_no_network))
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
                     var added = 0
                     lease.dispatch { added = NativeBridge.addTracksToPlaylist(destination, chunk) }
@@ -407,17 +407,17 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                 val reason = if (text.contains("403") || text.contains("forbidden", ignoreCase = true) ||
                     text.contains("PermissionDenied", ignoreCase = true)
                 ) {
-                    getString(R.string.add_failed_permission)
+                    words.getString(R.string.add_failed_permission)
                 } else {
-                    getString(R.string.add_failed, batch.destination.name)
+                    words.getString(R.string.add_failed, batch.destination.name)
                 }
-                getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + reason
+                words.getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + reason
             },
             onFinished = { batch ->
                 if (!collectionBatch.watched) {
                     android.widget.Toast.makeText(
                         this,
-                        resources.getQuantityString(R.plurals.batch_done, batch.added, batch.added, batch.destination.name),
+                        words.resources.getQuantityString(R.plurals.batch_done, batch.added, batch.added, batch.destination.name),
                         android.widget.Toast.LENGTH_LONG,
                     ).show()
                     collectionBatch.dismiss()
