@@ -22,8 +22,12 @@ Il codice del ramo `t3/fluidify-pagine-23-12` è così. Il perché è in
 
 | Che cosa | Scelta | Immagine | Per cambiarla |
 |---|---|---|---|
-| Uscite della Home | **B leggera**: parole nere sulle copertine chiare, bianche sulle altre, sulla copertina sfocata e senza velo. **Alessio la sta guardando:** se vuole altro, si cambia | `pagine-uscite-2.png` | `CoverWords` in `components/SoftCover.kt` |
+| Uscite della Home | **B leggera**: parole nere sulle copertine chiare, bianche sulle altre, sulla copertina sfocata e senza velo. Sulle poche dove nessuna delle due si legge, i colori vanno un po' verso la tinta media della copertina. Seguiva il gusto già detto da Alessio e gli è stata mostrata: se vuole altro, si cambia | `pagine-uscite-2.png` | `CoverWords` in `components/SoftCover.kt` |
 | Filtri di Home, Cerca e Libreria | **A**: si scorrono di lato, com'erano. Non serviva chiederlo | `pagine-filtri.png` | `components/PageFilters.kt` |
+
+**`dopo-pagine.png`: le otto pagine come sono adesso,** dopo la revisione. Home, Cerca, Libreria, playlist, album, artista,
+Cronologia e Statistiche, Scuro sopra e Chiaro sotto. Disegnate dal codice del ramo; copertine, nomi e facce sono
+inventati. Da guardare insieme: i titoli, i margini e le righe dei brani sono gli stessi, e la barra in alto è una sola.
 
 ## Com'è venuta
 
