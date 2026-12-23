@@ -106,6 +106,27 @@ class LibraryKeepingTest {
         assertEquals(listOf(a.uri, c.uri), h.rows())
     }
 
+    /** D-5: two let go, two «Undo»: whatever the order, every row is where it was, here and in the lists of the key. */
+    @Test fun severalLetGoComeBackEachInItsPlace() = runTest {
+        val all = listOf(a, b, c)
+        val records = listOf(album, other, CatalogPlaylist("spotify:album:three", "Three"))
+        for (gone in listOf(listOf(0, 1), listOf(1, 0), listOf(1, 2), listOf(2, 1), listOf(0, 1, 2), listOf(2, 0, 1)))
+            for (back in listOf(gone, gone.reversed())) {
+                val h = harness()
+                h.albums.publish(records, h.albums.readVersion())
+                suspend fun set(item: CatalogPlaylist, keep: Boolean) {
+                    val asked = async { h.keeping.changeOf(item)(keep) }
+                    runCurrent()
+                    h.writes.last().taken()
+                    assertTrue(asked.await())
+                }
+                for (row in gone) { set(all[row], false); set(records[row], false) }
+                for (row in back) { set(all[row], true); set(records[row], true) }
+                assertEquals("$gone then $back", all.map { it.uri }, h.rows())
+                assertEquals("$gone then $back", records, h.albums.items.value)
+            }
+    }
+
     @Test fun anUndoNeverOvertakesTheRemovalItUndoes() = runTest {
         val h = harness()
         val change = h.keeping.changeOf(b)
