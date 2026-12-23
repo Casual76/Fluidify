@@ -1658,6 +1658,7 @@ class PlaybackServiceReviewTest {
         failToLoad()
         assertTrue(local.playWhenReady)
         assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofSeconds(2))
         assertTrue("nobody is told what the song waits for", NetworkWait.waiting.value)
         networkHere = true
         ReflectionHelpers.setField(service, "networkWorks", true)
@@ -1777,7 +1778,45 @@ class PlaybackServiceReviewTest {
         networkHere = false
         ReflectionHelpers.setField(service, "networkWorks", false)
         failToLoad()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** «In attesa della rete» is for a silence: a song a moment late asks for nothing. */
+    @Test fun theNetworkIsNamedOnlyAfterACoupleOfSecondsOfSilence() {
+        // The service follows its player, as from its first moment on a phone.
+        ReflectionHelpers.callInstanceMethod<Player>(service, "attachAirPodsPlayer")
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofMillis(1_800))
+        assertNull(NetworkWait.missing.value)
+        main.idleFor(Duration.ofMillis(300))
+        assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
+    }
+
+    /** A song that is on the phone is not waiting for the network, however long it takes to open. */
+    @Test fun aSongOnThePhoneIsNeverSaidToWaitForTheNetwork() {
+        observeSoloist()
+        ReflectionHelpers.setField(link, "isDownloaded", { _: String -> true })
+        networkHere = false
+        ReflectionHelpers.setField(service, "networkWorks", false)
+        bindCallbacks()
+        choose()
+        local.play()
+        main.idle()
+        assertEquals(Player.STATE_BUFFERING, local.playbackState)
+        main.idleFor(Duration.ofSeconds(5))
+        assertNull(NetworkWait.missing.value)
+        // Should the copy not open, it is the song that does not load, and not the network that is missing.
+        doesNotLoad()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(NetworkWait.Missing.SONG, NetworkWait.missing.value)
+        assertFalse(NetworkWait.waiting.value)
     }
 
     /** Ten minutes awake, then a sleep in which the wait should have ended: the timers of a phone stand still meanwhile. */
@@ -4297,6 +4336,7 @@ class PlaybackServiceReviewTest {
     @Test fun aPcsSongThatDoesNotLoadIsWaitedForAsAnyOther() {
         aPcsSongIsLoadingWithItsListHere()
         assertFalse("music that is not there", local.isPlaying)
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         main.idleFor(Duration.ofSeconds(30))
         assertEquals("the time runs with no music", 0L, local.currentPosition)
@@ -4757,6 +4797,7 @@ class PlaybackServiceReviewTest {
         playingOnLibrespot()
         theNextIsLoading()
         theNextDoesNotLoad()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         local.togglePlay()
         assertPausedForGood()
@@ -4887,6 +4928,7 @@ class PlaybackServiceReviewTest {
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         main.idle()
         assertTrue(local.playWhenReady)
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
     }
 
@@ -5007,6 +5049,7 @@ class PlaybackServiceReviewTest {
         networkHere = false
         theAccountsSongIsTakenHere()
         theServiceIsTold()
+        main.idleFor(Duration.ofSeconds(2))
         assertEquals(NetworkWait.Missing.NETWORK, NetworkWait.missing.value)
         assertNotNull(shownTitle)
         main.idleFor(Duration.ofMinutes(5))

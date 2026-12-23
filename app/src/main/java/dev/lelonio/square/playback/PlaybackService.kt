@@ -1591,7 +1591,7 @@ class PlaybackService : MediaLibraryService() {
         val waits = wanted && when (front) {
             is SoloistPlayer -> front.waitingForNetwork || front.waitsToResume && front.stopInDoubt == null || leavingUnanswered
             is LibrespotPlayer -> front.waitingForSong ||
-                !networkWorks && front.playbackState == Player.STATE_BUFFERING
+                !networkWorks && front.playbackState == Player.STATE_BUFFERING && !isOnThePhone(front)
             else -> false
         }
         val heard = when (front) {
@@ -1605,7 +1605,10 @@ class PlaybackService : MediaLibraryService() {
             else -> false
         }
         if (heard || !wanted && !interrupted) endWait() else if (waits && waitingSince == 0L) beginWait()
-        val missing = if (waits) missingNow() else null
+        var missing = if (waits) missingNow() else null
+        // The network is named only after a silence: a song a moment late asks for nothing. Said once, it stays.
+        if (missing == NetworkWait.Missing.NETWORK && NetworkWait.missing.value == null &&
+            (waitingSince == 0L || quietLeft() > 0)) missing = null
         gaveUp = gaveUp?.takeIf { !wanted && it.song == front.currentMediaItem?.mediaId }
         val line = waitWords(missing)
         parkedSpotify?.statusLine = null
@@ -1616,9 +1619,28 @@ class PlaybackService : MediaLibraryService() {
         NetworkWait.set(missing)
     }
 
-    private fun missingNow() =
-        if (if (player is SoloistPlayer) soloistLink.networkPresent else networkWorks) NetworkWait.Missing.SONG
-        else NetworkWait.Missing.NETWORK
+    private fun missingNow(): NetworkWait.Missing {
+        val front = player
+        val there = if (front is SoloistPlayer) soloistLink.networkPresent else networkWorks || isOnThePhone(front)
+        return if (there) NetworkWait.Missing.SONG else NetworkWait.Missing.NETWORK
+    }
+
+    /** A song that is on the phone asks nothing of the network: its short load is no wait for one. */
+    private fun isOnThePhone(front: Player) =
+        soloistLink.trackKind(front.currentMediaItem?.mediaId) == TrackKind.DOWNLOADED
+
+    /**
+     * How much longer the silence has to last before the network is named. Soloist says when its music last went out,
+     * a second and more before the service takes the silence for a wait; librespot's is counted from the wait.
+     */
+    private fun quietLeft(): Long {
+        val quiet = if (player is SoloistPlayer) soloistLink.soloist.audioBridge.quietMs
+            else android.os.SystemClock.elapsedRealtime() - waitingSince
+        return (SAY_AFTER_MS - quiet).coerceAtLeast(0)
+    }
+
+    /** Looks again once the silence is long enough to be named. */
+    private var waitSay: Job? = null
 
     /** The wait that ended by its limit, and the song it left there with Play to press: why, in the place of the
      * wait's own words, until that Play or another song. */
@@ -1637,6 +1659,11 @@ class PlaybackService : MediaLibraryService() {
         waitEnd = scope.launch {
             while (!endOverdueWait()) delay(WAIT_LOOK_MS)
         }
+        waitSay = scope.launch {
+            // Never at once: this is called from noteWaiting itself.
+            delay(quietLeft().coerceAtLeast(1))
+            noteWaiting()
+        }
     }
 
     /**
@@ -1654,6 +1681,7 @@ class PlaybackService : MediaLibraryService() {
         if (waitingSince == 0L) return
         waitingSince = 0L
         waitEnd?.cancel()
+        waitSay?.cancel()
         stayAwake(0)
     }
 
@@ -3666,6 +3694,9 @@ class PlaybackService : MediaLibraryService() {
         private const val WAIT_AWAKE_MS = 10 * 60_000L
         private const val BACK_AWAKE_MS = 60_000L
         private const val WAIT_LOOK_MS = 1_000L
+
+        /** «In attesa della rete» is said after this long with nothing heard. */
+        private const val SAY_AFTER_MS = 2_000L
         private val accountLifecycle = AccountLifecycle()
         private val ownershipScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var activeService: PlaybackService? = null
