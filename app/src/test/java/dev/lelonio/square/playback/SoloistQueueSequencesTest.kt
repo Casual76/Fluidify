@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +49,7 @@ import org.robolectric.annotation.LooperMode
  * The songs queued by hand with Soloist: each is heard once, in its turn, and
  * then the list goes on (C-1, 23/12). The real [SoloistPlayer] and engine, on
  * the [FixtureSoloist] that answers by itself, first in the cases found by the
- * reviewer of the coherence.
+ * reviewer of the coherence and then in any order.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, manifest = Config.NONE, sdk = [35])
@@ -289,7 +290,7 @@ class SoloistQueueSequencesTest {
     @Test fun songsAddedWhileItReconnectsAreHeardOnce() = down(next = false)
     @Test fun songsAddedAfterANextWhileItReconnectsAreHeardOnce() = down(next = true)
 
-    // What queues made at random have found (23/12), each on its own.
+    // What the sequences below have found (23/12), each on its own.
 
     private fun Rig.plays(songs: List<String> = playlist, link: String? = "spotify:playlist:p") {
         touch(songs, link, play = true)
@@ -458,6 +459,195 @@ class SoloistQueueSequencesTest {
         rig.time(10_000)
         assertEquals(rig.device.future.map { it.substringAfterLast(':') }, rig.coming())
     }
+
+    /**
+     * What a listener, a PC and the network may do to that queue, in any order:
+     * songs added, taken out and moved, Next, a song that ends, Shuffle, a
+     * pause, other lists, a channel that falls and a Soloist that starts over.
+     * Then, left in peace, everything is listened to the end.
+     *
+     * Each song added is heard once, in its turn, and the list goes on after
+     * it; the screen and the device say the same song; none is there twice.
+     */
+    private inner class Sequence(private val seed: Long) {
+        private val dice = java.util.Random(seed)
+        private val story = StringBuilder()
+        private var wrong: String? = null
+        private val rig = Rig(FixtureSoloist(asSent = dice.nextInt(3) != 0, lagMs = listOf(0L, 0L, 300L, 1_500L)[dice.nextInt(4)]))
+        private var names = 0
+
+        /** The songs added that are still to be heard, in their order, and the ones taken out. One moved among the list's
+         * own songs is one of the list's from then on, and where it is on the screen is where it is to be heard. */
+        private val hand = mutableListOf<String>()
+        private val out = mutableSetOf<String>()
+        private var read = 0
+
+        /** Next pressed again before anything has changed goes one further, and the one between is not heard. */
+        private var asked: String? = null
+        private val passed = mutableSetOf<String>()
+
+        /** Librespot has the list, or Soloist does not start any more. */
+        private var over = false
+
+        private fun byHand(id: String) = id.startsWith("n")
+        private fun list() = rig.shown().mapIndexed { i, song -> if (i == rig.now) "[$song]" else song }.toString()
+        private fun note(what: String) {
+            story.append("\n  $what -> ${list()}${if (rig.down) " CHANNEL DOWN" else ""}, on Soloist ${rig.ear()} + " +
+                "${rig.device.future.map { it.substringAfterLast(':') }}")
+        }
+        private fun never(what: String) { if (wrong == null) { wrong = what; story.append("\n  !!! $what") } }
+
+        /** What has been in front, on the device or on the screen, is not to come any more. */
+        private fun follows() {
+            while (read < rig.heard.size) hand.remove(rig.heard[read++])
+            rig.current()?.let(hand::remove)
+        }
+
+        private fun time(ms: Long) = repeat((ms / 100).toInt()) { rig.time(100); follows() }
+
+        private fun chooses() {
+            val name = "${"lpq"[listOf(0, 1, 1, 2)[dice.nextInt(4)]]}${names++}"
+            val songs = (0..7).map { "$name-$it" }
+            val theirs = name[0] == 'q' && !rig.down
+            val play = theirs || rig.down || dice.nextInt(3) != 0
+            if (!play) { rig.player.pause(); time(500) }
+            // A PC's list plays over ours: of the songs queued by hand Soloist has those it was given.
+            if (theirs) {
+                val there = rig.device.future.map { it.substringAfterLast(':') }
+                hand.retainAll(there::contains)
+                rig.pc(songs, "spotify:playlist:$name")
+            } else rig.touch(songs, "spotify:playlist:$name".takeIf { name[0] == 'p' }, play)
+            if (dice.nextBoolean()) rig.settle()
+            follows()
+            note(if (theirs) "a PC plays a list" else if (play) "a list is touched" else "a list is there, paused")
+        }
+
+        private fun something() {
+            val coming = rig.now + 1 until rig.player.mediaItemCount
+            when (dice.nextInt(22)) {
+                0, 1, 2, 3, 4 -> if (!(rig.down && rig.player.showsSoloistQueue)) {
+                    val songs = List(if (dice.nextInt(4) == 0) 1 + dice.nextInt(12) else 1) { "n${names++}" }
+                    // A PC's list is only there: a change goes if Soloist takes it, and whoever makes it is told.
+                    val told = rig.player.showsSoloistQueue
+                    rig.add(*songs.toTypedArray())
+                    if (told || dice.nextBoolean()) rig.settle()
+                    hand += if (told) songs.filter { uri(it) in rig.device.future } else songs
+                    note("added $songs")
+                }
+                5, 6 -> if (!rig.down && !coming.isEmpty()) {
+                    val row = coming.first + dice.nextInt(coming.count())
+                    val song = rig.shown()[row]
+                    val told = rig.player.showsSoloistQueue
+                    rig.player.removeMediaItem(row)
+                    if (byHand(song)) { hand -= song; out += song }
+                    if (told || dice.nextBoolean()) rig.settle()
+                    note("$song taken out")
+                }
+                7, 8 -> if (!rig.down && coming.count() > 1) {
+                    val from = coming.first + dice.nextInt(coming.count())
+                    val to = coming.first + dice.nextInt(coming.count())
+                    val song = rig.shown()[from]
+                    val told = rig.player.showsSoloistQueue
+                    rig.player.moveMediaItem(from, to)
+                    if (told) rig.settle()
+                    val now = rig.coming()
+                    hand.clear()
+                    hand += now.takeWhile(::byHand)
+                    if (dice.nextBoolean()) rig.settle()
+                    note("$song moved from $from to $to")
+                }
+                9, 10 -> if (rig.player.hasNextMediaItem()) {
+                    val next = rig.coming().first()
+                    if (next == asked) passed += next
+                    asked = next
+                    rig.player.seekToNextMediaItem()
+                    follows()
+                    if (dice.nextBoolean()) rig.settle()
+                    note("Next")
+                }
+                11, 12 -> { rig.songEnds(); note("the song has ended") }
+                13 -> { rig.player.shuffleModeEnabled = !rig.player.shuffleModeEnabled; rig.settle(); note("Shuffle ${rig.player.shuffleModeEnabled}") }
+                14, 15 -> { if (rig.down) rig.up() else rig.drop(); note(if (rig.down) "the channel falls" else "the channel is back") }
+                16 -> { if (rig.player.playWhenReady) rig.player.pause() else rig.player.play(); rig.settle(); note(if (rig.player.playWhenReady) "Play" else "Pause") }
+                17 -> if (!rig.down && dice.nextInt(3) == 0) {
+                    // A PC's list was only there. Play finds nothing, and after a silence librespot takes it from here.
+                    if (rig.player.showsSoloistQueue) over = true
+                    // And so were the songs added to it, before a list was chosen here that is not playing yet.
+                    hand.retainAll(rig.shown().toSet())
+                    if (!rig.startsOver()) over = true
+                    note("Soloist starts over")
+                }
+                18 -> if (dice.nextInt(3) == 0) chooses()
+                else -> time(listOf(200L, 1_000L, 3_000L, 7_000L)[dice.nextInt(4)])
+            }
+            follows()
+            if (dice.nextInt(3) != 0) time(listOf(100L, 400L, 2_000L)[dice.nextInt(3)])
+            if (rig.handedBack) over = true
+        }
+
+        /** The queue on the screen, once it had the time to be put right. */
+        private fun looks() {
+            follows()
+            rig.shown().filter(::byHand).groupBy { it }.values.firstOrNull { it.size > 1 }?.let { never("${it.first()} is on the screen ${it.size} times") }
+            rig.coming().firstOrNull(out::contains)?.let { never("$it was taken out, and is on the screen") }
+            val there = rig.coming().filter { it in hand }
+            hand.removeAll { it in passed && it !in there }
+            if (there != hand) never("the songs added are $there on the screen, and should be $hand")
+        }
+
+        private fun peace() {
+            if (rig.down) rig.up()
+            time(25_000)
+            if (!rig.handedBack && !(rig.device.sounding && rig.player.playWhenReady)) { rig.player.play(); time(25_000) }
+            note("peace")
+            if (rig.handedBack) over = true else looks()
+            if (over || wrong != null) return
+            if (!rig.device.sounding && (rig.coming() + rig.device.future).isNotEmpty()) return never("Play, and nothing plays")
+            repeat(70) {
+                if (rig.current() != rig.ear()) return never("${rig.current()} is on the screen, ${rig.ear()} in the ears")
+                val next = rig.coming().firstOrNull()
+                if (next == null && rig.device.future.isEmpty()) return
+                val before = rig.heard.size
+                rig.songEnds()
+                follows()
+                val now = rig.heard.drop(before)
+                if (now != listOfNotNull(next)) { note("after a song"); return never("$next was to come, and $now came") }
+                if (rig.handedBack) { over = true; return }
+            }
+            never("it never ends")
+        }
+
+        fun run(): String? {
+            try {
+                chooses()
+                repeat(3) {
+                    repeat(4 + dice.nextInt(10)) { if (wrong == null && !over) something() }
+                    if (wrong == null && !over) peace()
+                    if (wrong == null && !over) chooses()
+                }
+            } finally {
+                rig.close()
+            }
+            System.getenv("STORIA")?.let { File(it).writeText(story.toString()) }
+            return wrong?.let { "the queue on Soloist, sequence $seed: $it$story" }
+        }
+    }
+
+    private fun sequence(seed: Long) = assertNull(Sequence(seed).run())
+
+    /** About a minute in all. The second and the third are those that failed before the corrections of 23/12. */
+    @Test fun queueSequences() = (1L..40L).forEach(::sequence)
+    @Test fun queueSequencesThatFailed() = listOf(
+        72L, 77L, 94L, 100L, 107L, 119L, 122L, 123L, 126L, 152L, 165L, 167L, 178L, 180L, 183L, 211L, 231L, 241L,
+        247L, 248L, 250L, 307L,
+    ).forEach(::sequence)
+    @Test fun otherQueueSequencesThatFailed() = listOf(
+        311L, 324L, 356L, 367L, 382L, 393L, 413L, 428L, 429L, 432L, 456L, 460L, 468L, 490L, 493L, 513L, 528L, 538L,
+        553L, 555L, 564L,
+    ).forEach(::sequence)
+
+    /** Any other, by its number: `-Dsequence`. */
+    @Test fun anotherQueueSequence() = sequence(java.lang.Long.getLong("sequence", 1L))
 
     private class Process : SoloistProcess {
         override val output = PipedInputStream()
