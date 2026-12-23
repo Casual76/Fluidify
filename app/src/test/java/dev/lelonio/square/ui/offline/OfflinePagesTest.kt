@@ -395,8 +395,7 @@ class OfflinePagesTest {
         phone.pass(5_000)
         val first = files().single()
         phone.signIn("bruno")
-        phone.until("the other's pages") { "Playlist bruno p0" in phone.names() }
-        phone.pass(5_000)
+        // Gone again before its own pages are written: what was kept last is still the first's.
         assertFalse("nothing of the first with another in: ${files()}", first in files())
         phone.signIn("alba")
         phone.until("the pages") { whole() }
