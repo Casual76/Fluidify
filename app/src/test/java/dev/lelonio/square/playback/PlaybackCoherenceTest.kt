@@ -217,6 +217,7 @@ class PlaybackCoherenceTest {
         shadowOf(Looper.getMainLooper()).idle()
         val opened = mutableListOf<String>()
         var gone = 0
+        var asked = 0
         p.transport.clear()
         fun menu(asked: dev.lelonio.square.ui.TrackMenuRequest) = dev.lelonio.square.ui.components.trackContextActions(
             track = asked.track, word = { id, name -> if (name == null) context.getString(id) else context.getString(id, name) },
@@ -231,6 +232,7 @@ class PlaybackCoherenceTest {
                 CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides modal,
                     LocalFluidMotionPolicy provides FluidMotionPolicy(0f),
                     dev.lelonio.square.ui.player.LocalQueueActions provides { entry ->
+                        asked++
                         menu(dev.lelonio.square.ui.queueMenuRequest(displayed, entry) { gone++ })
                     }) {
                     androidx.compose.foundation.layout.Box {
@@ -240,6 +242,7 @@ class PlaybackCoherenceTest {
                 }
             }
         }
+        compose.runOnIdle { assertEquals("a menu nobody has opened (D-12)", 0, asked) }
         compose.onNodeWithText("Song 3").performTouchInput { longClick() }
         compose.onNodeWithText(context.getString(R.string.go_to_album)).performClick()
         compose.runOnIdle { assertEquals(listOf("spotify:album:r"), opened) }

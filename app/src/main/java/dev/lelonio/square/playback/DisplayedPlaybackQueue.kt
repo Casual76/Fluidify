@@ -105,7 +105,7 @@ internal class DisplayedPlaybackQueue(
         owner.currentMediaItemIndex == currentIndex
 
     /**
-     * The song of a row, with the album and the artists the queue knows it by. Read when a row's menu is made and
+     * The song of a row, with the album and the artists the queue knows it by. Read when a row's menu opens and
      * not for every row: a queue can be hundreds of songs. A row the queue has moved on from is what it says it is.
      */
     fun song(entry: QueueEntry): dev.lelonio.square.data.CatalogTrack {

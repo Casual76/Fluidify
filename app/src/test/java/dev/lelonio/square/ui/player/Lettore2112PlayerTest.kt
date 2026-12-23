@@ -625,7 +625,7 @@ class Lettore2112PlayerTest {
     @Test fun aRowWithNoActionsHasNoMenuToOpen() {
         var handed = mutableListOf<Boolean>()
         compose.setContent { Host(400, 300, motion = 0f) {
-            for (actions in listOf(emptyList(), listOf(dev.antigravity.fluidengine.ui.fluid.FluidContextAction("Radio") {}))) {
+            for (actions in listOf(null, { listOf(dev.antigravity.fluidengine.ui.fluid.FluidContextAction("Radio") {}) })) {
                 dev.lelonio.square.ui.components.TrackRow("Notturno sul lago", "Aurora Viola", null, onClick = {}, actions = actions,
                     trailing = { open -> androidx.compose.runtime.SideEffect { handed += open != null } })
             }

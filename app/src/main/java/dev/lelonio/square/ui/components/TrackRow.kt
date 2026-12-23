@@ -93,7 +93,7 @@ internal fun TrackRow(
      */
     unavailable: Boolean = false,
     /** What the long press offers; nothing for a row with no menu. */
-    actions: List<FluidContextAction> = emptyList(),
+    actions: (() -> List<FluidContextAction>)? = null,
     /** What TalkBack says after the names: the place in a queue. The playing song says so by itself. */
     state: String? = null,
     contentPadding: PaddingValues = TrackRowDefaults.ContentPadding,
@@ -102,10 +102,10 @@ internal fun TrackRow(
     /** The end of the row: the «…», a cross, a handle. What it is handed is null when there is no menu to open. */
     trailing: (@Composable RowScope.(openMenu: (() -> Unit)?) -> Unit)? = null,
 ) {
-    val menu = rememberFluidContextMenu(actions = { actions })
+    val menu = rememberFluidContextMenu(actions = actions ?: { emptyList() })
     val haptics = LocalFluidHaptics.current
     val openMenu: () -> Unit = {
-        if (actions.isNotEmpty() && menu.open()) haptics.play(FluidHapticEvent.Open)
+        if (actions != null && menu.open()) haptics.play(FluidHapticEvent.Open)
     }
     // Eased rather than snapped: rows change state on every track advance, and a hard cut in the middle of
     // a list draws the eye more than the change deserves.
@@ -139,12 +139,12 @@ internal fun TrackRow(
                     style = Stroke(rim),
                 )
             }
-            .then(if (actions.isEmpty()) Modifier else Modifier.fluidContextMenuAnchor(menu))
+            .then(if (actions == null) Modifier else Modifier.fluidContextMenuAnchor(menu))
             .fluidPressable(
                 // Says why, as a playlist does (D-4), and is not disabled: `enabled = false` would take the long
                 // press with it.
                 onClick = onClick?.let { play -> { if (!unavailable) play() else dev.lelonio.square.ui.AppNotices.say(context, notHere) } },
-                onLongClick = openMenu.takeIf { actions.isNotEmpty() },
+                onLongClick = openMenu.takeIf { actions != null },
                 pressedScale = if (unavailable) 1f else 0.985f,
                 // The menu says Open when it opens; nothing else on the hold.
                 longClickHaptic = null,
@@ -209,7 +209,7 @@ internal fun TrackRow(
             }
         }
 
-        trailing?.invoke(this, openMenu.takeIf { actions.isNotEmpty() })
+        trailing?.invoke(this, openMenu.takeIf { actions != null })
     }
 }
 
