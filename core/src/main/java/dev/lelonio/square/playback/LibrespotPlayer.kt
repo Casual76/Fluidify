@@ -1474,6 +1474,9 @@ class LibrespotPlayer(
      */
     private var engineLoads: String? = null
 
+    /** The song the engine gave up on, and stays on: a bare Play does nothing there (R-3). Null once it says anything else. */
+    private var gaveUpOn: String? = null
+
     /**
      * Whether the track the queue is on has actually started.
      *
@@ -2812,7 +2815,7 @@ class LibrespotPlayer(
         // item, with pause and skip going nowhere. See [standby].
         dropStandby()
         // The engine has this song, and gave up on it (C-6): it is asked for, now that it has a row.
-        if (awaited == song || unanswered) {
+        if (awaited == song || gaveUpOn == song || unanswered) {
             playWhenReady = false
             setPlaybackIntent(wanted)
             if (wanted) {
@@ -3235,8 +3238,9 @@ class LibrespotPlayer(
         val onScreen = queue.items.getOrNull(queue.currentIndex)?.uri
         if (type == "unavailable" && uri.isNotEmpty() && uri != engineLoads && (sounding || uri != onScreen)) return
         when (type) {
-            "loading" -> engineLoads = uri
-            "playing", "paused", "stopped", "position" -> engineLoads = null
+            "loading" -> { engineLoads = uri; gaveUpOn = null }
+            "playing", "paused", "stopped", "position" -> { engineLoads = null; gaveUpOn = null }
+            "unavailable" -> if (eventPositionMs != NativeBridge.SONG_UNPLAYABLE) gaveUpOn = uri
         }
 
         // Nothing is coming out of the speaker any more, so the next load is a
