@@ -27,7 +27,9 @@ import org.robolectric.annotation.Config
  * The app's own view model, its account authority and its files; Spotify and the network are the test's.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = SquareApplication::class,
+// 33 and no other test's: Robolectric keeps one stand-in for the engine (an object) per version of Android,
+// and the other tests have theirs in 35 and 36.
+@Config(sdk = [33], application = SquareApplication::class,
     shadows = [SignedInApp::class, EnginePages::class, GatewayPages::class, StillKeys::class])
 class OfflinePagesTest {
     private lateinit var phone: PagesPhone
@@ -89,6 +91,7 @@ class OfflinePagesTest {
             phone.pass(1_000)
         }
         assertWhole("after the hole")
+        assertFalse("and says no more that they are old", phone.ready!!.stale)
         assertEquals(before, MadeUpSpotify.allReads())
         assertTrue("${phone.seen}", phone.seen.all { it is MainViewModel.UiState.Ready })
     }

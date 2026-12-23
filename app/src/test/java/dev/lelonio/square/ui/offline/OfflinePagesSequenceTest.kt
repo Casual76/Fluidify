@@ -38,7 +38,9 @@ import org.robolectric.annotation.Config
  * The numbers are fixed. For others: `OFFLINE_SEEDS=1000..1400`.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = SquareApplication::class,
+// 33 and no other test's: Robolectric keeps one stand-in for the engine (an object) per version of Android,
+// and the other tests have theirs in 35 and 36.
+@Config(sdk = [33], application = SquareApplication::class,
     shadows = [SignedInApp::class, EnginePages::class, GatewayPages::class, StillKeys::class])
 class OfflinePagesSequenceTest {
     @Test fun anyOrderOfThings() {
@@ -66,6 +68,7 @@ class OfflinePagesSequenceTest {
         @Volatile private var shown = false
         /** And stayed there long enough to be written down: from here on the app may be closed. */
         private var kept = false
+        private val had = CopyOnWriteArrayList<String>()
         private var page: String? = null
         private var pageOf: CatalogPlaylist? = null
         @Volatile private var pageHadSongs = false
@@ -81,7 +84,7 @@ class OfflinePagesSequenceTest {
         }
 
         fun go() {
-            MadeUpSpotify.slowMs = listOf(0L, 5L, 20L).random(random)
+            MadeUpSpotify.slowMs = listOf(0L, 10L, 40L, 80L).random(random)
             step("sign in alba") { signInAs("alba") }
             step("open") { open() }
             repeat(STEPS) { act() }
@@ -90,6 +93,7 @@ class OfflinePagesSequenceTest {
 
         private fun step(name: String, action: () -> Unit) {
             trace += name
+            phone.elsewhere = random.nextInt(3) == 0
             action()
             phone.settle(random.nextInt(0, 4))
             fail()
@@ -114,6 +118,8 @@ class OfflinePagesSequenceTest {
                 if (connected) {
                     repeat(3) { can("drop", { phone.drop(); connected = false }) }
                     can("drop, unsaid", { phone.drop(told = false); connected = false })
+                    repeat(3) { can("a doorway", { phone.drop(told = random.nextBoolean()); phone.settle(random.nextInt(0, 3)); phone.connect() }) }
+                    repeat(2) { can("out of the house", { phone.drop(); phone.pass(180_000); phone.connect() }) }
                     can("slow", { OfflineMode.setSlow(true); phone.turn() })
                     can("an answer lost", { MadeUpSpotify.reachable = false; phone.settle(2); MadeUpSpotify.reachable = true })
                 } else if (phone.signedIn != null) {
@@ -123,7 +129,7 @@ class OfflinePagesSequenceTest {
                 can("not slow", { OfflineMode.setSlow(false); phone.turn() })
                 can("offline by hand", { app.downloadSettings.setOfflineMode(true); phone.turn() })
                 repeat(2) { can("online by hand", { app.downloadSettings.setOfflineMode(false); phone.turn() }) }
-                repeat(2) { can("close", ::shut) }
+                can("close", ::shut)
                 val me = phone.signedIn
                 if (me != null) {
                     if (random.nextInt(3) == 0) can("sign out", ::signOut)
@@ -157,7 +163,7 @@ class OfflinePagesSequenceTest {
         private fun signInAs(id: String) {
             // What the sign-in does with the account of before: it is over before the new one begins.
             if (phone.running && phone.signedIn != null) signOut()
-            signIn++; shown = false; kept = false; leftPage()
+            signIn++; shown = false; kept = false; had.clear(); leftPage()
             app.downloadSettings.setOfflineMode(false)
             MadeUpSpotify.reachable = true
             phone.signIn(id)
@@ -166,7 +172,7 @@ class OfflinePagesSequenceTest {
 
         private fun signOut() {
             leftPage()
-            shown = false; kept = false
+            shown = false; kept = false; had.clear()
             phone.signOut()
             connected = false
             check(File(app.noBackupFilesDir, KeptPagesStore.DIR_NAME).list().orEmpty().isEmpty()) { "signed out, and its pages are still on the phone" }
@@ -175,15 +181,15 @@ class OfflinePagesSequenceTest {
         private fun leftPage() { page = null; pageOf = null; pageHadSongs = false }
 
         private fun open() {
-            shown = false
+            shown = false; had.clear()
             phone.open()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { watch = it }
             val model = phone.model
             scope.launch { model.state.collect(::looked) }
-            scope.launch { model.savedAlbums.collect { rows -> mine(rows.orEmpty().map { it.uri + it.name }) } }
-            scope.launch { model.followedArtists.collect { rows -> mine(rows.orEmpty().map { it.uri + it.title }) } }
-            scope.launch { model.homeShelves.collect { rows -> mine(rows.flatMap { shelf -> shelf.items.map { it.uri + it.name } + shelf.title }) } }
-            scope.launch { model.feed.collect { feed -> mine(feed.topTracks.map { it.uri } + feed.topArtists.map { it.uri }) } }
+            scope.launch { model.savedAlbums.collect { rows -> rows("albums", rows.orEmpty().map { it.uri + it.name }) } }
+            scope.launch { model.followedArtists.collect { rows -> rows("artists", rows.orEmpty().map { it.uri + it.title }) } }
+            scope.launch { model.homeShelves.collect { rows -> rows("shelves", rows.flatMap { shelf -> shelf.items.map { it.uri + it.name } + shelf.title }) } }
+            scope.launch { model.feed.collect { feed -> rows("Home's own rows", feed.topTracks.map { it.uri } + feed.topArtists.map { it.uri }) } }
             if (!connected) phone.noSession()
             // Closed with its pages written down: they are there again, whatever the network does.
             if (kept) {
@@ -222,6 +228,13 @@ class OfflinePagesSequenceTest {
             mine(ready.playlists.map { it.uri + it.name })
             if (!ready.offline) shown = true
             else if (shown) wrong += "the downloads took the place of the library"
+        }
+
+        /** Once there, never nothing: not in this sign-in, and not while the app is open. */
+        private fun rows(what: String, rows: List<String>) {
+            mine(rows)
+            if (rows.isNotEmpty()) had += what
+            else if (what in had) wrong += "the $what went away"
         }
 
         private fun mine(words: List<String>) {

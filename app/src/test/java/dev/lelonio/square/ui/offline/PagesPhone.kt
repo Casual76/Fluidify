@@ -62,6 +62,15 @@ internal class PagesPhone(
         SignedInApp.likedTracks = LikedTracks(Gateway(PathfinderKeys(app)), account.accounts, lookup = { null })
     }
 
+    /** The account's access changes hands on another thread, as it does for the credential watcher and the downloads. */
+    var elsewhere = false
+    private fun access(change: suspend () -> Unit) {
+        if (!elsewhere) return runBlocking { change() }
+        var failure: Throwable? = null
+        Thread { runCatching { runBlocking { change() } }.onFailure { failure = it } }.also { it.start() }.join()
+        failure?.let { throw it }
+    }
+
     private val credential get() = EngineCredentials.dir(app).resolve("reusable/credentials.json")
 
     /** The account signs in, on whatever is open; the engine has its session. */
@@ -71,7 +80,7 @@ internal class PagesPhone(
         MadeUpSpotify.session = id
         signedIn = id
         OfflineMode.setNoSession(false)
-        runBlocking { account.connect(id) }
+        access { account.connect(id) }
         turn()
     }
 
@@ -117,7 +126,7 @@ internal class PagesPhone(
             account.epoch = generation
         }
         account.nativeReady = true
-        runBlocking { check(account.accounts.verifyNativeAccount()) }
+        access { check(account.accounts.verifyNativeAccount()) }
         turn()
     }
 
@@ -125,7 +134,7 @@ internal class PagesPhone(
     fun drop(told: Boolean = true) {
         MadeUpSpotify.reachable = false
         account.nativeReady = false
-        account.accounts.capture()
+        access { account.accounts.capture() }
         turn()
         if (told) noSession()
     }
