@@ -104,10 +104,13 @@ internal data class ManualRow(val uid: String, val uri: String, val state: State
 
 /** A song given to the device, [at] a time. [uid] is its row there, once it has been seen: `add_to_queue` lets the
  * device choose it. */
-internal class Handed(val at: Long, val uid: String? = null) {
+internal class Handed(val at: Long, val uid: String? = null, /** Connect's picture at that time. */ val over: QueueSnapshot? = null) {
     /** Not seen there yet, and not to be given up: see [ADD_MS]. */
     val onItsWay get() = uid == null && SystemClock.elapsedRealtime() - at < ADD_MS
 }
+
+/** What Soloist itself has last said of its queue, [at] a time: the songs queued by hand in it. */
+internal class Said(val at: Long, val queued: List<String>)
 
 /** A row taken out here and perhaps still there. Without [uid], the last one of that song; [Handed] and not seen yet,
  * the first that is not another one on its way. */
@@ -137,6 +140,7 @@ internal class SoloistQueuePlan(
     /** The songs given to it, by the UID they have in [manual] or in [gone]. It outlives this check: the next one,
      * begun before this could say so, would give them again. */
     private val given: MutableMap<String, Handed> = HashMap(),
+    private val said: () -> Said? = { null },
     /** The song in front is not one of the list's: only to see whose it is. */
     val look: Boolean = false,
 ) {
@@ -206,7 +210,7 @@ internal class SoloistQueuePlan(
         val ours = snapshot.next.filter { it.ours }
         // Soloist fills its window with copies of a single track: they are not the context's.
         val context = snapshot.next.filterNot { it.queued || managed && it.uri == current }
-        val placed = users(queued)
+        val placed = users(queued, snapshot)
         val users = placed.map { it.first }
         val rows = placed.mapNotNull { it.second }
         val count = minOf(tail.size, (LIMIT - 2 - rows.size).coerceAtLeast(0))
@@ -215,7 +219,7 @@ internal class SoloistQueuePlan(
 
         val extra = rows.size - queued.size
         // Taken out here just after it was given: it is still to show up there, and to be taken out.
-        val late = gone.any { it.uid?.let(given::get)?.onItsWay == true }
+        val late = gone.any { row -> row.uid?.let(given::get)?.let { it.uid == null && (it.onItsWay || stands(row.uri, it, queued, snapshot)) } == true }
         // One moved here to the end of those queued may be past some of the context's: the order shown was another.
         val first = !changed || snapshot.next.take(queued.size) == queued
         if (!managed && ours.isEmpty() && rows.take(queued.size) == queued && first) {
@@ -225,11 +229,13 @@ internal class SoloistQueuePlan(
                 // The next read finds them there under a UID of the device's own. Still taken for songs to be given,
                 // each was there twice, and given again at every change of song, for ever (C-1).
                 val sent = rows.drop(queued.size).takeWhile { row ->
-                    (valid() && engine.send(SoloistMessages.addToQueue(row.uri))).also { if (it) given[row.uid] = Handed(SystemClock.elapsedRealtime()) }
+                    (valid() && engine.send(SoloistMessages.addToQueue(row.uri))).also {
+                        if (it) given[row.uid] = Handed(SystemClock.elapsedRealtime(), over = snapshot)
+                    }
                 }
                 return report(settled = false, users = users.map { User(it.was, known(it.row)) }, failure = if (sent.size < extra) "add_to_queue not sent" else null)
             }
-            return Report(users, 0, settled = !late && placed.all { it.second != null }, order = snapshot.context, whole = snapshot.whole,
+            return Report(users, 0, settled = !late && (snapshot.cut || placed.all { it.second != null }), order = snapshot.context, whole = snapshot.whole,
                 inContext = inContext)
         }
         val uris = ours.map { it.uri }
@@ -266,8 +272,18 @@ internal class SoloistQueuePlan(
         if (it.uid != null) row.copy(state = ManualRow.State.SEEN) else row.copy(state = ManualRow.State.SENT, sentAt = it.at)
     } ?: row
 
+    /**
+     * [song] was given a while ago and is not in the picture, and it is there all the same: Soloist itself says so. If
+     * it has said nothing since, the picture may still be the one of then, as with no network. And a full picture has
+     * no room for others. Taken for heard, it went from the screen, and whoever added it again heard it twice (D-3).
+     */
+    private fun stands(song: String, was: Handed, queued: List<JsonObject>, snapshot: QueueSnapshot): Boolean {
+        val word = said()?.takeIf { it.at >= was.at } ?: return snapshot.cut || was.over == snapshot
+        return snapshot.cut || word.queued.count { it == song } > queued.count { it.uri == song }
+    }
+
     /** The queue by hand as it should be, each with its row there (null while `add_to_queue` is on its way). */
-    private fun users(queued: List<JsonObject>): List<Pair<User, JsonObject?>> {
+    private fun users(queued: List<JsonObject>, snapshot: QueueSnapshot): List<Pair<User, JsonObject?>> {
         val manual = manual.map(::known)
         val there = queued.toMutableList()
         fun free(uri: String) = { row: JsonObject -> row.uri == uri && manual.none { it.uid == row.uid } }
@@ -297,7 +313,8 @@ internal class SoloistQueuePlan(
                     User(known.uid, ManualRow(row.uid, known.uri, ManualRow.State.SEEN)) to row
                 }
                 known.state <= ManualRow.State.NEW -> User(known.uid, known) to row(known.uri, known.uid)
-                known.state == ManualRow.State.SENT && now - known.sentAt < ADD_MS -> User(known.uid, known) to null
+                known.state == ManualRow.State.SENT && (now - known.sentAt < ADD_MS ||
+                    given[known.uid]?.let { stands(known.uri, it, there, snapshot) } == true) -> User(known.uid, known) to null
                 else -> null
             }
         }

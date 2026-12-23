@@ -303,6 +303,9 @@ class SoloistPlayer(
     /** The rows after which Soloist was asked for all of its queue. */
     private var askedWhole: List<String?>? = null
 
+    /** Its own word on the songs queued by hand; null until it has said all of its queue. */
+    @Volatile private var itsWord: Said? = null
+
     /** The songs given to Soloist, by the UID they have here: see [SoloistQueuePlan]. */
     private val handed: MutableMap<String, Handed> = java.util.concurrent.ConcurrentHashMap()
 
@@ -883,7 +886,10 @@ class SoloistPlayer(
     private fun mark(item: MediaItem) = marks.getOrPut(item) { ManualRow(newUid(), item.mediaId) }
 
     /** The songs queued by hand went with Soloist's queue, or go on elsewhere: it is to be given those it does not have. */
-    private fun queueIsGone() = marks.keys.toList().forEach { item -> marks[item] = ManualRow(newUid(), item.mediaId) }
+    private fun queueIsGone() {
+        itsWord = null
+        marks.keys.toList().forEach { item -> marks[item] = ManualRow(newUid(), item.mediaId) }
+    }
 
     private fun isNew(item: MediaItem) {
         marks[item] = mark(item).copy(state = ManualRow.State.NEW)
@@ -1096,7 +1102,7 @@ class SoloistPlayer(
         syncLoop()
         val tail = if (managed) queue.remainingUris(QUEUE_WINDOW) else emptyList()
         val wanted = SoloistQueuePlan(now, managed, tail, queue.userRows().map(::mark), gone.toList(), reordered, changed,
-            linked, handed, look = managed && !queue.shownInApp)
+            linked, handed, { itsWord }, look = managed && !queue.shownInApp)
         wanted.window = window
         plan = wanted
         main.launch {
@@ -1404,6 +1410,8 @@ class SoloistPlayer(
         if (event is SoloistEvent.QueueChanged) {
             val ten = event.upcoming.map { it.uid ?: it.item?.uri }.takeIf { it.size == BROADCAST }
             if (ten != null && ten != askedWhole) send(SoloistCommand.Socket(SoloistMessages.getQueue()))
+            else itsWord = Said(SystemClock.elapsedRealtime(),
+                event.upcoming.filter { it.source == "queue" && it.uid?.startsWith("fluidify-s2-") != true }.mapNotNull { it.item?.uri })
             askedWhole = ten
         }
         // Seen there under the UID they were given, songs queued by hand that go afterwards have been played.
@@ -2725,10 +2733,11 @@ class SoloistPlayer(
                 return@trySend
             }
             var sent = 0
+            val over = if (added.isEmpty()) null else QueueSnapshot.read(sender.queueForEdit(), engine.status.value.deviceId)
             // A check begun meanwhile may have given it first.
             while (sent < edits.size && (uids.getOrNull(sent)?.let(handed::containsKey) == true ||
                     count?.open != false && runCatching { run(edits[sent], ticket) }.getOrDefault(false).also { done ->
-                        if (done) uids.getOrNull(sent)?.let { handed[it] = Handed(SystemClock.elapsedRealtime()) }
+                        if (done) uids.getOrNull(sent)?.let { handed[it] = Handed(SystemClock.elapsedRealtime(), over = over) }
                     })) sent++
             main.launch {
                 // Past its time whoever added them has been told that the rest did not go.

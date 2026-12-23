@@ -72,6 +72,7 @@ class SoloistQueueSequencesTest {
 
         /** The channel does not open: the engine tries again by itself, less and less often. */
         private var cut = false
+        var network = true
         private val looper = Looper.getMainLooper()
         private val scope = TestScope()
         private lateinit var hear: (String) -> Unit
@@ -125,7 +126,7 @@ class SoloistQueueSequencesTest {
                 override fun replaceQueue(device: String, body: String) = this@Rig.device.replace(device, body).also { told(it) }
                 override fun edit(op: String, uid: String, before: String?) = device.edit(op, uid, before).also { told(it) }
                 private fun told(changed: Boolean) { if (changed) inbox += device.window() }
-            }, io = scope, onPlayFailed = { handedBack = true })
+            }, networkPresent = { network }, io = scope, onPlayFailed = { handedBack = true })
             settle()
         }
 
@@ -533,6 +534,51 @@ class SoloistQueueSequencesTest {
         rig.player.seekToNextMediaItem()
         rig.player.moveMediaItem(3, 1)
         rig.goesOnAs("a", "c", "b", "1", "2", "3", "4", "5")
+    }
+
+    private fun Rig.keeps(songs: List<String>, ms: Long) = repeat((ms / 500).toInt()) {
+        time(500)
+        assertEquals("after ${it * 500} ms", songs, coming().filter(songs::contains))
+    }
+
+    /** D-3: added with no network, the song is there for Soloist, and Connect's picture is still the one before. */
+    @Test fun aSongAddedWithNoNetworkIsShownUntilItIsHeard() {
+        for (link in listOf("spotify:playlist:p", null)) for (late in listOf(1_000L, 3_000L, 8_000L)) rig { rig ->
+            rig.plays(link = link)
+            rig.network = false
+            rig.device.frozen = true
+            rig.add("a")
+            rig.keeps(listOf("a"), 20_000)
+            rig.network = true
+            rig.keeps(listOf("a"), late)
+            rig.device.frozen = false
+            rig.keeps(listOf("a"), 10_000)
+            rig.goesOnAs("0", "a", "1", "2", "3", "4", "5")
+        }
+    }
+
+    /** The same with a Connect that is always late. */
+    @Test fun songsAddedWithAVerySlowConnectAreShownUntilTheyAreHeard() {
+        for (lag in listOf(4_500L, 5_500L, 7_000L)) rig(lag) { rig ->
+            rig.plays()
+            rig.time(10_000)
+            rig.add("a", "b")
+            rig.keeps(listOf("a", "b"), 25_000)
+            rig.goesOnAs("0", "a", "b", "1", "2", "3", "4", "5")
+        }
+    }
+
+    /** More than Connect's picture holds: those past its end were taken for heard. */
+    @Test fun aHundredAndTwentySongsAreAllShownAndHeard() = rig(lag = 900) { rig ->
+        rig.plays()
+        val many = (1..120).map { "n$it" }
+        rig.add(*many.toTypedArray())
+        rig.keeps(many, 15_000)
+        assertEquals(listOf("0") + many + listOf("1", "2", "3", "4", "5"), rig.rest())
+        rig.songEnds()
+        rig.keeps(many.drop(1), 8_000)
+        assertEquals(many + listOf("1", "2", "3", "4", "5"), rig.listen(atMost = 200))
+        assertEquals(false, rig.handedBack)
     }
 
     /** D-2: of its queue Soloist tells ten rows by itself, and a row past those went back where it was, without a word. */

@@ -162,12 +162,24 @@ internal class FixtureSoloist(
 
     private fun changed() {
         revision++
+        if (!frozen) pictured()
+    }
+
+    private fun pictured() {
         val now = android.os.SystemClock.elapsedRealtime()
         pictures = (pictures + (now to picture())).takeLast(50)
     }
 
+    /** Connect hears nothing of the device, as with no network: its picture is the last one it had. */
+    var frozen = false
+        set(value) {
+            field = value
+            pictured()
+        }
+
     /** What Connect shows, [lagMs] behind the device. */
     fun cluster(): String {
+        if (frozen) return pictures.last().second
         if (lagMs == 0L) return picture()
         val seen = android.os.SystemClock.elapsedRealtime() - lagMs
         return pictures.lastOrNull { it.first <= seen }?.second ?: pictures.firstOrNull()?.second ?: picture()
