@@ -38,6 +38,8 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.FriendListen
 import dev.lelonio.square.ui.theme.Ink
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 /**
  * Who the account follows, and what they were last heard playing.
@@ -75,7 +77,10 @@ fun FriendsPanel(
         onDismissRequest = onDismiss,
         paneTitle = stringResource(R.string.friends_listening),
     ) {
-        Column(Modifier.padding(vertical = 22.dp)) {
+        // Where the panel is lower than its list and its field, all of it scrolls: on a phone on its side the button
+        // was cut in half.
+        val whole = lowWindow || friends.isEmpty()
+        Column((if (whole) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(vertical = 22.dp)) {
             Text(
                 stringResource(R.string.friends_listening),
                 style = MaterialTheme.typography.titleMedium,
@@ -92,11 +97,9 @@ fun FriendsPanel(
                     tone = FluidTone.Neutral,
                     modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
                 )
-                AddFriendField(addState, onAddFriend)
-                return@Column
-            }
-
-            LazyColumn(
+            } else if (whole) friends.forEach { friend ->
+                FriendRow(friend) { onOpenTrack(friend) }
+            } else LazyColumn(
                 Modifier
                     .padding(top = 6.dp)
                     // What the field under it leaves, which is measured first: with the keyboard up the panel is

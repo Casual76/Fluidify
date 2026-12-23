@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 
 /**
  * The margin of every page: where a title, a tile, a cover and a filter start, and the engine's own for its
@@ -22,6 +23,13 @@ import androidx.compose.ui.unit.dp
  * There were six of them, from 16 to 40, one for each page that had been written at a different time (G1, «Griglia»).
  */
 internal val PageMargin = 20.dp
+
+/**
+ * A phone on its side, or half of a screen: what is made for a page three times as tall gives way here. The header of a
+ * record, a sheet that opens at half its height, a notice that floats over the list.
+ */
+internal val lowWindow: Boolean
+    @Composable get() = LocalConfiguration.current.screenHeightDp < 480
 
 /**
  * The name of a section, on every page but Home: 17, in the page's ink, and a heading for TalkBack.

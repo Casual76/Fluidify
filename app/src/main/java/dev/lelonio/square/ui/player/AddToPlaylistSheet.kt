@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import com.adamglin.phosphoricons.regular.Plus
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
+import dev.lelonio.square.ui.components.lowWindow
 
 /**
  * Which playlist the playing track should go into.
@@ -78,11 +79,13 @@ fun AddToPlaylistSheet(
     /** Asks for the name of a playlist that does not exist yet, and puts the song in it (M2). */
     onCreate: (() -> Unit)? = null,
 ) {
+    // Half of a phone on its side is the title and the search, and not one playlist.
+    val low = lowWindow
     FluidGlassSheet(
         visible = state.open,
         onDismissRequest = onDismiss,
-        detents = setOf(FluidSheetDetent.Medium, FluidSheetDetent.Large),
-        selectedDetent = FluidSheetDetent.Medium,
+        detents = if (low) setOf(FluidSheetDetent.Large) else setOf(FluidSheetDetent.Medium, FluidSheetDetent.Large),
+        selectedDetent = if (low) FluidSheetDetent.Large else FluidSheetDetent.Medium,
         dragIndicator = true,
         paneTitle = stringResource(R.string.add_to_playlist),
     ) {

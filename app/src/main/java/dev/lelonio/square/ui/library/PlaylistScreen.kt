@@ -144,6 +144,7 @@ import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Shuffle
 import com.adamglin.phosphoricons.regular.X
+import dev.lelonio.square.ui.components.lowWindow
 
 /** How the track list is ordered. */
 enum class TrackSort(@StringRes val label: Int) {
@@ -1223,6 +1224,7 @@ private fun DetailHeader(
     onToggleWatch: () -> Unit = {},
 ) {
     val density = LocalDensity.current
+    val low = lowWindow
     val heroPx = with(density) { heroHeight.roundToPx() }
     val collapsedPx = with(density) { collapsedHeight.roundToPx() }
 
@@ -1271,7 +1273,8 @@ private fun DetailHeader(
                 fontWeight = FontWeight.Bold,
                 color = dev.lelonio.square.ui.theme.Ink,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                // On its side the phone has the width for a long one, and not the height for its second line.
+                maxLines = if (low) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.onPlaced { words.titleTop = it.positionInParent().y },
             )
@@ -1440,7 +1443,6 @@ private fun DetailHeader(
             // What the list is, in its own words. Only the sources that carry
             // one have it, and a page without it simply has one line less. So has a window as low as a
             // phone on its side, where that line is the room of the title.
-            val low = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp < LowWindow
             if (description.isNotEmpty() && !low) {
                 Text(
                     description,
@@ -1987,11 +1989,9 @@ private const val CLOSED_TITLE_TRAVEL = 0.14f
 /** Tall enough to be the top of the screen rather than a banner above a list. */
 private val HERO_HEIGHT = 420.dp
 
-/** The most of a window the cover takes, and the window it is that high in only when it has to be. */
+/** The most of a window the cover takes; and of a low one, where what it holds has to end over the bar and the player. */
 private const val HERO_SHARE = 0.7f
-
-/** A phone on its side: no room for the third line of the header. */
-private val LowWindow = 480.dp
+private const val HERO_SHARE_LOW = 0.62f
 
 /**
  * How tall the cover is, in a window that may be a phone on its side: there the 420 dp it is made for are more than
@@ -2000,7 +2000,7 @@ private val LowWindow = 480.dp
 @Composable
 private fun heroHeight(collapsed: Dp): Dp {
     val window = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-    return minOf(HERO_HEIGHT, window * HERO_SHARE).coerceAtLeast(collapsed + 120.dp)
+    return minOf(HERO_HEIGHT, window * if (lowWindow) HERO_SHARE_LOW else HERO_SHARE).coerceAtLeast(collapsed + 120.dp)
 }
 
 /**

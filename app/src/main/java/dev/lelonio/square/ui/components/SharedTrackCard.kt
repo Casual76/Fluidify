@@ -46,6 +46,7 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.theme.rememberArtworkPalette
 import dev.lelonio.square.ui.theme.softShadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.Row
 
 /**
  * One song, arriving from outside the app.
@@ -102,8 +103,13 @@ fun SharedTrackCard(
                 )
             }
 
+            // On a phone on its side the cover and the two answers left no room for the name: there they stand side by
+            // side, the cover with the words and one answer with the other (G1-02).
+            val low = lowWindow
+            val words = if (low) TextAlign.Start else TextAlign.Center
             CardLayout(
-                Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
+                low,
+                Modifier.padding(horizontal = 24.dp, vertical = if (low) 20.dp else 26.dp),
                 over = {
                     Text(
                         stringResource(R.string.shared_song),
@@ -112,7 +118,7 @@ fun SharedTrackCard(
                         // on paper (G1-35).
                         color = dev.lelonio.square.ui.theme.InkDim,
                         letterSpacing = 1.6.sp,
-                        modifier = Modifier.padding(bottom = 18.dp),
+                        modifier = Modifier.padding(bottom = if (low) 6.dp else 18.dp),
                     )
                 },
                 cover = {
@@ -131,16 +137,16 @@ fun SharedTrackCard(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = dev.lelonio.square.ui.theme.Ink,
-                        textAlign = TextAlign.Center,
+                        textAlign = words,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 22.dp),
+                        modifier = Modifier.padding(top = if (low) 0.dp else 22.dp),
                     )
                     Text(
                         track?.artist.orEmpty(),
                         style = MaterialTheme.typography.bodyLarge,
                         color = dev.lelonio.square.ui.theme.InkDim,
-                        textAlign = TextAlign.Center,
+                        textAlign = words,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp),
@@ -152,7 +158,7 @@ fun SharedTrackCard(
                             album,
                             style = MaterialTheme.typography.bodySmall,
                             color = dev.lelonio.square.ui.theme.InkDim,
-                            textAlign = TextAlign.Center,
+                            textAlign = words,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 6.dp),
@@ -160,18 +166,20 @@ fun SharedTrackCard(
                     }
                 },
                 // One over the other: «Add to a playlist» does not fit in half a card in every language.
-                answers = {
+                answers = { each ->
                     CardButton(
                         label = stringResource(R.string.play),
                         icon = PhosphorIcons.Fill.Play,
                         filled = true,
                         onClick = onPlay,
+                        modifier = each,
                     )
                     CardButton(
                         label = stringResource(R.string.add_to_playlist),
                         icon = PhosphorIcons.Regular.Plus,
                         filled = false,
                         onClick = onAddToPlaylist,
+                        modifier = each,
                     )
                 },
             )
@@ -186,6 +194,35 @@ fun SharedTrackCard(
  */
 @Composable
 private fun CardLayout(
+    /** In a window lower than the card is tall: see [LyingCard]. */
+    low: Boolean,
+    modifier: Modifier,
+    over: @Composable () -> Unit,
+    cover: @Composable () -> Unit,
+    under: @Composable () -> Unit,
+    /** Handed what each of them is to be measured with. */
+    answers: @Composable (each: Modifier) -> Unit,
+) = if (low) LyingCard(modifier, over, cover, under, answers) else StandingCard(modifier, over, cover, under) { answers(Modifier) }
+
+/** The cover at the start with the words beside it, and the two answers side by side; the words scroll if they must. */
+@Composable
+private fun LyingCard(
+    modifier: Modifier,
+    over: @Composable () -> Unit,
+    cover: @Composable () -> Unit,
+    under: @Composable () -> Unit,
+    answers: @Composable (each: Modifier) -> Unit,
+) = Column(modifier) {
+    Row(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(SmallestCover), propagateMinConstraints = true) { cover() }
+        Column(Modifier.weight(1f).padding(start = 18.dp)) { over(); under() }
+    }
+    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) { answers(Modifier.weight(1f)) }
+}
+
+@Composable
+private fun StandingCard(
     modifier: Modifier,
     over: @Composable () -> Unit,
     cover: @Composable () -> Unit,

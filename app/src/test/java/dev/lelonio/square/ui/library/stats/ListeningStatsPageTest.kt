@@ -210,7 +210,18 @@ class ListeningStatsPageTest {
         compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed()
     }
 
-    /** G1-19: the songs of the month are songs: they play, and have their menu. */
+    /** On a phone on its side it floated in the middle of the page: there it is under the month, and goes with it. */
+    @Test @Config(qualifiers = "en-rUS-w780dp-h360dp-land-xhdpi")
+    fun theNoticeIsInItsPlaceOnAPhoneOnItsSide() {
+        showReady()
+        val month = compose.onNodeWithTag("listening-stats-month").fetchSemanticsNode().boundsInRoot
+        val notice = compose.onNodeWithTag("listening-stats-partial").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("$notice under $month", notice.top >= month.bottom)
+        compose.onNodeWithTag("listening-stats-song-cover").assertExists()
+        org.junit.Assert.assertTrue(notice.bottom <= compose.onNodeWithTag("listening-stats-song").fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    /** M5: the songs of the month are songs: they play, and have their menu. */
     @Test fun aSongOfTheMonthPlays() {
         val played = mutableListOf<String>()
         compose.setContent {

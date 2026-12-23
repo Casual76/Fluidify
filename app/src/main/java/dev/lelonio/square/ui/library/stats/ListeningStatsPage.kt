@@ -82,7 +82,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 import dev.antigravity.fluidengine.ui.fluid.FluidButtonStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
@@ -98,6 +97,7 @@ import kotlinx.coroutines.delay
 import com.adamglin.phosphoricons.regular.ChartBar
 import com.adamglin.phosphoricons.regular.WarningCircle
 import androidx.compose.foundation.layout.PaddingValues
+import dev.lelonio.square.ui.components.lowWindow
 
 // One material for the whole section, and none of it is the app's own.
 //
@@ -201,17 +201,21 @@ internal fun ListeningStatsPage(
     val stats = (state.content as? StatsContent.Ready)?.stats
     // A summary with something in it: «partial» over an error, or with nobody signed in, said it of nothing (B-10).
     val summed = stats?.hasActivity == true
+    // Over the list, and under the month on a phone on its side: there the bar and the player leave it the middle of
+    // the page to float in.
+    val floating = summed && !lowWindow
     val bottom = contentPadding.calculateBottomPadding()
     Box(Modifier.fillMaxSize().padding(end = LocalPageEndInset.current)) {
     FluidScreen(
         title = stringResource(R.string.listening_stats_title),
         onBack = onBack,
-        extraBottomPadding = bottom + if (summed) NoticeRoom * LocalDensity.current.fontScale.coerceAtLeast(1f) else 0.dp,
+        extraBottomPadding = bottom + if (floating) NoticeRoom * LocalDensity.current.fontScale.coerceAtLeast(1f) else 0.dp,
         modifier = Modifier.fillMaxSize().testTag("listening-stats-page"),
     ) {
         item("month") {
             Column {
                 MonthSelector(asked, currentMonth, onPrevious, onNext)
+                if (summed && !floating) PartialNotice(pageCanvas(), demo, Modifier.padding(top = NoticeGap).then(month.dissolve))
                 // Always composed, so a change of state is announced; empty while the month has data.
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.then(month.dissolve)) {
                     when (val content = state.content) {
@@ -405,7 +409,11 @@ internal fun ListeningStatsPage(
             }
         }
     }
-    if (summed) PartialNotice(pageCanvas(), demo, bottom, Modifier.align(Alignment.BottomCenter))
+    if (floating) PartialNotice(
+        pageCanvas(), demo,
+        Modifier.align(Alignment.BottomCenter).padding(top = NoticeGap,
+            bottom = maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), bottom) + NoticeGap),
+    )
     }
 }
 
@@ -455,10 +463,8 @@ private const val SlowReadMs = 350L
  * on its edge (B-10). It takes no touch.
  */
 @Composable
-private fun PartialNotice(backdrop: GlassBackdropState, demo: Boolean, below: Dp, modifier: Modifier) {
-    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Box(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = NoticeGap, bottom = maxOf(navigationBar, below) + NoticeGap),
-        contentAlignment = Alignment.Center) {
+private fun PartialNotice(backdrop: GlassBackdropState, demo: Boolean, modifier: Modifier) {
+    Box(modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
         Column(
             Modifier
                 .glassSurface(state = backdrop, tint = GlassDefaults.floatingTint(), shape = NoticeShape,
