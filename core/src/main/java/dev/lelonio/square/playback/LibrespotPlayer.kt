@@ -1579,6 +1579,7 @@ class LibrespotPlayer(
             playbackState = Player.STATE_IDLE
             playWhenReady = false
             leaveTheMusicElsewhere()
+            sayKeptElsewhere()
             return
         }
         // A step still to settle lands where this load does: on the track on screen.
@@ -1747,6 +1748,11 @@ class LibrespotPlayer(
             repeatMode == Player.REPEAT_MODE_ALL -> requestSkipTo(0, 0L)
             else -> nothingPlayable()
         }
+    }
+
+    /** A Play left unanswered for another device's music; see [leaveTheMusicElsewhere]. */
+    private fun sayKeptElsewhere() {
+        (appContext as? CoreHost)?.let { host -> runCatching { host.onMusicKeptElsewhere() } }
     }
 
     private fun nothingPlayable() {
@@ -2113,6 +2119,7 @@ class LibrespotPlayer(
             // Asked before the focus, which would pause whatever else sounds.
             if (engineEmpty && !awaitingEngine && !waitsForQueueLoad && musicElsewhere()) {
                 leaveTheMusicElsewhere()
+                sayKeptElsewhere()
                 return Futures.immediateVoidFuture()
             }
             // Refusing focus means something else owns the output — starting

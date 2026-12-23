@@ -194,7 +194,7 @@ class AirPodsUiReuseTest {
     @Test fun forgetExplanationLivesInDestructiveConfirmationAndNotInThePageFooter() {
         val actions = mutableListOf<AirPodsUiAction>()
         mount { AirPodsSettingsContent(uiFixture().copy(availability = mapOf("setup.FORGET" to UiAvailability(true))), actions::add) }
-        compose.onNodeWithText(label(R.string.airpods_feature_forget_summary)).assertDoesNotExist()
+        compose.onNodeWithText("Remove AirPods setup and preferences from Fluidify. Android pairing is kept.").assertDoesNotExist()
         compose.onNode(hasText(label(R.string.airpods_feature_forget)) and hasClickAction())
             .performScrollTo().performClick()
         compose.onNodeWithText(label(R.string.airpods_ui_forget_confirm)).assertIsDisplayed()
@@ -220,7 +220,7 @@ class AirPodsUiReuseTest {
         compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Setup}").assertDoesNotExist()
         compose.onNodeWithTag("airpods-open-${AirPodsSettingsPage.Diagnostics}").performScrollTo().assertHasClickAction()
         compose.onNodeWithText(label(R.string.airpods_feature_forget)).performScrollTo().assertExists()
-        compose.onAllNodesWithText(label(R.string.airpods_feature_forget_summary)).assertCountEquals(0)
+        compose.onAllNodesWithText("Remove AirPods setup and preferences from Fluidify. Android pairing is kept.").assertCountEquals(0)
         compose.onAllNodesWithText(label(R.string.airpods_feature_exclusive_summary)).assertCountEquals(0)
     }
 
@@ -319,7 +319,7 @@ class AirPodsUiReuseTest {
             DesiredProperty(PropertyValue.Number(2), 1, 7, DesiredStatus.SENT, base.nowMs)))))
         val actions = mutableListOf<AirPodsUiAction>()
         mount { AirPodsSettingsContent(state, actions::add, page = AirPodsSettingsPage.Calls) }
-        compose.onNodeWithText(label(R.string.airpods_ui_pending)).assertDoesNotExist()
+        compose.onNodeWithText("Applying… waiting for confirmation").assertDoesNotExist()
         compose.onNodeWithText(label(R.string.airpods_c3_always_left)).assertIsSelected()
         compose.onNodeWithText(label(R.string.airpods_ui_automatic)).assertIsNotSelected().performClick()
         assertEquals(listOf(AirPodsUiAction.Write(7, CommandProperty.MIC_MODE, PropertyValue.Number(0))), actions)
@@ -379,7 +379,7 @@ class AirPodsUiReuseTest {
             DesiredProperty(PropertyValue.Number(3), 1, 7, DesiredStatus.SENT, base.nowMs)))))
         val actions = mutableListOf<AirPodsUiAction>()
         mount { AirPodsQuickOverlay(state, true, {}, actions::add, {}) }
-        compose.onNodeWithText(label(R.string.airpods_ui_pending)).assertDoesNotExist()
+        compose.onNodeWithText("Applying… waiting for confirmation").assertDoesNotExist()
         compose.onNodeWithTag("airpods-quick-MODE-3").assertIsSelected()
         compose.onNodeWithTag("airpods-quick-MODE-4").assertIsNotSelected().performClick()
         assertEquals(listOf(AirPodsUiAction.Write(7, CommandProperty.MODE, PropertyValue.Number(4))), actions)
@@ -483,7 +483,7 @@ class AirPodsUiReuseTest {
             .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(55f)) }
         compose.waitForIdle()
         assertEquals(listOf<AirPodsUiAction>(AirPodsUiAction.LocalVolume(55)), actions)
-        compose.onAllNodesWithText(label(R.string.airpods_ui_apply)).assertCountEquals(0)
+        compose.onAllNodesWithText("Apply").assertCountEquals(0)
         assertEquals(40, state.localVolumePercent)
     }
 

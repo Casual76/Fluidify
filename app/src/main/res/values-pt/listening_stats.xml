@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="listening_stats_title">Estatísticas de escuta</string>
-    <string name="listening_stats_entry">Seu mês em música · histórico local</string>
-    <string name="listening_stats_subtitle">Resumo mensal do histórico salvo para esta conta</string>
+    <string name="listening_stats_entry">Seu mês em música</string>
     <string name="listening_stats_demo">DEMO · Dados fictícios</string>
     <string name="listening_stats_previous">Mês anterior</string>
     <string name="listening_stats_next">Mês seguinte</string>
@@ -21,7 +20,7 @@
     <string name="listening_stats_tracks">Músicas mais ouvidas</string>
     <string name="listening_stats_artists">Artistas mais ouvidos</string>
     <string name="listening_stats_rank">%1$s. %2$s</string>
-    <string name="listening_stats_artist_note">Cada artista creditado recebe uma escuta. A soma por artista pode superar as escutas das músicas.</string>
+    <string name="listening_stats_artist_note">Uma música de vários artistas conta para cada um deles.</string>
     <plurals name="listening_stats_plays">
         <item quantity="one">Escuta salva</item>
         <item quantity="other">Escutas salvas</item>
@@ -31,34 +30,26 @@
         <item quantity="one">Minuto local medido</item>
         <item quantity="other">Minutos locais medidos</item>
     </plurals>
-    <string name="listening_stats_minutes_detail">Os minutos incluem intervalos locais medidos, mesmo curtos, arredondados para baixo. A duração das observações apenas do Spotify é desconhecida. Os registros reconciliados contam uma vez.</string>
-    <string name="listening_stats_under_minute">Menos de um minuto local medido. A duração das observações apenas do Spotify é desconhecida. Os registros reconciliados contam uma vez.</string>
+    <string name="listening_stats_minutes_detail">Conta o tempo ouvido no Fluidify. O Spotify não informa quanto você ouviu em outros lugares.</string>
     <string name="listening_stats_coverage">Fontes e cobertura</string>
     <string name="listening_stats_partial">Histórico parcial</string>
-    <string name="listening_stats_partial_detail">Escutas locais qualificadas e observações recentes do Spotify importadas manualmente. Nenhuma fonte comprova um mês completo; as lacunas são desconhecidas.</string>
-    <string name="listening_stats_range">Intervalo: %1$s incluído → %2$s excluído\nFuso horário: %3$s</string>
     <string name="listening_stats_recording_on">A gravação local está ativa agora</string>
     <string name="listening_stats_recording_off">A gravação local está desativada agora</string>
-    <string name="listening_stats_recording_detail">Esta é a configuração atual, não uma prova de gravação contínua durante o mês.</string>
-    <string name="listening_stats_sources">Origem das escutas</string>
-    <string name="listening_stats_sources_counts">%1$s total · %2$s locais qualificadas (incluindo reconciliadas) · %3$s apenas Spotify</string>
-    <string name="listening_stats_loaded">Dados locais lidos: %1$s</string>
     <string name="listening_stats_receipts">Importações recentes do Spotify</string>
-    <string name="listening_stats_receipts_detail">Até as 3 últimas tentativas desta conta, de todos os meses. As datas informadas não são cobertura contínua.</string>
-    <string name="listening_stats_no_imports">Sem recibos de importação recentes</string>
-    <string name="listening_stats_no_imports_detail">Estes dados não permitem estabelecer um intervalo do Spotify.</string>
-    <string name="listening_stats_observed">Datas informadas: %1$s → %2$s</string>
-    <string name="listening_stats_observed_none">Nenhum intervalo de datas informado</string>
+    <string name="listening_stats_receipts_detail">Suas 3 últimas importações, de qualquer mês.</string>
+    <string name="listening_stats_no_imports">Ainda não há importações</string>
+    <string name="listening_stats_no_imports_detail">Importe o que ouviu recentemente em Configurações → Conta.</string>
+    <string name="listening_stats_observed">Reproduções: %1$s → %2$s</string>
+    <string name="listening_stats_observed_none">Nenhuma data disponível</string>
     <string name="listening_stats_receipt_at">Recentes do Spotify · importados em %1$s</string>
-    <string name="listening_stats_receipt_error">A importação falhou ou parou após um erro; podem permanecer observações salvas. Duração desconhecida.</string>
-    <string name="listening_stats_receipt_missing">Importação parcial: páginas faltando ou incorretas. Duração desconhecida.</string>
-    <string name="listening_stats_receipt_truncated">Importação parcial: limite de páginas recentes atingido. Duração desconhecida.</string>
-    <string name="listening_stats_receipt_empty">Resposta vazia; não prova ausência de escutas.</string>
-    <string name="listening_stats_receipt_partial">Apenas recentes observados; o mês continua incompleto. Duração desconhecida.</string>
-    <string name="listening_stats_reload">Ler de novo os dados locais</string>
+    <string name="listening_stats_receipt_error">Importação interrompida. Tente novamente.</string>
+    <string name="listening_stats_receipt_missing">Só algumas reproduções foram importadas.</string>
+    <string name="listening_stats_receipt_truncated">Só algumas reproduções foram importadas.</string>
+    <string name="listening_stats_receipt_empty">O Spotify não tinha reproduções recentes.</string>
+    <string name="listening_stats_receipt_partial">Reproduções recentes importadas.</string>
+    <string name="listening_stats_reload">Atualizar</string>
     <string name="listening_stats_settings">Controles do histórico</string>
     <string name="listening_stats_settings_detail">Gravação, importação manual e exclusão nas Configurações</string>
-    <string name="listening_stats_page_title">Seu mês em música</string>
     <string name="listening_stats_partial_short">Resumo parcial</string>
     <string name="listening_stats_details">Sobre este resumo</string>
     <string name="listening_stats_details_subtitle">Fontes e significado dos números</string>

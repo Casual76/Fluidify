@@ -8,7 +8,7 @@
     <string name="wf_i15_unknown">Bilinmiyor</string>
     <string name="wf_i15_percent">%%%1$d</string>
     <string name="wf_i15_no_fresh_reading">Güncel okuma yok</string>
-    <string name="wf_i15_phone_unavailable">Telefon kullanılamıyor</string>
+    <string name="wf_i15_phone_unavailable">Telefona ulaşılamıyor</string>
     <string name="wf_i15_phone_headphones_only">Telefonun kullandığı kulaklıklar için</string>
     <string name="wf_i15_battery_action">Kulaklık pili</string>
 </resources>

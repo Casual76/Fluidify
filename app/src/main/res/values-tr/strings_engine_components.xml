@@ -31,19 +31,19 @@
     <!-- Diagnostics -->
     <string name="component_diag_title">Tanılama verileri</string>
     <plurals name="component_diag_count">
-        <item quantity="one">Telefonda %1$d rapor</item>
-        <item quantity="other">Telefonda %1$d rapor</item>
+        <item quantity="one">Cihazda %1$d rapor</item>
+        <item quantity="other">Cihazda %1$d rapor</item>
     </plurals>
     <string name="component_diag_what">Fluidify’ın kaydettiği veriler</string>
-    <string name="component_diag_device">Bu telefonda</string>
+    <string name="component_diag_device">Bu cihazda</string>
     <string name="component_diag_included">Raporlarda yer alanlar</string>
     <string name="component_diag_crashes">Uygulamanın ne zaman ve kodun neresinde çöktüğü veya donduğu</string>
     <string name="component_diag_slow">Hangi ekranlarda takılma olduğu</string>
-    <string name="component_diag_versions">Telefon modeli ile Android ve Fluidify sürümleri</string>
+    <string name="component_diag_versions">Cihaz modeli ile Android ve Fluidify sürümleri</string>
     <string name="component_diag_excluded">Rapora hiç eklenmeyenler</string>
     <string name="component_diag_private">Yazdıkların, fotoğrafların ve dosyaların, adın, hesabın, konumun ve ağ adresin</string>
     <string name="component_diag_clear">Verileri sil</string>
-    <string name="component_diag_confirm">Bu telefondaki raporlar silinsin mi?</string>
+    <string name="component_diag_confirm">Bu cihazdaki raporlar silinsin mi?</string>
     <string name="component_diag_crash">Uygulama çöktü</string>
     <string name="component_diag_anr">Uygulama yanıt vermedi</string>
     <string name="component_diag_memory">Android bellekte yer açmak için uygulamayı kapattı</string>
@@ -106,7 +106,7 @@
     <string name="component_data_saver">Veri tasarrufu açık</string>
     <string name="component_low_data">Düşük veri modu açık</string>
     <string name="component_power_save">Pil tasarrufu açık</string>
-    <string name="component_hot">Telefonun ısındı</string>
+    <string name="component_hot">Cihazın ısındı</string>
 
     <!-- Problem report, including the preview -->
     <string name="component_report">Sorun raporu</string>
@@ -124,7 +124,7 @@
     <string name="component_report_by">%1$s tarafından %2$s üzerinden bildirildi</string>
     <string name="component_report_from">%1$s üzerinden bildirildi</string>
     <string name="component_report_credit">Bildiren kişi %1$s</string>
-    <string name="component_report_phone">Telefon</string>
+    <string name="component_report_phone">Cihaz</string>
     <string name="component_report_screen">Ekran</string>
     <string name="component_report_appearance">Görünüm</string>
     <string name="component_report_light">Açık · metin %%%1$d</string>
@@ -143,7 +143,7 @@
         <item quantity="one">- %1$s · son %2$d olay</item>
         <item quantity="other">- %1$s · son %2$d olay</item>
     </plurals>
-    <string name="component_report_privacy">Rapor oluşturulmadan önce telefonda e-posta adresleri, telefon numaraları, anahtarlar ve kodlar gibi kişisel veriler filtrelendi.</string>
+    <string name="component_report_privacy">Rapor oluşturulmadan önce cihazda e-posta adresleri, telefon numaraları, anahtarlar ve kodlar gibi kişisel veriler filtrelendi.</string>
 
     <!-- Messages supplied by the R38 installer to the update sheet -->
     <string name="component_update_download_error">Güncelleme indirilemedi.</string>

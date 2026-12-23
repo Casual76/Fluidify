@@ -17,7 +17,7 @@ Fluidify plays music from Spotify Premium through a native [librespot](https://g
 
 ## Getting started
 
-Spotify Premium is required for Spotify playback. Sign in through Spotify when prompted. For search and recommendations, the onboarding guide also asks you to create a Spotify developer application, register the redirect URI shown in Fluidify and enter its Client ID. A Client Secret is not needed.
+Spotify Premium is required for Spotify playback. Sign in through Spotify when prompted. Optionally, the onboarding guide helps you create a personal key (a Spotify developer application) to import recent plays and show playlist descriptions: register the redirect URI shown in Fluidify and enter the Client ID. Search, Home and playlists work without it. A Client Secret is not needed.
 
 The phone app requires Android 8.0 or later (API 26). The watch app requires Wear OS on Android API 36 or later. The watch can be installed from the phone app's settings; the installation flow provides instructions for wireless debugging and pairing.
 
