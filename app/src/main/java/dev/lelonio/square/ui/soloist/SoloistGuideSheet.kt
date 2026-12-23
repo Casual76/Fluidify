@@ -72,6 +72,21 @@ import dev.lelonio.square.playback.soloist.SoloistRenewal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.antigravity.fluidengine.ui.fluid.FluidGlassSheet
+import dev.antigravity.fluidengine.ui.fluid.FluidSheetDetent
+import dev.antigravity.fluidengine.ui.fluid.FluidWelcomeContent
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop
+import dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasIsGlass
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import dev.antigravity.fluidengine.ui.fluid.FluidWelcomeDefaults
 
 /**
  * The guide as a state that follows the engine: read again at every change
@@ -97,13 +112,16 @@ internal fun rememberSoloistGuideState(active: Boolean): SoloistGuideState? {
 
 /**
  * The three steps: the key, the download, the pairing. Each must be done to
- * go on (the engine's steps to do, F8.72), and each has «Later» in its own
- * content: a step can be impossible (no Premium, no other device), and the
- * sheet holds while a step is not done.
+ * go on (the engine's steps to do, F8.72), and until they all are there is
+ * «Later» under the guide's button: a step can be impossible (no Premium, no
+ * other device).
  */
 @Composable
-internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
-    val state = rememberSoloistGuideState(visible)
+internal fun SoloistGuideSheet(
+    visible: Boolean,
+    onClose: () -> Unit,
+    state: SoloistGuideState? = rememberSoloistGuideState(visible),
+) {
     val keyTitle = stringResource(R.string.soloist_guide_key_title)
     val downloadTitle = stringResource(R.string.soloist_guide_download_title)
     // Once the PC has connected it, the step no longer asks to connect (Alessio, 14/12): its title
@@ -139,7 +157,7 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
                     FluidWelcomeFeature(PhosphorIcons.Regular.UserCircle, keyCreate, keyCreateText),
                     FluidWelcomeFeature(PhosphorIcons.Regular.LockSimple, keyKept, keyKeptText),
                 ),
-                content = { KeyStep(current.value, onClose, markActed) },
+                content = { KeyStep(current.value, markActed) },
                 canContinue = { current.value?.keyDone == true },
                 blockedReason = keyBlocked,
             ),
@@ -147,7 +165,7 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
                 title = downloadTitle,
                 icon = PhosphorIcons.Regular.DownloadSimple,
                 message = download,
-                content = { DownloadStep(current.value, onClose, markActed) },
+                content = { DownloadStep(current.value, markActed) },
                 canContinue = { current.value?.downloadDone == true },
                 blockedReason = downloadBlocked,
             ),
@@ -163,15 +181,51 @@ internal fun SoloistGuideSheet(visible: Boolean, onClose: () -> Unit) {
                         FluidWelcomeFeature(PhosphorIcons.Regular.UserCircle, pairAccount, pairAccountText),
                     )
                 },
-                content = { PairStep(current.value, onClose, markActed) },
+                content = { PairStep(current.value, markActed) },
                 canContinue = { current.value?.pairDone == true },
                 blockedReason = pairBlocked,
                 actionLabel = done,
             ),
         )
     }
-    FluidWelcomeSheet(visible = visible, onFinish = onClose, pages = pages)
+    // `FluidWelcomeSheet` with «Later» in its foot. In the step's own content it was under the fold on a tablet on
+    // its side and at the largest sizes (G3b-19), and there the engine holds the sheet: no other way out was in sight.
+    // Pulled down, or with Back on the first step, the guide is now left for later too.
+    FluidGlassSheet(
+        visible = visible,
+        onDismissRequest = onClose,
+        detents = setOf(FluidSheetDetent.Large),
+        dragIndicator = false,
+        paneTitle = pages.first().title,
+    ) {
+        // A sheet as tall as the window is opaque: nothing under it to be seen through (engine M-164).
+        CompositionLocalProvider(LocalFluidCanvasBackdrop provides null, LocalFluidCanvasIsGlass provides false) {
+            val later = current.value?.complete != true
+            // On a phone on its side the foot had taken the whole sheet: there «Later» stands in the corner at the top.
+            val low = LocalConfiguration.current.screenHeightDp < 480
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                FluidWelcomeContent(
+                    pages = pages,
+                    onFinish = onClose,
+                    modifier = Modifier.fillMaxSize()
+                        .then(if (later && !low) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                )
+                if (later && low) Later(onClose, Modifier.align(Alignment.TopEnd).padding(8.dp))
+            }
+            // Into the space the engine leaves under its button, which is for the edge of the sheet and not for this.
+            if (later && !low) Later(onClose, Modifier.align(Alignment.CenterHorizontally).navigationBarsPadding()
+                .layout { measurable, constraints ->
+                    val button = measurable.measure(constraints)
+                    val up = (FluidWelcomeDefaults.FooterBottomPadding - 4.dp).roundToPx()
+                    layout(button.width, button.height - up) { button.place(0, -up) }
+                })
+        }
+    }
 }
+
+@Composable
+private fun Later(onClick: () -> Unit, modifier: Modifier) = FluidButton(
+    text = stringResource(R.string.soloist_guide_later), onClick = onClick, style = FluidButtonStyle.Plain, modifier = modifier)
 
 /** A holder whose `value` is always the latest [value], read by lambdas made once. */
 @Composable
@@ -204,7 +258,7 @@ internal fun rememberSoloistReadyTracker(visible: Boolean, complete: Boolean?): 
 }
 
 @Composable
-private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit, onActed: () -> Unit) {
+private fun ColumnScope.KeyStep(state: SoloistGuideState?, onActed: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val progress by SoloistSetup.progress.collectAsStateWithLifecycle()
@@ -243,7 +297,6 @@ private fun ColumnScope.KeyStep(state: SoloistGuideState?, onClose: () -> Unit, 
             style = if (typed.isNotBlank()) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
             fillWidth = true,
         )
-        LaterButton(onClose)
     }
 }
 
@@ -306,7 +359,7 @@ internal fun SoloistKeyEntry(value: String, onValueChange: (String) -> Unit, @St
 }
 
 @Composable
-private fun ColumnScope.DownloadStep(state: SoloistGuideState?, onClose: () -> Unit, onActed: () -> Unit) {
+private fun ColumnScope.DownloadStep(state: SoloistGuideState?, onActed: () -> Unit) {
     val context = LocalContext.current
     val progress by SoloistSetup.progress.collectAsStateWithLifecycle()
     // Seen at work while this step was on screen: the droplet then stays, to show how it ended.
@@ -341,7 +394,6 @@ private fun ColumnScope.DownloadStep(state: SoloistGuideState?, onClose: () -> U
                 },
             )
         }
-        LaterButton(onClose)
     }
 }
 
@@ -385,6 +437,7 @@ internal fun SoloistDownloadAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val accent = dev.lelonio.square.ui.actionAccent(word = false)
     FluidDropletActionButton(
         // The guide's own words: since engine R38 (FY-61) the droplet's label wraps and the capsule
         // grows, so at 200% on a phone nothing is cut (SaltoNarrowPhoneTest).
@@ -395,6 +448,9 @@ internal fun SoloistDownloadAction(
         successLabel = stringResource(R.string.salto_soloist_downloaded),
         errorLabel = stringResource(R.string.soloist_retry),
         icon = PhosphorIcons.Regular.DownloadSimple,
+        // Filled, as the pairing's: the main button of two steps one after the other (G3-24).
+        style = dev.antigravity.fluidengine.ui.fluid.FluidGlassButtonStyle.Filled(
+            accent, dev.lelonio.square.ui.settings.settingsInk(accent)),
         modifier = modifier
             .fluidSweepOrigin(key = SoloistReady.SWEEP_DOWNLOAD)
             .testTag(SOLOIST_DOWNLOAD_ACTION_TAG),
@@ -493,7 +549,7 @@ internal fun soloistPairStatusText(phase: SoloistPairPhase, problem: SoloistGuid
 }
 
 @Composable
-private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit, onActed: () -> Unit) {
+private fun ColumnScope.PairStep(state: SoloistGuideState?, onActed: () -> Unit) {
     val context = LocalContext.current
     val status by remember { Soloist.get(context).engine.status }.collectAsStateWithLifecycle()
     val name = remember { Soloist.get(context).connectName() }
@@ -536,8 +592,18 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
                 status.lastError?.let { ProblemDetail(it) }
             }
             if (timedOut) ProblemLine(stringResource(R.string.soloist_problem_pairing_timed_out))
-            val showDroplet = !done || sawWorking
-            if (showDroplet) {
+            val onLocalNetwork by rememberSoloistLocalNetwork()
+            if (!done && !phase.connected && !status.pairing && !onLocalNetwork) {
+                // Nothing on another network can find Soloist: first the Wi-Fi, then the pairing (G3-13).
+                StatusText(stringResource(R.string.settings_soloist_no_wifi))
+                FluidButton(
+                    text = stringResource(R.string.settings_soloist_open_wifi),
+                    onClick = { SoloistLocalNetwork.openWifi(context) },
+                    style = FluidButtonStyle.Filled,
+                    fillWidth = true,
+                    leading = { Icon(PhosphorIcons.Regular.WifiHigh, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+            } else if (!done || sawWorking) {
                 SoloistPairAction(
                     done = done,
                     pairing = status.pairing,
@@ -562,7 +628,6 @@ private fun ColumnScope.PairStep(state: SoloistGuideState?, onClose: () -> Unit,
             }
             if (soloistPairOffersForget(done, problem, phase)) ForgetAndPairButton(onActed, FluidButtonStyle.Plain)
         }
-        if (!done) LaterButton(onClose)
     }
 }
 
@@ -578,16 +643,6 @@ private fun ForgetAndPairButton(onActed: () -> Unit, style: FluidButtonStyle) {
             SoloistSetup.forgetAndPair(context)
         },
         style = style,
-        fillWidth = true,
-    )
-}
-
-@Composable
-private fun LaterButton(onClose: () -> Unit) {
-    FluidButton(
-        text = stringResource(R.string.soloist_guide_later),
-        onClick = onClose,
-        style = FluidButtonStyle.Plain,
         fillWidth = true,
     )
 }
