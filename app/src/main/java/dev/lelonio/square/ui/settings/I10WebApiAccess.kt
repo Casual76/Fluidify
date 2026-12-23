@@ -25,16 +25,20 @@ internal fun I10WebApiAccess(
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
     onOpenArtist: (CatalogPlaylist) -> Unit,
+    onLogIn: () -> Unit,
 ) {
     FluidGlassModalPortal(
         item = request, onDismissRequest = onDismiss,
         presentation = FluidGlassModalPresentation.Sheet,
         paneTitle = stringResource(R.string.wf_i10_web_api_title),
     ) { kept ->
+        // An artist page needs the Spotify sign-in and nothing else: without it not even the personal key can be linked.
+        val signIn = kept.artist != null && !state.connected
         FluidSheetScaffold(
             title = kept.artist?.name ?: stringResource(R.string.wf_i10_web_api_title),
-            message = if (kept.artist != null && !state.connected) stringResource(R.string.wf_i10_artist_requirement) else null,
+            message = if (signIn) stringResource(R.string.wf_i10_artist_requirement) else null,
             actions = {
+                if (signIn) FluidButton(text = stringResource(R.string.log_in_with_spotify), onClick = onLogIn)
                 if (state.connected && kept.artist != null) {
                     FluidButton(text = stringResource(R.string.wf_i10_open_artist),
                         onClick = { onOpenArtist(kept.artist) })
@@ -43,9 +47,9 @@ internal fun I10WebApiAccess(
                     style = FluidButtonStyle.Plain)
             },
         ) {
-            if (!state.connected) WebApiSetup(state, onClientIdChange, onConnect, onCancel)
-            else Text(stringResource(R.string.connected), style = MaterialTheme.typography.bodyMedium,
+            if (state.connected) Text(stringResource(R.string.connected), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (!signIn) WebApiSetup(state, onClientIdChange, onConnect, onCancel)
         }
     }
 }

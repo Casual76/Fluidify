@@ -13,7 +13,7 @@
     <string name="wf_i10_web_api_explainer">Facoltativo: permette di importare gli ascolti recenti e vedere le descrizioni delle playlist. Crea un’app sul sito per sviluppatori di Spotify e incolla qui il Client ID.</string>
     <string name="wf_i10_same_account">Usa lo stesso account Spotify con cui ascolti.</string>
     <string name="wf_i10_open_dashboard">Apri il sito per sviluppatori</string>
-    <string name="wf_i10_artist_requirement">Collega qui la chiave personale con lo stesso account Spotify, poi apri l’artista.</string>
+    <string name="wf_i10_artist_requirement">Accedi con Spotify per aprire questo artista.</string>
     <string name="wf_i10_artist_failed">Impossibile aprire questo artista. Riprova.</string>
     <string name="wf_i10_open_artist">Apri artista</string>
     <string name="wf_i10_identity_mismatch">Hai autorizzato un altro account Spotify. Ricollega la chiave con l’account usato per ascoltare.</string>

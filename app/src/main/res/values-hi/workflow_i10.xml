@@ -13,7 +13,7 @@
     <string name="wf_i10_web_api_explainer">वैकल्पिक: इससे हाल में सुने गए गाने आयात होते हैं और प्लेलिस्ट के विवरण दिखते हैं। Spotify की डेवलपर साइट पर एक ऐप बनाएँ और उसकी Client ID यहाँ चिपकाएँ।</string>
     <string name="wf_i10_same_account">वही Spotify खाता इस्तेमाल करें जिससे आप सुनते हैं।</string>
     <string name="wf_i10_open_dashboard">डेवलपर साइट खोलें</string>
-    <string name="wf_i10_artist_requirement">अपनी निजी कुंजी यहाँ उसी Spotify खाते से जोड़ें, फिर कलाकार खोलें।</string>
+    <string name="wf_i10_artist_requirement">इस कलाकार को खोलने के लिए Spotify से लॉग इन करें।</string>
     <string name="wf_i10_artist_failed">यह कलाकार नहीं खुल सका। फिर कोशिश करें।</string>
     <string name="wf_i10_open_artist">कलाकार खोलें</string>
     <string name="wf_i10_identity_mismatch">आपने किसी दूसरे Spotify खाते को अनुमति दी है। जिस खाते से सुनते हैं, उसी से अपनी कुंजी दोबारा जोड़ें।</string>

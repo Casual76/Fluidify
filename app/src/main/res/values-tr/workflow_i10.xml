@@ -13,7 +13,7 @@
     <string name="wf_i10_web_api_explainer">İsteğe bağlı: son dinlenenlerin içe aktarılmasını ve çalma listesi açıklamalarının gösterilmesini sağlar. Spotify’ın geliştirici sitesinde bir uygulama oluştur ve Client ID’sini buraya yapıştır.</string>
     <string name="wf_i10_same_account">Dinlemek için kullandığın Spotify hesabının aynısını kullan.</string>
     <string name="wf_i10_open_dashboard">Geliştirici sitesini aç</string>
-    <string name="wf_i10_artist_requirement">Kişisel anahtarını buraya aynı Spotify hesabıyla bağla, sonra sanatçıyı aç.</string>
+    <string name="wf_i10_artist_requirement">Bu sanatçıyı açmak için Spotify ile giriş yap.</string>
     <string name="wf_i10_artist_failed">Bu sanatçı açılamadı. Tekrar dene.</string>
     <string name="wf_i10_open_artist">Sanatçıyı aç</string>
     <string name="wf_i10_identity_mismatch">Farklı bir Spotify hesabını yetkilendirdin. Anahtarını dinlemek için kullandığın hesapla yeniden bağla.</string>

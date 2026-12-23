@@ -148,24 +148,26 @@ class I10DiscoveryAccessUiTest {
         compose.runOnIdle { assertEquals(1, starts); assertEquals(1, cancels) }
     }
 
-    @Test fun artistRequirementHasActualSetupAndNeverOpensAutomaticallyOnLateSuccess() {
+    @Test fun artistRequirementAsksForTheSignInAndNeverOpensAutomaticallyOnLateSuccess() {
         val artist = CatalogPlaylist("spotify:artist:fixture", "Fixture Artist", null)
         val web = mutableStateOf(MainViewModel.WebApiState(clientId = "fixture-client"))
-        var connects = 0; var opened: CatalogPlaylist? = null
+        var connects = 0; var logins = 0; var opened: CatalogPlaylist? = null
         compose.setContent {
             val host = rememberFluidGlassModalHostState()
             val backdrop = rememberGlassBackdrop()
             Theme { CompositionLocalProvider(LocalFluidGlassModalHostState provides host) {
                 Box {
-                    I10WebApiAccess(I10WebApiRequest(artist), web.value, {}, { connects++ }, {}, {}, { opened = it })
+                    I10WebApiAccess(I10WebApiRequest(artist), web.value, {}, { connects++ }, {}, {}, { opened = it }, { logins++ })
                     FluidGlassModalHost(state = host, backdrop = backdrop)
                 }
             } }
         }
         compose.onNodeWithText(word(R.string.wf_i10_artist_requirement)).assertIsDisplayed()
-        compose.onNodeWithText(word(R.string.wf_i10_open_dashboard)).assertHasClickAction()
-        compose.onNodeWithText(word(R.string.connect)).performClick()
-        compose.runOnIdle { assertEquals(1, connects); assertNull(opened); web.value = web.value.copy(connected = true) }
+        // Not the form of the personal key: without the sign-in it could only answer «sign in first».
+        compose.onNodeWithText(word(R.string.wf_i10_open_dashboard)).assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.connect)).assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.log_in_with_spotify)).performClick()
+        compose.runOnIdle { assertEquals(1, logins); assertEquals(0, connects); assertNull(opened); web.value = web.value.copy(connected = true) }
         compose.runOnIdle { assertNull(opened) }
         compose.onNodeWithText(word(R.string.wf_i10_open_artist)).performClick()
         compose.runOnIdle { assertEquals(artist, opened) }

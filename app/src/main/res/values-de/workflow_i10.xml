@@ -13,7 +13,7 @@
     <string name="wf_i10_web_api_explainer">Optional: Damit kann Fluidify dein zuletzt Gehörtes importieren und Playlist-Beschreibungen zeigen. Erstelle eine App auf Spotifys Entwicklerseite und füge ihre Client ID hier ein.</string>
     <string name="wf_i10_same_account">Verwende dasselbe Spotify-Konto, mit dem du Musik hörst.</string>
     <string name="wf_i10_open_dashboard">Entwicklerseite öffnen</string>
-    <string name="wf_i10_artist_requirement">Verbinde hier deinen persönlichen Schlüssel mit demselben Spotify-Konto und öffne dann den Künstler.</string>
+    <string name="wf_i10_artist_requirement">Melde dich mit Spotify an, um diesen Künstler zu öffnen.</string>
     <string name="wf_i10_artist_failed">Dieser Künstler konnte nicht geöffnet werden. Versuche es erneut.</string>
     <string name="wf_i10_open_artist">Künstler öffnen</string>
     <string name="wf_i10_identity_mismatch">Du hast ein anderes Spotify-Konto autorisiert. Verbinde deinen Schlüssel erneut mit dem Konto, mit dem du hörst.</string>

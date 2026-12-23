@@ -13,7 +13,7 @@
     <string name="wf_i10_web_api_explainer">Optional: lets Fluidify import your recent plays and show playlist descriptions. Create an app on Spotify’s developer site and paste its Client ID here.</string>
     <string name="wf_i10_same_account">Use the same Spotify account you use for playback.</string>
     <string name="wf_i10_open_dashboard">Open the developer site</string>
-    <string name="wf_i10_artist_requirement">Connect your personal key here with the same Spotify account, then open the artist.</string>
+    <string name="wf_i10_artist_requirement">Sign in with Spotify to open this artist.</string>
     <string name="wf_i10_artist_failed">Couldn’t open this artist. Try again.</string>
     <string name="wf_i10_open_artist">Open artist</string>
     <string name="wf_i10_identity_mismatch">You authorized a different Spotify account. Reconnect your key with the account you listen with.</string>

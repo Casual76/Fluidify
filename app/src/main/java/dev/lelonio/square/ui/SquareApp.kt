@@ -1181,6 +1181,10 @@ fun SquareApp(
                             navController.openPlaylist(viewModel, artist)
                         }
                     },
+                    onLogIn = {
+                        i10WebApiRequest = null
+                        logIn()
+                    },
                 )
                 PlaylistNavigationBinding(
                     controller = navController, revision = playlistEntryRevision, fallback = Routes.HOME,
