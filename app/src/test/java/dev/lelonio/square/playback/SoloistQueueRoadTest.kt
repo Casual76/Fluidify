@@ -278,6 +278,22 @@ class SoloistQueueRoadTest {
         return runBlocking { answer.await() }.also { settle() }
     }
 
+    /** D-2: from a paused queue «Play» changed the song and left the silence. */
+    @Test fun playFromTheQueuesMenuStartsAPausedSoloist() = Rig(FixtureSoloist(asSent = true)).use { rig ->
+        rig.controller.setMediaItems((0..5).map { song("$it") }, 0, 0)
+        rig.controller.prepare()
+        rig.controller.play()
+        rig.settle()
+        rig.controller.pause()
+        rig.settle()
+        assertTrue("paused to begin with", !rig.player.playWhenReady)
+        assertTrue(DisplayedPlaybackQueue(rig.controller, videoOwner = null).play(3))
+        rig.settle()
+        assertEquals("3", rig.player.currentMediaItem?.mediaId?.substringAfterLast(':'))
+        assertTrue("it is still paused", rig.player.playWhenReady)
+        assertTrue("the device itself is silent", rig.controller.isPlaying)
+    }
+
     /** CB-2: the song taken out came back as the next one, and counted as queued by hand from then on. */
     @Test fun aSongTakenOutOfTheAppsListGoesBackToItsPlace() = Rig().use { rig ->
         rig.controller.setMediaItems((0..5).map { song("$it") }, 0, 0)

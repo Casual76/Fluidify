@@ -127,6 +127,18 @@ internal class DisplayedPlaybackQueue(
         if (videoOwner != null) videoOwner.select(this, index) else owner?.seekTo(index, 0L)
     }
 
+    /**
+     * «Play» of a row's menu: goes to it, and the music starts, where a tap on the row of a paused queue leaves it
+     * paused (D-2). False when the queue has gone on since the menu was opened: that row is another one by now.
+     */
+    fun play(index: Int): Boolean {
+        if (!isCurrent() || entries.none { it.index == index }) return false
+        select(index)
+        // Behind a video the choice starts the music by itself.
+        if (videoOwner == null) owner?.play()
+        return true
+    }
+
     /** Takes a row out and hands back the way to put it where it was (F-15); null when nothing was taken out. */
     fun remove(index: Int): RemovedQueueItem? {
         val from = owner ?: return null
