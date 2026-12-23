@@ -37,6 +37,10 @@ import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
+import dev.lelonio.square.ui.settings.AskFirst
+import dev.lelonio.square.ui.settings.LeavesArrow
+import dev.lelonio.square.ui.settings.SettingsNote
+import dev.lelonio.square.ui.settings.UnavailableAlpha
 
 @Composable internal fun ColumnScope.SetupPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
     StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
@@ -44,7 +48,8 @@ import dev.lelonio.square.airpods.protocol.*
     if (state.allowed("setup.RETRY_CONTROLS")) {
         Pane { SetupButton(state, SetupAction.RETRY_CONTROLS, R.string.retry, dispatch) }
     }
-    FluidSectionFootnote(stringResource(R.string.airpods_feature_exclusive_summary),
+    // Before the pair is chosen, not under it: it is what choosing one means.
+    SettingsNote(stringResource(R.string.airpods_feature_exclusive_summary),
         modifier = Modifier.testTag("airpods-exclusive-notice"))
     Pane {
         Text(stringResource(R.string.wf_i03_choose_pair), style = MaterialTheme.typography.bodyMedium,
@@ -80,8 +85,7 @@ import dev.lelonio.square.airpods.protocol.*
         }
     }
 
-    GroupLabel(R.string.airpods_feature_service_group)
-    Pane {
+    Pane(title = R.string.airpods_feature_service_group) {
         SetupRows(state, dispatch,
             SetupAction.NOTIFICATION_PERMISSION to R.string.airpods_ui_notifications,
             SetupAction.MEDIA_ACCESS to R.string.airpods_feature_media_access,
@@ -93,15 +97,13 @@ import dev.lelonio.square.airpods.protocol.*
         }
     }
     AudioRequestOutcome(state, dispatch)
-    Pane {
+    Pane(footnote = stringResource(R.string.airpods_audio_explanation) + "\n\n" + stringResource(R.string.airpods_ui_tile)) {
         SetupRows(state, dispatch,
             SetupAction.CONNECT to R.string.airpods_audio_connect,
             SetupAction.DISCONNECT to R.string.airpods_audio_disconnect,
             SetupAction.TILE_INSTRUCTIONS to R.string.airpods_feature_setting_extra_qs,
             leadingDivider = false)
     }
-    FluidSectionFootnote(stringResource(R.string.airpods_audio_explanation))
-    FluidSectionFootnote(stringResource(R.string.airpods_ui_tile))
 }
 
 /** An Android request outcome, shown beside the controls that asked for it. */
@@ -152,7 +154,7 @@ import dev.lelonio.square.airpods.protocol.*
     }
 }
 
-/** Actions that leave for a system screen keep the chevron; the others act where they stand. */
+/** Actions that leave for a system screen have the arrow that says so; the others act where they stand. */
 private val leavingActions = setOf(SetupAction.BLUETOOTH_PERMISSION, SetupAction.NOTIFICATION_PERMISSION,
     SetupAction.CALL_PERMISSION, SetupAction.MEDIA_ACCESS, SetupAction.COMPANION_ASSOCIATION,
     SetupAction.BLUETOOTH_SETTINGS, SetupAction.EXPORT_DIAGNOSTICS)
@@ -165,15 +167,26 @@ private val leavingActions = setOf(SetupAction.BLUETOOTH_PERMISSION, SetupAction
     onOpenSetup: (() -> Unit)? = null) {
     val allowed = s.allowed("setup.$action")
     val scheme = MaterialTheme.colorScheme
-    // An available action is written in the accent, like every plain button of the app; a blocked
-    // one steps back and leaves the row to its reason.
-    val ink = if (allowed) dev.lelonio.square.ui.actionAccent(word = true) else scheme.onSurface.copy(alpha = 0.38f)
+    val deletes = action == SetupAction.DELETE_DIAGNOSTICS
+    // An available action is written in the accent, like every action of the settings, and in red when it cannot
+    // be put back; a blocked one steps back as every row that is off does, and leaves the row to its reason.
+    val ink = when {
+        !allowed -> scheme.onSurface.copy(alpha = UnavailableAlpha)
+        deletes -> scheme.error
+        else -> dev.lelonio.square.ui.actionAccent(word = true)
+    }
+    var asking by remember { mutableStateOf(false) }
+    val leaves = action in leavingActions
     val toSetup = onOpenSetup?.takeIf { !allowed && s.availability["setup.$action"]?.reason in listOf(
         stringResource(R.string.airpods_reason_selection), stringResource(R.string.airpods_reason_setup)) }
     FluidListRow(AnnotatedString(stringResource(label), SpanStyle(color = ink,
         fontWeight = if (allowed) androidx.compose.ui.text.font.FontWeight.SemiBold else null)), if (allowed) ""
         else s.availability["setup.$action"]?.reason ?: stringResource(R.string.airpods_ui_unavailable),
         modifier = Modifier.testTag("airpods-setup-$action"),
-        disclosure = action in leavingActions || toSetup != null,
-        onClick = if (allowed) ({ dispatch(AirPodsUiAction.Setup(action)) }) else toSetup)
+        badge = if (allowed && leaves) ({ LeavesArrow() }) else null,
+        disclosure = toSetup != null,
+        onClick = if (allowed) ({ if (deletes) asking = true else dispatch(AirPodsUiAction.Setup(action)) }) else toSetup)
+    // What was collected cannot be had again: it asks first, like every other row in red (G3-22).
+    if (deletes) AskFirst(asking, { asking = false }, stringResource(R.string.settings_airpods_delete_question),
+        stringResource(R.string.settings_airpods_delete_what), stringResource(label)) { dispatch(AirPodsUiAction.Setup(action)) }
 }

@@ -113,7 +113,12 @@ class AirPodsOnboardingModalTest {
         compose.waitForIdle()
     }
     private fun touch(node: SemanticsNodeInteraction) { node.assertIsDisplayed().performTouchInput { click(center) }; compose.waitForIdle() }
-    private fun open() = touch(compose.onNodeWithTag("onboarding-airpods-entry"))
+    /** The way in is on the guide's last page (G3-31): there first, from wherever the guide is. */
+    private fun open() {
+        while (compose.onAllNodesWithTag("onboarding-airpods-entry").fetchSemanticsNodes().isEmpty())
+            touch(compose.onNodeWithText(label(R.string.next_step)))
+        touch(compose.onNodeWithTag("onboarding-airpods-entry"))
+    }
     private fun pressBack() {
         compose.runOnIdle { requireNotNull(back).onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
@@ -269,17 +274,22 @@ class AirPodsOnboardingModalTest {
         pressBack(); assertEquals(1, playerBacks)
         compose.runOnIdle { shown = true }; compose.waitForIdle(); open()
         compose.onNodeWithText(label(R.string.airpods_ui_forget_confirm)).assertDoesNotExist()
-        pressBack(); pressBack()
+        // The setup, the guide's four steps back to its first page, the guide.
+        pressBack(); repeat(5) { pressBack() }
         compose.onNodeWithTag("onboarding-airpods-entry").assertDoesNotExist()
         assertEquals(1, playerBacks)
         pressBack(); assertEquals(2, playerBacks)
     }
 
     @Test fun normalOnboardingStillAdvancesAndFinishesWithoutAuthentication() {
-        content(); open(); pressBack()
+        content()
         touch(compose.onNodeWithText(label(R.string.next_step)))
         compose.onNodeWithText(label(R.string.onboarding_login_title)).assertIsDisplayed()
-        touch(compose.onNodeWithText(label(R.string.skip)))
+        // Not under every step any more: at the end, and coming back leaves the guide where it was (G3-31).
+        compose.onNodeWithTag("onboarding-airpods-entry").assertDoesNotExist()
+        open(); pressBack()
+        compose.onNodeWithText(label(R.string.onboarding_missing_title)).assertIsDisplayed()
+        touch(compose.onNodeWithText(label(R.string.close)))
         assertEquals(1, finishes); assertEquals(0, logins)
         pressBack(); assertEquals(1, playerBacks)
     }

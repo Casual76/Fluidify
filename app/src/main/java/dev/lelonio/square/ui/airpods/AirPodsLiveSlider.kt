@@ -21,6 +21,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import dev.lelonio.square.R
 
 /**
  * Live settings slider, following LibrePods' quiet-period debounce with an explicit final flush.
@@ -62,6 +64,8 @@ internal fun AirPodsLiveSlider(
     } else {
         FluidSliderRow(
             title = title, value = shown.toFloat(), onValueChange = change, modifier = modifier,
+            // All of them are per cent. It follows the finger: it was set by eye (M-5).
+            valueLabel = stringResource(R.string.airpods_feature_percent, shown),
             valueRange = range.first.toFloat()..range.last.toFloat(), enabled = enabled,
             onValueChangeFinished = finish,
         )

@@ -62,6 +62,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.selection.selectableGroup
+import dev.lelonio.square.ui.settings.SectionFrame
+import dev.lelonio.square.ui.settings.ToggleRow
 
 /** Inner margin of a pane that is not a list row; the same sixteen a row keeps for its text. */
 internal val PaneInset = 16.dp
@@ -86,20 +89,18 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The label over a group: small, in the secondary ink, in the words of the resource.
+ * One group of the page: the Engine's Content glass over the canvas, opaque where there is none, with the
+ * settings' own title over it and note under it (Alessio, 21/12: titles and margins as in the settings, and
+ * nothing else). The words stay as the resource has them: they are also what the pages are read by.
  *
- * Sentence case, as upstream writes its group titles; these strings are also what the pages are
- * read by, and capitals would make "Press and hold" a different string.
+ * @param choices the rows are one choice, and TalkBack counts them (G3-28).
  */
-@Composable internal fun GroupLabel(title: Int) {
-    Text(stringResource(title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(start = PaneInset, top = 4.dp).semantics { heading() })
-}
-
-/** One group of the page: the Engine's Content glass over the canvas, opaque where there is none. */
-@Composable internal fun Pane(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    FluidListGroup(modifier = modifier, glass = true, content = content)
+@Composable internal fun Pane(modifier: Modifier = Modifier, title: Int? = null, footnote: String? = null,
+    choices: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    SectionFrame(title?.let { stringResource(it) }, footnote = footnote) {
+        FluidListGroup(modifier = modifier.then(if (choices) Modifier.selectableGroup() else Modifier), glass = true,
+            content = content)
+    }
 }
 
 /** Content of a pane that is not a list row, on the row's own margins. */
@@ -118,10 +119,12 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Trailing content is measured first by ListItem. At large fonts give the value
         // its own line, rather than leaving the title a column only a few letters wide.
-        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+        // From the same size as every other value of the settings (G3-35).
+        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
         val valueWidth = maxWidth * 0.4f
         val badge: (@Composable () -> Unit)? = if (value == null || stacked) null else ({
-            Text(value, style = MaterialTheme.typography.bodyMedium,
+            // `FluidRowValue`, whose one line here has to end somewhere: a name can be long.
+            Text(value, style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = valueWidth))
         })
@@ -147,7 +150,7 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
         val reason = state.availability["local.$toggle"]?.reason
             ?: parentReason?.takeUnless { parentEnabled }?.let { stringResource(it) }
             ?: if (childInactive) stringResource(R.string.airpods_reason_automations_off) else null
-        FluidToggleRow(stringResource(toggleLabels.getValue(toggle)), saved,
+        ToggleRow(stringResource(toggleLabels.getValue(toggle)), saved,
             { dispatch(AirPodsUiAction.Toggle(toggle, it)) }, enabled = enabled,
             subtitle = if (toggle == LocalToggle.OTHER_APPS) listOfNotNull(
                 stringResource(R.string.airpods_ui_other_apps_consent), reason).joinToString("\n")
@@ -177,7 +180,8 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
                 role = Role.Button)
             // In a pane the row is the pane's; alone on a sheet it brings its own well.
             .then(if (inset) Modifier else Modifier.clip(shape).background(scheme.onSurface.copy(alpha = 0.06f)))
-            .heightIn(min = 48.dp)
+            // As tall as the rows it stands among.
+            .heightIn(min = 56.dp)
             .padding(horizontal = if (inset) PaneInset else 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -185,9 +189,9 @@ internal fun effectiveNumber(s: AirPodsUiState, property: CommandProperty): Int?
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(buildAnnotatedString {
                 append(label)
-                withStyle(SpanStyle(color = scheme.onSurfaceVariant)) { append(" · "); append(value) }
-            }, style = MaterialTheme.typography.bodyLarge)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                withStyle(SpanStyle(color = scheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append(" · "); append(value) }
+            }, style = MaterialTheme.typography.titleMedium)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }
         Icon(PhosphorIcons.Regular.CaretUpDown, contentDescription = null, modifier = Modifier.size(18.dp),
             tint = scheme.onSurfaceVariant)

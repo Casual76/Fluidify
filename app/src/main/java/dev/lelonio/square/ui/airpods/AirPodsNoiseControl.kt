@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -127,24 +128,31 @@ internal fun AirPodsNoiseControl(
         // A wide word only changes its own label. Measure using the actual
         // density/font scale, reserving a pixel for weighted-row rounding.
         val slotTextWidth = (slotWidthPx - with(density) { 4.dp.toPx() } - 1f).coerceAtLeast(1f)
-        val lines = remember(labels, slotTextWidth, labelStyle, measurer, density) {
+        // The one name that can be shorter: where the whole of it has no room, it was cut in the middle of a word with
+        // no hyphen, «Cancella / zione del / rumore» (G3-48). TalkBack always says the whole one.
+        val shortNames = shown.map { if (it == ListeningMode.ANC) stringResource(R.string.settings_airpods_anc_short) else null }
+        val lines = remember(labels, shortNames, slotTextWidth, labelStyle, measurer, density) {
             val bounds = Constraints(maxWidth = slotTextWidth.toInt().coerceAtLeast(1))
-            labels.map { label ->
+            /** The label on whole words, at least at the minimum size, or null and the style it came down to. */
+            fun whole(label: String): Pair<String?, TextStyle> {
                 val balanced = noiseControlLabelLines(label, slotTextWidth) {
                     measurer.measure(it, labelStyle).size.width.toFloat()
                 }
-                // Prefer whole words. If two lines no longer fit at the minimum size,
-                // let Android break the original label using the active locale.
                 val width = measurer.measure(balanced, labelStyle).size.width
                 val scale = (slotTextWidth / width.coerceAtLeast(1)).coerceIn(0.8f, 1f)
                 val style = if (scale == 1f) labelStyle else labelStyle.copy(
                     fontSize = labelStyle.fontSize * scale, letterSpacing = 0.sp)
-                if (measurer.measure(balanced, style).size.width <= slotTextWidth) balanced to style
-                else {
-                    val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
-                    val wrapped = measurer.measure(label, localized, constraints = bounds)
-                    label to if (wrapped.lineCount <= 3) localized else style
-                }
+                return balanced.takeIf { measurer.measure(it, style).size.width <= slotTextWidth } to style
+            }
+            labels.mapIndexed { index, label ->
+                // Prefer whole words. If two lines no longer fit at the minimum size,
+                // let Android break the original label using the active locale.
+                val (balanced, style) = whole(label)
+                if (balanced != null) return@mapIndexed balanced to style
+                val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
+                if (measurer.measure(label, localized, constraints = bounds).lineCount <= 3) return@mapIndexed label to localized
+                val short = shortNames[index]?.let(::whole)
+                short?.first?.let { it to short.second } ?: (label to style)
             }
         }
         val effectiveIndex = shown.indexOf(effective)

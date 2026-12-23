@@ -42,6 +42,14 @@ import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
+import dev.lelonio.square.ui.settings.SettingsMargin
+import dev.lelonio.square.ui.settings.SettingsGroupGap
+import androidx.compose.material3.Icon
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.Warning
+import dev.antigravity.fluidengine.ui.theme.FluidInlineMessage
+import dev.antigravity.fluidengine.ui.theme.FluidTone
 
 // ---------------------------------------------------------------------------------------------
 // Settings: the pages
@@ -116,8 +124,14 @@ internal fun AirPodsSettingsPages(
             onBack = if (page == AirPodsSettingsPage.Main) onBack else ::up, backdrop = backdrop)
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.fillMaxSize().padding(padding).padding(top = AirPodsPageBarPadding)) {
-                if (page == AirPodsSettingsPage.Main && notice != null)
-                    Text(notice, Modifier.padding(16.dp).padding(top = airPodsPageVeil()))
+                if (page == AirPodsSettingsPage.Main && notice != null) FluidInlineMessage(
+                    message = notice,
+                    tone = FluidTone.Warning,
+                    leading = { Icon(PhosphorIcons.Regular.Warning, contentDescription = null) },
+                    glass = true,
+                    modifier = Modifier.fluidReadingWidth().padding(horizontal = SettingsMargin)
+                        .padding(top = airPodsPageVeil() + AirPodsPageContentPadding),
+                )
                 // The main page keeps its own pictures clear of the bar (DeviceHeader).
                 AirPodsSettingsContent(state, dispatch, Modifier.weight(1f), page = page,
                     topInset = if (page == AirPodsSettingsPage.Main) 0.dp else airPodsPageVeil(),
@@ -144,9 +158,9 @@ fun AirPodsSettingsContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) ->
     page: AirPodsSettingsPage = AirPodsSettingsPage.Main, topInset: Dp = 0.dp,
     onOpen: (AirPodsSettingsPage) -> Unit = {}) {
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).fluidReadingWidth().padding(AirPodsPageContentPadding)
-            .padding(top = topInset).testTag("airpods-page-$page"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).fluidReadingWidth()
+            .padding(horizontal = SettingsMargin, vertical = AirPodsPageContentPadding).padding(top = topInset).testTag("airpods-page-$page"),
+        verticalArrangement = Arrangement.spacedBy(SettingsGroupGap),
     ) {
         when (page) {
             AirPodsSettingsPage.Main, AirPodsSettingsPage.AdaptiveStrength -> MainPage(state, dispatch, onOpen)

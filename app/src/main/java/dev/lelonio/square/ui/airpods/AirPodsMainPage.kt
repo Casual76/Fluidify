@@ -41,6 +41,8 @@ import dev.antigravity.fluidengine.ui.theme.FluidTone
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
+import dev.lelonio.square.ui.settings.SectionFrame
+import dev.lelonio.square.ui.settings.ToggleRow
 
 // ---------------------------------------------------------------------------------------------
 // Main page
@@ -114,8 +116,7 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
         OpenRow(R.string.airpods_feature_diagnostics_group, AirPodsSettingsPage.Diagnostics, onOpen)
     }
     if (identity != null) {
-        GroupLabel(R.string.airpods_feature_device_group)
-        Pane {
+        Pane(title = R.string.airpods_feature_device_group) {
             // Explicit information page may display identity; never include it in diagnostics.
             IdentityLine(identity)
             FluidListDivider()
@@ -132,7 +133,8 @@ internal fun ColumnScope.MainPage(state: AirPodsUiState, dispatch: (AirPodsUiAct
     if (forget) FluidAlert(onDismissRequest = { forget = false }, title = stringResource(R.string.airpods_feature_forget),
         message = stringResource(R.string.airpods_ui_forget_confirm), actions = listOf(
             FluidAlertAction(stringResource(R.string.airpods_ui_cancel), { forget = false }),
-            FluidAlertAction(stringResource(R.string.airpods_feature_forget), { forget = false; dispatch(AirPodsUiAction.Setup(SetupAction.FORGET)) })))
+            FluidAlertAction(stringResource(R.string.airpods_feature_forget), { forget = false; dispatch(AirPodsUiAction.Setup(SetupAction.FORGET)) },
+                FluidAlertAction.Emphasis.Destructive)))
 }
 
 /** Upstream's groups, top to bottom, for a device that is answering. */
@@ -151,13 +153,13 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
     }
 
     if (shown.any { it.property == CommandProperty.MODE }) {
-        GroupLabel(R.string.airpods_feature_setting_aacp_listening_mode)
-        ModeControl(state, dispatch, "airpods-mode")
+        SectionFrame(stringResource(R.string.airpods_feature_setting_aacp_listening_mode)) {
+            ModeControl(state, dispatch, "airpods-mode")
+        }
     }
 
     if (identity?.let { AirPodsProperties.spec(CommandProperty.STEM_CONFIG)?.candidate(it) } != false) {
-        GroupLabel(R.string.airpods_feature_accessibility_group)
-        Pane {
+        Pane(title = R.string.airpods_feature_accessibility_group) {
             LongPressRow(state, GestureSide.LEFT, AirPodsSettingsPage.LongPressLeft, onOpen)
             FluidListDivider()
             LongPressRow(state, GestureSide.RIGHT, AirPodsSettingsPage.LongPressRight, onOpen)
@@ -178,8 +180,7 @@ private fun ColumnScope.DeviceGroups(state: AirPodsUiState, identity: AirPodsIde
 
     val audio = group(airPodsMainGroups[0])
     val strength = shown.filter { it.property == CommandProperty.AUTO_ANC_STRENGTH }
-    GroupLabel(R.string.airpods_feature_audio_group)
-    Pane {
+    Pane(title = R.string.airpods_feature_audio_group) {
         audio.forEach { spec ->
             MainSwitchRow(state, spec, dispatch)
             FluidListDivider()
@@ -358,7 +359,7 @@ internal fun AirPodsUiState.conversationControlsEnabled(): Boolean = controlsRea
             stringResource(R.string.airpods_ear_detection_pause_only)
         else -> featureDescriptions[spec.catalogId]?.let { stringResource(it) } ?: ""
     }
-    FluidToggleRow(
+    ToggleRow(
         title = stringResource(featureTitles.getValue(spec.catalogId)), checked = checked,
         subtitle = subtitle,
         enabled = canToggle,

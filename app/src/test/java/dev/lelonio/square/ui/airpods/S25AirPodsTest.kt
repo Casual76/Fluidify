@@ -82,20 +82,23 @@ class S25AirPodsTest {
         assertFalse(layout.hasVisualOverflow)
     }
 
-    @Test @Config(qualifiers = "de-w360dp-h800dp-mdpi")
-    fun aFourthLineIsSignalledWithoutShrinkingTheWholeSelector() {
+    @Test fun aNameWithNoRoomIsSaidShorterAndNotCutInHalf() {
         mount {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
-                androidx.compose.ui.unit.Density(1f, 2f)) {
-                Box(Modifier.width(180.dp)) { ModeControl(uiFixture(), {}, "quick") }
-            }
+                androidx.compose.ui.unit.Density(1f, 2f)) { ModeControl(uiFixture(), {}, "quick") }
         }
+        // G3-48: «Cancella / zione del / rumore», cut in the middle of a word with no hyphen.
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("quick-label-${ListeningMode.ANC.wire}", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
-        assertEquals(3, layout.lineCount)
-        assertTrue(layout.isLineEllipsized(2))
+        val text = layout.layoutInput.text.text
+        for (line in 0 until layout.lineCount - 1) {
+            val end = layout.getLineEnd(line)
+            assertTrue("«$text» is cut at $end", text[end - 1].isWhitespace() || text[end].isWhitespace())
+        }
+        assertFalse(layout.hasVisualOverflow)
+        // The mark keeps the whole name for TalkBack.
         compose.onNodeWithTag("quick-${ListeningMode.ANC.wire}", useUnmergedTree = true)
             .assert(hasText(context.getString(R.string.airpods_feature_mode_anc)))
     }
@@ -320,8 +323,11 @@ class S25AirPodsTest {
                 assertTrue("$text at $size: $font < $minimum", font >= minimum)
                 assertFalse("$text at $size: ${layout.lineCount} lines", layout.hasVisualOverflow)
                 assertTrue(layout.lineCount <= 3)
-                if (mode == ListeningMode.ANC)
-                    assertEquals(anc.replace(" ", ""), text.filter { it.isLetter() || it.category.name.endsWith("MARK") })
+                if (mode == ListeningMode.ANC) {
+                    // Whole, or in the short name for where the whole one has no room (G3-48): never half of either.
+                    val letters = { word: String -> word.filter { it.isLetter() || it.category.name.endsWith("MARK") } }
+                    assertTrue("$text at $size", letters(text) in setOf(anc, context.getString(R.string.settings_airpods_anc_short)).map(letters))
+                }
             }
         }
     }
