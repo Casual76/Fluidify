@@ -207,6 +207,8 @@ definitiva (`76386b12`), con gli ultimi giri di lettore e riproduzione: due conf
 9. Coda, nel lettore e nel pannello del tablet: pressione lunga su un brano, «Vai all'album», «Aggiungi a una playlist»
    (il foglio deve stare sopra il lettore) e «Riproduci».
 10. Foglio delle playlist: togliere un brano dai preferiti, poi «Annulla».
+    Scheda di un brano condiviso, con un titolo lungo e anche sul tablet: si vedono tutti e due i tasti. In pausa: coda,
+    pressione lunga, «Riproduci».
 11. Riquadro rapido AirPods: il nome della modalità cambia dopo il tocco.
 12. Guida iniziale senza accesso, in chiaro e in scuro.
 
@@ -232,6 +234,10 @@ Tutte dalla coda condivisa della VM, il 21 e 22 dicembre.
 | Con la base definitiva e Soloist nella versione | 691 prove, tutte passate |
 | Sequenze a caso, numeri mai usati | 1400: 500 con Soloist, 200 con un PC, 400 sul solo integrato, 300 sull'integrato con un PC. **Una caduta**, che c'è anche nella base |
 | Rossa delle due revisioni e dell'unione, in una copia a parte | 48 prove cadute, come dovevano |
+| Dopo le revisioni dell'unione (D-*, C-*): tutto `:app` in tre gruppi | 4175 prove, tutte passate |
+| Lo stesso codice: `:soloist` | 317 prove, tutte passate |
+| Dopo l'ultima unione (`aeeab408`): riproduzione, `ui/player`, widget | 1264 prove, tutte passate |
+| Rossa di D-* e C-*, in una copia a parte | 27 prove cadute, come dovevano |
 
 `checkReleaseManifestComponents` è passato in tutte le corse dopo l'unione, tranne in quella rossa (dove è caduto, come
 doveva) e nelle sequenze a caso, dove non c'era. `:wear-protocol` non è stato rifatto con la base definitiva: non è cambiato.
@@ -255,8 +261,11 @@ di `networkPresent` mancava dal file: l'ho scritta, e senza `networkPresent` cad
   giusto. La correzione la provano quella col brano messo in coda a mano e quella con Soloist.
 - **Non viste cadere** le prove che controllano soltanto che un caso già giusto resti giusto: per esempio il messaggio di
   un'aggiunta riuscita, o nessun «Esci» per chi non è dentro.
+- **D-* e C-*:** 24 difetti rimessi insieme, poi due di C-5 uno alla volta perché un altro li copriva: ognuno fa cadere la
+  sua prova. `:core`, `:wear` e `:wear-protocol` non sono cambiati dopo la corsa precedente.
 - **Senza prova propria:** CB-5, gli avvisi in `MainActivity` (CB-4, CB-8), il collegamento di CA-2 in `MainViewModel` e
-  quello del menu della coda in `SquareApp`. Del menu sono provate la riga e la richiesta.
+  quello del menu della coda in `SquareApp`. Del menu sono provate la riga, la richiesta e che la musica parta. In D-9 non è
+  provato il nome «Brani che ti piacciono».
 
 **F-33.** La correzione era già nel ramo di partenza (`3386126f`). Controllato nel manifest unito e nelle risorse finali:
 debug e dev sono `dev.pampa.fluidify.e4` e le tre scorciatoie puntano lì; release è `dev.pampa.fluidify` e punta a sé
