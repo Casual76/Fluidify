@@ -70,7 +70,6 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.draggable
@@ -226,14 +225,6 @@ object Routes {
 }
 
 /**
- * What the lists leave free at the bottom until the bar has been measured.
- *
- * A first guess only — [SquareApp] replaces it with the real height on the first
- * layout — but it has to be a guess on the generous side: too small and the
- * first frame of a cold start puts the end of the list under the bar, which is
- * visible as a jump the moment the measurement lands.
- */
-/**
  * Where the bar at the bottom becomes a rail at the side.
  *
  * Six hundred, which is the width at which a phone stops being the thing on the
@@ -245,6 +236,14 @@ private val TabletWidth = 600.dp
 /** And where there is room for the page to be a page rather than a full-bleed list. */
 private val WideTabletWidth = 900.dp
 
+/**
+ * What the lists leave free at the bottom until the bar has been measured.
+ *
+ * A first guess only — [SquareApp] replaces it with the real height on the first
+ * layout — but it has to be a guess on the generous side: too small and the
+ * first frame of a cold start puts the end of the list under the bar, which is
+ * visible as a jump the moment the measurement lands.
+ */
 private val BottomBarHeight =
     FluidFloatingTabBarDefaults.contentInsetWithAccessory(MiniPlayerHeight)
 
@@ -1166,6 +1165,42 @@ fun SquareApp(
                     List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction> = { item ->
                     collectionActions(CatalogPlaylist(item.uri, item.title, item.artworkUrl), null)
                 }
+                // Whether a song is on the phone, for the mark of its row: the same answer in every list.
+                // Made once, and what it reads is read by the row that asks.
+                val trackDownload: (CatalogTrack) -> dev.lelonio.square.data.DownloadState = remember(viewModel) { { track ->
+                    when {
+                        downloadedFiles.containsKey(track.uri) ->
+                            dev.lelonio.square.data.DownloadState.Done
+                        downloadProgress.containsKey(track.uri) ->
+                            dev.lelonio.square.data.DownloadState.Running(
+                                downloadProgress.getValue(track.uri),
+                            )
+                        downloadFailures.containsKey(track.uri) ->
+                            dev.lelonio.square.data.DownloadState.Failed(
+                                downloadFailures.getValue(track.uri).reason,
+                            )
+                        else -> dev.lelonio.square.data.DownloadState.None
+                    }
+                } }
+                // The history and the statistics know nothing of a song but its name; their rows ask here.
+                val currentTrackActions by rememberUpdatedState(trackActions)
+                val currentPlayback = rememberUpdatedState(playback)
+                val songsNow = remember(trackReleaseDate, trackDownload) {
+                    dev.lelonio.square.ui.components.SongsNow(
+                        nowPlayingUri = { currentPlayback.value.mediaId },
+                        playing = { currentPlayback.value.isPlaying },
+                        offline = { offlineNow },
+                        download = trackDownload,
+                        actions = { currentTrackActions(TrackMenuRequest(it)) },
+                        releaseDate = trackReleaseDate,
+                    )
+                }
+                val openAccountSettings: () -> Unit = {
+                    // To the page with the switch, not to the top of the settings (F-24).
+                    dev.lelonio.square.ui.settings.SettingsPageRequest.request(
+                        dev.lelonio.square.ui.settings.SettingsPage.Account)
+                    navController.navigate(Routes.SETTINGS)
+                }
                 dev.lelonio.square.ui.settings.I10WebApiAccess(
                     request = i10WebApiRequest, state = webApi,
                     onClientIdChange = viewModel::onWebApiClientIdChange,
@@ -1411,7 +1446,7 @@ fun SquareApp(
                     derivedStateOf {
                         1f - pageHost.fractionToward { entry ->
                             (entry as? NavBackStackEntry)?.destination?.route in setOf(
-                                Routes.SETTINGS, Routes.DIAGNOSTICS, Routes.AIRPODS, Routes.LISTENING_STATS,
+                                Routes.SETTINGS, Routes.DIAGNOSTICS, Routes.AIRPODS,
                             )
                         }
                     }
@@ -1593,6 +1628,9 @@ fun SquareApp(
                                 retryOnline = !offlineNow && !dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value,
                                 contentPadding = listPadding,
                                 nowPlayingUri = playback.mediaId,
+                                playing = playback.isPlaying,
+                                trackDownload = trackDownload,
+                                offline = offlineNow,
                                 onClientIdChange = viewModel::onWebApiClientIdChange,
                                 onConnectWebApi = connectWebApi,
                                 onCancelWebApi = viewModel::cancelWebApiSetup,
@@ -1661,6 +1699,8 @@ fun SquareApp(
                                 webApiConnected = webApi.connected,
                                 artistsMissing = followedArtistsMissing,
                                 albumsMissing = savedAlbumsMissing,
+                                artistsRead = followedArtists != null,
+                                albumsRead = savedAlbums != null,
                                 onConnectWebApi = connectWebApi,
                                 onOpenArtist = { artist ->
                                     openPlaylist(
@@ -1678,6 +1718,8 @@ fun SquareApp(
                                     playSelection(listOf(track), 0, null, false,
                                         context.getString(R.string.wf_i14_title), 0L)
                                 },
+                                onSettings = openAccountSettings,
+                                songs = songsNow,
                             )
                         }
 
@@ -1685,12 +1727,13 @@ fun SquareApp(
                             dev.lelonio.square.ui.library.stats.ListeningStatsRoute(
                                 repository = (context.applicationContext as dev.lelonio.square.SquareApplication).listeningHistory,
                                 onBack = { navController.popBackStack() },
-                                // To the page with the switch, not to the top of the settings (F-24).
-                                onSettings = {
-                                    dev.lelonio.square.ui.settings.SettingsPageRequest.request(
-                                        dev.lelonio.square.ui.settings.SettingsPage.Account)
-                                    navController.navigate(Routes.SETTINGS)
+                                onSettings = openAccountSettings,
+                                contentPadding = listPadding,
+                                onPlayTrack = { track ->
+                                    playSelection(listOf(track), 0, null, false,
+                                        context.getString(R.string.listening_stats_title), 0L)
                                 },
+                                songs = songsNow,
                             )
                         }
 
@@ -1867,19 +1910,12 @@ fun SquareApp(
                                     onLeaveOffline = {
                                         viewModel.downloadSettings.setOfflineMode(false)
                                     },
-                                    trackDownload = { track ->
-                                        when {
-                                            downloadedFiles.containsKey(track.uri) ->
-                                                dev.lelonio.square.data.DownloadState.Done
-                                            downloadProgress.containsKey(track.uri) ->
-                                                dev.lelonio.square.data.DownloadState.Running(
-                                                    downloadProgress.getValue(track.uri),
-                                                )
-                                            downloadFailures.containsKey(track.uri) ->
-                                                dev.lelonio.square.data.DownloadState.Failed(
-                                                    downloadFailures.getValue(track.uri).reason,
-                                                )
-                                            else -> dev.lelonio.square.data.DownloadState.None
+                                    trackDownload = trackDownload,
+                                    releaseDate = trackReleaseDate,
+                                    onRetry = {
+                                        val uri = playlist.uri
+                                        if (uri != null && viewModel.isCurrentPlaylistEntry(entry.id)) {
+                                            viewModel.openPlaylist(CatalogPlaylist(uri, playlist.name, playlist.artworkUrl))
                                         }
                                     },
                                     trackActionsAt = { track, sourceIndex ->
@@ -2004,7 +2040,8 @@ fun SquareApp(
                                 ),
                             )
                             layout((placeable.width + end).coerceAtMost(constraints.maxWidth), placeable.height) {
-                                placeable.place(0, 0)
+                                // From the start: the room of the panel is at the end, whichever side that is (G1-45).
+                                placeable.placeRelative(0, 0)
                             }
                         }
                         // The bar is where you type now, so it has to be above
@@ -2229,7 +2266,8 @@ fun SquareApp(
                     ) {
                         tab(
                             key = Routes.HOME,
-                            title = { Text(stringResource(R.string.home), fontSize = 10.sp) },
+                            // The engine's own letters, which stop growing before they are cut (G1-28).
+                            title = { Text(stringResource(R.string.home)) },
                             icon = {
                                 Icon(
                                     if (activeTab == Routes.HOME) PhosphorIcons.Fill.House
@@ -2242,7 +2280,7 @@ fun SquareApp(
                         )
                         tab(
                             key = Routes.LIBRARY,
-                            title = { Text(stringResource(R.string.library), fontSize = 10.sp) },
+                            title = { Text(stringResource(R.string.library)) },
                             icon = {
                                 Icon(
                                     if (activeTab == Routes.LIBRARY) PhosphorIcons.Fill.MusicNotes
@@ -2955,7 +2993,7 @@ fun SquareApp(
                 // Over everything, including the player: the same sheet is
                 // opened from a track row in the library and from the plus in
                 // the player, and it is one sheet with one state.
-                RootAddToPlaylist(viewModel)
+                RootAddToPlaylist(menus, viewModel)
 
                 // Above everything, bars and player included: until it is done
                 // there is nothing underneath worth reaching, and on a fresh
@@ -3101,10 +3139,17 @@ internal fun AppBackdrop(
             // whole arrangement away as a dark design wearing light colours.
             .background(dev.lelonio.square.ui.theme.pageFloor),
     ) {
-        if (artworkUrl == null) {
+        // The wash that has finished arriving, and is therefore what the
+        // next one has to come out of. Held apart from `artworkUrl` because
+        // the hand-over is not instant: for the length of one fade there are
+        // two covers on the page, the old one whole underneath and the new
+        // one growing over it.
+        var settled by remember { mutableStateOf<String?>(null) }
+        if (artworkUrl == null || settled == null) {
             // Nothing playing yet: instead of a flat black page, the app's own
             // light comes from behind - a soft amethyst halo from above, where
-            // the artwork's wash will stand once there is one.
+            // the artwork's wash will stand once there is one. And until it does,
+            // so that the first cover comes out of something too.
             val halo = MaterialTheme.colorScheme.primary
             Box(
                 Modifier
@@ -3120,12 +3165,6 @@ internal fun AppBackdrop(
         }
 
         if (artworkUrl != null) {
-            // The wash that has finished arriving, and is therefore what the
-            // next one has to come out of. Held apart from `artworkUrl` because
-            // the hand-over is not instant: for the length of one fade there are
-            // two covers on the page, the old one whole underneath and the new
-            // one growing over it.
-            var settled by remember { mutableStateOf<String?>(null) }
             // Whether the incoming cover has actually been decoded. Starting the
             // fade on the change of the *url* would fade into an empty layer and
             // then pop when the bitmap landed - the same mistake the Canvas was
@@ -3135,13 +3174,8 @@ internal fun AppBackdrop(
 
             LaunchedEffect(artworkUrl, decoded) {
                 if (artworkUrl == settled || !decoded) return@LaunchedEffect
-                if (settled == null) {
-                    // The first cover of the session has nothing to leave, so it
-                    // has nothing to cross: it is simply there.
-                    fade.snapTo(1f)
-                } else {
-                    fade.animateTo(1f, FluidMotion.crossFade(BACKDROP_FADE_MS))
-                }
+                // The first of the session as well, out of the app's own light: it took its place in one frame (G1-44).
+                fade.animateTo(1f, FluidMotion.crossFade(BACKDROP_FADE_MS))
                 settled = artworkUrl
                 fade.snapTo(0f)
             }
@@ -3294,19 +3328,6 @@ private class BackdropDrift(
 )
 
 /**
- * The slow life of the page behind the music.
- *
- * Three phases with periods that do not divide into one another, so the wash
- * never visibly returns to a pose it has held before - a single cycle reads as
- * a loop within a minute of looking at it. The numbers are deliberately below
- * the threshold of noticing anything move: this is the difference between a
- * photograph and a room, not an effect.
- *
- * Still when the music is still. A backdrop that keeps breathing over a paused
- * player says the wrong thing, and it says it at sixty frames a second on a
- * screen the listener has put down.
- */
-/**
  * The room the panel takes at the end of every page, given to the rows.
  *
  * A composable of its own so that the number is read *here* and nowhere
@@ -3338,33 +3359,48 @@ private fun quantiseInset(value: Dp): Dp =
  */
 private const val PanelTravelQuality = 0.5f
 
+/**
+ * The slow life of the page behind the music.
+ *
+ * Three phases with periods that do not divide into one another, so the wash
+ * never visibly returns to a pose it has held before - a single cycle reads as
+ * a loop within a minute of looking at it. The numbers are deliberately below
+ * the threshold of noticing anything move: this is the difference between a
+ * photograph and a room, not an effect.
+ *
+ * Still when the music is still. A backdrop that keeps breathing over a paused
+ * player says the wrong thing, and it says it at sixty frames a second on a
+ * screen the listener has put down.
+ */
 @Composable
 private fun rememberBackdropDrift(alive: Boolean): BackdropDrift {
     val reducedMotion =
         dev.antigravity.fluidengine.ui.fluid.LocalFluidMotionPolicy.current.reducedMotion
-    if (!alive || reducedMotion) {
-        // The pose the drift passes through, so that stopping and starting is
-        // never a jump: the middle of every phase.
-        return remember { BackdropDrift({ DRIFT_ZOOM }, { 0f }, { 0f }) }
-    }
+    // How long it has drifted in all, kept over a pause: the page stops where it is and goes on from there. It went
+    // back to the middle at every Pause, and at every Play to one end of its way (G1-23).
+    //
     // A sub-pixel drift needs a few samples per second. Quantising a 120 Hz
     // InfiniteTransition still asked Compose for every one of those frames.
     val elapsed = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(alive, reducedMotion) {
+        if (!alive || reducedMotion) return@LaunchedEffect
+        val before = elapsed.longValue
         val start = androidx.compose.runtime.withFrameMillis { it }
         while (true) {
             kotlinx.coroutines.delay(125)
-            elapsed.longValue = androidx.compose.runtime.withFrameMillis { it } - start
+            elapsed.longValue = before + androidx.compose.runtime.withFrameMillis { it } - start
         }
     }
-    fun phase(period: Long): Float {
-        val t = (elapsed.longValue % (2 * period)).toFloat() / period
-        return 1f - 2f * kotlin.math.abs(1f - t)
-    }
-    val zoom by remember { derivedStateOf { quantise(DRIFT_ZOOM + DRIFT_ZOOM_SWING * phase(61_000)) } }
-    val x by remember { derivedStateOf { quantise(DRIFT_SHIFT * phase(37_000)) } }
-    val y by remember { derivedStateOf { quantise(-DRIFT_SHIFT * phase(53_000)) } }
+    val zoom by remember { derivedStateOf { quantise(DRIFT_ZOOM + DRIFT_ZOOM_SWING * driftPhase(elapsed.longValue, 61_000)) } }
+    val x by remember { derivedStateOf { quantise(DRIFT_SHIFT * driftPhase(elapsed.longValue, 37_000)) } }
+    val y by remember { derivedStateOf { quantise(-DRIFT_SHIFT * driftPhase(elapsed.longValue, 53_000)) } }
     return remember { BackdropDrift({ zoom }, { x }, { y }) }
+}
+
+/** Where a phase of the drift is after [elapsed]: from its middle, 0, to 1, to -1 and back, each way in [period]. */
+internal fun driftPhase(elapsed: Long, period: Long): Float {
+    val t = ((elapsed + period / 2) % (2 * period)).toFloat() / period
+    return 1f - 2f * kotlin.math.abs(1f - t)
 }
 
 /** A quarter of a pixel on a 1080-wide screen, as a fraction of the page. */
