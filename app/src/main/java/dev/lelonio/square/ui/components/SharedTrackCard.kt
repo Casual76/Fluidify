@@ -47,6 +47,12 @@ import dev.lelonio.square.ui.theme.rememberArtworkPalette
 import dev.lelonio.square.ui.theme.softShadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.compositeOver
+import dev.antigravity.fluidengine.ui.fluid.GlassDefaults
+import dev.lelonio.square.ui.theme.ReadableContrast
+import dev.lelonio.square.ui.theme.artworkPageReference
+import dev.lelonio.square.ui.theme.quietInkOver
 
 /**
  * One song, arriving from outside the app.
@@ -80,6 +86,18 @@ fun SharedTrackCard(
         onDismissRequest = onDismiss,
         paneTitle = track?.name,
     ) {
+        val low = lowWindow
+        val ink = dev.lelonio.square.ui.theme.Ink
+        // What the card stands on: the page as the engine's scrim leaves it, under the glass of its panes.
+        val pane = GlassDefaults.floatingTint().overlay
+            .compositeOver(Color.Black.copy(alpha = 0.12f).compositeOver(artworkPageReference()))
+        val light = remember(palette, ink, pane) { palette.firstOrNull()?.let { sharedLight(it, ink, pane) } ?: 0f }
+        // The theme's quiet ink, and more of it only over a light it is not read on.
+        val dark = dev.lelonio.square.ui.theme.onDarkPage
+        val quiet = remember(palette, light, ink, pane, low, dark) {
+            val lit = palette.firstOrNull()?.copy(alpha = light * if (low) 0.65f else 0.33f)?.compositeOver(pane)
+            ink.copy(alpha = quietInkOver(ink, listOfNotNull(pane, lit), dark))
+        }
         // A box, as the panel was: the record's light sits behind the card.
         Box {
             // The record's own light, thrown on the panel behind it. Blurred
@@ -94,8 +112,8 @@ fun SharedTrackCard(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    palette.first().copy(alpha = 0.55f),
-                                    palette.getOrElse(1) { palette.first() }.copy(alpha = 0.18f),
+                                    palette.first().copy(alpha = light),
+                                    palette.getOrElse(1) { palette.first() }.copy(alpha = light * 0.33f),
                                     Color.Transparent,
                                 ),
                             ),
@@ -105,7 +123,6 @@ fun SharedTrackCard(
 
             // On a phone on its side the cover and the two answers left no room for the name: there they stand side by
             // side, the cover with the words and one answer with the other (G1-02).
-            val low = lowWindow
             val words = if (low) TextAlign.Start else TextAlign.Center
             CardLayout(
                 low,
@@ -114,9 +131,9 @@ fun SharedTrackCard(
                     Text(
                         stringResource(R.string.shared_song),
                         style = MaterialTheme.typography.labelSmall,
-                        // The theme's quiet ink, here and under the artist: a paler one of this card's own was at 2.9:1
-                        // on paper (G1-35).
-                        color = dev.lelonio.square.ui.theme.InkDim,
+                        // The full ink, and quiet for its size: it stands where the record's light is strongest, and in
+                        // the paler one it was at 2.6:1 under a black sleeve on paper (G1-35).
+                        color = ink,
                         letterSpacing = 1.6.sp,
                         modifier = Modifier.padding(bottom = if (low) 6.dp else 18.dp),
                     )
@@ -136,7 +153,7 @@ fun SharedTrackCard(
                         track?.name.orEmpty(),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = dev.lelonio.square.ui.theme.Ink,
+                        color = ink,
                         textAlign = words,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -145,7 +162,7 @@ fun SharedTrackCard(
                     Text(
                         track?.artist.orEmpty(),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = dev.lelonio.square.ui.theme.InkDim,
+                        color = quiet,
                         textAlign = words,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -157,7 +174,7 @@ fun SharedTrackCard(
                         Text(
                             album,
                             style = MaterialTheme.typography.bodySmall,
-                            color = dev.lelonio.square.ui.theme.InkDim,
+                            color = quiet,
                             textAlign = words,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -186,6 +203,17 @@ fun SharedTrackCard(
         }
     }
 }
+
+/**
+ * How much of the record's [light] is thrown on the top of the card: [FullLight], and less only for a cover the [ink]
+ * would not be read under there, a black one on paper or a white one by night.
+ */
+internal fun sharedLight(light: Color, ink: Color, pane: Color): Float =
+    (20 downTo 1).map { FullLight * it / 20f }.firstOrNull { share ->
+        dev.lelonio.square.ui.Oklch.contrast(ink, light.copy(alpha = share).compositeOver(pane)) >= ReadableContrast
+    } ?: 0f
+
+private const val FullLight = 0.55f
 
 /**
  * The card, in whatever height the window has. The two answers are always there, whole: the cover is what gives
