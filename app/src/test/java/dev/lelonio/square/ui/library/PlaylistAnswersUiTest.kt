@@ -117,4 +117,16 @@ class PlaylistAnswersUiTest {
         compose.onNodeWithText("about spotify:album:b").performClick()
         compose.runOnIdle { assertEquals(listOf("spotify:album:b"), held) }
     }
+
+    /** D-10: and the last one they put out, which stands on its own above the songs. */
+    @Test fun theLatestReleaseRaisesTheMenuOfTheSameRecord() {
+        mount(MainViewModel.PlaylistState(uri = "spotify:artist:a", name = "A", kind = MainViewModel.DetailKind.ARTIST,
+            tracks = listOf(CatalogTrack("spotify:track:a", "Song", "Band")),
+            latestRelease = dev.lelonio.square.data.ArtistRelease("spotify:album:n", "Newest", null, "ALBUM", "2026-11-20", 12)),
+            offline = false)
+        reach("Newest")
+        compose.onNodeWithText("Newest").performTouchInput { longClick() }
+        compose.onNodeWithText("about spotify:album:n").performClick()
+        compose.runOnIdle { assertEquals(listOf("spotify:album:n"), held) }
+    }
 }

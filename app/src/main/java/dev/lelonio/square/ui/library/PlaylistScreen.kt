@@ -705,14 +705,12 @@ fun PlaylistScreen(
                 // Not while searching: the search field is reached by index below.
                 if (latest != null && !searching && query.isBlank()) {
                     item(key = "latest-release", contentType = "latestRelease") {
-                        LatestReleaseCard(latest) {
-                            onOpenItem(
-                                dev.lelonio.square.data.SearchItem(
-                                    uri = latest.uri, title = latest.title,
-                                    subtitle = "", artworkUrl = latest.artworkUrl,
-                                ),
-                            )
-                        }
+                        val item = dev.lelonio.square.data.SearchItem(
+                            uri = latest.uri, title = latest.title,
+                            subtitle = "", artworkUrl = latest.artworkUrl,
+                        )
+                        // The menu of the same record in the shelf below (D-10).
+                        LatestReleaseCard(latest, actions = { itemActions(item) }) { onOpenItem(item) }
                     }
                 }
             }
@@ -2365,6 +2363,7 @@ private fun AlbumArtistLine(
 @Composable
 private fun LatestReleaseCard(
     release: dev.lelonio.square.data.ArtistRelease,
+    actions: () -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>,
     onOpen: () -> Unit,
 ) {
     val songs = release.trackCount.takeIf { it > 0 }
@@ -2393,6 +2392,7 @@ private fun LatestReleaseCard(
             },
             leadingTile = false,
             onClick = onOpen,
+            contextActions = actions,
             modifier = Modifier.testTag("artist-latest-release"),
         )
     }
