@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The main pages: the search of the add sheet, the library's filters with nothing under them. -->
+    <string name="pagine_search_playlists">Search playlists</string>
+    <string name="pagine_no_playlist_found">No playlist found</string>
+    <string name="pagine_empty_library">Nothing here yet</string>
+    <string name="pagine_empty_library_detail">Playlists, albums and artists you save show up here.</string>
+    <string name="pagine_empty_playlists">No playlists yet</string>
+    <string name="pagine_empty_playlists_detail">Make one with + at the top, or save one you like.</string>
+    <string name="pagine_empty_artists">You don’t follow any artists yet</string>
+    <string name="pagine_empty_artists_detail">Open an artist and tap Follow.</string>
+    <string name="pagine_empty_albums">No saved albums yet</string>
+    <string name="pagine_empty_albums_detail">Open an album and tap + to keep it here.</string>
+    <string name="pagine_empty_downloads">No downloads yet</string>
+    <string name="pagine_empty_downloads_detail">Open a playlist or an album and tap the arrow: it plays without a connection too.</string>
+</resources>

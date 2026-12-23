@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -49,18 +50,26 @@ internal fun TrackMenuButton(
     modifier: Modifier = Modifier,
     releaseDate: suspend (uri: String) -> String? = { null },
 ) {
-    val menu = rememberFluidContextMenu(
+    // The menu is made at the first tap and not with the row: it takes a layer and a place in the list of the
+    // app's modals, and every row of a long list has a «…» that nearly nobody touches.
+    var asked by remember(track.uri) { mutableStateOf(false) }
+    val menu = if (!asked) null else rememberFluidContextMenu(
         actions = actions,
         preview = remember(track, releaseDate) { { TrackMenuCard(track, releaseDate) } },
     )
+    if (menu != null) LaunchedEffect(menu) {
+        // It opens beside the button, which has to have been laid out as its anchor.
+        withFrameNanos { }
+        menu.open()
+    }
     FluidCapsuleAction(
         icon = PhosphorIcons.Regular.DotsThree,
         contentDescription = stringResource(R.string.more),
-        onClick = { menu.open() },
+        onClick = { if (menu == null) asked = true else menu.open() },
         tint = InkDim,
         size = 48.dp,
         grip = FluidPressGrip.YieldsToScroll,
-        modifier = modifier.fluidContextMenuAnchor(menu),
+        modifier = if (menu == null) modifier else modifier.fluidContextMenuAnchor(menu),
     )
 }
 

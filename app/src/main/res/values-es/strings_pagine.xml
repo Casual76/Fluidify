@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The main pages: the search of the add sheet, the library's filters with nothing under them. -->
+    <string name="pagine_search_playlists">Buscar playlists</string>
+    <string name="pagine_no_playlist_found">Ninguna playlist encontrada</string>
+    <string name="pagine_empty_library">Todavía no hay nada</string>
+    <string name="pagine_empty_library_detail">Aquí aparecen las playlists, los álbumes y los artistas que guardas.</string>
+    <string name="pagine_empty_playlists">Todavía no hay playlists</string>
+    <string name="pagine_empty_playlists_detail">Crea una con + arriba o guarda una que te guste.</string>
+    <string name="pagine_empty_artists">Todavía no sigues a ningún artista</string>
+    <string name="pagine_empty_artists_detail">Abre un artista y toca «Seguir».</string>
+    <string name="pagine_empty_albums">Todavía no hay álbumes guardados</string>
+    <string name="pagine_empty_albums_detail">Abre un álbum y toca + para tenerlo aquí.</string>
+    <string name="pagine_empty_downloads">Todavía no hay descargas</string>
+    <string name="pagine_empty_downloads_detail">Abre una playlist o un álbum y toca la flecha: también suena sin conexión.</string>
+</resources>

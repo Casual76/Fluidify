@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The main pages: the search of the add sheet, the library's filters with nothing under them. -->
+    <string name="pagine_search_playlists">Çalma listesi ara</string>
+    <string name="pagine_no_playlist_found">Çalma listesi bulunamadı</string>
+    <string name="pagine_empty_library">Henüz bir şey yok</string>
+    <string name="pagine_empty_library_detail">Kaydettiğin çalma listeleri, albümler ve sanatçılar burada görünür.</string>
+    <string name="pagine_empty_playlists">Henüz çalma listesi yok</string>
+    <string name="pagine_empty_playlists_detail">Yukarıdaki + ile bir tane oluştur ya da beğendiğini kaydet.</string>
+    <string name="pagine_empty_artists">Henüz hiçbir sanatçıyı takip etmiyorsun</string>
+    <string name="pagine_empty_artists_detail">Bir sanatçı aç ve “Takip et” düğmesine dokun.</string>
+    <string name="pagine_empty_albums">Henüz kayıtlı albüm yok</string>
+    <string name="pagine_empty_albums_detail">Bir albüm aç ve burada tutmak için + simgesine dokun.</string>
+    <string name="pagine_empty_downloads">Henüz indirme yok</string>
+    <string name="pagine_empty_downloads_detail">Bir çalma listesi ya da albüm aç ve oka dokun: bağlantı olmadan da çalar.</string>
+</resources>

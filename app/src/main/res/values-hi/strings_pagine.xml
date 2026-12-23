@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The main pages: the search of the add sheet, the library's filters with nothing under them. -->
+    <string name="pagine_search_playlists">प्लेलिस्ट खोजें</string>
+    <string name="pagine_no_playlist_found">कोई प्लेलिस्ट नहीं मिली</string>
+    <string name="pagine_empty_library">अभी यहाँ कुछ नहीं है</string>
+    <string name="pagine_empty_library_detail">आप जो प्लेलिस्ट, एल्बम और कलाकार सेव करते हैं, वे यहाँ दिखते हैं।</string>
+    <string name="pagine_empty_playlists">अभी कोई प्लेलिस्ट नहीं</string>
+    <string name="pagine_empty_playlists_detail">ऊपर + से एक बनाएँ, या अपनी पसंद की कोई सेव करें।</string>
+    <string name="pagine_empty_artists">आप अभी किसी कलाकार को फ़ॉलो नहीं करते</string>
+    <string name="pagine_empty_artists_detail">कोई कलाकार खोलें और “फ़ॉलो करें” दबाएँ।</string>
+    <string name="pagine_empty_albums">अभी कोई सेव किया एल्बम नहीं</string>
+    <string name="pagine_empty_albums_detail">कोई एल्बम खोलें और उसे यहाँ रखने के लिए + दबाएँ।</string>
+    <string name="pagine_empty_downloads">अभी कोई डाउनलोड नहीं</string>
+    <string name="pagine_empty_downloads_detail">कोई प्लेलिस्ट या एल्बम खोलें और तीर दबाएँ: बिना नेटवर्क के भी बजेगा।</string>
+</resources>
