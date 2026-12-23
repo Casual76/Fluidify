@@ -271,6 +271,8 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     /** The last Home and Library of the account that is in, for a start without a network. */
     internal val keptPages by lazy { dev.lelonio.square.data.KeptPagesStore(this) }
 
+    internal val readTurns = dev.lelonio.square.ui.requests.ReadTurns()
+
     /** How the library was left looking: grid or list, and the sort. */
     val libraryView: dev.lelonio.square.data.LibraryViewStore by lazy {
         dev.lelonio.square.data.LibraryViewStore(this)

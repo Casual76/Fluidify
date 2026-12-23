@@ -52,7 +52,8 @@ class OfflinePagesSequenceTest {
                 runCatching { run.go() }.exceptionOrNull()?.let { "seed $seed: ${it.message ?: it}\n  ${run.trace.joinToString(" · ")}" }
             }
         }
-        check(fallen.isEmpty()) { "${fallen.size} of ${seeds.count()} fell\n" + fallen.take(8).joinToString("\n") }
+        check(fallen.isEmpty()) { "${fallen.size} of ${seeds.count()} fell\n" + fallen.take(8).joinToString("\n") + "\n" +
+            fallen.joinToString("\n") { it.substringBefore(" — ").substringBefore("\n").take(200) } }
     }
 
     private class Run(private val app: SquareApplication, account: dev.lelonio.square.data.AccountLocalDataFixture, seed: Int) : AutoCloseable {

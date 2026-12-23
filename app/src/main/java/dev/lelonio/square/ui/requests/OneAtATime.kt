@@ -24,3 +24,16 @@ internal class OneAtATime(private val patienceMs: Long = 20_000L) {
         }
     }
 }
+
+/**
+ * The turns of the whole process: a screen closed and opened again is another view model, and the one of before may
+ * still have a question waiting in the engine. By account too: nobody waits for what was asked for somebody else.
+ */
+internal class ReadTurns {
+    private val turns = java.util.concurrent.ConcurrentHashMap<Pair<Any, String>, OneAtATime>()
+
+    fun of(owner: Any, what: String): OneAtATime = turns.getOrPut(owner to what) { OneAtATime() }
+
+    /** Another account is in: the turns of the others are over. */
+    fun keepOnly(owner: Any) { turns.keys.removeIf { it.first != owner } }
+}

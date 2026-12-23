@@ -88,7 +88,8 @@ internal object MadeUpSpotify {
     }
 
     fun <T> read(what: String, answer: (Account) -> T): T {
-        val reading = under.getOrPut(what) { AtomicInteger() }
+        // Of one account: what was being read for the one before is nobody's business.
+        val reading = under.getOrPut("$session/$what") { AtomicInteger() }
         if (reading.incrementAndGet() > 1) twiceAtOnce += what
         done.getOrPut(what) { AtomicInteger() }.incrementAndGet()
         try {

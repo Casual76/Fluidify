@@ -15,7 +15,6 @@ import dev.lelonio.square.ui.navigation.PlaylistEntries
 import dev.lelonio.square.ui.navigation.PlaylistEntrySelection
 import dev.lelonio.square.ui.navigation.PlaylistReadTicket
 import dev.lelonio.square.ui.requests.AccountAccessTransitions
-import dev.lelonio.square.ui.requests.OneAtATime
 import dev.lelonio.square.ui.requests.PagesFreshness
 import dev.lelonio.square.ui.requests.RequestOwnership
 import dev.lelonio.square.ui.requests.SearchRequestCoordinator
@@ -244,11 +243,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The access the library is being read with, while it is. */
     private var libraryReading: dev.lelonio.square.data.AccountLocalDataCoordinator.Access? = null
 
-    /** The same thing is never read twice at once, whatever the network does meanwhile. */
-    private val libraryTurn = OneAtATime()
-    private val albumsTurn = OneAtATime()
-    private val artistsTurn = OneAtATime()
-    private val songsTurns = java.util.concurrent.ConcurrentHashMap<String, OneAtATime>()
+    /** The same thing is never read twice at once, whatever the network does meanwhile, and whoever asks for it. */
+    private suspend fun <T> inTurn(what: String, read: suspend () -> T): T {
+        val owner = container.accountLocalData.capture()?.let(I07RequestProof::ownerOf) ?: return read()
+        return container.readTurns.of(owner, what).run(read)
+    }
 
     /**
      * The home feed's catalogue sections.
@@ -278,7 +277,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var feedJob: Job? = null
 
     private val feedRequests: I07FeedRequests by lazy {
-        I07FeedRequests(viewModelScope, publish = ::publishFeed, now = android.os.SystemClock::elapsedRealtime)
+        I07FeedRequests(viewModelScope, publish = ::publishFeed, now = android.os.SystemClock::elapsedRealtime,
+            turnOf = { container.readTurns.of(it, "feed") })
     }
 
     /** Its rows are kept through a hole in the network, so whose they are is looked at each time they are drawn. */
@@ -2434,7 +2434,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // What is on screen, or was the last time, stays there while the new one is read.
                 if (showLastPages(access)) container.downloads.read(access) { markStale(false) }
                 else if (_state.value !is UiState.Ready) _state.value = UiState.Loading
-                val ready = cachedProfile(access, libraryTurn.run { playlists() }, offline = false)
+                val ready = cachedProfile(access, playlists(), offline = false)
                 currentCoroutineContext().ensureActive()
                 container.accountLocalData.requireOnline(access)
                 container.downloads.read(access) {
@@ -2634,7 +2634,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * missed everything added there.
      */
     private suspend fun playlists(): List<CatalogPlaylist> =
-        withLocalFiles(container.activeBackend.playlists().map { it.copy(name = it.name.ifBlank { string(R.string.unnamed) }) })
+        withLocalFiles(inTurn(LIBRARY) { container.activeBackend.playlists() }.map { it.copy(name = it.name.ifBlank { string(R.string.unnamed) }) })
 
     /**
      * The phone's own music, at the head of whichever library is on screen.
@@ -3097,7 +3097,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val homeShelves: StateFlow<List<HomeShelf>> = _homeShelves.asStateFlow()
 
     private var homeShelvesJob: Job? = null
-    private val homeShelfRequests by lazy { I07LatestRequest<List<HomeShelf>>(viewModelScope, sameThing = true) }
+    private val homeShelfRequests by lazy { I07LatestRequest<List<HomeShelf>>(viewModelScope, turnOf = { container.readTurns.of(it, "home") }) }
 
     private fun loadHomeShelves() {
         val accounts = container.accountLocalData
@@ -3538,7 +3538,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val cached = entry?.tracks ?: shown?.tracks.orEmpty()
 
             runCatching {
-                songsTurns.getOrPut(playlist.uri) { OneAtATime() }.run {
+                inTurn(playlist.uri) {
                 ensurePlaylistRequest(ticket)
                 if (!playlist.uri.startsWith("spotify:")) {
                     // Another backend's context. Resolved in one call rather
@@ -4086,7 +4086,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // The page open on it reads it anyway, and brings the download with it (followDownload).
             if (uri == _playlist.value.uri) continue
             val refresh = container.downloads.beginOwnerRefresh(access, uri) ?: continue
-            val fresh = runCatching { container.activeBackend.tracksOf(uri) }
+            val fresh = runCatching { inTurn(uri) { container.activeBackend.tracksOf(uri) } }
                 .onFailure { android.util.Log.i(TAG, "a downloaded playlist could not be synced: ${it::class.java.simpleName}") }
                 .getOrNull()
                 ?: continue
@@ -4132,7 +4132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.takeIf { it.isNotEmpty() }
             ?: return
         container.downloads.read(access) { Unit }
-        val tracks = runCatching { container.activeBackend.tracksOf(collection) }
+        val tracks = runCatching { inTurn(collection) { container.activeBackend.tracksOf(collection) } }
             .onFailure { android.util.Log.i(TAG, "liked songs could not be synced: ${describe(it)}") }
             .getOrNull()
             ?: return
@@ -4842,7 +4842,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * is (see SpotifyLibraryReads).
      */
     private suspend fun rootlistUris(): List<String>? =
-        runCatching { Catalog.playlists().map { it.uri } }
+        runCatching { inTurn(LIBRARY) { Catalog.playlists() }.map { it.uri } }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .onFailure { android.util.Log.w(TAG, "rootlist not read: ${describe(it)}") }
             .getOrNull()
@@ -4913,7 +4913,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The library as the web player reads it first (C3): it answers anyone
         // signed in, with or without an application of the listener's own.
         val gatewayJob = libraryFromGateway(
-            read = { albumsTurn.run { container.gateway.savedAlbums() } },
+            read = { inTurn("albums") { container.gateway.savedAlbums() } },
             publish = { keptAlbums.publish(it, version); freshness.arrived(PagesFreshness.Part.ALBUMS) },
             fallback = ::loadSavedAlbumsFromWebApi,
             unanswered = keptAlbums::unanswered,
@@ -5019,7 +5019,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val version = keptArtists.readVersion()
         // The library as the web player reads it first (C2, Square `314ec10a`).
         val gatewayJob = libraryFromGateway(
-            read = { artistsTurn.run { container.gateway.followedArtists() }?.sortedBy { it.title.lowercase() } },
+            read = { inTurn("artists") { container.gateway.followedArtists() }?.sortedBy { it.title.lowercase() } },
             publish = { keptArtists.publish(it, version); freshness.arrived(PagesFreshness.Part.ARTISTS) },
             fallback = ::loadFollowedArtistsFromWebApi,
             unanswered = keptArtists::unanswered,
@@ -5305,6 +5305,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (access != null) {
                     // Whatever another account left on this phone, however it went.
                     container.keptPages.forget(except = access.namespace)
+                    container.readTurns.keepOnly(I07RequestProof.ownerOf(access))
                     connectionChanged()
                     resumeDownloads()
                     askLegacyDownloads()
@@ -5418,6 +5419,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         const val ENGINE_TIMEOUT_MS = 30_000L
         const val POLL_INTERVAL_MS = 250L
+
+        /** The account's rootlist, for [inTurn]: the Library reads it, and so does whoever asks if a playlist is in it. */
+        const val LIBRARY = "library"
 
         /** Nothing has changed on screen for this long: then what is there is written down. */
         const val KEEP_PAGES_AFTER_MS = 1_000L

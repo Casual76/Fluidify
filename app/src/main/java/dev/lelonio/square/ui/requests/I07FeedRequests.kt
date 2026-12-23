@@ -35,6 +35,8 @@ internal class I07FeedRequests(
     private val now: () -> Long,
     private val freshnessMs: Long = 15 * 60_000L,
     private val readTimeoutMs: Long = 20_000L,
+    /** Whose turn it is to read these rows, for the account they are of; see [ReadTurns]. */
+    private val turnOf: (Any) -> OneAtATime = OneAtATime(readTimeoutMs).let { own -> { own } },
 ) {
     class Readers(
         val releases: suspend () -> List<SearchItem>,
@@ -50,7 +52,6 @@ internal class I07FeedRequests(
     /** Whose rows these are; see [I07RequestProof.ownerOf]. */
     var owner: Any? = null
         private set
-    private val turn = OneAtATime(readTimeoutMs)
     private var completedAt: Long? = null
     private var state = I07FeedSnapshot()
     private fun emit(value: I07FeedSnapshot) { state = value; publish(value) }
@@ -121,7 +122,7 @@ internal class I07FeedRequests(
                 }
             }
             try {
-                turn.run {
+                turnOf(proof.owner).run {
                 try {
                     ticket.ensureCurrent()
                     proof.ensureCurrent()
