@@ -5305,7 +5305,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (access != null) {
                     // Whatever another account left on this phone, however it went.
                     container.keptPages.forget(except = access.namespace)
-                    container.readTurns.keepOnly(I07RequestProof.ownerOf(access))
                     connectionChanged()
                     resumeDownloads()
                     askLegacyDownloads()

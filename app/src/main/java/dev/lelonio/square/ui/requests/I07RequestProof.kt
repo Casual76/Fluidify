@@ -15,6 +15,9 @@ internal class I07RequestProof(
     fun ensureCurrent() = check()
     fun publish(block: () -> Unit) = commit { check(); block() }
 
+    /** One sign-in ([lineage]) of one [account]: out and in again is another. */
+    internal data class Owner(val lineage: String, val account: String)
+
     companion object {
         fun online(
             accounts: AccountLocalDataCoordinator,
@@ -29,6 +32,6 @@ internal class I07RequestProof(
             ownerStays = { accounts.capture()?.let(::ownerOf) == ownerOf(access) })
 
         /** The account, and not one capability of it: losing the network for a moment makes another capability. */
-        fun ownerOf(access: AccountLocalDataCoordinator.Access): Any = access.binding.lineage to access.namespace
+        fun ownerOf(access: AccountLocalDataCoordinator.Access): Any = Owner(access.binding.lineage, access.namespace)
     }
 }
