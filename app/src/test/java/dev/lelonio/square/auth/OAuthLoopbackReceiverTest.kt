@@ -129,6 +129,9 @@ class OAuthLoopbackReceiverTest {
                         val response = withTimeout(2_000) { withContext(Dispatchers.IO) { redirect(receiver.boundPort) } }
                         assertTrue(response.startsWith("HTTP/1.1 200 OK"))
                         assertFalse(response.contains("Location:"))
+                        // G3-33: at the phone's width and in the phone's theme, not a line of tiny black letters.
+                        assertTrue(response.contains("width=device-width"))
+                        assertTrue(response.contains("light dark"))
                     } finally { trickle.cancelAndJoin() }
                 }
                 assertEquals("/login?code=ok&state=expected", withTimeout(2_000) { target.await() })

@@ -37,6 +37,10 @@ import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 
 // Quick pane
 // ---------------------------------------------------------------------------------------------
@@ -52,7 +56,10 @@ fun AirPodsQuickOverlay(state: AirPodsUiState, visible: Boolean, onDismiss: () -
     dispatch: (AirPodsUiAction) -> Unit, onOpenSettings: () -> Unit, origin: () -> Rect? = { null }) {
     FluidGlassModalPortal(visible = visible, onDismissRequest = onDismiss, origin = origin,
         paneTitle = stringResource(R.string.airpods_ui_quick)) {
-        FluidSheetScaffold(title = deviceTitle(state), maxWidth = 560.dp,
+        // On a phone on its side the charge stands beside the modes, and the two of them need the width there is.
+        FluidSheetScaffold(title = deviceTitle(state), maxWidth = if (phoneOnItsSide()) 720.dp else 560.dp,
+            contentPadding = if (phoneOnItsSide()) PaddingValues(horizontal = 20.dp, vertical = 6.dp)
+                else FluidSheetScaffoldDefaults.ContentPadding,
             insetBottom = true,
             actions = {
                 // Tinted, not filled: the accent of this pane belongs to the mode that is on.
@@ -64,26 +71,50 @@ fun AirPodsQuickOverlay(state: AirPodsUiState, visible: Boolean, onDismiss: () -
     }
 }
 
+@Composable
+private fun phoneOnItsSide(): Boolean = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
+
 /** What the quick pane holds between its title and its one button. */
 @Composable
 internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
+    // The modes are what the pane is opened for, and they were under the fold on a phone on its side and with large
+    // text (G3-46): there the pictures give up their room, and on its side the charge stands beside the modes.
+    val window = LocalConfiguration.current
+    val onItsSide = phoneOnItsSide()
+    val room = window.screenHeightDp / LocalDensity.current.fontScale
+    val large = LocalDensity.current.fontScale >= 1.3f
+    val pictures = when {
+        // There the words need all there is: the charge stays, in figures (M-2).
+        onItsSide && large -> 0.dp
+        onItsSide || room < 400 -> 40.dp
+        room < 560 -> 56.dp
+        room < 720 -> 100.dp
+        else -> Dp.Unspecified
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AirPodsBatteryView(state)
+        if (!onItsSide) AirPodsBatteryView(state, pictureMax = pictures)
         AudioRequestOutcome(state, dispatch)
         // Only when there is something to explain: a ready session is already told by the
         // charge and the thumb on the selector.
-        if (!state.controlsReady) {
+        val status = @Composable {
             StatusLine(stringResource(state.connectionSummary()), state.connectionKind(),
                 style = MaterialTheme.typography.bodyMedium)
+        }
+        if (!state.controlsReady) {
+            // On its side it stands over the pictures: a line of its own pushed the names of the modes out of sight.
+            if (!onItsSide) status()
             // Where the capsule can be seen without a connection (the player), asking for one is here.
             if (!state.profileConnected && state.allowed("setup.CONNECT")) FluidListGroup(glass = false) {
                 SetupButton(state, SetupAction.CONNECT, R.string.airpods_feature_connect, dispatch)
             }
         }
-        if (state.modes.isNotEmpty()) {
-            ModeControl(state, dispatch, "airpods-quick-MODE")
-            SettingsPageFailure(state, AirPodsSettingsPage.Main, property = CommandProperty.MODE)
-        }
+        if (onItsSide) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!state.controlsReady) status()
+                AirPodsBatteryView(state, pictureMax = pictures)
+            }
+            if (state.modes.isNotEmpty()) QuickModes(state, dispatch, Modifier.weight(if (large) 2.3f else 1.6f), tight = true)
+        } else if (state.modes.isNotEmpty()) QuickModes(state, dispatch)
         val conversation = AirPodsProperties.spec(CommandProperty.CONVERSATION)
         if (conversation != null && state.identity?.let(conversation::candidate) == true) {
             FluidListGroup(glass = false) { MainSwitchRow(state, conversation, dispatch) }
@@ -92,9 +123,18 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
     }
 }
 
+@Composable
+private fun QuickModes(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, modifier: Modifier = Modifier,
+    tight: Boolean = false) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ModeControl(state, dispatch, "airpods-quick-MODE", tight = tight)
+        SettingsPageFailure(state, AirPodsSettingsPage.Main, property = CommandProperty.MODE)
+    }
+}
+
 /** Both selectors share the current RX or local write queue. */
 @Composable internal fun ModeControl(s: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit, tagPrefix: String,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, tight: Boolean = false) {
     // Selection follows an admitted request like upstream (the device corrects it
     // by RX, and NOT_CONFIRMED expiry rolls it back); a request the device has not
     // yet reported back is ringed as awaiting instead of posing as settled fact.
@@ -121,6 +161,7 @@ internal fun AirPodsQuickContent(state: AirPodsUiState, dispatch: (AirPodsUiActi
             tagPrefix = tagPrefix,
             modifier = modifier,
             awaiting = awaiting,
+            tight = tight,
         )
     }
 }

@@ -143,6 +143,9 @@ class AirPodsHomeEntryTest {
                 }
             }
         }
+        val next = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getString(dev.lelonio.square.R.string.next_step)
+        repeat(4) { compose.onNodeWithText(next).performClick(); compose.waitForIdle() }
         repeat(2) {
             compose.onNodeWithTag("onboarding-airpods-entry").assertIsDisplayed().performClick()
             compose.onNodeWithTag("offline-setup").assertIsDisplayed()

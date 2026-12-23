@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -109,6 +110,8 @@ internal fun AirPodsNoiseControl(
     modifier: Modifier = Modifier,
     // The selected local request carries a ring and an accessible pending state until settled.
     awaiting: ListeningMode? = null,
+    /** Where every line counts, on a phone on its side: no air around it, and names on two lines at most. */
+    tight: Boolean = false,
 ) {
     val shown = remember(modes) { noiseControlOrder.filter { it in modes } }
     if (shown.isEmpty()) return
@@ -116,7 +119,7 @@ internal fun AirPodsNoiseControl(
     val pill = ink.copy(alpha = 0.08f)
     val thumb = ink.copy(alpha = 0.18f)
     val divider = ink.copy(alpha = 0.12f)
-    BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().padding(vertical = if (tight) 0.dp else 8.dp)) {
         val density = LocalDensity.current
         val count = shown.size
         val slotWidth = maxWidth / count
@@ -127,24 +130,45 @@ internal fun AirPodsNoiseControl(
         // A wide word only changes its own label. Measure using the actual
         // density/font scale, reserving a pixel for weighted-row rounding.
         val slotTextWidth = (slotWidthPx - with(density) { 4.dp.toPx() } - 1f).coerceAtLeast(1f)
-        val lines = remember(labels, slotTextWidth, labelStyle, measurer, density) {
+        // The one name that can be shorter: where the whole of it has no room, it was cut in the middle of a word with
+        // no hyphen, «Cancella / zione del / rumore» (G3-48). TalkBack always says the whole one.
+        val shortNames = shown.map { if (it == ListeningMode.ANC) stringResource(R.string.settings_airpods_anc_short) else null }
+        // Android finds no place to break some of these, and left «Trasparenz / a», «Geräusc / hunterdr / ückung» and
+        // «Désactiv / é»: it is told where.
+        val brokenNames = shown.map { mode ->
+            stringResource(when (mode) {
+                ListeningMode.OFF -> R.string.settings_airpods_off_broken
+                ListeningMode.ANC -> R.string.settings_airpods_anc_broken
+                ListeningMode.TRANSPARENCY -> R.string.settings_airpods_transparency_broken
+                ListeningMode.ADAPTIVE -> R.string.settings_airpods_adaptive_broken
+            })
+        }
+        val lines = remember(labels, shortNames, brokenNames, slotTextWidth, labelStyle, measurer, density, tight) {
             val bounds = Constraints(maxWidth = slotTextWidth.toInt().coerceAtLeast(1))
-            labels.map { label ->
+            /** The label on whole words, at least at the minimum size, or null and the style it came down to. */
+            fun whole(label: String): Pair<String?, TextStyle> {
                 val balanced = noiseControlLabelLines(label, slotTextWidth) {
                     measurer.measure(it, labelStyle).size.width.toFloat()
                 }
-                // Prefer whole words. If two lines no longer fit at the minimum size,
-                // let Android break the original label using the active locale.
                 val width = measurer.measure(balanced, labelStyle).size.width
                 val scale = (slotTextWidth / width.coerceAtLeast(1)).coerceIn(0.8f, 1f)
                 val style = if (scale == 1f) labelStyle else labelStyle.copy(
-                    fontSize = labelStyle.fontSize * scale, letterSpacing = 0.sp)
-                if (measurer.measure(balanced, style).size.width <= slotTextWidth) balanced to style
-                else {
-                    val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
-                    val wrapped = measurer.measure(label, localized, constraints = bounds)
-                    label to if (wrapped.lineCount <= 3) localized else style
-                }
+                    fontSize = labelStyle.fontSize * scale, lineHeight = labelStyle.lineHeight * scale, letterSpacing = 0.sp)
+                return balanced.takeIf { measurer.measure(it, style).size.width <= slotTextWidth } to style
+            }
+            labels.mapIndexed { index, label ->
+                // Prefer whole words. If two lines no longer fit at the minimum size,
+                // let Android break the original label using the active locale.
+                val (balanced, style) = whole(label)
+                if (balanced != null) return@mapIndexed balanced to style
+                val localized = style.copy(lineBreak = LineBreak.Paragraph, hyphens = Hyphens.Auto)
+                val broken = brokenNames[index]
+                val short = shortNames[index]?.let(::whole)
+                // A piece wider than its place is cut anywhere: then the short name, where there is one.
+                val pieces = broken.replace("\u00AD", "- ").split(' ').maxOf { measurer.measure(it, localized).size.width }
+                if ((short?.first == null || pieces <= slotTextWidth) &&
+                    measurer.measure(broken, localized, constraints = bounds).lineCount <= if (tight && short?.first != null) 2 else 3) return@mapIndexed broken to localized
+                short?.first?.let { it to short.second } ?: (label to style)
             }
         }
         val effectiveIndex = shown.indexOf(effective)
@@ -261,7 +285,7 @@ internal fun AirPodsNoiseControl(
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
+            Row(Modifier.fillMaxWidth().padding(top = if (tight) 0.dp else 4.dp).testTag("$tagPrefix-labels").clearAndSetSemantics { }) {
                 lines.forEachIndexed { index, (text, style) ->
                     val mode = shown[index]
                     Text(text, style = style, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,

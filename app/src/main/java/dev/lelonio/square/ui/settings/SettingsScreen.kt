@@ -3,31 +3,14 @@ package dev.lelonio.square.ui.settings
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import dev.antigravity.fluidengine.ui.fluid.FluidAlert
 import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
-import dev.antigravity.fluidengine.ui.fluid.FluidDisclosureGroup
-import dev.antigravity.fluidengine.ui.fluid.FluidRowValue
-import dev.antigravity.fluidengine.ui.fluid.FluidSectionFootnote
-import dev.antigravity.fluidengine.ui.fluid.FluidSectionHeader
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
-import dev.antigravity.fluidengine.ui.fluid.FluidChoiceRow
-import dev.antigravity.fluidengine.ui.theme.FluidListGroup
 import dev.antigravity.fluidengine.ui.theme.FluidListRow
 import dev.antigravity.fluidengine.ui.theme.FluidListDivider
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.annotation.StringRes
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -49,13 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.clip
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.graphicsLayer
-import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import androidx.compose.foundation.lazy.rememberLazyListState
 import dev.antigravity.fluidengine.ui.fluid.FluidCollapsingTitle
 import dev.antigravity.fluidengine.ui.fluid.FluidCollapsingTopBar
@@ -63,15 +40,8 @@ import dev.antigravity.fluidengine.ui.fluid.fluidTitleCollapseOrigin
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleCollapse
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleSnapFling
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.Role
-import dev.antigravity.fluidengine.ui.haptics.FluidHapticEvent
-import dev.antigravity.fluidengine.ui.haptics.LocalFluidHaptics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
@@ -90,17 +60,9 @@ import dev.lelonio.square.ui.theme.withAppWords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.ArrowLeft
-import com.adamglin.phosphoricons.regular.Check
-import com.adamglin.phosphoricons.regular.ArrowUpRight
-import com.adamglin.phosphoricons.regular.CaretDown
-import com.adamglin.phosphoricons.regular.CaretRight
-import com.adamglin.phosphoricons.regular.CaretUp
 import dev.lelonio.square.BuildConfig
 import dev.lelonio.square.R
 import dev.lelonio.square.data.AppThemeMode
@@ -125,11 +87,23 @@ import dev.antigravity.fluidengine.account.ui.PampaAccountAvatar
 import dev.antigravity.fluidengine.account.ui.PampaAccountRow
 import dev.antigravity.fluidengine.account.ui.openPampaAccountAction
 import dev.lelonio.square.ui.components.appAccountLabels
-import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.FluidifyExperiments
 import dev.lelonio.square.ui.theme.TintedEngineGroup
 import dev.lelonio.square.ui.theme.softShadow
 import dev.lelonio.square.ui.navigation.FluidifyPageHost
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
+import dev.antigravity.fluidengine.ui.fluid.fluidScreenPadding
+import com.adamglin.phosphoricons.regular.Headphones
+import com.adamglin.phosphoricons.regular.Info
+import com.adamglin.phosphoricons.regular.MusicNotes
+import com.adamglin.phosphoricons.regular.SlidersHorizontal
+import com.adamglin.phosphoricons.regular.UserCircle
+import com.adamglin.phosphoricons.regular.Watch
+import com.adamglin.phosphoricons.regular.Waveform
+import androidx.compose.foundation.layout.Column
 
 /**
  * Everything that is configuration rather than listening.
@@ -281,7 +255,6 @@ fun SettingsScreen(
         canScroll = { listState.canScrollForward || listState.canScrollBackward },
     )
     val title = stringResource(open?.title ?: R.string.settings)
-    val collapse = rememberFluidTitleCollapse(title, listState)
     // What this page's own body looks like, recorded on its own. Combined with
     // the ground it makes an opaque image with no chrome in it, which is the
     // one thing the bar above is allowed to blur.
@@ -291,12 +264,12 @@ fun SettingsScreen(
         bodyGlass,
     )
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .settingsPageWash()
-            .fluidTitleCollapseOrigin(collapse),
-    ) {
+    // The column stops at the engine's reading width, as on the playlists' and the AirPods' pages: on a tablet a
+    // switch was a hand's breadth from its own name (G3-07). A margin, so the whole window still scrolls.
+    BoxWithConstraints(Modifier.fillMaxSize().settingsPageWash()) {
+    val margin = fluidScreenPadding(maxWidth, SettingsMargin, FluidScreenDefaults.ContentMaxWidth)
+    val collapse = rememberFluidTitleCollapse(title, listState, horizontalPadding = margin)
+    Box(Modifier.fillMaxSize().fluidTitleCollapseOrigin(collapse)) {
     LazyColumn(
         Modifier
             .fillMaxSize()
@@ -306,15 +279,15 @@ fun SettingsScreen(
         state = listState,
         flingBehavior = rememberFluidTitleSnapFling(collapse),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = margin,
+            end = margin,
             top = dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.topBarHeight(),
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
         overscrollEffect = null,
     ) {
         item("top") {
-            // Inside the list's 20 dp, like the groups: it is the margin the collapse computes the
+            // Inside the list's margin, like the groups: it is the margin the collapse computes the
             // title's anchor from (rememberFluidTitleCollapse, FluidScreenDefaults.HorizontalPadding).
             // The bar's copy, which is the one seen while the title morphs, already stood there; this
             // copy is the one seen when it does not (text at 130% and more, Remove animations, a title
@@ -324,14 +297,17 @@ fun SettingsScreen(
 
         if (open == null) item("pages") {
             Section(null) {
-                if (onOpenAirPods != null) {
-                    PageRow(stringResource(R.string.airpods_feature_title), onClick = onOpenAirPods)
-                    FluidListDivider()
-                }
+                // Alessio's order (21/12): the AirPods and Soloist beside what plays, the rest after.
                 // Soloist's page is listed only while Soloist is on (S6).
-                SettingsPage.entries.filter { it != SettingsPage.Soloist || soloistOn }.forEachIndexed { index, page ->
+                val rows = SettingsPage.entries.filter { it != SettingsPage.Soloist || soloistOn }
+                rows.forEachIndexed { index, page ->
                     if (index > 0) FluidListDivider()
-                    PageRow(stringResource(page.title),
+                    if (page == SettingsPage.App && onOpenAirPods != null) {
+                        PageRow(stringResource(R.string.airpods_feature_title), PhosphorIcons.Regular.Headphones,
+                            onClick = onOpenAirPods)
+                        FluidListDivider()
+                    }
+                    PageRow(stringResource(page.title), page.icon,
                         subtitle = if (page == SettingsPage.Soloist) stringResource(R.string.soloist_page_summary) else "") {
                         openPage(page)
                     }
@@ -361,7 +337,8 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.Account) item("account") {
-            Section(stringResource(R.string.account)) {
+            // No title: the page has just said it (G3b-17).
+            Section(null) {
                 FluidListRow(
                     title = ready?.displayName?.ifBlank { stringResource(R.string.backend_spotify) }
                         ?: stringResource(if (signedIn) R.string.backend_spotify else R.string.not_connected),
@@ -401,7 +378,11 @@ fun SettingsScreen(
         if (open == SettingsPage.Account) item("webapi") {
             Section(
                 title = stringResource(R.string.web_api),
-                footnote = if (webApi.connected && webApi.incomplete) stringResource(R.string.web_api_regrant_why) else null,
+                // A new sign-in that did not go through is said here too: the key above is still the one in use.
+                footnote = if (webApi.connected) listOfNotNull(
+                    webApi.error.takeIf { !webApi.connecting },
+                    if (webApi.incomplete) stringResource(R.string.web_api_regrant_why) else null,
+                ).joinToString("\n") else null,
             ) {
                 if (webApi.connected && !webApi.connecting) {
                     InfoRow(stringResource(R.string.key_status), stringResource(R.string.connected))
@@ -415,14 +396,8 @@ fun SettingsScreen(
                     // permission is an invitation to break what works.
                     if (webApi.incomplete) {
                         FluidListDivider()
-                        ActionRow(
-                            stringResource(R.string.web_api_regrant),
-                            destructive = false,
-                            onClick = onConnectWebApi,
-                        )
+                        ActionRow(stringResource(R.string.web_api_regrant), onClick = onConnectWebApi)
                     }
-                    // A new sign-in that did not go through: the key above is still the one in use.
-                    webApi.error?.let { SectionNote(it) }
                     FluidListDivider()
                     AskedActionRow(
                         label = stringResource(R.string.disconnect),
@@ -434,14 +409,14 @@ fun SettingsScreen(
                     // The full explanation, because with no application
                     // connected search does not work at all and the reason is
                     // not something anyone would guess.
-                    WebApiSetup(webApi, onClientIdChange, onConnectWebApi, onCancelWebApi)
+                    WebApiSetup(webApi, onClientIdChange, onConnectWebApi, onCancelWebApi, titled = false)
                 }
             }
         }
 
         if (open == SettingsPage.Account) item("tutorial") {
             Section(stringResource(R.string.guide)) {
-                ActionRow(stringResource(R.string.see_setup_again), destructive = false) {
+                ActionRow(stringResource(R.string.see_setup_again)) {
                     onShowTutorial()
                 }
             }
@@ -477,20 +452,17 @@ fun SettingsScreen(
             CanvasSection()
         }
 
-        // R10 (Square 951f8bf1): off by default; see PlaybackService.onTaskRemoved.
-        if (open == SettingsPage.Playback) item("keep-playing-on-close") {
+        if (open == SettingsPage.Playback) item("behaviour") {
             val keepPlaying by prefs.keepPlayingOnClose.collectAsStateWithLifecycle()
-            Section(title = null) {
+            Section(stringResource(R.string.settings_behaviour)) {
+                // R10 (Square 951f8bf1): off by default; see PlaybackService.onTaskRemoved.
                 FluidToggleRow(
                     title = stringResource(R.string.keep_playing_on_close),
+                    subtitle = stringResource(R.string.settings_keep_playing_note),
                     checked = keepPlaying,
                     onCheckedChange = prefs::setKeepPlayingOnClose,
                 )
-            }
-        }
-
-        if (open == SettingsPage.Playback) item("wf_i13_player_screen_on") {
-            Section(title = null) {
+                FluidListDivider()
                 FluidToggleRow(
                     title = stringResource(R.string.wf_i13_screen_on),
                     subtitle = stringResource(R.string.wf_i13_screen_on_note),
@@ -504,9 +476,10 @@ fun SettingsScreen(
         // choice that changes every screen at once, and the glass numbers below
         // it are read against whichever side it has chosen.
         if (open == SettingsPage.App && sharedGlass != null) {
-            themeSection(themeMode, prefs::setThemeMode, themeTitle, themeWords)
+            item("theme-title") { SettingsTitle(themeTitle, Modifier.padding(top = SettingsGroupGap / 2)) }
+            engineSection { themeSection(themeMode, prefs::setThemeMode, themeWords) }
             item("shared-glass") {
-                SharedGlassRow(sharedGlass, Modifier.padding(top = 16.dp))
+                SharedGlassRow(sharedGlass, Modifier.padding(vertical = SettingsGroupGap / 2))
             }
         }
 
@@ -514,7 +487,6 @@ fun SettingsScreen(
         // under playback: nothing here touches a note of audio.
         if (open == SettingsPage.App) item("glass") {
             GlassSection()
-
         }
 
         // Soloist is the only experiment in this section. Keep it registered on every build
@@ -566,7 +538,7 @@ fun SettingsScreen(
         }
 
         if (open == SettingsPage.App) item("language") {
-            Section(stringResource(R.string.language)) {
+            Section(stringResource(R.string.language), choices = true) {
                 AppLanguages.forEachIndexed { index, (tag, name) ->
                     if (index > 0) FluidListDivider()
                     ChoiceRow(
@@ -583,10 +555,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.spotify_links),
                     footnote = stringResource(R.string.spotify_links_note),
                 ) {
-                    ActionRow(
-                        stringResource(R.string.open_by_default),
-                        destructive = false,
-                    ) {
+                    ActionRow(stringResource(R.string.open_by_default), leaves = true) {
                         // Android's own screen, because this is Android's own
                         // decision: an app cannot claim a domain it does not
                         // own, and the listener granting it here is the whole
@@ -609,8 +578,40 @@ fun SettingsScreen(
             WatchSection()
         }
 
-        if (open == SettingsPage.About) item("permissions") {
-            SpotifyPermissionsSection()
+        // About: the version and its updates first, then what to do when something is wrong, who made it, under what
+        // licences, and the permissions last (S-3, decided on 22/12).
+        //
+        // The engine's update section: what is installed, whether there is something newer, the
+        // channel to follow (the same setting as on the Watch page) and the way to install it.
+        if (open == SettingsPage.About) {
+            item("updates-title") { SettingsTitle(updateStrings.sectionTitle, Modifier.padding(top = SettingsGroupGap / 2)) }
+            engineSection(footnote = updateChannelNote) {
+                fluidUpdateSection(
+                    glass = true,
+                    state = update.state.withAppWords(context.resources),
+                    onCheck = update::check,
+                    onInstall = update::install,
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    lastCheckedAtMillis = update.lastCheckedAtMillis,
+                    channel = updateChannel,
+                    onChannelChange = chooseUpdateChannel,
+                    onSkip = { update.state.release?.version?.let { prefs.setSkippedUpdate(it) } },
+                    // The note under the two channels says what each of them is, once.
+                    strings = updateStrings.copy(channelStableDetail = "", channelBetaDetail = ""),
+                )
+            }
+        }
+
+        if (open == SettingsPage.About) item("feedback") {
+            Section(null) {
+                dev.antigravity.fluidengine.feedback.FluidFeedbackRow(labels = problemReportLabels())
+            }
+        }
+
+        if (open == SettingsPage.About && onOpenDiagnostics != null) item("diagnostics") {
+            Box(Modifier.padding(vertical = SettingsGroupGap / 2)) {
+                SettingsDiagnosticsGroup(app.diagnostics, onOpenDiagnostics)
+            }
         }
 
         if (open == SettingsPage.About) item("author") {
@@ -632,12 +633,6 @@ fun SettingsScreen(
             }
         }
 
-        if (open == SettingsPage.About) item("about") {
-            Section(stringResource(R.string.about)) {
-                InfoRow(stringResource(R.string.version), BuildConfig.VERSION_NAME)
-            }
-        }
-
         if (open == SettingsPage.About) item("licences") {
             Licences()
         }
@@ -646,45 +641,22 @@ fun SettingsScreen(
             SoloistLicencesSection()
         }
 
-        if (open == SettingsPage.About) item("feedback") {
-            Section(null) {
-                dev.antigravity.fluidengine.feedback.FluidFeedbackRow(labels = problemReportLabels())
+        // The engine's own third-party credits. The Apache-2.0 notice for the
+        // glass has to travel with the APK, not sit in a Markdown in the repo.
+        if (open == SettingsPage.About) item("engine-licences") {
+            SectionFrame(engineLicencesTitle, Modifier.padding(vertical = SettingsGroupGap / 2), engineLicencesFootnote) {
+                dev.antigravity.fluidengine.ui.fluid.FluidLicenseGroup(
+                    licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
+                        dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLicenses +
+                        // ZXing (Apache-2.0), with engine-qr for the Jam's QR (S7).
+                        dev.antigravity.fluidengine.qr.FluidQrLicenses,
+                    glass = true,
+                )
             }
         }
 
-        if (open == SettingsPage.About && onOpenDiagnostics != null) item("diagnostics") {
-            SettingsDiagnosticsGroup(app.diagnostics, onOpenDiagnostics)
-        }
-
-        // The engine's update section: what is installed, whether there is something newer, the
-        // channel to follow (the same setting as on the Watch page) and the way to install it.
-        if (open == SettingsPage.About) {
-            fluidUpdateSection(
-                glass = true,
-                state = update.state.withAppWords(context.resources),
-                onCheck = update::check,
-                onInstall = update::install,
-                lastCheckedAtMillis = update.lastCheckedAtMillis,
-                channel = updateChannel,
-                onChannelChange = chooseUpdateChannel,
-                onSkip = { update.state.release?.version?.let { prefs.setSkippedUpdate(it) } },
-                strings = updateStrings,
-                footnote = updateChannelNote,
-            )
-        }
-
-        // The engine's own third-party credits. The Apache-2.0 notice for the
-        // glass has to travel with the APK, not sit in a Markdown in the repo.
-        if (open == SettingsPage.About) {
-            fluidLicensesSection(
-                glass = true,
-                title = engineLicencesTitle,
-                footnote = engineLicencesFootnote,
-                licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
-                    dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLicenses +
-                    // ZXing (Apache-2.0), with engine-qr for the Jam's QR (S7).
-                    dev.antigravity.fluidengine.qr.FluidQrLicenses,
-            )
+        if (open == SettingsPage.About) item("permissions") {
+            SpotifyPermissionsSection()
         }
 
         if ((signedIn || ready != null) && open == SettingsPage.Account) {
@@ -719,9 +691,33 @@ fun SettingsScreen(
         )
     }
     }
+    }
     // The Soloist guide, over every page of the settings (S6).
     dev.lelonio.square.ui.soloist.SoloistGuideHost()
     }
+    }
+}
+
+/**
+ * An engine section that is several items of the list, with this page's own title over it and this page's
+ * distances. The engine counts on 14 dp between the items of a list and this one has none: its two groups about
+ * updates touched each other (G3-06), under a title in the engine's small capitals.
+ */
+private fun LazyListScope.engineSection(footnote: String? = null, section: LazyListScope.() -> Unit) {
+    EngineSection(this).section()
+    item {
+        Column(Modifier.padding(bottom = SettingsGroupGap / 2)) { if (footnote != null) SettingsNote(footnote) }
+    }
+}
+
+private class EngineSection(private val list: LazyListScope) : LazyListScope by list {
+    private var first = true
+
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
+        if (key?.toString().orEmpty().endsWith("-header")) return
+        val above = if (first) 0.dp else SettingsGroupGap
+        first = false
+        list.item(key, contentType) { Box(Modifier.padding(top = above)) { content() } }
     }
 }
 
@@ -731,14 +727,12 @@ internal fun SettingsExperiments(lab: FluidLab, onOpenSoloist: () -> Unit) {
     val state by lab.state.collectAsStateWithLifecycle()
     if (lab.experiments.none { state.status(it.key) != FluidExperimentStatus.Hidden }) return
     val words = fluidLabLabels(FluidifyExperiments.LabWords)
-    Column {
-        FluidSectionHeader(words.sectionTitle.uppercase(LocalConfiguration.current.locales[0]))
+    SectionFrame(words.sectionTitle, Modifier.padding(vertical = SettingsGroupGap / 2), words.sectionFootnote) {
         TintedEngineGroup {
             FluidExperimentsGroup(lab, labels = words, onOpenSettings = { experiment ->
                 if (experiment.key == FluidifyExperiments.SOLOIST_KEY) onOpenSoloist()
             })
         }
-        if (words.sectionFootnote.isNotBlank()) FluidSectionFootnote(words.sectionFootnote)
     }
 }
 
@@ -772,34 +766,33 @@ internal fun StoreAccountRow(availability: GlassStoreAvailability, account: Acco
 private const val RootPageKey = "root"
 
 /**
- * The pages the settings are divided into.
+ * The pages the settings are divided into, in the order Alessio chose for them (21/12): who you are, what
+ * plays, then the app and what is around it. The AirPods' pages are a place of their own, listed after Soloist.
  *
- * Four, and no deeper: a page that holds one row is a row that was hidden, and
- * a tree that goes further than this is somewhere to lose things in.
- *
- * The order is how often they are wanted. The account is what a first launch
- * comes here for, playback is what a settled install comes back for, and the
- * rest is read once.
+ * No deeper than this: a page that holds one row is a row that was hidden, and a tree that goes further
+ * is somewhere to lose things in.
  */
 internal enum class SettingsPage(
     @StringRes val title: Int,
+    val icon: ImageVector,
 ) {
-    Account(R.string.account),
-    Playback(R.string.page_playback),
-    App(R.string.page_app),
-    Watch(R.string.page_watch),
-    About(R.string.about),
+    Account(R.string.account, PhosphorIcons.Regular.UserCircle),
+    Playback(R.string.page_playback, PhosphorIcons.Regular.MusicNotes),
 
     /** Soloist (S6): listed only while Soloist is on; also reached from the Lab's section. */
-    Soloist(R.string.soloist_page_title),
+    Soloist(R.string.soloist_page_title, PhosphorIcons.Regular.Waveform),
+    App(R.string.page_app, PhosphorIcons.Regular.SlidersHorizontal),
+    Watch(R.string.page_watch, PhosphorIcons.Regular.Watch),
+    About(R.string.about, PhosphorIcons.Regular.Info),
 }
 
-/** A row that opens a page: the engine's own row, with its chevron. */
+/** A row that opens a page: the engine's own row, with its chevron and the page's mark on a quiet tile (M-2). */
 @Composable
-private fun PageRow(title: String, subtitle: String = "", onClick: () -> Unit) {
+private fun PageRow(title: String, icon: ImageVector, subtitle: String = "", onClick: () -> Unit) {
     FluidListRow(
         title = title,
         subtitle = subtitle,
+        leading = { Icon(icon, contentDescription = null) },
         onClick = onClick,
     )
 }
@@ -841,7 +834,6 @@ private fun CanvasSection() {
 private fun LazyListScope.themeSection(
     mode: AppThemeMode,
     setMode: (AppThemeMode) -> Unit,
-    title: String,
     words: dev.antigravity.fluidengine.ui.fluid.FluidAppearanceStrings,
 ) = fluidAppearanceSection(
     glass = true,
@@ -863,7 +855,7 @@ private fun LazyListScope.themeSection(
             },
         )
     },
-    title = title,
+    title = null,
     strings = words,
     pureBlack = mode == AppThemeMode.Dark || mode == AppThemeMode.Amoled,
     accent = false,
@@ -905,7 +897,7 @@ private fun SleepTimerSection() {
         )
         else -> stringResource(R.string.sleep_timer_note)
     }
-    Section(title = stringResource(R.string.sleep_timer), footnote = sleepFootnote) {
+    Section(title = stringResource(R.string.sleep_timer), footnote = sleepFootnote, choices = true) {
         ChoiceRow(
             label = stringResource(R.string.off),
             selected = endsAt == null && !atTrackEnd,
@@ -952,7 +944,7 @@ private fun WidgetSection() {
     Section(
         title = stringResource(R.string.widget_label),
     ) {
-        ActionRow(stringResource(R.string.widget_add_row), destructive = false) {
+        ActionRow(stringResource(R.string.widget_add_row)) {
             runCatching {
                 manager.requestPinAppWidget(
                     ComponentName(
@@ -973,20 +965,17 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
     if (!SoloistPlayerEffects.available(soloistFront)) {
         // In the crossfade's place and under its heading: bare, the note read as the caption
         // of the Downloads section above it (review of 15/12).
-        Column(Modifier.padding(vertical = 10.dp)) {
-            FluidSectionHeader(
-                title = stringResource(R.string.crossfade).uppercase(LocalConfiguration.current.locales[0]),
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-            FluidSectionFootnote(stringResource(R.string.soloist_effects_off))
-        }
+        SectionFrame(stringResource(R.string.crossfade), Modifier.padding(vertical = SettingsGroupGap / 2),
+            stringResource(R.string.soloist_effects_off)) {}
         return
     }
     val chosen by store.seconds.collectAsStateWithLifecycle()
 
     Section(
         title = stringResource(R.string.crossfade),
-        footnote = stringResource(R.string.crossfade_note),
+        footnote = stringResource(R.string.crossfade_note) +
+            if (soloistOn) "\n\n" + stringResource(R.string.soloist_crossfade_note) else "",
+        choices = true,
     ) {
         CrossfadeSteps.forEachIndexed { index, seconds ->
             if (index > 0) FluidListDivider()
@@ -1000,7 +989,6 @@ internal fun CrossfadeSection(store: CrossfadeStore, soloistOn: Boolean) {
             ) { store.set(seconds) }
         }
     }
-    if (soloistOn) FluidSectionFootnote(stringResource(R.string.soloist_crossfade_note))
 }
 
 @Composable
@@ -1011,6 +999,7 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boole
         // Two sections in a row were called «Audio quality» while Soloist is on, whose own is just above (F-19).
         title = stringResource(if (soloistOn) R.string.quality_built_in else R.string.quality),
         footnote = stringResource(R.string.quality_from_next_song),
+        choices = true,
     ) {
         Quality.entries.forEachIndexed { index, quality ->
             if (index > 0) FluidListDivider()
@@ -1095,21 +1084,6 @@ private fun DownloadsSection() {
         InfoRow(stringResource(R.string.downloaded_tracks), files.size.toString())
 
         FluidListDivider()
-        Text(
-            stringResource(R.string.download_quality),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp),
-        )
-        dev.lelonio.square.data.DownloadQuality.entries.forEach { entry ->
-            ChoiceRow(
-                label = stringResource(entry.label),
-                selected = entry == quality,
-            ) { settings.setQuality(entry) }
-        }
-        SectionNote(stringResource(R.string.download_quality_next))
-
-        FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.download_wifi_only),
             subtitle = stringResource(R.string.download_wifi_only_note),
@@ -1128,6 +1102,7 @@ private fun DownloadsSection() {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.offline_mode),
+            subtitle = stringResource(R.string.settings_offline_note),
             checked = offline,
             onCheckedChange = settings::setOfflineMode,
         )
@@ -1137,11 +1112,11 @@ private fun DownloadsSection() {
         val givenUp = store.givenUp().size
         if (givenUp > 0) {
             FluidListDivider()
-            InfoRow(
-                stringResource(R.string.downloads),
-                pluralStringResource(R.plurals.download_failed_count, givenUp, givenUp),
-            )
-            ActionRow(stringResource(R.string.download_retry_failed), destructive = false) {
+            // One row: what the retry is about is its second line (G3-27).
+            ActionRow(
+                stringResource(R.string.download_retry_failed),
+                subtitle = pluralStringResource(R.plurals.download_failed_count, givenUp, givenUp),
+            ) {
                 val access = store.captureAccess()
                 if (access != null) scope.launch {
                     store.retryFailed(access)
@@ -1156,6 +1131,18 @@ private fun DownloadsSection() {
                 clearAccount = store.captureAccess()
                 confirmingClear = clearAccount != null
             }
+        }
+    }
+
+    // A group of its own with its own note, like every other choice, and the same on the Watch page (G3-26).
+    Section(
+        title = stringResource(R.string.download_quality),
+        footnote = stringResource(R.string.download_quality_next),
+        choices = true,
+    ) {
+        dev.lelonio.square.data.DownloadQuality.entries.forEachIndexed { index, entry ->
+            if (index > 0) FluidListDivider()
+            ChoiceRow(label = stringResource(entry.label), selected = entry == quality) { settings.setQuality(entry) }
         }
     }
 
@@ -1206,48 +1193,14 @@ private fun DownloadsSection() {
  */
 @Composable
 private fun Licences() {
-    FluidDisclosureGroup(
+    ExpandingGroup(
         title = stringResource(R.string.licences),
         summary = LICENCES.size.toString(),
-        labels = dev.lelonio.square.ui.components.appDisclosureLabels(),
-        modifier = Modifier.padding(vertical = 6.dp),
+        modifier = Modifier.padding(vertical = SettingsGroupGap / 2),
     ) {
-        LICENCES.forEachIndexed { index, (what, licence) ->
-            if (index > 0) FluidListDivider()
+        LICENCES.forEach { (what, licence) ->
+            FluidListDivider()
             InfoRow(what, licence)
-        }
-    }
-}
-
-/**
- * A titled group of rows: the engine's section header over the engine's group, with an optional
- * [FluidSectionFootnote] underneath.
- *
- * One content pane per group over the artwork wash, as on the AirPods and listening stats pages.
- * Headers and notes stay on the page. Without a canvas the engine keeps its solid group fill.
- */
-@Composable
-internal fun Section(
-    title: String?,
-    footnote: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(Modifier.padding(vertical = 10.dp)) {
-        if (title != null) {
-            FluidSectionHeader(
-                // The reader's locale, not Locale.ROOT's: in Turkish a lowercase "i" capitalises
-                // to a dotted "I", and the header's own uppercase() spells every heading wrongly.
-                // Capitalised here, the header's second pass has nothing left to change.
-                title = title.uppercase(LocalConfiguration.current.locales[0]),
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        }
-        FluidListGroup(glass = true, content = content)
-        if (!footnote.isNullOrBlank()) {
-            FluidSectionFootnote(
-                text = footnote,
-                modifier = Modifier.padding(top = 6.dp),
-            )
         }
     }
 }
@@ -1277,90 +1230,10 @@ private fun CreditRow(name: String, url: String, avatarUrl: String) {
             )
         },
         leadingTile = false,
-        badge = {
-            Icon(
-                PhosphorIcons.Regular.ArrowUpRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-        },
+        badge = { LeavesArrow() },
         disclosure = false,
         onClick = { uriHandler.openUri(url) },
     )
-}
-
-/**
- * A label and its value on the engine's row. Short values stay in [FluidRowValue] on the trailing
- * edge; long values or large font scales move into the subtitle so neither side clips or wraps badly.
- */
-@Composable
-internal fun InfoRow(label: String, value: String) {
-    val stack = LocalDensity.current.fontScale >= 1.3f || value.length > 24
-    FluidListRow(
-        title = label,
-        subtitle = if (stack) value else "",
-        badge = if (stack) null else ({ FluidRowValue(value) }),
-        disclosure = false,
-    )
-}
-
-/** A row that does something. Destructive ones read in the error colour. */
-@Composable
-internal fun ActionRow(label: String, destructive: Boolean, onClick: () -> Unit) {
-    val error = MaterialTheme.colorScheme.error
-    FluidListRow(
-        title = if (destructive) {
-            AnnotatedString(label, SpanStyle(color = error))
-        } else {
-            AnnotatedString(label)
-        },
-        subtitle = "",
-        onClick = onClick,
-        disclosure = false,
-    )
-}
-
-/** One line about the choices just above it, inside their own group: what they do not say of themselves. */
-@Composable
-internal fun SectionNote(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 12.dp),
-    )
-}
-
-/** A row in red that asks first, and says [what] is lost and what stays: for what cannot be put back (F-14). */
-@Composable
-internal fun AskedActionRow(label: String, question: String, what: String, onConfirm: () -> Unit) {
-    var asking by remember { mutableStateOf(false) }
-    val cancel = stringResource(R.string.cancel)
-    ActionRow(label, destructive = true) { asking = true }
-    FluidAlert(
-        item = if (asking) Unit else null,
-        onDismissRequest = { asking = false },
-        title = { question },
-        message = { what },
-        actions = {
-            listOf(
-                FluidAlertAction(cancel, { asking = false }),
-                FluidAlertAction(
-                    label,
-                    // Once: the alert is still there on its way out.
-                    { if (asking) { asking = false; onConfirm() } },
-                    FluidAlertAction.Emphasis.Destructive,
-                ),
-            )
-        },
-    )
-}
-
-/** One of a list where one is picked: the engine's choice row, a tick on the one that is. */
-@Composable
-internal fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    FluidChoiceRow(title = label, selected = selected, onSelect = onClick)
 }
 
 /**
@@ -1439,10 +1312,10 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
     val empty = stringResource(R.string.history_import_empty)
     val failed = stringResource(R.string.history_import_error)
     val partial = stringResource(R.string.history_import_partial)
-    Section(stringResource(R.string.history_title)) {
+    // About the whole group, imports included, so under it: beside the switch it was a column of single words at 200%.
+    Section(stringResource(R.string.history_title), footnote = stringResource(R.string.history_retention)) {
         FluidToggleRow(
             title = stringResource(R.string.history_record),
-            subtitle = stringResource(R.string.history_retention),
             checked = session.recording && access != null,
             onCheckedChange = { if (access != null) history.setRecording(it) },
         )
@@ -1452,7 +1325,7 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
         } else {
             InfoRow(stringResource(R.string.history_account), access.account.id)
             FluidListDivider()
-            ActionRow(stringResource(if (importing) R.string.history_importing else R.string.history_import), false) {
+            ActionRow(stringResource(if (importing) R.string.history_importing else R.string.history_import)) {
                 if (!importing) scope.launch {
                     importing = true
                     try {
@@ -1468,7 +1341,10 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
                     finally { importing = false }
                 }
             }
-            status?.let { InfoRow(stringResource(R.string.history_import_result), it) }
+            status?.let {
+                FluidListDivider()
+                InfoRow(stringResource(R.string.history_import_result), it)
+            }
             FluidListDivider()
             ActionRow(stringResource(R.string.history_delete), true) { confirming = access }
         }

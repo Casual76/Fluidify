@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.drop
 
 /**
  * What the guide does and remembers, for the whole process: a download or a
@@ -45,6 +47,8 @@ object SoloistSetup {
     data class Progress(
         val downloading: Boolean = false,
         val downloadFailed: Boolean = false,
+        /** How much of it has arrived, 0 to 1; null until that is known (G3-24). */
+        val downloaded: Float? = null,
         /** When the guide last asked for a pairing (0: never in this process). */
         val pairingAskedAt: Long = 0,
         val pairingTimedOut: Boolean = false,
@@ -135,15 +139,20 @@ object SoloistSetup {
         val app = context.applicationContext
         val soloist = Soloist.get(app)
         if (_progress.value.downloading) return
-        _progress.update { it.copy(downloading = true, downloadFailed = false) }
+        _progress.update { it.copy(downloading = true, downloadFailed = false, downloaded = null) }
         scope.launch {
+            // From the next value on: the one there is belongs to the download before.
+            val follow = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                soloist.downloaded.drop(1).collect { share -> _progress.update { it.copy(downloaded = share) } }
+            }
             runCatching {
                 soloist.updater.accept()
                 soloist.updater.run(SoloistSwitch.current.wanted, SoloistRuntime.isSupported(app))
             }
+            follow.cancelAndJoin()
             val ok = soloist.store.read().current != null && soloist.store.verifiedBinary() != null
             if (ok) soloist.engine.retry()
-            _progress.update { it.copy(downloading = false, downloadFailed = !ok) }
+            _progress.update { it.copy(downloading = false, downloadFailed = !ok, downloaded = null) }
         }
     }
 

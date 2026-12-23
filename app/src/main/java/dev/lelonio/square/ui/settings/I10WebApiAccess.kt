@@ -49,7 +49,7 @@ internal fun I10WebApiAccess(
         ) {
             if (state.connected) Text(stringResource(R.string.connected), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else if (!signIn) WebApiSetup(state, onClientIdChange, onConnect, onCancel)
+            else if (!signIn) WebApiSetup(state, onClientIdChange, onConnect, onCancel, titled = false)
         }
     }
 }

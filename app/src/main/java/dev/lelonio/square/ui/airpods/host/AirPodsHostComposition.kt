@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone
 
 // Each source supplies an initial value. A refresh samples the whole host under
 // its mutex, so one pending read covers every change during the previous read.
@@ -183,11 +184,11 @@ internal fun rememberAirPodsHostBinding(
     // The app's own notices, not the system's toast (COMPONENTI.md, the seven toasts): the same card
     // every other message of the app uses, the sentence said once (no title: revisione, grave 3), and the
     // same message again in place of the one before. Outside the app's tree (no host) the toast is still there.
-    fun notify(text: String) {
+    fun notify(text: String, tone: FluidNotificationTone = FluidNotificationTone.Warning) {
         if (notices == null) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         else scope.launch {
             notices.show(dev.lelonio.square.ui.AppNotices.notification(text,
-                dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, group = "airpods-host:$text"))
+                tone, group = "airpods-host:$text"))
         }
     }
     fun platform(action: SetupAction, pair: dev.lelonio.square.airpods.runtime.storage.PairAddress?) {
@@ -222,7 +223,8 @@ internal fun rememberAirPodsHostBinding(
                     settings.launch(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, owner.sanitizedDiagnostics() + "\n" + owner.diagnostics.export()), null))
                 }
-                SetupAction.TILE_INSTRUCTIONS -> notify(tileText)
+                // How it is done, not something that went wrong (G3-35).
+                SetupAction.TILE_INSTRUCTIONS -> notify(tileText, FluidNotificationTone.Info)
                 else -> error("UNAVAILABLE_ACTION")
             }
         }.onFailure { notify(failureText); result() }
@@ -230,7 +232,7 @@ internal fun rememberAirPodsHostBinding(
     // The commands are made once per host, so they reach this composition's launchers and words
     // through a reference that each composition brings up to date.
     val currentPlatform = rememberUpdatedState<(SetupAction, dev.lelonio.square.airpods.runtime.storage.PairAddress?) -> Unit>(::platform)
-    val currentNotify = rememberUpdatedState<(String) -> Unit>(::notify)
+    val currentNotify = rememberUpdatedState<(String) -> Unit> { notify(it) }
     val currentFailure = rememberUpdatedState(failureText)
     val currentUnsupported = rememberUpdatedState(stringResource(R.string.airpods_model_unsupported))
     LaunchedEffect(host) { host.notices.collect { currentNotify.value(it) } }

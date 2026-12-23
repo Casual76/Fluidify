@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi di Impostazioni, guida, AirPods e Soloist (settimo lotto, 23/12/2026). -->
+<resources>
+    <string name="settings_behaviour">Davranış</string>
+    <string name="settings_keep_playing_note">Uygulamayı son kullanılanlardan kaldırınca müzik sürer.</string>
+    <string name="settings_offline_note">Yalnızca indirilen şarkılar çalar. Yeni indirmeler bekler.</string>
+    <string name="settings_watch_music">Saatteki müzik</string>
+    <string name="settings_watch_install">Yükleme</string>
+    <string name="settings_copied">Kopyalandı</string>
+    <string name="settings_soloist_no_wifi">Bu cihaz Wi-Fi’ye bağlı değil. Spotify Soloist’i bulamaz.</string>
+    <string name="settings_soloist_open_wifi">Wi-Fi’ye bağlan</string>
+    <string name="settings_airpods_delete_question">Tanılama verileri silinsin mi?</string>
+    <string name="settings_airpods_delete_what">Şimdiye kadar toplananlar silinir. AirPods ve ayarları olduğu gibi kalır.</string>
+    <string name="settings_airpods_anc_short">Gürültüyü azalt</string>
+    <string name="settings_airpods_transparency_broken">Şef\u00ADfaf\u00ADlık</string>
+    <string name="settings_airpods_anc_broken">Gürültü engel\u00ADleme</string>
+    <string name="settings_airpods_off_broken">Ka\u00ADpalı</string>
+    <string name="settings_airpods_adaptive_broken">Uyar\u00ADla\u00ADnabi\u00ADlir</string>
+</resources>

@@ -527,7 +527,8 @@ fun SquareApp(
     val onboarded by onboardedState
 
     // Asked for again from the settings, after it has already been finished.
-    val showTutorialState = remember { mutableStateOf(false) }
+    // Kept across a change of language or theme, which makes the activity again: the guide vanished (G3-08).
+    val showTutorialState = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showTutorial by showTutorialState
 
     // What is open above everything the app puts over its screens: the track and playlist menus,

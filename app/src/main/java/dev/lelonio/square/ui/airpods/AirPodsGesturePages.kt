@@ -39,6 +39,8 @@ import dev.lelonio.square.R
 import dev.lelonio.square.airpods.*
 import dev.lelonio.square.airpods.protocol.*
 import kotlinx.coroutines.flow.collect
+import dev.lelonio.square.ui.settings.SectionFrame
+import dev.lelonio.square.ui.settings.SettingsNote
 
 /** One long-press side on the main page: what is saved for it, and the page where it is chosen. */
 @Composable internal fun LongPressRow(s: AirPodsUiState, side: GestureSide, page: AirPodsSettingsPage,
@@ -75,7 +77,7 @@ import kotlinx.coroutines.flow.collect
             dispatch(AirPodsUiAction.Setup(SetupAction.INFORMATION))
         }
     }
-    Pane {
+    Pane(choices = true) {
         options.forEachIndexed { index, action ->
             if (index > 0) FluidListDivider()
             FluidChoiceRow(stringResource(gestureLabels.getValue(action)), selected = saved == action,
@@ -98,19 +100,20 @@ import kotlinx.coroutines.flow.collect
     }
     val mic = AirPodsProperties.spec(CommandProperty.MIC_MODE)!!
     if (state.applies(mic)) {
-        GroupLabel(featureTitles.getValue(mic.catalogId))
-        AvailabilityReason(state, "property.${mic.property}")
-        Pane {
+        SectionFrame(null) {
+            Pane(title = featureTitles.getValue(mic.catalogId), choices = true) {
             listOf(0 to R.string.airpods_ui_automatic, 1 to R.string.airpods_c3_always_right,
                 2 to R.string.airpods_c3_always_left).forEachIndexed { index, (value, label) ->
                 if (index > 0) FluidListDivider()
                 GesturePropertyChoice(state, mic.property, value, label, dispatch)
             }
+            }
+            AvailabilityReason(state, "property.${mic.property}", Modifier.padding(top = 8.dp))
         }
     }
     Pane {
         PaneBlock {
-            Text(stringResource(R.string.wf_i03_call_gestures), style = MaterialTheme.typography.bodyMedium)
+            PaneTitle(R.string.wf_i03_call_gestures)
             StatusLine(stringResource(state.callAccess.summary()),
                 if (state.callAccess.granted) StatusKind.Confirmed else StatusKind.Problem,
                 modifier = Modifier.testTag("airpods-call-access-state"))
@@ -123,20 +126,21 @@ import kotlinx.coroutines.flow.collect
 }
 
 @Composable internal fun ColumnScope.HeadGesturesPage(state: AirPodsUiState, dispatch: (AirPodsUiAction) -> Unit) {
-    Text(stringResource(R.string.airpods_head_gestures_call_hint),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = PaneInset, end = PaneInset, bottom = 6.dp).testTag("airpods-head-gestures-call-hint"))
-    Pane {
-        LocalToggleRows(state, dispatch, gestureToggles)
-        FluidListDivider()
-        GesturePicker(state, GestureSide.NOD, dispatch)
-        FluidListDivider()
-        GesturePicker(state, GestureSide.SHAKE, dispatch)
+    SectionFrame(null) {
+        Pane {
+            LocalToggleRows(state, dispatch, gestureToggles)
+            FluidListDivider()
+            GesturePicker(state, GestureSide.NOD, dispatch)
+            FluidListDivider()
+            GesturePicker(state, GestureSide.SHAKE, dispatch)
+        }
+        // Both about the group, so both under it: the first stood over it (G3-35).
+        SettingsNote(stringResource(R.string.airpods_head_gestures_call_hint),
+            Modifier.testTag("airpods-head-gestures-call-hint"))
+        if (listOf(GestureSide.NOD, GestureSide.SHAKE).any { state.gestureAssignments[it] == GestureAction.PLAY_PAUSE })
+            SettingsNote(stringResource(R.string.airpods_head_play_pause_note),
+                Modifier.testTag("airpods-head-play-pause-note"))
     }
-    if (listOf(GestureSide.NOD, GestureSide.SHAKE).any { state.gestureAssignments[it] == GestureAction.PLAY_PAUSE })
-        Text(stringResource(R.string.airpods_head_play_pause_note),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = PaneInset, end = PaneInset, top = 6.dp).testTag("airpods-head-play-pause-note"))
 }
 
 /** Mounted only by DiagnosticsPage. No changes to the source or detector stream. */
