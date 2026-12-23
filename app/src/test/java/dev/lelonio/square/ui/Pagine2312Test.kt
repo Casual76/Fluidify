@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -31,9 +32,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -353,6 +357,19 @@ class Pagine2312Test {
         assertTrue("the first section too", section(word(R.string.tracks)).bounds().top < 360f)
     }
 
+    /** On a phone on its side the songs are a strip under the player, and a finger on the rest of the page did nothing. */
+    @Config(qualifiers = "it-rIT-w780dp-h360dp-land-mdpi")
+    @Test fun thePageGoesUnderAFingerOnItsHeaderToo() {
+        show { Record(list.copy(tracks = List(30) { songs[0].copy(uri = "spotify:track:$it", name = "Canzone $it") })) }
+        val before = text("Canzone 0").bounds().top
+        compose.onRoot().performTouchInput { swipe(Offset(60f, 190f), Offset(60f, 40f), 300) }
+        compose.waitForIdle()
+        assertTrue("the header is as it was", text("Canzone 1").bounds().top < before)
+        // Closed, what is left of it is the bar's; it opens again from the songs, as it always has.
+        repeat(3) { compose.onRoot().performTouchInput { swipe(Offset(60f, 100f), Offset(60f, 340f), 300) }; compose.waitForIdle() }
+        assertEquals("and it opens again", before, text("Canzone 0").bounds().top, 1f)
+    }
+
     /** G1-37: on two lines, with long words or large letters, the second was at the left under a title in the middle. */
     @Test fun whatARecordIsStandsInTheMiddleUnderItsName() {
         show { Record(list) }
@@ -439,7 +456,8 @@ class Pagine2312Test {
     @Test fun theSheetShowsThePlaylistsOnAPhoneOnItsSide() {
         val lists = List(6) { CatalogPlaylist("spotify:playlist:$it", "Lista $it", editable = true) }
         show { AddToPlaylistSheet(MainViewModel.AddToPlaylistState(open = true, trackUri = "spotify:track:a", trackTitle = "Canzone", playlists = lists), {}, {}) }
-        assertTrue("no playlist in sight", compose.onAllNodes(hasText("Lista ", substring = true)).fetchSemanticsNodes().size >= 2)
+        val seen = compose.onAllNodes(hasText("Lista ", substring = true)).fetchSemanticsNodes().count { it.boundsInRoot.height >= 44f }
+        assertTrue("$seen playlists in sight", seen >= 2)
     }
 
     /** G1-02: a song from a link, on a phone on its side: the cover and two buttons, and which song it was a scroll away. */

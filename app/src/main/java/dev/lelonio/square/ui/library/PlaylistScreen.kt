@@ -145,6 +145,7 @@ import com.adamglin.phosphoricons.regular.Queue
 import com.adamglin.phosphoricons.regular.Shuffle
 import com.adamglin.phosphoricons.regular.X
 import dev.lelonio.square.ui.components.lowWindow
+import androidx.compose.foundation.gestures.scrollable
 
 /** How the track list is ordered. */
 enum class TrackSort(@StringRes val label: Int) {
@@ -646,6 +647,10 @@ fun PlaylistScreen(
             collapse = collapseFraction,
             heroHeight = heroHeight,
             words = heroWords,
+            // The page goes under a finger put down here too. It moved only from its songs, which on a phone on its
+            // side are a strip under the player: the header closes first, as it does from there, and then they go.
+            modifier = Modifier.nestedScroll(headerScroll)
+                .scrollable(listState, androidx.compose.foundation.gestures.Orientation.Vertical, reverseDirection = true),
             collapsedHeight = collapsedHeight,
             topPadding = topPadding,
             barActive = !chromeExpanded,
@@ -1222,6 +1227,7 @@ private fun DetailHeader(
     barHasDownload: Boolean,
     watchKept: Boolean? = null,
     onToggleWatch: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val low = lowWindow
@@ -1235,7 +1241,7 @@ private fun DetailHeader(
     // a light phone one of them was drawing a white line and the other a black one.
     dev.lelonio.square.ui.theme.SelfPaintedPage(ground = heroGround) {
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heroCollapse(heroPx, collapsedPx, collapse),
     ) {
