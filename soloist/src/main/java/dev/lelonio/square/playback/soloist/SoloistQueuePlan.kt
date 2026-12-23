@@ -121,7 +121,13 @@ internal class Said(val at: Long, val queued: List<String>, val names: List<Stri
 
 /** A row taken out here and perhaps still there. Without [uid], the last one of that song; [Handed] and not seen yet,
  * the first that is not another one on its way. */
-internal data class GoneRow(val uid: String?, val uri: String)
+internal class GoneRow(val uid: String?, val uri: String) {
+    /** A queue without it was accepted. */
+    @Volatile var written = false
+
+    /** And it went: another of the same song, with the same name, is a new one. */
+    @Volatile var done = false
+}
 
 /**
  * One check of the device's queue against the list shown, repeated until they
@@ -155,6 +161,9 @@ internal class SoloistQueuePlan(
 
     /** Confined to the command worker. */
     private var writes = 0
+
+    /** The rows of [gone] that were there at the last read. */
+    private val taken = mutableListOf<GoneRow>()
     private var added = false
     private var behind = 0
 
@@ -226,7 +235,7 @@ internal class SoloistQueuePlan(
 
         val extra = rows.size - queued.size
         // Taken out here just after it was given: it is still to show up there, and to be taken out.
-        val late = gone.any { row -> row.uid?.let(given::get)?.let { it.uid == null && (it.onItsWay || stands(row.uri, it, queued, snapshot)) } == true }
+        val late = gone.any { row -> !row.done && row.uid?.let(given::get)?.let { it.uid == null && (it.onItsWay || stands(row.uri, it, queued, snapshot)) } == true }
         // One moved here to the end of those queued may be past some of the context's: the order shown was another.
         val first = !changed || snapshot.next.take(queued.size) == queued
         if (!managed && ours.isEmpty() && rows.take(queued.size) == queued && first) {
@@ -270,9 +279,12 @@ internal class SoloistQueuePlan(
         if (!accepted) {
             engine.writtenOver = null
             if (writes == WRITES) return report(false, "set_queue refused, ${sender.refusal() ?: "unknown"}")
-        } else for ((user, row) in placed) {
-            // Should the device give them names of its own, they are not songs still to be given (D-6).
-            if (row != null && user.row.state <= ManualRow.State.NEW) given[row.uid] = Handed(SystemClock.elapsedRealtime(), written = true)
+        } else {
+            taken.forEach { it.written = true }
+            for ((user, row) in placed) {
+                // Should the device give them names of its own, they are not songs still to be given (D-6).
+                if (row != null && user.row.state <= ManualRow.State.NEW) given[row.uid] = Handed(SystemClock.elapsedRealtime(), written = true)
+            }
         }
         return report(false)
     }
@@ -296,29 +308,34 @@ internal class SoloistQueuePlan(
     private fun users(queued: List<JsonObject>, snapshot: QueueSnapshot): List<Pair<User, JsonObject?>> {
         val manual = manual.map(::known)
         val there = queued.toMutableList()
-        fun free(uri: String) = { row: JsonObject -> row.uri == uri && manual.none { it.uid == row.uid } }
-        // Of these the UID there is not known yet: they are found by their song.
-        fun byName(row: ManualRow) = row.state == ManualRow.State.KEPT || row.state == ManualRow.State.SENT ||
-            row.state == ManualRow.State.NEW && given[row.uid]?.written == true
+        // The song too: the name of one that has gone may be another's by now (D-6).
+        fun its(uid: String?, uri: String) = { row: JsonObject -> row.uid == uid && row.uri == uri }
+        fun free(uri: String) = { row: JsonObject -> row.uri == uri && manual.none { it.uid == row.uid && it.uri == uri } }
+        // Of these the UID there is not known yet, or it has been given another: they are found by their song.
+        fun bySong(row: ManualRow) = (row.state != ManualRow.State.NEW || given[row.uid]?.written == true) && queued.none(its(row.uid, row.uri))
+        taken.clear()
         for (row in gone) {
+            if (row.done) continue
             val was = row.uid?.let(given::get)
-            val at = when {
-                row.uid == null -> there.indexOfLast(free(row.uri))
-                was == null || was.uid != null || was.written && there.any { it.uid == row.uid } -> there.indexOfFirst { it.uid == (was?.uid ?: row.uid) }
-                // Another of the same song, on its way too, is not the one taken out.
-                else -> there.indexOfFirst(free(row.uri)).takeIf {
-                    there.count(free(row.uri)) > manual.count { it.uri == row.uri && byName(it) }
-                } ?: -1
+            val at = if (row.uid == null) there.indexOfLast(free(row.uri))
+                else there.indexOfFirst(its(was?.uid ?: row.uid, row.uri)).takeIf { it >= 0 }
+                    // Another of the same song, on its way too, is not the one taken out.
+                    ?: there.indexOfFirst(free(row.uri)).takeIf {
+                        there.count(free(row.uri)) > manual.count { it.uri == row.uri && bySong(it) }
+                    } ?: -1
+            if (at < 0) {
+                row.done = row.written
+                continue
             }
-            if (at < 0) continue
+            taken += row
             val found = there.removeAt(at)
             if (row.uid != null && was != null) given[row.uid] = Handed(was.at, found.uid)
         }
         val left = there.toMutableList()
         val now = SystemClock.elapsedRealtime()
         val mine = manual.mapNotNull { known ->
-            val at = left.indexOfFirst { it.uid == known.uid }.takeIf { it >= 0 }
-                ?: if (byName(known)) left.indexOfFirst(free(known.uri)) else -1
+            val at = left.indexOfFirst(its(known.uid, known.uri)).takeIf { it >= 0 }
+                ?: if (bySong(known)) left.indexOfFirst(free(known.uri)) else -1
             when {
                 at >= 0 -> left.removeAt(at).let { row ->
                     User(known.uid, ManualRow(row.uid, known.uri, ManualRow.State.SEEN)) to row

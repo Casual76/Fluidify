@@ -168,11 +168,21 @@ internal class FixtureSoloist(
     /** One row taken out or moved, as RemoteConnect's edit does on the published queue. */
     fun edit(op: String, uid: String, before: String?): Boolean {
         val row = upcoming.firstOrNull { it.uid == uid } ?: return false
-        upcoming.remove(row)
-        if (op == "move") upcoming.add(
-            upcoming.indexOfFirst { it.uid == before }.takeIf { it >= 0 } ?: upcoming.size, row)
-        changed()
+        val expected = revision
+        written {
+            if (expected != revision) return@written
+            upcoming.remove(row)
+            if (op == "move") upcoming.add(
+                upcoming.indexOfFirst { it.uid == before }.takeIf { it >= 0 } ?: upcoming.size, row)
+            changed()
+        }
         return true
+    }
+
+    /** At once, or [writeMs] from now. */
+    private fun written(change: () -> Unit) {
+        val wait = writeMs()
+        if (wait > 0) onTheirWay += (android.os.SystemClock.elapsedRealtime() + wait) to change else change()
     }
 
     private fun changed() {
@@ -239,9 +249,7 @@ internal class FixtureSoloist(
                 changed()
             }
         }
-        val wait = writeMs()
-        if (wait > 0) onTheirWay += (android.os.SystemClock.elapsedRealtime() + wait) to change
-        else if (delayed) pending += change else change()
+        if (delayed) pending += change else written(change)
         return true
     }
 

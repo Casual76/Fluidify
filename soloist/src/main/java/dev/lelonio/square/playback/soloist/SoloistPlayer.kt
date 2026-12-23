@@ -515,6 +515,8 @@ class SoloistPlayer(
                     if (queue.shownInApp) startedOver = true
                     else if (queue.current != null && (queue.theirs || queue.holdsItems().isEmpty())) holdTheirs()
                     if (!queue.theirs) queueIsGone()
+                    // The list held is not in the order Soloist's was: a row touched is one of those on the screen.
+                    invalidateState()
                 }
                 running = status.running
                 if (reconnecting != status.reconnecting) {
@@ -914,15 +916,16 @@ class SoloistPlayer(
      * may be there from before.
      */
     private fun comesBack(item: MediaItem) {
-        val was = gone.lastOrNull { it.uri == item.mediaId && (it.uid == null || handed[it.uid]?.onItsWay == true) } ?: return isNew(item)
+        val was = gone.lastOrNull { it.uri == item.mediaId && !it.done && (it.uid == null || handed[it.uid]?.onItsWay == true) } ?: return isNew(item)
         gone.remove(was)
         marks[item] = was.uid?.let { ManualRow(it, item.mediaId, ManualRow.State.NEW) } ?: ManualRow(newUid(), item.mediaId)
     }
 
     /** That row of Soloist's was taken out here, and Soloist still has it. */
     private fun isGone(song: String, uid: String?) = gone.any { row ->
+        if (row.done) return@any false
         val was = row.uid?.let(handed::get)
-        if (row.uid == null || was?.onItsWay == true) row.uri == song else uid == (was?.uid ?: row.uid)
+        row.uri == song && (row.uid == null || was?.onItsWay == true || uid == (was?.uid ?: row.uid))
     }
 
     /** A song known only by its URI, with what the catalogue and Soloist say of it. */
@@ -985,7 +988,7 @@ class SoloistPlayer(
         val local = queue.userRows()
         val rows = users.map { user ->
             val uid = user.was ?: user.row.uid
-            (local.firstOrNull { marks[it]?.uid == uid } ?: described(user.row.uri).let { song ->
+            (local.firstOrNull { marks[it]?.uid == uid && it.mediaId == user.row.uri } ?: described(user.row.uri).let { song ->
                 manualItem(song).also { made[it] = made.remove(song) }
             }).also { marks[it] = user.row }
         }
@@ -1086,8 +1089,7 @@ class SoloistPlayer(
      * song in front, as a list of the app's. Play had nothing to start, or started the list there was before (D-4).
      */
     private fun holdTheirs() {
-        val items = windowItems()
-        val row = queue.shown().index
+        val (items, row) = windowFrom(queue.shown().index)
         val at = heardAt()
         clearSelection()
         queue.updateUsers(emptyList())
@@ -1111,7 +1113,7 @@ class SoloistPlayer(
      */
     private fun stepsOver(song: String): Boolean {
         if (managed || !unsettled || starting != null || !queue.shownInApp || !playbackRequested || queue.nextUri == null ||
-            song == queue.current?.uri || song == queue.nextUri || gone.none { it.uri == song }
+            song == queue.current?.uri || song == queue.nextUri || gone.none { it.uri == song && !it.done }
         ) return false
         val now = SystemClock.elapsedRealtime()
         steppedOver?.takeIf { it.uri == song }?.let { return now - it.at < DOUBT_MS }
@@ -1709,9 +1711,9 @@ class SoloistPlayer(
             } else {
                 // Somebody else's list: from here on the rows Soloist told are the list, in the order they were in. The
                 // context goes with them only when that order is its own (A2-9).
-                val items = windowItems()
-                val next = step?.row ?: (queue.shown().index + 1)
+                val (items, next) = windowFrom(step?.row ?: (queue.shown().index + 1))
                 if (next !in items.indices) return false
+                queue.updateUsers(emptyList())
                 queue.stageHandover(items, next, 0L, contextOf(items).takeUnless { shuffle || smart }, requestedRepeat)
                 handoverOrder = shuffle || smart
             }
@@ -2272,10 +2274,11 @@ class SoloistPlayer(
                 if (!queue.restage(at)) {
                     // A transfer has no app list. Retain the actual received
                     // window and its occurrence, including the requested seek.
-                    val window = queue.shown()
-                    val items = window.soloist.mapIndexed { i, entity -> itemData(i, entity).mediaItem }
-                    if (window.index !in items.indices) return abandonResume()
-                    queue.stageHandover(items, window.index, at, null, requestedRepeat)
+                    val (items, row) = windowFrom(queue.shown().index)
+                    if (row !in items.indices) return abandonResume()
+                    queue.updateUsers(emptyList())
+                    queue.stageHandover(items, row, at, contextOf(items).takeUnless { shuffle || smart }, requestedRepeat)
+                    handoverOrder = shuffle || smart
                 }
                 playSelection(ticket)
             } else abandonResume()
@@ -2476,8 +2479,9 @@ class SoloistPlayer(
             returnToDownload(at, play)
             return Futures.immediateVoidFuture()
         }
+        // With no step to ask of Soloist, its rows are the list from here on: sent as bare songs, only the first was left.
         if (target != null && here >= 0 && !queue.shownInApp &&
-            (ticket == null || target !in here - 1..here + 1 || target != here && positionMs > 0)
+            (ticket == null || target !in here - 1..here + 1 || target != here && (positionMs > 0 || resuming || starting != null))
         ) {
             takeWindow(target, positionMs, ticket)
             return Futures.immediateVoidFuture()
@@ -2515,9 +2519,8 @@ class SoloistPlayer(
         return Futures.immediateVoidFuture()
     }
 
-    /** A row of Soloist's own window: that queue becomes the list here, and goes from there. */
-    private fun takeWindow(row: Int, positionMs: Long, ticket: Long?) {
-        val play = playbackRequested
+    /** Soloist's own window as a list of the app's that goes from its [row], and where that row is in it. */
+    private fun windowFrom(row: Int): Pair<List<MediaItem>, Int> {
         val here = queue.shown().index
         val window = windowItems()
         val chosen = window.getOrNull(row)
@@ -2533,7 +2536,13 @@ class SoloistPlayer(
         val again = if (shuffle) window.drop(here + 1).mapTo(HashSet()) { it.mediaId } else emptySet()
         val rows = window.filterIndexed { i, item -> item === chosen || !isManual(item) && (i >= here || item.mediaId !in again) }
         val target = rows.indexOfFirst { it === chosen }
-        val items = rows.take(target + 1) + users.filter { it !== chosen } + rows.drop(target + 1)
+        return rows.take(target + 1) + users.filter { it !== chosen } + rows.drop(target + 1) to target
+    }
+
+    /** A row of Soloist's own window: that queue becomes the list here, and goes from there. */
+    private fun takeWindow(row: Int, positionMs: Long, ticket: Long?) {
+        val play = playbackRequested
+        val (items, target) = windowFrom(row)
         val at = if (positionMs == C.TIME_UNSET) 0L else positionMs.coerceAtLeast(0)
         clearSelection()
         rowsAlone = false
