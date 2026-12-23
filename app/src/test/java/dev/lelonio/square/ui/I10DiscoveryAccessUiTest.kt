@@ -58,7 +58,7 @@ class I10DiscoveryAccessUiTest {
                 CompositionLocalProvider(LocalGlassBackdrop provides ground) {
                     HomeScreen(state = MainViewModel.UiState.Ready("Fixture", emptyList()),
                         contentPadding = PaddingValues(0.dp), ground = ground,
-                        onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = { opened = it },
+                        onLogIn = {}, onRetry = {}, onOpenPlaylist = { opened = it },
                         playlistOrder = emptyList(), recent = emptyList(), onPlayRecent = { _, _ -> },
                         onPlayFeed = { _, _, _ -> }, onOpenItem = {}, onOpenSettings = {},
                         feed = MainViewModel.FeedState(availability = I07FeedAvailability.NEEDS_SETUP),
@@ -80,7 +80,7 @@ class I10DiscoveryAccessUiTest {
                 CompositionLocalProvider(LocalGlassBackdrop provides ground) {
                     HomeScreen(state = MainViewModel.UiState.Ready("Fixture", emptyList()),
                         contentPadding = PaddingValues(0.dp), ground = ground,
-                        onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                        onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                         playlistOrder = emptyList(), recent = emptyList(), onPlayRecent = { _, _ -> },
                         onPlayFeed = { _, _, _ -> }, onOpenItem = {}, onOpenSettings = {},
                         onSetupWebApi = { setup++ },
@@ -102,7 +102,7 @@ class I10DiscoveryAccessUiTest {
             SearchScreen(state = MainViewModel.SearchState(query = "Fixture", results = SearchResults(tracks = listOf(song))),
                 webApi = MainViewModel.WebApiState(), contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                 onClientIdChange = {}, onConnectWebApi = {}, onPlayTrack = { tracks, index -> played = tracks[index] },
-                history = emptyList(), onClearHistory = {}, onEnqueue = {}, onTrackMenu = {}, onOpenContext = {})
+                history = emptyList(), onClearHistory = {}, onEnqueue = {}, onOpenContext = {})
         } }
         compose.onNodeWithText(word(R.string.albums)).performScrollTo().performClick()
         compose.onNodeWithText(word(R.string.wf_i10_search_category_empty, word(R.string.albums), "Fixture")).assertIsDisplayed()
@@ -119,7 +119,7 @@ class I10DiscoveryAccessUiTest {
                 results = SearchResults(tracks = listOf(song)), resultScope = SearchResultScope.DOWNLOADS_NETWORK_FALLBACK),
                 webApi = MainViewModel.WebApiState(), contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                 onClientIdChange = {}, onConnectWebApi = {}, onPlayTrack = { _, _ -> },
-                history = emptyList(), onClearHistory = {}, onEnqueue = {}, onTrackMenu = {}, onOpenContext = {},
+                history = emptyList(), onClearHistory = {}, onEnqueue = {}, onOpenContext = {},
                 onRetrySearch = { retries++ }, retryOnline = online.value)
         } }
         compose.onNodeWithText(song.name).assertIsDisplayed()

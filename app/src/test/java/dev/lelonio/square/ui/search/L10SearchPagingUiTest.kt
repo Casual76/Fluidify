@@ -75,7 +75,7 @@ class L10SearchPagingUiTest {
                             state = shown.value, webApi = MainViewModel.WebApiState(),
                             contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                             onClientIdChange = {}, onConnectWebApi = {}, onPlayTrack = { _, _ -> },
-                            history = emptyList(), onClearHistory = {}, onEnqueue = {}, onTrackMenu = {},
+                            history = emptyList(), onClearHistory = {}, onEnqueue = {},
                             onOpenContext = {}, onLoadMore = { asked += it },
                         )
                         FluidGlassModalHost(modal, backdrop)

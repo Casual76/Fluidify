@@ -11,6 +11,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationAction
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationHostState
@@ -36,12 +38,15 @@ internal fun <S> rememberHistoryRemoval(
     notifications: FluidNotificationHostState,
     history: List<SearchHistoryEntry>,
     session: S,
+    /** «Clear» takes them all out together. */
+    commitAll: (uris: Set<String>, session: S) -> Job? = { _, _ -> null },
     commit: (uri: String, session: S) -> Job?,
 ): HistoryRemoval<S> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentContext by rememberUpdatedState(context)
     val currentCommit by rememberUpdatedState(commit)
+    val currentCommitAll by rememberUpdatedState(commitAll)
     val removal = remember(scope, notifications) {
         HistoryRemoval(
             scope,
@@ -50,11 +55,16 @@ internal fun <S> rememberHistoryRemoval(
             session,
             message = { currentContext.getString(R.string.removed_from_recent_searches, it) },
             undoLabel = { currentContext.getString(R.string.undo) },
-            commit = { uri, owner -> currentCommit(uri, owner) },
+            clearedMessage = { currentContext.getString(R.string.search_history_cleared) },
+            commit = { uris, owner ->
+                if (uris.size == 1) currentCommit(uris.single(), owner) else currentCommitAll(uris, owner)
+            },
         )
     }
     SideEffect { removal.sync(history, session) }
     DisposableEffect(removal) { onDispose { removal.flush() } }
+    // The notice's seconds do not run with the app out of sight, and Android may close it there (CA-6).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { removal.settle() }
     return removal
 }
 
@@ -71,9 +81,10 @@ internal class HistoryRemoval<S>(
     session: S,
     private val message: (String) -> String,
     private val undoLabel: () -> String,
-    private val commit: (uri: String, session: S) -> Job?,
+    private val clearedMessage: () -> String,
+    private val commit: (uris: Set<String>, session: S) -> Job?,
 ) {
-    private class Pending<S>(val entry: SearchHistoryEntry, val session: S, val notice: FluidNotification)
+    private class Pending<S>(val uris: Set<String>, val session: S, val notice: FluidNotification)
 
     private var pending by mutableStateOf<Pending<S>?>(null)
     private var committed by mutableStateOf<Map<String, String>>(emptyMap())
@@ -82,22 +93,30 @@ internal class HistoryRemoval<S>(
     val hasPending: Boolean get() = pending != null
 
     fun remove(entry: SearchHistoryEntry, session: S = observedSession) {
+        remove(setOf(entry.uri), session, message(entry.title))
+    }
+
+    /** All of them, with the same way back (F-15): it was done at once and for good. */
+    fun clear(session: S = observedSession) =
+        remove(visible(observedHistory).mapTo(LinkedHashSet()) { it.uri }, session, clearedMessage())
+
+    private fun remove(uris: Set<String>, session: S, said: String) {
         // Signed out, or a callback captured on a previous session (e.g. a track menu left open
         // across an account switch or re-login): ignore without touching the current session.
-        if (session == null || session != observedSession) return
+        if (session == null || session != observedSession || uris.isEmpty()) return
         // A second tap or swipe on the row already waiting for its Undo, in the same frame, is the
         // same request: it must neither save the first nor queue a second notice.
-        if (pending?.entry?.uri == entry.uri && pending?.session == session) return
+        if (pending?.uris == uris && pending?.session == session) return
         flush()
         val notice = FluidNotification(
             id = UUID.randomUUID().toString(),
             title = "",
-            message = message(entry.title),
+            message = said,
             inlineActions = listOf(FluidNotificationAction(undoLabel()) {}),
             durationMillis = 5_000,
             replaceGroup = "recent-search-removal",
         )
-        val removal = Pending<S>(entry, session, notice)
+        val removal = Pending<S>(uris, session, notice)
         pending = removal
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // Both calls share one request. The delivery check also handles
@@ -119,9 +138,15 @@ internal class HistoryRemoval<S>(
         dismiss(notice)
     }
 
+    /** Writes what is waiting, and takes away the notice whose «Undo» no longer has anything to undo. */
+    fun settle() {
+        val notice = pending?.notice ?: return
+        flush()
+        dismiss(notice)
+    }
+
     fun flush() {
         val taken = pending ?: return
-        val uri = taken.entry.uri
         val noticeId = taken.notice.id
         pending = null
         // Defensive local check: `sync` normally drops mismatches first, while a flush or dispose
@@ -129,11 +154,12 @@ internal class HistoryRemoval<S>(
         // `Binding.lineage` and by `AccountLocalDataCoordinator.use`.
         if (taken.session == null || taken.session != observedSession) return
         // Gone already — cleared, or the list was replaced. Nothing to write, and nothing to hide.
-        if (observedHistory.none { it.uri == uri }) return
-        committed = committed + (uri to noticeId)
-        val job = commit(uri, taken.session)
+        val uris = observedHistory.mapNotNullTo(LinkedHashSet()) { row -> row.uri.takeIf { it in taken.uris } }
+        if (uris.isEmpty()) return
+        committed = committed + uris.associateWith { noticeId }
+        val job = commit(uris, taken.session)
         if (job == null) {
-            committed = committed - uri
+            committed = committed - uris
         } else {
             job.invokeOnCompletion { cause ->
                 if (cause != null && cause !is CancellationException) {
@@ -142,7 +168,7 @@ internal class HistoryRemoval<S>(
                 }
                 if (cause != null) scope.launch {
                     // The same URI may have been removed again after a history refresh.
-                    if (committed[uri] == noticeId) committed = committed - uri
+                    committed = committed.filterNot { (uri, by) -> uri in uris && by == noticeId }
                 }
             }
         }
@@ -165,9 +191,9 @@ internal class HistoryRemoval<S>(
     }
 
     fun visible(history: List<SearchHistoryEntry>): List<SearchHistoryEntry> {
-        val pendingUri = pending?.entry?.uri
-        if (pendingUri == null && committed.isEmpty()) return history
-        return history.filterNot { it.uri == pendingUri || it.uri in committed }
+        val waiting = pending?.uris.orEmpty()
+        if (waiting.isEmpty() && committed.isEmpty()) return history
+        return history.filterNot { it.uri in waiting || it.uri in committed }
     }
 
     private fun dismiss(notice: FluidNotification) {

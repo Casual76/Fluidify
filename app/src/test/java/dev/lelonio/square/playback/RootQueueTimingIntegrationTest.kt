@@ -29,8 +29,7 @@ class RootQueueTimingIntegrationTest {
         SpotifyNetworkPolicy.setManual(true)
         val queue = PlayQueue()
         val player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> }, refreshRemoteState = {},
             playCommand = {}, pauseCommand = {}, queueIsAdopted = { false },
         ).apply { shutdownEngineOnRelease = false }

@@ -105,10 +105,11 @@ class SearchHistoryStore internal constructor(
         mutate(access) { (listOf(entry) + it.filterNot { old -> old.uri == entry.uri }).take(LIMIT) }
     }
 
-    suspend fun remove(access: AccountLocalDataCoordinator.Access, uri: String) =
-        mutate(access) { it.filterNot { entry -> entry.uri == uri } }
+    suspend fun remove(access: AccountLocalDataCoordinator.Access, uri: String) = remove(access, setOf(uri))
 
-    suspend fun clear(access: AccountLocalDataCoordinator.Access) = mutate(access) { emptyList() }
+    /** Only what was there when it was asked: a search made meanwhile stays. */
+    suspend fun remove(access: AccountLocalDataCoordinator.Access, uris: Set<String>) =
+        mutate(access) { it.filterNot { entry -> entry.uri in uris } }
 
     private suspend fun mutate(access: AccountLocalDataCoordinator.Access,
         transform: (List<SearchHistoryEntry>) -> List<SearchHistoryEntry>) = withContext(ioDispatcher) {

@@ -24,6 +24,7 @@ import dev.lelonio.square.ui.requests.I07FeedAvailability
 import dev.lelonio.square.ui.requests.I07LatestRequest
 import dev.lelonio.square.ui.requests.I07RequestProof
 import dev.lelonio.square.R
+import dev.lelonio.square.ui.player.withCluster
 import dev.lelonio.square.data.Catalog
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.data.AddTracksRequestDto
@@ -199,7 +200,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app's own text, which lives in resources so it can be translated. */
     private fun string(@StringRes id: Int, vararg args: Any): String =
-        getApplication<SquareApplication>().getString(id, *args)
+        container.words.getString(id, *args)
 
     private var inFlight: Job? = null
     private var playlistJob: Job? = null
@@ -505,21 +506,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the session's own socket, and it is the same list.
         viewModelScope.launch {
             dev.lelonio.square.data.RemoteConnect.devices.collect { cluster ->
-                if (cluster.isEmpty()) return@collect
-                _devices.value = _devices.value.copy(
-                    loading = false,
-                    error = null,
-                    devices = cluster.map { device ->
-                        SpotifyDevice(
-                            id = device.id,
-                            name = device.name,
-                            type = device.type,
-                            isActive = device.active,
-                            volume = device.volume,
-                            isThisPhone = device.isThisPhone,
-                        )
-                    },
-                )
+                _devices.update { it.withCluster(cluster) }
             }
         }
     }
@@ -536,7 +523,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Reads the account's device list.
      *
-     * Needs `user-read-playback-state`, which an application connected before
+     * The engine's own, and the Web API's beside it when there is a key. That one
+     * needs `user-read-playback-state`, which an application connected before
      * this feature existed was never asked for — hence the explicit message
      * rather than a bare 403.
      */
@@ -545,16 +533,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The account's own picture first, which the engine can ask for with
         // no application of the listener's: the answer arrives as a cluster
         // update and redraws the list by the usual road.
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.refreshCluster() } }
-                .onFailure { android.util.Log.d(TAG, "cluster not refreshed: ${describe(it)}") }
+        val ask: suspend () -> Boolean = {
+            withContext(Dispatchers.IO) {
+                runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.refreshCluster() } }
+                    .onFailure { android.util.Log.d(TAG, "cluster not refreshed: ${describe(it)}") }
+                    .isSuccess
+            }
         }
         if (!container.webApi.isReady) {
-            _devices.value = dev.lelonio.square.ui.player.runConnectRefreshFailure(
-                _devices.value, string(R.string.needs_your_app),
-            )
+            devicesJob = viewModelScope.launch {
+                dev.lelonio.square.ui.player.refreshFromEngine(_devices, dev.lelonio.square.data.RemoteConnect.devices,
+                    failure = string(R.string.action_failed), ask = ask)
+            }
             return
         }
+        viewModelScope.launch { ask() }
 
         _devices.value = _devices.value.copy(loading = true, error = null)
         devicesJob = viewModelScope.launch {
@@ -1516,6 +1509,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         null -> null
     }
 
+    /** Signed in to Spotify, whether or not the library has arrived. Read again with every [state]. */
+    val signedIn: Boolean get() = container.spotifySignedIn
+
     fun webApiReadyForArtist(): Boolean = container.webApi.isReady
 
     /**
@@ -1571,23 +1567,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelWebApiSetup() {
         cancelWebApiAuthorization()
-        invalidateWebPersonalData()
-        container.webApi.disconnect()
-        _webApi.value = _webApi.value.copy(connecting = false, connected = false,
+        if (!container.webApi.isReady) {
+            container.webApi.disconnect()
+            webApiKeyChanged()
+        }
+        // The key of before, if it is still good, goes on being the one in use (F-13).
+        _webApi.value = _webApi.value.copy(connecting = false, connected = container.webApi.isReady,
             error = string(R.string.wf_i10_login_cancelled))
     }
 
+    /**
+     * Another key, or none: the account is the same, and so are its albums and artists. They stay where they
+     * are and are asked for again, since the gateway answers without a key (CA-3); emptying them made them
+     * vanish from the library the moment the key was disconnected.
+     */
+    private fun webApiKeyChanged() {
+        feedRequests.invalidate()
+        loadSavedAlbums()
+        loadFollowedArtists()
+    }
+
+    /** Another account: nothing of this one may be left in sight. */
     private fun invalidateWebPersonalData() {
         savedAlbumsJob?.cancel()
         followedArtistsJob?.cancel()
-        _savedAlbums.value = emptyList()
-        _followedArtists.value = emptyList()
+        keptAlbums.clear()
+        keptArtists.clear()
         feedRequests.invalidate()
     }
 
     private fun rejectWebApiIdentity() {
+        // What that key read may be somebody else's, so here it does go before being asked for again.
         invalidateWebPersonalData()
         container.webApi.disconnect()
+        webApiKeyChanged()
         _webApi.value = _webApi.value.copy(connected = false, connecting = false,
             error = string(R.string.wf_i10_identity_mismatch))
     }
@@ -1595,8 +1608,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onWebApiClientIdChange(value: String) {
         if (value == _webApi.value.clientId) return
         cancelWebApiAuthorization()
-        invalidateWebPersonalData()
-        if (container.webApi.tokens.isLoggedIn || _webApi.value.connecting) container.webApi.disconnect()
+        // Once, not at every letter: from the second on there is no key left to give up.
+        if (container.webApi.tokens.isLoggedIn || _webApi.value.connecting) {
+            container.webApi.disconnect()
+            webApiKeyChanged()
+        }
         _webApi.value = _webApi.value.copy(clientId = value, connected = false, connecting = false, error = null)
     }
 
@@ -1625,9 +1641,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _webApi.value = _webApi.value.copy(error = string(R.string.wf_i10_identity_native))
                 return@launch
             }
-            invalidateWebPersonalData()
-            _webApi.value = _webApi.value.copy(connecting = true, connected = false, error = null, expired = false)
             container.webApi.setClientId(clientId)
+            if (!container.webApi.isReady) feedRequests.invalidate()
+            val wasExpired = _webApi.value.expired
+            _webApi.value = _webApi.value.copy(connecting = true, connected = container.webApi.isReady,
+                error = null, expired = false)
             try {
                 // Only the session that opened the browser may accept its eventual answer.
                 val permit = SpotifyNetworkPolicy.capture()
@@ -1646,14 +1664,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _webApi.value = _webApi.value.copy(
                     connecting = false,
                     connected = true,
+                    // The old key can have been refused while the browser was open, and said so (CB-5).
+                    expired = false,
                     incomplete = !grantIsComplete(),
                 )
                 _search.value = _search.value.copy(needsSetup = false)
                 // New Web API authority also invalidates a formerly complete feed.
-                feedRequests.invalidate()
+                webApiKeyChanged()
                 loadFeed(force = true)
-                loadSavedAlbums()
-                loadFollowedArtists()
                 loadProfile()
                 // Re-run whatever the user had already typed.
                 _search.value.query.takeIf { q -> q.isNotBlank() }?.let(::onSearchQuery)
@@ -1662,7 +1680,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (error: Exception) {
                 if (attempt == webApiAttempt) {
                     android.util.Log.e(TAG, "web api login failed: ${chain(error)}", error)
-                    _webApi.value = _webApi.value.copy(connected = false, error = when (error) {
+                    _webApi.value = _webApi.value.copy(connected = container.webApi.isReady, expired = wasExpired, error = when (error) {
                         is SpotifyOAuth.AuthorizationDenied -> string(R.string.wf_i10_login_denied)
                         is SpotifyOAuth.BrowserDismissed -> string(R.string.wf_i10_login_cancelled)
                         is java.net.SocketTimeoutException -> string(R.string.wf_i10_login_timeout)
@@ -1674,15 +1692,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     })
                 }
             } finally {
-                if (attempt == webApiAttempt) _webApi.value = _webApi.value.copy(connecting = false)
+                if (attempt == webApiAttempt) _webApi.value = _webApi.value.copy(connecting = false,
+                    connected = container.webApi.isReady)
             }
         }.also { webApiJob = it }
     }
 
     fun disconnectWebApi() {
-        invalidateWebPersonalData()
         cancelWebApiAuthorization()
         container.webApi.disconnect()
+        webApiKeyChanged()
         _webApi.value = _webApi.value.copy(connecting = false, connected = false, incomplete = false,
             expired = false, error = null)
         // Not needsSetup: search comes from Spotify's own gateway now, and
@@ -1733,7 +1752,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * closed. Following somebody is a write to the account, and a write with no
      * answer is a button people press twice.
      */
-    enum class AddFriend { IDLE, WORKING, DONE, FAILED, UNSUPPORTED }
+    /** FAILED is a link nobody can read; ERROR, a good one that did not get through (F-16). */
+    enum class AddFriend { IDLE, WORKING, DONE, FAILED, ERROR, UNSUPPORTED }
 
     private val _addFriend = MutableStateFlow(AddFriend.IDLE)
     val addFriendState: StateFlow<AddFriend> = _addFriend.asStateFlow()
@@ -1760,7 +1780,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addFriend.value = AddFriend.FAILED
             return@launch
         }
-        val access = container.accountLocalData.captureOnline() ?: return@launch
+        val access = container.accountLocalData.captureOnline()
+        if (access == null) {
+            _addFriend.value = AddFriend.ERROR
+            return@launch
+        }
         _addFriend.value = AddFriend.WORKING
         // C2: the gateway's followUsers first, as the web player adds a friend,
         // which needs no application of the listener's own; me/library and the
@@ -1773,7 +1797,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.requireOnline(access)
                 android.util.Log.w(TAG, "could not follow $id: ${describe(it)}")
-                _addFriend.value = AddFriend.FAILED
+                _addFriend.value = addFriendFailure(it)
             }
     }
 
@@ -2029,9 +2053,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.async { container.searchHistory.remove(access, uri) }
     }
 
-    fun clearSearchHistory(): Job? {
+    /** The same for all of [uris] at once: «Clear», once its Undo has passed (F-15). */
+    fun forgetSearchPlays(uris: Set<String>, session: String?): Job? {
         val access = container.accountLocalData.capture() ?: return null
-        return viewModelScope.launch { container.searchHistory.clear(access) }
+        if (session == null || access.binding.lineage != session) return null
+        return viewModelScope.async { container.searchHistory.remove(access, uris) }
     }
 
     init {
@@ -2222,8 +2248,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _devices.value = DevicesState()
         _homeShelves.value = emptyList()
         _inPlaylists.value = emptySet()
-        _savedAlbums.value = emptyList()
-        _followedArtists.value = emptyList()
+        keptAlbums.clear()
+        keptArtists.clear()
         _liked.value = emptySet()
         likedListTrusted = false
         likedAsked.clear()
@@ -2558,6 +2584,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePinned(uri: String) = container.pinnedPlaylists.toggle(uri)
 
     /**
+     * How a playlist, an album or an artist stands with this account, for the menu a long press raises on
+     * it anywhere (F-7): a tile in Home or a result of Cerca carries its address and little else.
+     */
+    internal fun collectionStanding(uri: String): dev.lelonio.square.ui.components.CollectionStanding {
+        val online = container.accountLocalData.captureOnline() != null &&
+            !dev.lelonio.square.playback.OfflineMode.active.value
+        val ready = _state.value as? UiState.Ready
+        return dev.lelonio.square.ui.components.collectionStandingOf(
+            uri = uri,
+            accountId = container.accountLocalData.capture()?.account?.id.orEmpty(),
+            playlists = ready?.playlists,
+            whole = ready?.offline != true,
+            album = keptAlbums.holds(uri),
+            artist = keptArtists.holds(uri),
+            pinned = container.pinnedPlaylists.isPinned(uri),
+            writable = online && canEditPlaylists,
+        )
+    }
+
+    /**
+     * Keeps a playlist, an album or an artist, or lets it go, from wherever it is shown; see [LibraryKeeping].
+     *
+     * In the model's scope: the menu that asked is gone by the time the answer comes.
+     */
+    internal fun libraryChange(item: CatalogPlaylist): suspend (keep: Boolean) -> Boolean {
+        val change = libraryKeeping.changeOf(item.copy(name = item.name.ifBlank { string(R.string.unnamed) }))
+        return { keep -> viewModelScope.async { change(keep) }.await() }
+    }
+
+    /** By lazy: the first load can be under way before the lists it writes to are initialized. */
+    private val libraryKeeping by lazy {
+        dev.lelonio.square.ui.playlist.LibraryKeeping(
+            scope = viewModelScope, accounts = container.accountLocalData,
+            playlists = playlistEdits, albums = keptAlbums, artists = keptArtists,
+            pages = playlistEntries::showing,
+            write = { access, uri, keep -> libraryWrites(access).set(uri, keep) },
+            rowOf = { uri -> playlists().firstOrNull { it.uri == uri } },
+            logFailure = { android.util.Log.e(TAG, "library change failed: ${chain(it)}", it) },
+        )
+    }
+
+    /**
      * A station built from one track, as the official client's radio button does.
      *
      * `spotify:station:track:…` is a context like any other to the access
@@ -2725,7 +2793,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the plus is there even when nobody else will say.
         return keptInSpotify(uri) ?: when {
             uri.startsWith("spotify:album:") ->
-                _savedAlbums.value.takeIf { it.isNotEmpty() }?.any { it.uri == uri }
+                keptAlbums.holds(uri)
             else -> (_state.value as? UiState.Ready)?.playlists?.takeIf { it.isNotEmpty() }?.any { it.uri == uri }
         }
     }
@@ -2739,7 +2807,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleSaved() = viewModelScope.launch {
         val target = _playlist
-        val access = container.accountLocalData.captureOnline() ?: return@launch
+        val access = container.accountLocalData.captureOnline() ?: return@launch sayFailed()
         val page = target.value
         val uri = page.uri ?: return@launch
         val was = page.saved ?: return@launch
@@ -2747,20 +2815,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.accountLocalData.use(access) { target.value = page.copy(saved = !was) }
         // C3: an album through the gateway's library, a playlist through the
         // rootlist, as Spotify's own clients keep them; me/library after.
-        runCatching { libraryWrites(access).set(uri, keep = !was) }
-            .onSuccess {
-                // The library is what this button is about, so it is the library
-                // that has to show the answer.
-                container.accountLocalData.use(access) { refresh() }
-            }
+        // The library is what this button is about, so its row moves with it.
+        runCatching { libraryKeeping.set(access, CatalogPlaylist(uri, page.name, page.artworkUrl), keep = !was) }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.use(access) {
                     android.util.Log.e(TAG, "keeping failed: ${chain(it)}", it)
-                    target.value = target.value.copy(saved = was)
+                    if (target.value.uri == uri) target.value = target.value.copy(saved = was)
+                    sayFailed()
                 }
             }
     }
+
+    /** An action of the account's that did not get through: it used to undo itself without a word (F-11). */
+    private fun sayFailed() =
+        say(R.string.action_failed, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning)
+
+    private fun say(text: Int, tone: dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone) =
+        AppNotices.say(getApplication(), string(text), tone)
 
     /** A link's own title, from whichever side of Spotify will say. */
     private suspend fun nameOf(uri: String): String? {
@@ -3074,7 +3146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         // Downloads that are no longer saved/followed still belong to this phone.
         val knownCollectionUris = ((_state.value as? UiState.Ready)?.playlists.orEmpty().map { it.uri } +
-            savedAlbums.value.map { it.uri } + followedArtists.value.map { it.uri }).toSet()
+            savedAlbums.value.orEmpty().map { it.uri } + followedArtists.value.orEmpty().map { it.uri }).toSet()
         if (!forceOnline && dev.lelonio.square.ui.library.i09ShouldOpenStoredCollection(
                 playlist.uri, container.downloads.owners.value.keys, knownCollectionUris,
                 artistWebApiReady = artistReaderReady())) {
@@ -3415,18 +3487,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_playlist.value !== page) return
         val remote = container.wearBridge.watchDownloads
         val access = remote.capture() ?: return
-        viewModelScope.launch {
-            remote.request(
-                dev.pampa.fluidify.wear.protocol.DownloadRequest(
-                    owner = uri,
-                    title = page.name,
-                    keep = !remote.keeps(uri),
-                    artUrl = page.artworkUrl,
-                ),
-                access,
-            )
+        val keep = !remote.keeps(uri)
+        // Files already on the watch are gone at once, as the phone's are: the same question first (G3-04).
+        if (!keep && holdsFiles(remote.status.value, uri)) {
+            _downloadRemoval.value = DownloadRemoval(access, uri, page.name, fromWatch = true)
+            return
         }
+        viewModelScope.launch { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
     }
+
+    private suspend fun requestOnWatch(
+        uri: String,
+        name: String,
+        keep: Boolean,
+        artworkUrl: String?,
+        access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
+    ) = container.wearBridge.watchDownloads.request(
+        dev.pampa.fluidify.wear.protocol.DownloadRequest(owner = uri, title = name, keep = keep, artUrl = artworkUrl),
+        access,
+    )
 
     private val collectionDownloadReads = dev.lelonio.square.ui.library.CollectionDownloadReads()
 
@@ -3451,7 +3530,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleDownload(page: PlaylistState) {
         val uri = page.uri ?: return
-        if ((page.tracks.isEmpty() && uri !in container.downloads.owners.value) || _playlist.value !== page) return
+        if (_playlist.value !== page) return
+        if (page.tracks.isEmpty() && uri !in container.downloads.owners.value) {
+            say(R.string.download_list_incomplete, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+            return
+        }
         val access = container.accountLocalData.capture() ?: return
         // Capture the producer synchronously with the page/selection; never attach a later read.
         val source = collectionDownloadReads.current(uri, access)
@@ -3467,7 +3550,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else if (page.kind == DetailKind.ARTIST) {
                 askAboutArtist(page, access)
             } else {
-                if (page.error != null || (!sourceComplete && source == null)) return@launch
+                if (page.error != null || (!sourceComplete && source == null)) {
+                    say(R.string.download_list_incomplete, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+                    return@launch
+                }
                 try {
                     val result = collectionDownloadReads.keep(
                         store = container.downloads,
@@ -3504,6 +3590,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         internal val access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
         val ownerUri: String,
         val name: String,
+        /** What the watch keeps, rather than this phone. */
+        val fromWatch: Boolean = false,
     )
 
     private val _downloadRemoval = MutableStateFlow<DownloadRemoval?>(null)
@@ -3517,6 +3605,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Reference identity prevents an old button from consuming a later prompt.
         if (!_downloadRemoval.compareAndSet(asked, null)) return
         if (!container.downloads.isCurrent(asked.access)) return
+        if (asked.fromWatch) {
+            viewModelScope.launch { requestOnWatch(asked.ownerUri, asked.name, keep = false, artworkUrl = null, asked.access) }
+            return
+        }
         removeDownload(asked.ownerUri, asked.access)
     }
 
@@ -3586,17 +3678,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // listener could see and not keep.
         page.tracks.forEach { tracks[it.uri] = it }
 
+        var unread = 0
         for (record in records) {
             container.downloads.read(access) { Unit }
             val fetched = runCatching { container.activeBackend.tracksOf(record) }
                 .onFailure { android.util.Log.i(TAG, "an album of the artist could not be read: ${it::class.java.simpleName}") }
                 .getOrNull()
-                ?: continue
+            if (fetched == null) {
+                unread++
+                continue
+            }
             container.downloads.read(access) { Unit }
             fetched.forEach { tracks[it.uri] = it }
         }
 
-        if (tracks.isEmpty()) return
+        // With albums missing the question would name a number that is not the artist's, and keep less than it
+        // says: nothing is asked, and it is said why (F-11).
+        if (tracks.isEmpty() || unread > 0) return sayFailed()
         container.downloads.read(access) { _artistDownload.value = ArtistDownload(
             access = access,
             uri = uri,
@@ -4430,7 +4528,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleFollowArtist() = viewModelScope.launch {
         val target = _playlist
-        val access = container.accountLocalData.captureOnline() ?: return@launch
+        val access = container.accountLocalData.captureOnline() ?: return@launch sayFailed()
         val page = target.value
         val uri = page.uri ?: return@launch
         if (page.kind != DetailKind.ARTIST) return@launch
@@ -4441,13 +4539,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Through Spotify's own library first (C2), so it reaches the account
         // with or without an application of the listener's own; see
         // SpotifyLibraryWrites for the roads after it.
-        runCatching { libraryWrites(access).set("spotify:artist:$id", keep = !was) }
-            .onSuccess { container.accountLocalData.use(access) { loadFollowedArtists() } }
+        runCatching { libraryKeeping.set(access, CatalogPlaylist("spotify:artist:$id", page.name, page.artworkUrl), keep = !was) }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 container.accountLocalData.use(access) {
                     android.util.Log.e(TAG, "follow failed: ${chain(it)}", it)
                     if (target.value.uri == uri) target.value = target.value.copy(following = was)
+                    sayFailed()
                     // Only a refused token is a session to sign back into. A 429
                     // or a 403 used to say "session expired" too, and signing in
                     // again changed nothing (Square `e7effb36`).
@@ -4529,12 +4627,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun followsSpotify(kind: String, id: String): Boolean? {
         val uri = "spotify:$kind:$id"
         return keptInSpotify(uri)
-            ?: if (kind == "artist" && _followedArtists.value.isNotEmpty()) {
-                _followedArtists.value.any { it.uri == uri }
-            } else null
+            ?: if (kind == "artist") keptArtists.holds(uri) else null
     }
 
-    private val _savedAlbums = MutableStateFlow<List<CatalogPlaylist>>(emptyList())
+    private val keptAlbums = dev.lelonio.square.ui.playlist.KeptItems<CatalogPlaylist>({ it.uri })
 
     /**
      * The albums the account has saved, for the library's own shelf of them.
@@ -4542,19 +4638,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Kept apart from [UiState.Ready.playlists] rather than mixed into it: the
      * rootlist is playlists and nothing else, and a screen that filters by kind
      * needs to be able to say which is which without reading URIs.
+     *
+     * Null until they have been read.
      */
-    val savedAlbums: StateFlow<List<CatalogPlaylist>> = _savedAlbums.asStateFlow()
+    val savedAlbums: StateFlow<List<CatalogPlaylist>?> get() = keptAlbums.items
+    val savedAlbumsMissing: StateFlow<Boolean> get() = keptAlbums.missing
 
     private var savedAlbumsJob: Job? = null
 
     fun loadSavedAlbums(): Job? {
         savedAlbumsJob?.cancel()
+        val version = keptAlbums.readVersion()
         // The library as the web player reads it first (C3): it answers anyone
         // signed in, with or without an application of the listener's own.
         val gatewayJob = libraryFromGateway(
             read = { container.gateway.savedAlbums() },
-            publish = { _savedAlbums.value = it },
+            publish = { keptAlbums.publish(it, version) },
             fallback = ::loadSavedAlbumsFromWebApi,
+            unanswered = keptAlbums::unanswered,
         )
         if (gatewayJob != null) return gatewayJob.also { savedAlbumsJob = it }
         return loadSavedAlbumsFromWebApi()
@@ -4574,6 +4675,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         read: suspend () -> List<T>?,
         publish: (List<T>) -> Unit,
         fallback: () -> Job?,
+        unanswered: () -> Unit,
     ): Job? {
         val access = container.accountLocalData.captureOnline() ?: return null
         val network = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return null
@@ -4584,7 +4686,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .getOrNull()
             if (found == null) {
                 if (!container.accountLocalData.isOnlineCurrent(access)) return@launch
-                val web = fallback() ?: return@launch
+                val web = fallback() ?: run {
+                    runCatching { container.accountLocalData.use(access) { unanswered() } }
+                    return@launch
+                }
                 try {
                     web.join()
                 } finally {
@@ -4605,10 +4710,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens)
             ?: return null
         return viewModelScope.launch {
-        if (!container.webApi.isReady) {
-            _savedAlbums.value = emptyList()
-            return@launch
-        }
+        if (!container.webApi.isReady) return@launch
+        val version = keptAlbums.readVersion()
         runCatching {
             val gathered = mutableListOf<CatalogPlaylist>()
             var offset = 0
@@ -4631,7 +4734,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             gathered
         }
-            .onSuccess { value -> proof.publish { _savedAlbums.value = value } }
+            .onSuccess { value -> proof.publish { keptAlbums.publish(value, version) } }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 android.util.Log.w(TAG, "saved albums unavailable: ${describe(it)}")
@@ -4639,20 +4742,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.also { savedAlbumsJob = it }
     }
 
-    private val _followedArtists = MutableStateFlow<List<SearchItem>>(emptyList())
+    private val keptArtists = dev.lelonio.square.ui.playlist.KeptItems<SearchItem>(
+        { it.uri }, ordered = { rows -> rows.sortedBy { it.title.lowercase() } })
 
-    /** The artists this account follows, for the library. */
-    val followedArtists: StateFlow<List<SearchItem>> = _followedArtists.asStateFlow()
+    /** The artists this account follows, for the library; null until they have been read. */
+    val followedArtists: StateFlow<List<SearchItem>?> get() = keptArtists.items
+    val followedArtistsMissing: StateFlow<Boolean> get() = keptArtists.missing
 
     private var followedArtistsJob: Job? = null
 
     fun loadFollowedArtists(): Job? {
         followedArtistsJob?.cancel()
+        val version = keptArtists.readVersion()
         // The library as the web player reads it first (C2, Square `314ec10a`).
         val gatewayJob = libraryFromGateway(
             read = { container.gateway.followedArtists()?.sortedBy { it.title.lowercase() } },
-            publish = { _followedArtists.value = it },
+            publish = { keptArtists.publish(it, version) },
             fallback = ::loadFollowedArtistsFromWebApi,
+            unanswered = keptArtists::unanswered,
         )
         if (gatewayJob != null) return gatewayJob.also { followedArtistsJob = it }
         return loadFollowedArtistsFromWebApi()
@@ -4663,10 +4770,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val proof = dev.lelonio.square.auth.I10WebReadProof.capture(container.accountLocalData, container.webApi.tokens)
             ?: return null
         return viewModelScope.launch {
-        if (!container.webApi.isReady) {
-            _followedArtists.value = emptyList()
-            return@launch
-        }
+        if (!container.webApi.isReady) return@launch
+        val version = keptArtists.readVersion()
         runCatching {
             val gathered = mutableListOf<SearchItem>()
             var after: String? = null
@@ -4689,7 +4794,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             gathered.sortedBy { it.title.lowercase() }
         }
-            .onSuccess { value -> proof.publish { _followedArtists.value = value } }
+            .onSuccess { value -> proof.publish { keptArtists.publish(value, version) } }
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 proof.ensureCurrent()
@@ -4847,8 +4952,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!answered) {
             savedAlbumsJob?.cancel()
             followedArtistsJob?.cancel()
-            _savedAlbums.value = emptyList()
-            _followedArtists.value = emptyList()
+            keptAlbums.clear()
+            keptArtists.clear()
         }
         _webApi.value = _webApi.value.copy(connected = container.webApi.isReady,
             connecting = false, error = webApiIdentityMessage())
@@ -5087,3 +5192,12 @@ internal suspend fun waitForProfileConnection(
 /** Both the cached row and the network response belong to this playlist request's account. */
 internal fun playlistOwnedBy(owner: String?, accountId: String): Boolean? =
     if (owner.isNullOrBlank() || accountId.isBlank()) null else owner == accountId
+
+/** The profile is not there (404, 400): the link. Anything else is the way to Spotify (F-16). */
+internal fun addFriendFailure(failure: Throwable): MainViewModel.AddFriend =
+    if ((failure as? retrofit2.HttpException)?.code() in listOf(400, 404)) MainViewModel.AddFriend.FAILED
+    else MainViewModel.AddFriend.ERROR
+
+/** Whether the watch already has songs of [uri]: letting it go deletes them, so it is asked first (G3-04). */
+internal fun holdsFiles(watch: dev.pampa.fluidify.wear.protocol.WatchDownloads?, uri: String): Boolean =
+    (watch?.owners?.firstOrNull { it.uri == uri }?.done ?: 0) > 0

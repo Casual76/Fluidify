@@ -105,11 +105,11 @@ internal fun AirPodsSettingsPages(
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { load() }
         }
     }
-    fun up() {
-        open = if (open == AirPodsSettingsPage.Setup) AirPodsSettingsPage.Diagnostics else null
-    }
-    val stack = remember(open) { listOfNotNull(AirPodsSettingsPage.Main,
-        AirPodsSettingsPage.Diagnostics.takeIf { open == AirPodsSettingsPage.Setup }) +
+    // The setup page is asked for from the main page too now: a back goes where it was asked from (F-21).
+    var setupFromMain by rememberSaveable { mutableStateOf(false) }
+    val behindSetup = AirPodsSettingsPage.Diagnostics.takeIf { open == AirPodsSettingsPage.Setup && !setupFromMain }
+    fun up() { open = behindSetup }
+    val stack = remember(open, behindSetup) { listOfNotNull(AirPodsSettingsPage.Main, behindSetup) +
         listOfNotNull(open.takeUnless { it == AirPodsSettingsPage.AdaptiveStrength }) }
     FluidifyPageHost(stack = stack, onBack = ::up, modifier = Modifier.fillMaxSize()) { page ->
         FluidPageChrome(pageTitle(page, state),
@@ -121,7 +121,10 @@ internal fun AirPodsSettingsPages(
                 // The main page keeps its own pictures clear of the bar (DeviceHeader).
                 AirPodsSettingsContent(state, dispatch, Modifier.weight(1f), page = page,
                     topInset = if (page == AirPodsSettingsPage.Main) 0.dp else airPodsPageVeil(),
-                    onOpen = { open = it.takeUnless { target -> target == AirPodsSettingsPage.AdaptiveStrength } })
+                    onOpen = {
+                        if (it == AirPodsSettingsPage.Setup) setupFromMain = page == AirPodsSettingsPage.Main
+                        open = it.takeUnless { target -> target == AirPodsSettingsPage.AdaptiveStrength }
+                    })
             }
         }
     }

@@ -62,7 +62,7 @@ class LocalQueueTest {
 
         init {
             player = LibrespotPlayer(context, Looper.getMainLooper(), queue,
-                onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {}, onPlaybackActive = {}, onDuckReverb = {},
+                fadeOutThen = { it() }, fadeIn = {},
                 loadQueueCommand = { uris, index, play, position, _, _, _ ->
                     check(up) { "engine not started" }
                     loads += uris

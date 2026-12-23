@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -155,7 +156,7 @@ class MediaBrowseTree private constructor(
     private val lock = Mutex()
 
     /** Invalidates a slow expansion/addition when a later queue selection has arrived. */
-    @Volatile private var playbackSelectionRevision = 0L
+    private var playbackSelectionRevision by QueueSelection::revision
     private val playbackRouting = Mutex()
 
     /** The queue as it was left, for the phone to resume without the app open. */
@@ -231,6 +232,7 @@ class MediaBrowseTree private constructor(
                     add(SessionCommand(CMD_IS_LIKED, Bundle.EMPTY))
                     add(SessionCommand(I06_WIDGET_TRANSPORT, Bundle.EMPTY))
                     add(SessionCommand(I06_ENQUEUE_CONFIRMED, Bundle.EMPTY))
+                    add(SessionCommand(QUEUE_PUT_BACK, Bundle.EMPTY))
                     add(SessionCommand(CMD_SMART_SHUFFLE, Bundle.EMPTY))
                 }
             }
@@ -238,7 +240,9 @@ class MediaBrowseTree private constructor(
 
         return connection
             .setAvailableSessionCommands(commands)
-            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            // Not the speed: nothing in the app could put it back (F-4).
+            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(androidx.media3.common.Player.COMMAND_SET_SPEED_AND_PITCH).build())
             .setMediaButtonPreferences(layoutFor(session.player))
             .build()
     }
@@ -277,7 +281,7 @@ class MediaBrowseTree private constructor(
         // checks account, scope, consent and lease. Media-control trust is not that authority.
         if (!canControl(session, controller) || ((customCommand.customAction == CMD_LIKE || customCommand.customAction == CMD_IS_LIKED ||
                 customCommand.customAction == I06_WIDGET_TRANSPORT || customCommand.customAction == I06_ENQUEUE_CONFIRMED ||
-                customCommand.customAction == CMD_SMART_SHUFFLE) &&
+                customCommand.customAction == QUEUE_PUT_BACK || customCommand.customAction == CMD_SMART_SHUFFLE) &&
             controller.uid != android.os.Process.myUid())) {
             return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED),
@@ -307,7 +311,8 @@ class MediaBrowseTree private constructor(
             }
             CMD_LIKE, CMD_IS_LIKED -> return likeCommand(player, customCommand.customAction, args)
             I06_WIDGET_TRANSPORT -> return widgetTransport(session, controller, args)
-            I06_ENQUEUE_CONFIRMED -> return enqueueConfirmed(session, args)
+            QUEUE_PUT_BACK -> return putBack(session, args)
+            I06_ENQUEUE_CONFIRMED -> return enqueueConfirmed(session, args).also { I06QueueReceipt.answer(args, it) }
 
             else -> return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED),
@@ -315,8 +320,13 @@ class MediaBrowseTree private constructor(
         }
         // Redrawn at once. The button carries the state, so a press that left
         // the old icon up read as a press that had not landed.
-        session.setMediaButtonPreferences(layoutFor(player))
+        redrawButtons(session)
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    /** Shuffle and Repeat, the same pair wherever they are drawn (Alessio, 21/12). */
+    fun redrawButtons(session: MediaSession) {
+        session.setMediaButtonPreferences(layoutFor(session.player))
     }
 
     /** Acknowledged widget transport: the lease stays held until the service applies the command. */
@@ -471,7 +481,9 @@ class MediaBrowseTree private constructor(
     /** A song queued from the watch, with the rules of the app's own «add to queue». Throws when it is not added. */
     suspend fun enqueue(live: () -> androidx.media3.common.Player?, item: MediaItem) {
         val access = checkNotNull(accounts.capture()) { "No configured Spotify local authority" }
-        addToQueue(access, { checkNotNull(live()) }, listOf(item), playbackSelectionRevision, confirm = true)
+        var added = 0
+        addToQueue(access, { checkNotNull(live()) }, listOf(item), playbackSelectionRevision) { added = it }
+        check(added > 0) { "Player did not confirm the requested addition" }
     }
 
     override fun onGetLibraryRoot(
@@ -877,18 +889,42 @@ class MediaBrowseTree private constructor(
         val revision = playbackSelectionRevision
         val requested = mediaItems.toList()
         return accountFuture { access ->
-            addToQueue(access, mediaSession::getPlayer, requested, revision, confirm = false)
+            addToQueue(access, mediaSession::getPlayer, requested, revision)
         }
     }
 
     private fun enqueueConfirmed(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
-        val requested = args.getBundle(I06_QUEUE_ITEM)?.let(MediaItem::fromBundle)
-            ?: return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
+        val requested = i06QueueItems(args)
+        if (requested.isEmpty()) return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
         val revision = playbackSelectionRevision
         // The reply carries only the outcome of an already authorized mutation.
         return accountFuture(validateAtCompletion = false) { access ->
-            addToQueue(access, session::getPlayer, listOf(requested), revision, confirm = true)
-            SessionResult(SessionResult.RESULT_SUCCESS)
+            var added = 0
+            addToQueue(access, session::getPlayer, requested, revision) { added = it }
+            // None is a failure like any other. Some of them is said as it is, and asked again from there.
+            check(added > 0) { "Player did not confirm the requested addition" }
+            SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply { putInt(I06_QUEUE_ADDED, added) })
+        }
+    }
+
+    /** «Undo» of a song taken out of the queue: on the player itself, where adding and moving are one thing (CB-2). */
+    private fun putBack(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
+        val row = QueueRow.from(args)
+            ?: return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
+        return accountFuture(validateAtCompletion = false) { access ->
+            val answer: suspend () -> QueuePutBack = playbackRouting.withLock {
+                accounts.use(access) { Unit }
+                if (row.epoch != PlaybackService.mediaAccountEpoch || VideoPlaybackQueue.owner.value != null) {
+                    return@withLock suspend { QueuePutBack.GONE }
+                }
+                val item = stripBrowseId(access, row.item)
+                putBackInto(session.player, QueueRow(item, row.index, row.before, row.after, row.selection, row.epoch, row.copies)) { librespot ->
+                    librespot.enqueueOnRemote(item.mediaId) { enter ->
+                        accounts.use(access) { accounts.requireOnline(access); enter() }
+                    }?.let { sent -> suspend { i06AddInOrder(1) { sent.await() } == 1 } }
+                }
+            }
+            answer().toResult()
         }
     }
 
@@ -897,9 +933,10 @@ class MediaBrowseTree private constructor(
         live: () -> androidx.media3.common.Player,
         requested: List<MediaItem>,
         revision: Long,
-        confirm: Boolean,
+        /** Told how many of them are in the queue; null when nobody waits to know. */
+        counted: ((Int) -> Unit)? = null,
     ): MutableList<MediaItem> {
-        var confirmation: (suspend () -> Boolean)? = null
+        var confirmation: (suspend () -> Int)? = null
         val remaining = playbackRouting.withLock {
             requirePlaybackRequest(access, requested, revision)
             val items = requested.map { stripBrowseId(access, it) }
@@ -918,7 +955,7 @@ class MediaBrowseTree private constructor(
 
                 val target = videoOwner?.player ?: live()
                 if (!start) i06RequireEnqueueSource(target.currentMediaItem?.mediaId, items)
-                if (!confirm && videoOwner == null && !start) return@withLock items.toMutableList()
+                if (counted == null && videoOwner == null && !start) return@withLock items.toMutableList()
 
                 val newQueue = if (start) i06PlaybackSelection(items, 0).items else null
                 fun insert() = accounts.use(access) {
@@ -934,22 +971,33 @@ class MediaBrowseTree private constructor(
                         videoOwner?.changed?.invoke()
                     }
                 }
-                if (confirm) {
-                    val uri = items.single().mediaId
+                if (counted != null) {
+                    val uris = items.map { it.mediaId }
                     var backend = target
                     while (backend is androidx.media3.common.ForwardingPlayer) backend = backend.wrappedPlayer
-                    val remote = if (start) null else (backend as? dev.lelonio.square.playback.LibrespotPlayer)
-                        ?.enqueueOnRemote(uri) { enter ->
-                            accounts.use(access) {
-                                requirePlaybackRequest(access, requested, revision)
-                                accounts.requireOnline(access)
-                                enter()
-                            }
+                    val librespot = backend as? dev.lelonio.square.playback.LibrespotPlayer
+                    val soloist = backend as? dev.lelonio.square.playback.soloist.SoloistPlayer
+                    fun onRemote(uri: String) = librespot?.enqueueOnRemote(uri) { enter ->
+                        accounts.use(access) {
+                            requirePlaybackRequest(access, requested, revision)
+                            accounts.requireOnline(access)
+                            enter()
                         }
+                    }
+                    val remote = if (start) null else onRemote(uris.first())
                     confirmation = if (remote != null) {
-                        { remote.await() }
+                        // The other device takes one song at a time, and keeps the order they come in.
+                        suspend { i06AddInOrder(uris.size) { at -> (if (at == 0) remote else onRemote(uris[at]))?.await() == true } }
+                    } else if (!start && soloist != null) {
+                        val count = accounts.use(access) {
+                            requirePlaybackRequest(access, requested, revision)
+                            soloist.enqueue(items)
+                        }
+                        // A little more than the songs have to leave in.
+                        suspend { withTimeoutOrNull(dev.lelonio.square.playback.soloist.SoloistPlayer.ADD_ANSWER_MS + 1_000) { count.await() } ?: 0 }
                     } else {
-                        i06ObserveQueueAddition(target, uri, startsNewQueue = start, insert = ::insert)
+                        val all = i06ObserveQueueAddition(target, uris, startsNewQueue = start, insert = ::insert)
+                        suspend { if (all()) uris.size else 0 }
                     }
                 } else {
                     insert()
@@ -962,7 +1010,7 @@ class MediaBrowseTree private constructor(
                 throw failure
             }
         }
-        confirmation?.let { check(it()) { "Player did not confirm the requested addition" } }
+        confirmation?.let { counted?.invoke(it()) }
         return remaining
     }
 

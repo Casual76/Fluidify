@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi della coerenza funzionale (revisione F del 21/12/2026). -->
+<resources>
+    <!-- Azioni di brano, playlist, album e artista -->
+    <string name="action_share">Paylaş</string>
+    <string name="action_unfollow">Takibi bırak</string>
+    <string name="action_keep_download">Tek başına da sakla</string>
+    <string name="link_copied">Bağlantı kopyalandı</string>
+    <string name="library_now_in">%1$s artık kitaplığında.</string>
+    <string name="library_no_longer_in">%1$s artık kitaplığında değil.</string>
+    <string name="artist_now_followed">Artık %1$s adlı sanatçıyı takip ediyorsun.</string>
+    <string name="artist_no_longer_followed">%1$s adlı sanatçıyı artık takip etmiyorsun.</string>
+    <!-- Risposte quando un’azione non riesce -->
+    <string name="action_failed">Olmadı. Bağlantını kontrol edip yeniden dene.</string>
+    <string name="action_failed_retry">Olmadı. Yeniden dene.</string>
+    <string name="download_list_incomplete">Liste henüz tam yüklenmedi. Birazdan yeniden dene.</string>
+    <string name="link_failed">Bağlantı açılamadı.</string>
+    <string name="track_not_on_phone">Bu şarkı indirilmemiş.</string>
+    <string name="jam_not_ready">Soloist henüz hazır değil. Birazdan yeniden dene.</string>
+    <string name="add_friend_error">Eklenemedi. Bağlantını kontrol edip yeniden dene.</string>
+    <!-- Annulla e conferme -->
+    <string name="queue_removed">Sıradan çıkarıldı: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” yeniden sırada, ama eski yerinde değil.</string>
+    <string name="queue_back_gone">Sıra değişti. Şarkı geri konmadı.</string>
+    <string name="search_history_cleared">Son aramalar silindi.</string>
+    <string name="log_out_question">Çıkış yapılsın mı?</string>
+    <string name="log_out_keeps">İndirmeler ve dinleme geçmişi kalır. Sabitlenen çalma listeleri, listelerin sırası ve Ana sayfadaki son dinlenenler silinir. Kişisel anahtarın ve saatin oturumu da kapanır.</string>
+    <string name="download_removal_watch">“%1$s” saatten kaldırılsın mı? Telefonsuz dinlemek için yeniden indirmen gerekir.</string>
+    <string name="disconnect_key_question">Anahtarın bağlantısı kesilsin mi?</string>
+    <string name="disconnect_key_keeps">Kayıtlı albümler, takip edilen sanatçılar ve içe aktarılan dinlemeler güncellenmeyebilir. Müzik çalmaya devam eder ve yeniden bağlayabilirsin.</string>
+    <!-- Guida iniziale -->
+    <string name="onboarding_missing_title">Spotify girişi eksik</string>
+    <string name="onboarding_missing_body">Fluidify’ın müzik çalması için gerekli. Daha sonra Ana sayfadan da giriş yapabilirsin.</string>
+    <string name="onboarding_later">Daha sonra</string>
+    <string name="onboarding_key_optional">İsteğe bağlı. Arama, Ana sayfa ve çalma listeleri onsuz da çalışır.</string>
+    <string name="onboarding_key_skip">Bu adımı atla</string>
+    <!-- Impostazioni -->
+    <string name="quality_built_in">Fluidify oynatıcı kalitesi</string>
+    <string name="crossfade_restarts">Süreyi değiştirmek çalan parçayı yeniden yükler.</string>
+    <string name="download_quality_next">Yeni indirmeler için geçerlidir.</string>
+    <string name="download_clear_turns_off">“%1$s” de kapatılacak.</string>
+    <string name="bar_folds_wide">Geniş ekranlarda kullanılmaz.</string>
+    <string name="audio_light_when_off">Pil tasarrufunda ve animasyonlar kapalıyken kapanır.</string>
+    <string name="permissions_main_sign_in">Ana oturum ayrıdır: Fluidify’ın müzik çalmasına, ne dinlediğini görmesine, kitaplığını ve çalma listelerini okuyup değiştirmesine, kişileri ve sanatçıları takip etmesine, adını, e-postanı ve planını okumasına ve hesap bilgilerini değiştirmesine izin verir.</string>
+    <string name="scope_follow_read">Takip ettiğin sanatçılar</string>
+    <string name="scope_follow_modify">Sanatçı takip etme ve bırakma</string>
+    <string name="scope_library_read">Beğenilen şarkılar ve kayıtlı albümler</string>
+    <string name="scope_library_modify">Beğenilen şarkıları ve kayıtlı albümleri değiştirme</string>
+    <string name="scope_playlists_private">Özel çalma listelerini okuma</string>
+    <string name="scope_playlists_collaborative">Ortak çalma listelerini okuma</string>
+    <!-- Dispositivi -->
+    <string name="device_kind_computer">Bilgisayar</string>
+    <string name="device_kind_phone">Telefon</string>
+    <string name="device_kind_tablet">Tablet</string>
+    <string name="device_kind_speaker">Hoparlör</string>
+    <string name="device_kind_tv">TV</string>
+    <string name="device_kind_car">Araba</string>
+    <string name="device_kind_watch">Saat</string>
+    <string name="device_kind_console">Oyun konsolu</string>
+    <string name="device_kind_other">Cihaz</string>
+    <!-- AirPods -->
+    <string name="airpods_automations_what">AirPods’u çıkardığında ya da konuştuğunda Fluidify müziği durdurup sürdürebilir.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">%2$d şarkıdan %1$d tanesi eklendi</item>
+        <item quantity="other">%2$d şarkıdan %1$d tanesi eklendi</item>
+    </plurals>
+</resources>

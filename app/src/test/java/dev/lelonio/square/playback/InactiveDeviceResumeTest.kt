@@ -89,8 +89,7 @@ class InactiveDeviceResumeTest {
         var soloist: String? = null
         var remoteRefreshes = 0
         val player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { fades += it }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { fades += it }, fadeIn = {},
             loadQueueCommand = { _, index, playing, position, _, _, _ -> loads += Load(index, playing, position) },
             refreshRemoteState = { remoteRefreshes++ }, airPodsPauseCommand = {}, airPodsPlayCommand = {},
             playCommand = { playCommands++ }, pauseCommand = {},

@@ -21,8 +21,8 @@ class LocalAirPodsNativeApplicationTest {
     private class Rig {
         var pauses = 0; var plays = 0; var failPause = false; var failPlay = false
         val player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), PlayQueue(),
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {}, loadQueueCommand = { _, _, _, _, _, _, _ -> },
+            fadeOutThen = { it() }, fadeIn = {},
+            loadQueueCommand = { _, _, _, _, _, _, _ -> },
             refreshRemoteState = {}, airPodsPauseCommand = { if (failPause) error("refused"); pauses++ },
             airPodsPlayCommand = { if (failPlay) error("refused"); plays++ }).apply { shutdownEngineOnRelease = false }
         init {

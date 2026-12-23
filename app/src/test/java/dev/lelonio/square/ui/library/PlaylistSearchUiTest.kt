@@ -59,7 +59,7 @@ class PlaylistSearchUiTest {
                     PlaylistScreen(
                         state = detail.value, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                         onBack = {}, onPlay = { list, _, _ -> played = list }, onEnqueue = {},
-                        shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {},
+                        shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {},
                         storedSort = sort.name, storedSortDescending = direction.value,
                         onSortDescendingChange = { direction.value = it },
                     )

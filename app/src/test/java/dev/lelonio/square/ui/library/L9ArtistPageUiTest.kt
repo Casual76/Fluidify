@@ -80,7 +80,7 @@ class L9ArtistPageUiTest {
                         PlaylistScreen(
                             state = state, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                             onBack = {}, onPlay = { _, _, _ -> }, onEnqueue = {},
-                            shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {}, onTrackMenu = {},
+                            shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {},
                             onOpenItem = { opened = it },
                         )
                         FluidGlassModalHost(modal, backdrop)

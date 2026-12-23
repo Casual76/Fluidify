@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Testi nuovi della coerenza funzionale (revisione F del 21/12/2026). -->
+<resources>
+    <!-- Azioni di brano, playlist, album e artista -->
+    <string name="action_share">Condividi</string>
+    <string name="action_unfollow">Non seguire più</string>
+    <string name="action_keep_download">Tieni anche da solo</string>
+    <string name="link_copied">Link copiato</string>
+    <string name="library_now_in">%1$s è ora nella tua libreria.</string>
+    <string name="library_no_longer_in">%1$s non è più nella tua libreria.</string>
+    <string name="artist_now_followed">Ora segui %1$s.</string>
+    <string name="artist_no_longer_followed">Non segui più %1$s.</string>
+    <!-- Risposte quando un’azione non riesce -->
+    <string name="action_failed">Non riuscito. Controlla la rete e riprova.</string>
+    <string name="action_failed_retry">Non riuscito. Riprova.</string>
+    <string name="download_list_incomplete">L’elenco non è ancora completo. Riprova tra poco.</string>
+    <string name="link_failed">Non è stato possibile aprire il link.</string>
+    <string name="track_not_on_phone">Questo brano non è scaricato.</string>
+    <string name="jam_not_ready">Soloist non è ancora pronto. Riprova tra poco.</string>
+    <string name="add_friend_error">Non è stato possibile aggiungere l’amico. Controlla la rete e riprova.</string>
+    <!-- Annulla e conferme -->
+    <string name="queue_removed">Tolto dalla coda: %1$s</string>
+    <string name="queue_back_elsewhere">“%1$s” è di nuovo in coda, ma non dov’era.</string>
+    <string name="queue_back_gone">La coda è cambiata. Il brano non è stato rimesso.</string>
+    <string name="search_history_cleared">Ricerche recenti cancellate.</string>
+    <string name="log_out_question">Uscire?</string>
+    <string name="log_out_keeps">I download e la cronologia restano. Si cancellano playlist fissate, ordine delle playlist e ultimi ascolti della Home. Escono anche la chiave personale e l’orologio.</string>
+    <string name="download_removal_watch">Togliere “%1$s” dall’orologio? Per ascoltarla lì senza telefono servirà scaricarla di nuovo.</string>
+    <string name="disconnect_key_question">Scollegare la chiave?</string>
+    <string name="disconnect_key_keeps">Album salvati, artisti seguiti e ascolti importati potrebbero non aggiornarsi più. La musica continua e puoi ricollegarla.</string>
+    <!-- Guida iniziale -->
+    <string name="onboarding_missing_title">Manca l’accesso a Spotify</string>
+    <string name="onboarding_missing_body">Fluidify ne ha bisogno per far ascoltare la musica. Puoi accedere anche dopo, dalla Home.</string>
+    <string name="onboarding_later">Più tardi</string>
+    <string name="onboarding_key_optional">Facoltativo. Ricerca, Home e playlist funzionano anche senza.</string>
+    <string name="onboarding_key_skip">Salta questo passaggio</string>
+    <!-- Impostazioni -->
+    <string name="quality_built_in">Qualità del player di Fluidify</string>
+    <string name="crossfade_restarts">Se cambi la durata, il brano in corso viene ricaricato.</string>
+    <string name="download_quality_next">Vale per i prossimi download.</string>
+    <string name="download_clear_turns_off">Si spegne anche “%1$s”.</string>
+    <string name="bar_folds_wide">Non vale sugli schermi larghi.</string>
+    <string name="audio_light_when_off">Spenti con il risparmio energetico e senza animazioni.</string>
+    <string name="permissions_main_sign_in">L’accesso principale è a parte: permette a Fluidify di riprodurre musica, vedere che cosa ascolti, leggere e cambiare libreria e playlist, seguire persone e artisti, leggere nome, email e piano e modificare i dati dell’account.</string>
+    <string name="scope_follow_read">Artisti che segui</string>
+    <string name="scope_follow_modify">Seguire e non seguire più artisti</string>
+    <string name="scope_library_read">Brani che ti piacciono e album salvati</string>
+    <string name="scope_library_modify">Cambiare brani che ti piacciono e album salvati</string>
+    <string name="scope_playlists_private">Leggere le tue playlist private</string>
+    <string name="scope_playlists_collaborative">Leggere le playlist collaborative</string>
+    <!-- Dispositivi -->
+    <string name="device_kind_computer">Computer</string>
+    <string name="device_kind_phone">Telefono</string>
+    <string name="device_kind_tablet">Tablet</string>
+    <string name="device_kind_speaker">Altoparlante</string>
+    <string name="device_kind_tv">TV</string>
+    <string name="device_kind_car">Auto</string>
+    <string name="device_kind_watch">Orologio</string>
+    <string name="device_kind_console">Console</string>
+    <string name="device_kind_other">Dispositivo</string>
+    <!-- AirPods -->
+    <string name="airpods_automations_what">Permette a Fluidify di fermare e far ripartire la musica quando togli le AirPods o parli.</string>
+    <!-- Coda: aggiunti solo in parte -->
+    <plurals name="queue_added_part">
+        <item quantity="one">Aggiunto %1$d brano su %2$d</item>
+        <item quantity="many">Aggiunti %1$d brani su %2$d</item>
+        <item quantity="other">Aggiunti %1$d brani su %2$d</item>
+    </plurals>
+</resources>

@@ -19,5 +19,3 @@ crates that are modified are the librespot ones vendored under `native/vendor/`,
 The Mozilla Public License 2.0 text: <https://www.mozilla.org/MPL/2.0/>.
 
 The app lists them in Settings, About, Licences ("Symphonia, priority-queue — MPL-2.0").
-Bungee (the time-stretch library) is MPL-2.0 too and is built from its unmodified tag `v2.4.24`
-(`fetchBungee` in `app/build.gradle.kts`).

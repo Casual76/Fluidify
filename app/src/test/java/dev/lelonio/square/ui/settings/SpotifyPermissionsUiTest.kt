@@ -49,10 +49,8 @@ class SpotifyPermissionsUiTest {
         compose.runOnIdle {
             nodes.forEach { it.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) }
         }
-        val scopeNames = setOf(
-            "user-top-read", "user-read-recently-played", "user-read-playback-state",
-            "user-modify-playback-state", "playlist-modify-private", "playlist-modify-public",
-        )
+        // Every one the key's sign-in asks for (F-6): the page had stopped at six of twelve.
+        val scopeNames = dev.lelonio.square.auth.SpotifyOAuth.WEB_API_SCOPES.toSet()
         val byName = layouts.associateBy { it.layoutInput.text.text.replace("\u200B", "") }
         assertEquals(scopeNames, byName.keys.intersect(scopeNames))
         for (name in scopeNames) {
@@ -64,5 +62,12 @@ class SpotifyPermissionsUiTest {
                 assertTrue("$name breaks after $part", part.trimEnd('\u200B').endsWith('-'))
             }
         }
+    }
+
+    @Test fun everyPermissionAskedForSaysWhatItIsFor() {
+        val words = dev.lelonio.square.auth.SpotifyOAuth.WEB_API_SCOPES.map { scope ->
+            checkNotNull(scopeText(scope)) { "$scope has no words" }
+        }
+        assertEquals("two permissions with the same words", words.size, words.toSet().size)
     }
 }

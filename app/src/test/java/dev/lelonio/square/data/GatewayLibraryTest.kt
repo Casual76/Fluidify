@@ -94,4 +94,24 @@ class GatewayLibraryTest {
         assertEquals("https://i.scdn.co/image/n1", releases[0].artworkUrl)
         assertNull(GatewayBrowse.releases("""{"errors":[{"message":"PersistedQueryNotFound"}]}"""))
     }
+
+    /** Fifty at a time, as many as are asked for and no more: the watch asks for two hundred, and waits twelve seconds. */
+    @Test fun theLibraryIsReadAPageAtATimeUpToWhatWasAskedFor() = kotlinx.coroutines.runBlocking {
+        fun shelf(total: Int, lost: Int? = null, asked: MutableList<Int>): suspend (Int) -> GatewayLibrary.Page<Int>? = { from ->
+            asked += from
+            if (from == lost) null else (from until minOf(from + 50, total)).toList().let { GatewayLibrary.Page(it, it.size, total) }
+        }
+        val asked = mutableListOf<Int>()
+        assertEquals((0 until 200).toList(), gatherLibrary(50, most = 200, read = shelf(1_000, asked = asked)))
+        assertEquals(listOf(0, 50, 100, 150), asked)
+        asked.clear()
+        assertEquals((0 until 120).toList(), gatherLibrary(50, most = 200, read = shelf(120, asked = asked)))
+        assertEquals(listOf(0, 50, 100), asked)
+        // One lost is not a shorter library, and it is told apart from a Spotify that does not answer at all.
+        var cuts = 0
+        assertNull(gatherLibrary(50, 200, { cuts++ }, shelf(1_000, lost = 100, asked = asked)))
+        assertEquals(1, cuts)
+        assertNull(gatherLibrary(50, 200, { cuts++ }, shelf(1_000, lost = 0, asked = asked)))
+        assertEquals(1, cuts)
+    }
 }

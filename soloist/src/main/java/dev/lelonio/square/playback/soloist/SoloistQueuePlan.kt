@@ -102,8 +102,15 @@ internal data class ManualRow(val uid: String, val uri: String, val state: State
     }
 }
 
-/** A row taken out here and perhaps still there. Without [uid], the last one of that song; one given under it by
- * `add_to_queue`, of which the device chose the UID, the first that is not another one on its way. */
+/** A song given to the device, [at] a time. [uid] is its row there, once it has been seen: `add_to_queue` lets the
+ * device choose it. */
+internal class Handed(val at: Long, val uid: String? = null) {
+    /** Not seen there yet, and not to be given up: see [ADD_MS]. */
+    val onItsWay get() = uid == null && SystemClock.elapsedRealtime() - at < ADD_MS
+}
+
+/** A row taken out here and perhaps still there. Without [uid], the last one of that song; [Handed] and not seen yet,
+ * the first that is not another one on its way. */
 internal data class GoneRow(val uid: String?, val uri: String)
 
 /**
@@ -127,16 +134,12 @@ internal class SoloistQueuePlan(
     private val changed: Boolean = true,
     /** The one song a list of the app's was given as: the only one of its own the device's context has. */
     private val linked: String? = null,
-    /** The songs given to `add_to_queue`, by the UID they have in [manual], and when; [THERE] for one seen there under
-     * that same UID. It outlives this check: the next one, begun before this could say so, would give them again. */
-    private val given: MutableMap<String, Long> = HashMap(),
+    /** The songs given to it, by the UID they have in [manual] or in [gone]. It outlives this check: the next one,
+     * begun before this could say so, would give them again. */
+    private val given: MutableMap<String, Handed> = HashMap(),
     /** The song in front is not one of the list's: only to see whose it is. */
     val look: Boolean = false,
 ) {
-    companion object {
-        const val THERE = Long.MIN_VALUE
-    }
-
     private val id = UUID.randomUUID().toString()
 
     /** Confined to the command worker. */
@@ -212,7 +215,7 @@ internal class SoloistQueuePlan(
 
         val extra = rows.size - queued.size
         // Taken out here just after it was given: it is still to show up there, and to be taken out.
-        val late = SystemClock.elapsedRealtime().let { now -> gone.any { (it.uid?.let(given::get) ?: THERE) + ADD_MS > now } }
+        val late = gone.any { it.uid?.let(given::get)?.onItsWay == true }
         // One moved here to the end of those queued may be past some of the context's: the order shown was another.
         val first = !changed || snapshot.next.take(queued.size) == queued
         if (!managed && ours.isEmpty() && rows.take(queued.size) == queued && first) {
@@ -222,7 +225,7 @@ internal class SoloistQueuePlan(
                 // The next read finds them there under a UID of the device's own. Still taken for songs to be given,
                 // each was there twice, and given again at every change of song, for ever (C-1).
                 val sent = rows.drop(queued.size).takeWhile { row ->
-                    (valid() && engine.send(SoloistMessages.addToQueue(row.uri))).also { if (it) given[row.uid] = SystemClock.elapsedRealtime() }
+                    (valid() && engine.send(SoloistMessages.addToQueue(row.uri))).also { if (it) given[row.uid] = Handed(SystemClock.elapsedRealtime()) }
                 }
                 return report(settled = false, users = users.map { User(it.was, known(it.row)) }, failure = if (sent.size < extra) "add_to_queue not sent" else null)
             }
@@ -258,7 +261,7 @@ internal class SoloistQueuePlan(
 
     /** [row], given to the device or not. */
     private fun known(row: ManualRow) = given[row.uid]?.takeIf { row.state <= ManualRow.State.NEW }?.let {
-        if (it == THERE) row.copy(state = ManualRow.State.SEEN) else row.copy(state = ManualRow.State.SENT, sentAt = it)
+        if (it.uid != null) row.copy(state = ManualRow.State.SEEN) else row.copy(state = ManualRow.State.SENT, sentAt = it.at)
     } ?: row
 
     /** The queue by hand as it should be, each with its row there (null while `add_to_queue` is on its way). */
@@ -269,15 +272,18 @@ internal class SoloistQueuePlan(
         // Of these the UID there is not known yet: they are found by their song.
         fun byName(row: ManualRow) = row.state == ManualRow.State.KEPT || row.state == ManualRow.State.SENT
         for (row in gone) {
+            val was = row.uid?.let(given::get)
             val at = when {
                 row.uid == null -> there.indexOfLast(free(row.uri))
-                (given[row.uid] ?: THERE) == THERE -> there.indexOfFirst { it.uid == row.uid }
-                // The same song added again since, and on its way, is not the one taken out.
+                was == null || was.uid != null -> there.indexOfFirst { it.uid == (was?.uid ?: row.uid) }
+                // Another of the same song, on its way too, is not the one taken out.
                 else -> there.indexOfFirst(free(row.uri)).takeIf {
                     there.count(free(row.uri)) > manual.count { it.uri == row.uri && byName(it) }
                 } ?: -1
             }
-            if (at >= 0) there.removeAt(at)
+            if (at < 0) continue
+            val found = there.removeAt(at)
+            if (row.uid != null && was != null) given[row.uid] = Handed(was.at, found.uid)
         }
         val left = there.toMutableList()
         val now = SystemClock.elapsedRealtime()

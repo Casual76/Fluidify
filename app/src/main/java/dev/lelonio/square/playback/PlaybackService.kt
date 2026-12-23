@@ -238,7 +238,7 @@ class PlaybackService : MediaLibraryService() {
         nativeIntentBinding = (player as? LibrespotPlayer)?.observeAirPodsCommands { playbackRevision++ }
         val bridge = PlaybackAirPodsProvider(this, player,
             if (player is LibrespotPlayer) audioOutput else null,
-            { mediaAccountEpoch }, { sleepFadeActive || AudioEffects.reverb.value > 0f ||
+            { mediaAccountEpoch }, { sleepFadeActive ||
                 (player as? LibrespotPlayer)?.airPodsForeignDuckActive == true }, onGesture = ::waitAnew)
         airPodsPlayerAttachment = PlaybackAirPodsMediaBridge.attach(bridge)
         return I05PlaybackIntentPlayer(bridge.sessionPlayer, { transportIntent(); waitAnew() }) { volumeRevision++ }
@@ -665,42 +665,6 @@ class PlaybackService : MediaLibraryService() {
                 try { playVideoRequest(request) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { android.util.Log.w(TAG, "video: $error") }
-            }
-        }
-
-        // Speed and pitch follow the sliders on whichever player is in front.
-        //
-        // The engine reads them from its own output, live. Everything else is
-        // an ExoPlayer, which was given them once when it was built — so moving
-        // a slider during a local file or a video did nothing at all until the
-        // next track.
-        scope.launch {
-            kotlinx.coroutines.flow.combine(
-                AudioEffects.speed,
-                AudioEffects.pitch,
-            ) { speed, pitch -> speed to pitch }.collect { (speed, pitch) ->
-                (player as? androidx.media3.exoplayer.ExoPlayer)?.playbackParameters =
-                    androidx.media3.common.PlaybackParameters(speed, pitch)
-            }
-        }
-
-        // The room follows the slider on whichever player is in front. The
-        // Spotify path takes it below, in its own output; this is for the rest.
-        scope.launch {
-            AudioEffects.reverb.collect { amount ->
-                audioOutput.setReverbAmount(amount)
-                followReverb()
-            }
-        }
-
-        // Which stretcher does speed and pitch. Unlike the bitrate this one is
-        // switchable while playing: it is a property of the output, not of the
-        // session.
-        scope.launch {
-            container.effectQuality.quality.collect { quality ->
-                audioOutput.setLightEffects(
-                    quality == dev.lelonio.square.data.EffectQuality.Light,
-                )
             }
         }
 
@@ -1779,17 +1743,6 @@ class PlaybackService : MediaLibraryService() {
     private var parkedSpotify: LibrespotPlayer? = null
 
     /**
-     * The room, for whichever player is not the Spotify engine.
-     *
-     * That path has its own: the reverb hangs off the AudioTrack the engine
-     * writes into. ExoPlayer takes the same effect through its own attachment,
-     * so a file on the phone gets the same room rather than none; see
-     * [PlayerReverb].
-     */
-    private val exoReverb = PlayerReverb()
-
-
-    /**
      * Swaps between the song and its video, keeping the position.
      *
      * The manifest and the licence both come from the engine's own token: the
@@ -1939,12 +1892,6 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Puts the room on the player in front, or takes it off the one leaving. */
-    private fun followReverb() {
-        val exo = player as? androidx.media3.exoplayer.ExoPlayer ?: return
-        exoReverb.apply(exo, AudioEffects.reverb.value)
-    }
-
     /**
      * Puts the right player behind the session for what is about to play.
      *
@@ -1991,10 +1938,6 @@ class PlaybackService : MediaLibraryService() {
             librespot = null
             playerKind = kind
             LocalPlayerFactory.create(playbackHost).also { built ->
-                built.playbackParameters = androidx.media3.common.PlaybackParameters(
-                    AudioEffects.speed.value,
-                    AudioEffects.pitch.value,
-                )
                 built.addListener(SkipBrokenFiles(built) {
                     android.widget.Toast.makeText(this, container.language.wrap(this)
                         .getString(dev.lelonio.square.R.string.rete_file_non_leggibile), android.widget.Toast.LENGTH_SHORT).show()
@@ -2009,9 +1952,7 @@ class PlaybackService : MediaLibraryService() {
             librespot = null
             playerKind = kind
             // The same sink as everything else that is not the engine, which is
-            // where the app's own speed and pitch live: built plain, a video
-            // played at one and dry while the listener had the sliders set, and
-            // the effects came back only when the song did.
+            // where the app's own karaoke and the music light live.
             val renderers = LocalPlayerFactory.renderers(playbackHost)
             val mediaSources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
                 .setDataSourceFactory(SpotifyMediaDataSource.factory(this, videoNetworkPermit, videoNetworkOwner))
@@ -2032,10 +1973,6 @@ class PlaybackService : MediaLibraryService() {
                 .build()
                 .let { LocalPlayerFactory.trackFocus(it, this, renderers) }
                 .also { built ->
-                    built.playbackParameters = androidx.media3.common.PlaybackParameters(
-                        AudioEffects.speed.value,
-                        AudioEffects.pitch.value,
-                    )
                     // A video that ends is a song that ended.
                     //
                     // This player holds one item — the video — and knows
@@ -2074,8 +2011,7 @@ class PlaybackService : MediaLibraryService() {
 
         PlayerKind.SPOTIFY -> buildSpotifyPlayer()
 
-        // No effect is ever applied to it: it offers no speed or pitch, it is
-        // no ExoPlayer for the reverb, and its audio never reaches AudioOutput.
+        // No effect is ever applied to it: its audio never reaches AudioOutput.
         PlayerKind.SOLOIST -> {
             librespot = null
             playerKind = kind
@@ -2085,8 +2021,7 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Builds the Spotify player and wires up everything the native engine
-     * needs: the sink it writes into, the effects chain applied to that sink,
-     * and the JNI context.
+     * needs: the sink it writes into, and the JNI context.
      */
     private fun buildSpotifyPlayer(): androidx.media3.common.Player {
         val built = container.spotifyBackend.createPlayer(playbackHost) as LibrespotPlayer
@@ -2099,20 +2034,11 @@ class PlaybackService : MediaLibraryService() {
         // What came of a handshake, whenever one is made; see onSessionOutcome.
 
 
-        // Applied straight to the output rather than waiting for the UI: the
-        // service can be running with no activity attached at all.
-        audioOutput.setSpeedAndPitch(AudioEffects.speed.value, AudioEffects.pitch.value)
-        built.restorePlaybackParameters(AudioEffects.speed.value, AudioEffects.pitch.value)
-
         NativeBridge.initContext(this)
         // Before connectEngine: the sink is built as soon as playback starts
         // and has nowhere to write without it.
         NativeBridge.setAudioOutput(audioOutput)
 
-        // Reverb is not part of the Player interface, so it arrives here
-        // rather than through the media session. What it becomes later is
-        // followed once for all, in onCreate (R-26).
-        audioOutput.setReverbAmount(AudioEffects.reverb.value)
         playerKind = PlayerKind.SPOTIFY
         return built
     }
@@ -2305,8 +2231,6 @@ class PlaybackService : MediaLibraryService() {
         // command answered "engine not started". Parked, it keeps the session
         // alive behind the local player and is picked up again on the way back,
         // already configured.
-        (player as? androidx.media3.exoplayer.ExoPlayer)?.let(exoReverb::release)
-
         // The video is the same case as a local file: the session plays
         // something else for a while, and the engine has to be there when the
         // song comes back — it is also what the whole catalogue is read
@@ -2331,7 +2255,6 @@ class PlaybackService : MediaLibraryService() {
             // at closing time impossible to start again: the screen had it, the
             // player had nothing.
             if (restore) restoreTimeline()
-            followReverb()
             observeForSaving()
             if (kind == PlayerKind.SOLOIST) onSoloistInFront(checkNotNull(parkedSpotify), preparedSoloist)
             return
@@ -2351,7 +2274,6 @@ class PlaybackService : MediaLibraryService() {
             session?.player = attachAirPodsPlayer()
             container.wearBridge.attach(session?.player ?: player)
             if (restore) restoreTimeline()
-            followReverb()
             observeForSaving()
             // From a file as from librespot (R-13): the songs queued by hand, and the way back if nothing is heard.
             if (kind == PlayerKind.SOLOIST) onSoloistInFront(parkedEngine, preparedSoloist)
@@ -2412,7 +2334,6 @@ class PlaybackService : MediaLibraryService() {
         player = buildPlayer(kind)
         session?.player = attachAirPodsPlayer()
         container.wearBridge.attach(session?.player ?: player)
-        followReverb()
         // The engine is what the Spotify player plays through, so it is started
         // whatever brought us here — without this, coming back from a local file
         // left a player wired to an engine that was never connected, and nothing

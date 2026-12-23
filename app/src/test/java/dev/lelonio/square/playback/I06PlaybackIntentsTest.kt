@@ -57,6 +57,34 @@ class I06PlaybackIntentsTest {
         assertEquals(listOf("play:new"), controller.operations)
     }
 
+    /** CB-8: with the app gone behind another one, «Add to queue» went nowhere and said nothing. */
+    @Test fun whoeverAskedIsToldHowItEnded() = runTest {
+        val ends = mutableListOf<Pair<String, I06Outcome>>()
+        val ingress = I06PlaybackIntents<String, RecordingController>(this, { it == "A" }, {})
+        fun add(name: String, owner: String = "A", block: suspend () -> Unit = {}) =
+            ingress.submit(owner, onFinished = { ends += name to it }) { _, _ -> block() }
+
+        add("another account", owner = "B")
+        add("waiting for the connection"); add("behind it")
+        runCurrent(); ingress.stop(); runCurrent()
+        add("with the app behind")
+        assertEquals(listOf("another account", "waiting for the connection", "behind it", "with the app behind").toSet(),
+            ends.filter { it.second == I06Outcome.UNSENT }.map { it.first }.toSet())
+        assertEquals(4, ends.size)
+
+        ends.clear(); ingress.start(); ingress.connected(RecordingController())
+        add("done"); runCurrent()
+        add("refused") { error("Synthetic refusal") }; runCurrent()
+        add("cut") { kotlinx.coroutines.awaitCancellation() }; runCurrent()
+        ingress.stop(); runCurrent()
+        ingress.start(); ingress.connected(RecordingController())
+        add("replaced") { kotlinx.coroutines.awaitCancellation() }; runCurrent()
+        add("replaced too")
+        ingress.submit("A", replacesQueue = true) { _, _ -> }; runCurrent()
+        assertEquals(mapOf("done" to I06Outcome.DONE, "refused" to I06Outcome.DONE, "cut" to I06Outcome.STOPPED,
+            "replaced" to I06Outcome.SUPERSEDED, "replaced too" to I06Outcome.SUPERSEDED), ends.toMap())
+    }
+
     @Test fun accountSwitchDoesNotMoveAnOldTapToTheNewOwner() = runTest {
         var account = "A"
         val controller = RecordingController()

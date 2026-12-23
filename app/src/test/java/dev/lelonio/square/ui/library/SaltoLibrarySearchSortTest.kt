@@ -93,7 +93,7 @@ class SaltoLibrarySearchSortTest {
                     LibraryScreen(
                         MainViewModel.UiState.Ready("Synthetic", rows),
                         PaddingValues(top = 24.dp, bottom = 80.dp), rememberGlassBackdrop(),
-                        onLogIn = {}, onRetry = {}, onLogOut = {}, onOpenPlaylist = {},
+                        onLogIn = {}, onRetry = {}, onOpenPlaylist = {},
                         playlistOrder = emptyList(),
                     )
                 }

@@ -89,11 +89,11 @@ internal fun TrackRow(
     /** The music is going: the wave is drawn only then. */
     playing: Boolean = false,
     /**
-     * Offline, and this one is not on the phone. Dimmed and inert rather than hidden; the menu still opens.
+     * Offline, and this one is not on the phone. Dimmed rather than hidden: a tap says why, and the menu still opens.
      */
     unavailable: Boolean = false,
     /** What the long press offers; nothing for a row with no menu. */
-    actions: List<FluidContextAction> = emptyList(),
+    actions: (() -> List<FluidContextAction>)? = null,
     /** What TalkBack says after the names: the place in a queue. The playing song says so by itself. */
     state: String? = null,
     contentPadding: PaddingValues = TrackRowDefaults.ContentPadding,
@@ -102,10 +102,10 @@ internal fun TrackRow(
     /** The end of the row: the «…», a cross, a handle. What it is handed is null when there is no menu to open. */
     trailing: (@Composable RowScope.(openMenu: (() -> Unit)?) -> Unit)? = null,
 ) {
-    val menu = rememberFluidContextMenu(actions = { actions })
+    val menu = rememberFluidContextMenu(actions = actions ?: { emptyList() })
     val haptics = LocalFluidHaptics.current
     val openMenu: () -> Unit = {
-        if (actions.isNotEmpty() && menu.open()) haptics.play(FluidHapticEvent.Open)
+        if (actions != null && menu.open()) haptics.play(FluidHapticEvent.Open)
     }
     // Eased rather than snapped: rows change state on every track advance, and a hard cut in the middle of
     // a list draws the eye more than the change deserves.
@@ -118,6 +118,8 @@ internal fun TrackRow(
     val nowPlaying = stringResource(R.string.now_playing)
     // Paler is all the eye is told, and TalkBack read a row that did nothing as any other.
     val offline = stringResource(R.string.lettore_not_offline)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notHere = stringResource(R.string.track_not_on_phone)
     val spoken = listOfNotNull(nowPlaying.takeIf { isCurrent }, offline.takeIf { unavailable }, state).joinToString(", ")
     Row(
         modifier = modifier
@@ -137,11 +139,12 @@ internal fun TrackRow(
                     style = Stroke(rim),
                 )
             }
-            .then(if (actions.isEmpty()) Modifier else Modifier.fluidContextMenuAnchor(menu))
+            .then(if (actions == null) Modifier else Modifier.fluidContextMenuAnchor(menu))
             .fluidPressable(
-                // Inert rather than disabled: `enabled = false` would take the long press with it.
-                onClick = onClick?.let { play -> { if (!unavailable) play() } },
-                onLongClick = openMenu.takeIf { actions.isNotEmpty() },
+                // Says why, as a playlist does (D-4), and is not disabled: `enabled = false` would take the long
+                // press with it.
+                onClick = onClick?.let { play -> { if (!unavailable) play() else dev.lelonio.square.ui.AppNotices.say(context, notHere) } },
+                onLongClick = openMenu.takeIf { actions != null },
                 pressedScale = if (unavailable) 1f else 0.985f,
                 // The menu says Open when it opens; nothing else on the hold.
                 longClickHaptic = null,
@@ -206,7 +209,7 @@ internal fun TrackRow(
             }
         }
 
-        trailing?.invoke(this, openMenu.takeIf { actions.isNotEmpty() })
+        trailing?.invoke(this, openMenu.takeIf { actions != null })
     }
 }
 

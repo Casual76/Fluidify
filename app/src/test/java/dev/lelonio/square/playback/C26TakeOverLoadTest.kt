@@ -46,8 +46,7 @@ class C26TakeOverLoadTest {
     @Before fun build() {
         SpotifyNetworkPolicy.setManual(false)
         player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), PlayQueue(),
-            onSpeedAndPitch = { _, _ -> }, fadeOutThen = { it() }, fadeIn = {},
-            onPlaybackActive = {}, onDuckReverb = {},
+            fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, index, playing, _, _, _, _ ->
                 // As engine::load_queue: a paused queue is refused while another
                 // device has the account.
