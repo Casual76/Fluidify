@@ -1125,17 +1125,27 @@ class SoloistQueueSequencesTest {
             sequence.left?.let { left[seed] = it }
         }
 
-    /** About a minute in all. The second and the third are those that failed before the corrections of 23/12, which
-     * were written before «Undo» was there. */
-    @Test fun queueSequences() = (1L..40L).forEach { sequence(it) }
-    @Test fun queueSequencesThatFailed() = listOf(
+    /** One that ends on librespot says nothing of what would have come after: they are few, or the group is no proof. */
+    private fun sequences(seeds: Iterable<Long>, undo: Boolean = true, nasty: Boolean = false, left: Int) {
+        val gone = mutableMapOf<Long, String>()
+        seeds.forEach { sequence(it, undo, nasty, gone) }
+        println("Sequences ${seeds.count()}, of which ended on librespot ${gone.size}: $gone")
+        assertTrue("${gone.size} of ${seeds.count()} ended on librespot, at most $left should: $gone", gone.size <= left)
+    }
+
+    /** Some two minutes in all. The second and the third are those that failed before the corrections of 23/12, which
+     * were written before «Undo» was there; the last has a Soloist that is late, says things twice, and gives names it
+     * had given already, or changes those it is sent. */
+    @Test fun queueSequences() = sequences(1L..40L, left = 8)
+    @Test fun queueSequencesThatFailed() = sequences(listOf(
         72L, 77L, 94L, 100L, 107L, 119L, 122L, 123L, 126L, 152L, 165L, 167L, 178L, 180L, 183L, 211L, 231L, 241L,
         247L, 248L, 250L, 307L,
-    ).forEach { sequence(it, undo = false) }
-    @Test fun otherQueueSequencesThatFailed() = listOf(
+    ), undo = false, left = 5)
+    @Test fun otherQueueSequencesThatFailed() = sequences(listOf(
         311L, 324L, 356L, 367L, 382L, 393L, 413L, 428L, 429L, 432L, 456L, 460L, 468L, 490L, 493L, 513L, 528L, 538L,
         553L, 555L, 564L,
-    ).forEach { sequence(it, undo = false) }
+    ), undo = false, left = 5)
+    @Test fun queueSequencesOnAWorseSoloist() = sequences((1L..20L) + listOf(210333L, 210741L, 211137L, 211471L), nasty = true, left = 5)
 
     /** Any other, by its number: `-Dsequence`, and `-Dnasty`. */
     @Test fun anotherQueueSequence() {
