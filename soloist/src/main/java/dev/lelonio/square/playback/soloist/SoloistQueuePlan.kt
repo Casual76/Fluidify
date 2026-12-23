@@ -44,9 +44,9 @@ internal data class QueueSnapshot(
     }.map { it.uri }
 
     /** Where a row put in front of [before] goes. One that has begun meanwhile is no row any more: it goes first, and
-     * not last, which is where a row in front of nothing goes. */
+     * not last, which is where a row in front of nothing goes. A name heard before may be that of a new row (D-6). */
     fun anchor(uid: String, before: String?) =
-        if (before == null || before != current.uid && previous.none { (it as? JsonObject)?.uid == before }) before
+        if (before == null || next.any { it.uid == before } || before != current.uid && previous.none { (it as? JsonObject)?.uid == before }) before
         else next.firstOrNull { it.uid != uid }?.uid
 
     /** Nothing follows what is in sight. */
@@ -104,14 +104,30 @@ internal data class ManualRow(val uid: String, val uri: String, val state: State
 
 /** A song given to the device, [at] a time. [uid] is its row there, once it has been seen: `add_to_queue` lets the
  * device choose it. */
-internal class Handed(val at: Long, val uid: String? = null) {
+internal class Handed(
+    val at: Long,
+    val uid: String? = null,
+    /** Connect's picture at that time. */
+    val over: QueueSnapshot? = null,
+    /** By `set_queue`, under the UID it has here. */
+    val written: Boolean = false,
+) {
     /** Not seen there yet, and not to be given up: see [ADD_MS]. */
     val onItsWay get() = uid == null && SystemClock.elapsedRealtime() - at < ADD_MS
 }
 
+/** What Soloist itself has last said of its queue, [at] a time: the songs queued by hand in it, and their UIDs. */
+internal class Said(val at: Long, val queued: List<String>, val names: List<String?>)
+
 /** A row taken out here and perhaps still there. Without [uid], the last one of that song; [Handed] and not seen yet,
  * the first that is not another one on its way. */
-internal data class GoneRow(val uid: String?, val uri: String)
+internal class GoneRow(val uid: String?, val uri: String) {
+    /** A queue without it was accepted. */
+    @Volatile var written = false
+
+    /** And it went: another of the same song, with the same name, is a new one. */
+    @Volatile var done = false
+}
 
 /**
  * One check of the device's queue against the list shown, repeated until they
@@ -137,6 +153,7 @@ internal class SoloistQueuePlan(
     /** The songs given to it, by the UID they have in [manual] or in [gone]. It outlives this check: the next one,
      * begun before this could say so, would give them again. */
     private val given: MutableMap<String, Handed> = HashMap(),
+    private val said: () -> Said? = { null },
     /** The song in front is not one of the list's: only to see whose it is. */
     val look: Boolean = false,
 ) {
@@ -144,6 +161,9 @@ internal class SoloistQueuePlan(
 
     /** Confined to the command worker. */
     private var writes = 0
+
+    /** The rows of [gone] that were there at the last read. */
+    private val taken = mutableListOf<GoneRow>()
     private var added = false
     private var behind = 0
 
@@ -198,7 +218,7 @@ internal class SoloistQueuePlan(
             else -> null
         }
         problem?.let { trace.discarded(it); return null }
-        trace.read(snapshot!!)
+        trace.read(snapshot!!, said()?.names.orEmpty())
         val inContext = snapshot.current.string("provider") == "context"
         val theirs = managed && inContext && current != linked && !snapshot.current.ours
         if (look || theirs) return Report(emptyList(), 0, settled = false, theirs = theirs)
@@ -206,7 +226,7 @@ internal class SoloistQueuePlan(
         val ours = snapshot.next.filter { it.ours }
         // Soloist fills its window with copies of a single track: they are not the context's.
         val context = snapshot.next.filterNot { it.queued || managed && it.uri == current }
-        val placed = users(queued)
+        val placed = users(queued, snapshot)
         val users = placed.map { it.first }
         val rows = placed.mapNotNull { it.second }
         val count = minOf(tail.size, (LIMIT - 2 - rows.size).coerceAtLeast(0))
@@ -215,7 +235,7 @@ internal class SoloistQueuePlan(
 
         val extra = rows.size - queued.size
         // Taken out here just after it was given: it is still to show up there, and to be taken out.
-        val late = gone.any { it.uid?.let(given::get)?.onItsWay == true }
+        val late = gone.any { row -> !row.done && row.uid?.let(given::get)?.let { it.uid == null && (it.onItsWay || stands(row.uri, it, queued, snapshot)) } == true }
         // One moved here to the end of those queued may be past some of the context's: the order shown was another.
         val first = !changed || snapshot.next.take(queued.size) == queued
         if (!managed && ours.isEmpty() && rows.take(queued.size) == queued && first) {
@@ -225,11 +245,13 @@ internal class SoloistQueuePlan(
                 // The next read finds them there under a UID of the device's own. Still taken for songs to be given,
                 // each was there twice, and given again at every change of song, for ever (C-1).
                 val sent = rows.drop(queued.size).takeWhile { row ->
-                    (valid() && engine.send(SoloistMessages.addToQueue(row.uri))).also { if (it) given[row.uid] = Handed(SystemClock.elapsedRealtime()) }
+                    (valid() && engine.send(SoloistMessages.addToQueue(row.uri))).also {
+                        if (it) given[row.uid] = Handed(SystemClock.elapsedRealtime(), over = snapshot)
+                    }
                 }
                 return report(settled = false, users = users.map { User(it.was, known(it.row)) }, failure = if (sent.size < extra) "add_to_queue not sent" else null)
             }
-            return Report(users, 0, settled = !late && placed.all { it.second != null }, order = snapshot.context, whole = snapshot.whole,
+            return Report(users, 0, settled = !late && (snapshot.cut || placed.all { it.second != null }), order = snapshot.context, whole = snapshot.whole,
                 inContext = inContext)
         }
         val uris = ours.map { it.uri }
@@ -243,6 +265,8 @@ internal class SoloistQueuePlan(
             return Report(users, ours.size, settled = false, order = uris, whole = uris.size < LIMIT - 2 - rows.size)
         }
         if (snapshot.cut || tail.isNotEmpty() && count == 0) return report(false, "80 queued songs, maybe more out of sight")
+        // Their order is written once they are all there.
+        if (reordered && placed.any { it.second == null }) return report(false)
         if (writes == WRITES) return report(false, "the queue keeps changing")
         writes++
         val generated = tail.take(count).mapIndexed { i, uri -> row(uri, "$OWNER$id-$writes-$i") }
@@ -255,47 +279,70 @@ internal class SoloistQueuePlan(
         if (!accepted) {
             engine.writtenOver = null
             if (writes == WRITES) return report(false, "set_queue refused, ${sender.refusal() ?: "unknown"}")
+        } else {
+            taken.forEach { it.written = true }
+            for ((user, row) in placed) {
+                // Should the device give them names of its own, they are not songs still to be given (D-6).
+                if (row != null && user.row.state <= ManualRow.State.NEW) given[row.uid] = Handed(SystemClock.elapsedRealtime(), written = true)
+            }
         }
         return report(false)
     }
 
-    /** [row], given to the device or not. */
-    private fun known(row: ManualRow) = given[row.uid]?.takeIf { row.state <= ManualRow.State.NEW }?.let {
+    /** [row], given to the device or not. One written there is looked for as it is, and written again if it is not. */
+    private fun known(row: ManualRow) = given[row.uid]?.takeIf { row.state <= ManualRow.State.NEW && !it.written }?.let {
         if (it.uid != null) row.copy(state = ManualRow.State.SEEN) else row.copy(state = ManualRow.State.SENT, sentAt = it.at)
     } ?: row
 
+    /**
+     * [song] was given a while ago and is not in the picture, and it is there all the same: Soloist itself says so. If
+     * it has said nothing since, the picture may still be the one of then, as with no network. And a full picture has
+     * no room for others. Taken for heard, it went from the screen, and whoever added it again heard it twice (D-3).
+     */
+    private fun stands(song: String, was: Handed, queued: List<JsonObject>, snapshot: QueueSnapshot): Boolean {
+        val word = said()?.takeIf { it.at >= was.at } ?: return snapshot.cut || was.over == snapshot
+        return snapshot.cut || word.queued.count { it == song } > queued.count { it.uri == song }
+    }
+
     /** The queue by hand as it should be, each with its row there (null while `add_to_queue` is on its way). */
-    private fun users(queued: List<JsonObject>): List<Pair<User, JsonObject?>> {
+    private fun users(queued: List<JsonObject>, snapshot: QueueSnapshot): List<Pair<User, JsonObject?>> {
         val manual = manual.map(::known)
         val there = queued.toMutableList()
-        fun free(uri: String) = { row: JsonObject -> row.uri == uri && manual.none { it.uid == row.uid } }
-        // Of these the UID there is not known yet: they are found by their song.
-        fun byName(row: ManualRow) = row.state == ManualRow.State.KEPT || row.state == ManualRow.State.SENT
+        // The song too: the name of one that has gone may be another's by now (D-6).
+        fun its(uid: String?, uri: String) = { row: JsonObject -> row.uid == uid && row.uri == uri }
+        fun free(uri: String) = { row: JsonObject -> row.uri == uri && manual.none { it.uid == row.uid && it.uri == uri } }
+        // Of these the UID there is not known yet, or it has been given another: they are found by their song.
+        fun bySong(row: ManualRow) = (row.state != ManualRow.State.NEW || given[row.uid]?.written == true) && queued.none(its(row.uid, row.uri))
+        taken.clear()
         for (row in gone) {
+            if (row.done) continue
             val was = row.uid?.let(given::get)
-            val at = when {
-                row.uid == null -> there.indexOfLast(free(row.uri))
-                was == null || was.uid != null -> there.indexOfFirst { it.uid == (was?.uid ?: row.uid) }
-                // Another of the same song, on its way too, is not the one taken out.
-                else -> there.indexOfFirst(free(row.uri)).takeIf {
-                    there.count(free(row.uri)) > manual.count { it.uri == row.uri && byName(it) }
-                } ?: -1
+            val at = if (row.uid == null) there.indexOfLast(free(row.uri))
+                else there.indexOfFirst(its(was?.uid ?: row.uid, row.uri)).takeIf { it >= 0 }
+                    // Another of the same song, on its way too, is not the one taken out.
+                    ?: there.indexOfFirst(free(row.uri)).takeIf {
+                        there.count(free(row.uri)) > manual.count { it.uri == row.uri && bySong(it) }
+                    } ?: -1
+            if (at < 0) {
+                row.done = row.written
+                continue
             }
-            if (at < 0) continue
+            taken += row
             val found = there.removeAt(at)
             if (row.uid != null && was != null) given[row.uid] = Handed(was.at, found.uid)
         }
         val left = there.toMutableList()
         val now = SystemClock.elapsedRealtime()
         val mine = manual.mapNotNull { known ->
-            val at = left.indexOfFirst { it.uid == known.uid }.takeIf { it >= 0 }
-                ?: if (byName(known)) left.indexOfFirst(free(known.uri)) else -1
+            val at = left.indexOfFirst(its(known.uid, known.uri)).takeIf { it >= 0 }
+                ?: if (bySong(known)) left.indexOfFirst(free(known.uri)) else -1
             when {
                 at >= 0 -> left.removeAt(at).let { row ->
                     User(known.uid, ManualRow(row.uid, known.uri, ManualRow.State.SEEN)) to row
                 }
                 known.state <= ManualRow.State.NEW -> User(known.uid, known) to row(known.uri, known.uid)
-                known.state == ManualRow.State.SENT && now - known.sentAt < ADD_MS -> User(known.uid, known) to null
+                known.state == ManualRow.State.SENT && (now - known.sentAt < ADD_MS ||
+                    given[known.uid]?.let { stands(known.uri, it, there, snapshot) } == true) -> User(known.uid, known) to null
                 else -> null
             }
         }
@@ -325,12 +372,23 @@ private class SoloistQueueTrace(private val engine: SoloistEngine) {
         engine.queueNote(line + if (revision != null) " after_ms=${SystemClock.elapsedRealtime() - since}" else "")
     }
 
-    fun read(snapshot: QueueSnapshot) {
+    private fun kinds(names: List<String?>) = names.groupingBy(::nameKind).eachCount().entries
+        .sortedBy { it.key }.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }
+
+    /** [told]: the names Soloist itself has said they have. */
+    fun read(snapshot: QueueSnapshot, told: List<String?>) {
         if (!engine.tracing) return
         val rows = snapshot.next
         say(buildString {
             append("queue read connect=${rows.size} ws=${engine.socketRows} last=${rows.lastOrNull()?.kind ?: "none"}")
             append(" owned=${rows.count { it.ours }}")
+            // Whose names the songs queued by hand have, and never which: the rules above count on it (D-6).
+            val added = rows.filter { it.queued && !it.ours }.map { it.uid }
+            if (added.isNotEmpty() || told.isNotEmpty()) {
+                append(" added=${added.size} names=${kinds(added)} ws_names=${kinds(told)}")
+                val heard = snapshot.previous.mapNotNullTo(HashSet()) { (it as? JsonObject)?.uid } + snapshot.current.uid
+                append(" old_names=${added.count { it.isNotEmpty() && it in heard }}")
+            }
             if (revision == null) return@buildString
             // Found by song, so that rewritten and unrecognized rows count too.
             val wanted = ours.map { it.uri }.toMutableList()
@@ -360,9 +418,14 @@ private class SoloistQueueTrace(private val engine: SoloistEngine) {
     private val JsonObject.kind get() = string("provider").takeIf { it in listOf("queue", "context", "autoplay") } ?: "other"
     private fun uid(row: JsonObject) = when {
         ours.any { it.uid == row.uid } -> "same"
-        row.uid.matches(Regex("q\\d+")) -> "qN"
-        row.uid.isNotEmpty() && row.uid.all(Char::isDigit) -> "numeric"
-        row.uid.isEmpty() -> "empty"
+        else -> nameKind(row.uid)
+    }
+
+    private fun nameKind(uid: String?) = when {
+        uid.isNullOrEmpty() -> "empty"
+        uid.startsWith("fluidify-user-") -> "ours"
+        uid.matches(Regex("q\\d+")) -> "qN"
+        uid.all(Char::isDigit) -> "numeric"
         else -> "other"
     }
     private companion object { val flags = listOf("true", "false") }

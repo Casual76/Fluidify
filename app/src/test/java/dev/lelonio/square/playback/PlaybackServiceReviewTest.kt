@@ -4738,6 +4738,44 @@ class PlaybackServiceReviewTest {
         assertEquals("it starts from the loudspeaker", emptyList<String>(), handback)
     }
 
+    private val output get() = shadowOf(RuntimeEnvironment.getApplication().getSystemService(AudioManager::class.java))
+
+    /** D-1 (23/12): music sent here paused, whose list comes before the engine has said so, took the output of another app for good. */
+    @Test fun musicAPcSendsHerePausedStopsNoOtherApp() {
+        playingOnLibrespot()
+        local.onEvent("paused", tracks[0].uri, 1_000L)
+        main.idle()
+        val asked = output.lastAudioFocusRequest
+        output.setIsMusicActive(true)
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertSame("the other app is stopped", asked, output.lastAudioFocusRequest)
+        local.onEvent("paused", theirs.uri, 0L)
+        main.idle()
+        assertFalse(local.playWhenReady)
+        // Played there, it is chosen: the output is asked for as ever.
+        local.onEvent("playing", theirs.uri, 0L)
+        main.idle()
+        assertNotSame(asked, output.lastAudioFocusRequest)
+        assertTrue(local.isPlaying)
+    }
+
+    /** The same place: the engine gives up on the song before its list is there, and the button says Play. */
+    @Test fun aPcsSongGivenUpOnWithTheButtonOnPlayHoldsNoOutput() {
+        playingOnLibrespot()
+        local.onEvent("paused", tracks[0].uri, 1_000L)
+        main.idle()
+        val asked = output.lastAudioFocusRequest
+        aPcStarts(theirs, "spotify:playlist:theirs", first = "loading")
+        local.onEvent("unavailable", theirs.uri, 0L)
+        main.idle()
+        read("spotify:playlist:theirs").complete(listOf(tracks[0], theirs))
+        pumpUntil { local.currentMediaItem?.mediaId == theirs.uri }
+        assertFalse(local.playWhenReady)
+        assertSame("the output is held for a song nobody plays", asked, output.lastAudioFocusRequest)
+    }
+
     /** The same sequence, by the other road: its list is there while the engine, that says so once, is still trying. */
     @Test fun aPcsSongPausedWhileItLoadsHasItsButtonWhenItsListIsThere() {
         playingOnLibrespot()
@@ -6595,6 +6633,8 @@ class PlaybackServiceReviewTest {
     @Test fun pcSequence6() = pcSequence(6)
     @Test fun pcSequence7() = pcSequence(7)
     @Test fun pcSequence8() = pcSequence(8)
+    /** This failed before a correction of 23/12: «The song does not load» stayed over a PC's song. */
+    @Test fun pcSequence219009() = pcSequence(219_009)
 
     @Test fun anotherSequence() = sequence(java.lang.Long.getLong("sequence", 12L))
     @Test fun anotherPcSequence() = pcSequence(java.lang.Long.getLong("sequence", 9L))
