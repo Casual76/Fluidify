@@ -440,6 +440,18 @@ class SoloistQueueSequencesTest {
         rig.goesOnAs("0", "b", "a", "1", "2", "3", "4", "5")
     }
 
+    /** Soloist still had it when its queue became the list here, and it was one of its songs. */
+    @Test fun aSongTakenOutJustBeforeAPcTakesOverDoesNotComeBack() = rig(lag = 1_500) { rig ->
+        rig.plays()
+        rig.add("a", "b", "c")
+        rig.player.removeMediaItem(2)
+        rig.pc(listOf("x", "y", "z"), "spotify:playlist:q")
+        rig.drop()
+        rig.player.seekToNextMediaItem()
+        rig.up()
+        rig.goesOnAs("a", "c", "y", "z")
+    }
+
     /** Next on a song queued on a PC's list, chosen here with the channel down: it is a Play, and the song was left in the queue too. */
     @Test fun aSongQueuedOnAPcsListAndReachedWhileItReconnectsIsHeardOnce() = rig { rig ->
         rig.pc(playlist, "spotify:playlist:q")

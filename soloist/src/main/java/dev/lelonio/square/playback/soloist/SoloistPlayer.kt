@@ -909,6 +909,12 @@ class SoloistPlayer(
         marks[item] = was.uid?.let { ManualRow(it, item.mediaId, ManualRow.State.NEW) } ?: ManualRow(newUid(), item.mediaId)
     }
 
+    /** That row of Soloist's was taken out here, and Soloist still has it. */
+    private fun isGone(song: String, uid: String?) = gone.any { row ->
+        val was = row.uid?.let(handed::get)
+        if (row.uid == null || was?.onItsWay == true) row.uri == song else uid == (was?.uid ?: row.uid)
+    }
+
     /** A song known only by its URI, with what the catalogue and Soloist say of it. */
     private fun described(uri: String, extras: android.os.Bundle? = null): MediaItem {
         return withExtras(itemData(0, known(uri)).mediaItem, extras).also { made[it] = extras }
@@ -2466,7 +2472,9 @@ class SoloistPlayer(
         val chosen = window.getOrNull(row)
         // The songs queued by hand are rows of its queue, and go on from there: the one chosen is played, and does not
         // come as well, and the others come next, as in a list of the app's.
-        val users = window.filterIndexed { i, item -> i > here && isManual(item) }
+        val users = window.filterIndexed { i, item ->
+            i > here && isManual(item) && (item === chosen || !isGone(item.mediaId, queue.rowUid(i)))
+        }
         users.forEach { item ->
             queue.rowUid(window.indexOfFirst { it === item })?.let { marks[item] = ManualRow(it, item.mediaId, ManualRow.State.SEEN) }
         }
