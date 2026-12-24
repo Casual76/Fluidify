@@ -1109,13 +1109,6 @@ class Lettore2112PlayerTest {
         for (beam in 0..1) assertEquals("beam $beam", beamOffset(beam, 0f), beamOffset(beam, (2 * Math.PI).toFloat()), 0.001f)
     }
 
-    @Test fun followersAreCountedInTheReadersLanguage() {
-        assertEquals("1,2M", compactCount(1_234_000, java.util.Locale.ITALIAN))
-        assertEquals("1.2M", compactCount(1_234_000, java.util.Locale.ENGLISH))
-        assertEquals("48K", compactCount(48_020, java.util.Locale.ITALIAN))
-        assertEquals("912", compactCount(912, java.util.Locale.ITALIAN))
-    }
-
     @Test fun aSongPlayingElsewhereNeverGoesPastItsEnd() {
         val remote = dev.lelonio.square.data.RemotePlayback(
             deviceId = "pc", deviceName = "PC", uri = "spotify:track:one", title = "Marea", artist = "Luma", album = "",

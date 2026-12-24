@@ -26,6 +26,7 @@ import dev.lelonio.square.data.ArtistInfo
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.theme.Ink
 import dev.lelonio.square.ui.theme.InkDim
+import dev.lelonio.square.ui.library.compactCount
 
 /**
  * Who is playing, as Spotify's own "About" page tells it.
@@ -138,25 +139,5 @@ fun ArtistInfoView(
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
-    }
-}
-
-/**
- * A follower count the width of a caption.
- *
- * Thousands and millions, one decimal, and the decimal dropped when it is a
- * zero: "1.2M" and "48K" read at a glance where "1,203,914" is a number to be
- * parsed. The decimal is written as the reader's language writes it: a comma
- * in Italian, where a point is what separates the thousands.
- */
-internal fun compactCount(value: Int, locale: java.util.Locale): String {
-    val number = java.text.NumberFormat.getNumberInstance(locale).apply {
-        maximumFractionDigits = 1
-        roundingMode = java.math.RoundingMode.DOWN
-    }
-    return when {
-        value >= 1_000_000 -> number.format(value / 1_000_000.0) + "M"
-        value >= 1_000 -> number.format(value / 1_000.0) + "K"
-        else -> number.format(value)
     }
 }
