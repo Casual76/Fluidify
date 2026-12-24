@@ -1,0 +1,3 @@
+prova.sh text eol=lf
+LEGGIMI.md text eol=lf
+*.xz binary
