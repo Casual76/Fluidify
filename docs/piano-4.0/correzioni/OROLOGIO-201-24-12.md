@@ -1,0 +1,85 @@
+# Orologio e telefono di versioni diverse: 24/12/2026
+
+Ramo `t3/fluidify-orologio-201-24-12`, da `8151b8a2`. Solo correzioni; Fluid Engine non toccato. La consegna dell'app
+all'orologio non è cambiata, tranne **quando** si cerca l'aggiornamento.
+
+## In breve
+
+- **Orologio 3.0 con telefono ancora alla 2.0.1:** Play, Pausa, Avanti, cuore, Home, Libreria e ricerca vanno come prima.
+- **Telefono 3.0 con orologio ancora alla 2.0.1:** funziona tutto quello che l'orologio vecchio sa chiedere, tranne due cose
+  (sotto). L'aggiornamento dell'orologio si cerca **subito** dopo quello del telefono, non dopo sei ore.
+- **La musica sull'orologio c'è alla prima apertura**, senza telefono, senza rete e senza domande. È spostata, non copiata:
+  non occupa più spazio di prima.
+- **Chi viene dalla beta e aveva i brani doppi** riprende lo spazio, ma solo per i brani in cui le due copie sono
+  identiche, byte per byte.
+
+## Che cosa cambia
+
+| Punto | Prima | Adesso | File principali |
+|---|---|---|---|
+| Orologio nuovo, telefono 2.0.1 | Senza «sessione» l'orologio non mandava niente | Manda senza sessione, come faceva la 2.0.1, **solo** se il telefono dichiara una versione che non la conosceva (codice sotto 26: la 2.0.1 è 24, la beta.7 è 31) | `wear/link/PhoneAccountSession.kt`, `I12CommandDelivery.kt`, `PhoneLink.kt` |
+| Account già detto alla versione di prima | La 2.0.1 lo dice una volta sola: l'orologio aggiornato non lo sentiva più | L'orologio appena aggiornato saluta il telefono e rilegge l'account | `PhoneLink.kt`, `WearApp.kt` |
+| Telefono vecchio e musica dell'orologio | L'account senza sessione era preso per un'uscita: l'orologio si chiudeva i download | Solo un'uscita vera li chiude | `WearApp.kt`, `WatchDownloads.kt` |
+| Quello che col telefono vecchio non si può fare | Silenzio o «Non sono riuscito a caricare» | «Aggiorna Fluidify sul telefono», dalla frase già tradotta | `ErrorMessages.kt`, `LibraryContent.kt` |
+| Telefono nuovo, orologio 2.0.x | Solo Play, Pausa e simili | Anche Home, Libreria, ricerca, cuore, coda, playlist, dispositivi | `app/wear/WearCommandAccess.kt`, `WearRpcHandler.kt` |
+| Aggiornamento dell'orologio | Fino a sei ore dopo | Subito, una volta per ogni versione nuova del telefono. Scelta della persona, batteria, musica in corso e rete come prima | `WatchUpdateCoordinator.kt`, `WatchUpdateRetryReceiver.kt` |
+| Musica della 2.0.1 | Nascosta fino a «Assegna i vecchi download…», poi copiata | Spostata da sola all'account dell'orologio. La domanda resta se un altro account ha già musica lì | `wear/downloads/WatchDownloadStore.kt` |
+
+## La protezione degli account
+
+- Un telefono nuovo che non ha ancora mandato la sessione **non passa per vecchio**: l'orologio non gli manda niente.
+- Se il telefono si aggiorna a orologio acceso, smette di essere «vecchio» alla prima parola: il saluto, oppure il primo
+  rifiuto (la 2.0.1 non rifiuta mai per la sessione).
+- Il telefono nuovo risponde senza sessione solo a un orologio che si è dichiarato vecchio, e solo per l'account che gli
+  ha detto per ultimo. Le chiavi dei download non le dà mai senza sessione.
+
+## Prove
+
+I messaggi e i file «vecchi» li scrive il codice vero della 2.0.1 e della beta.7, copiato dai tag in
+`tests/versioni-vecchie/` (entra solo nelle prove).
+
+- `OrologioNuovoTelefonoVecchioTest`: orologio di adesso con telefono 2.0.1, beta.7 e 3.0; telefono aggiornato a orologio
+  acceso; telefono che non dice il nome; 300 sequenze a caso.
+- `TelefonoVecchioEDownloadTest`: un telefono 2.0.1 non chiude la musica dell'orologio.
+- `OrologioVecchioTest` (telefono): orologio 2.0.1, beta.7 e 3.0; controllo immediato; scelta rispettata; 200 sequenze a caso.
+- `VecchiDownloadOrologioTest`: orologio spento dopo **ogni** passo dello spostamento e della pulizia; doppioni della beta;
+  copia rovinata; secondo account; 150 sequenze a caso.
+- `WatchDownloadAccountBoundaryTest`: due prove riscritte. Controllano che la musica passi intera a un solo account e mai a
+  un altro, non più che gli originali restino copiati.
+
+### Corse (coda condivisa, Java 21, senza Soloist)
+
+| Corsa | Esito |
+|---|---|
+| `fy-or2412-wear1`: `:wear-protocol:test` tutto, classi mirate di `:wear` | PASS, 100 e 129 prove |
+| `fy-or2412-wear-tutto`: `:wear:testDebugUnitTest` tutto | PASS, 464 prove in 56 classi, 0 rosse, 0 saltate |
+| `fy-or2412-app1b`: `:app:checkReleaseManifestComponents` e le classi `wear` del telefono | PASS, 107 prove; elenco dei componenti invariato |
+| `fy-or2412-rosso`: le prove nuove col comportamento di prima | **24 cadono**, come devono: almeno una per ogni punto |
+
+La corsa rossa usa questo codice, in una copia, con le correzioni spente una per una: il codice di prima non compila con le
+prove nuove. Le altre 14 restano verdi anche lì: controllano protezioni che c'erano già. Non è stata rifatta la serie completa
+del telefono, né la versione con Soloist.
+
+**Senza una prova propria:** la frase «Aggiorna Fluidify sul telefono» dentro le schermate (è provato il motivo che la fa
+scegliere) e il saluto che parte da solo appena l'app si aggiorna, sul telefono e sull'orologio.
+
+## Limiti
+
+- **Niente prove su dispositivi veri**: lo scambio è simulato coi protocolli veri; Bluetooth, motore audio e installazione no.
+- **Orologio 2.0.x con telefono 3.0:** non passano i **file dei brani via Bluetooth** e il **primo accesso** dell'orologio a
+  Spotify. Portano file e credenziali senza dire di quale account: aspettano l'aggiornamento.
+- **Telefono appena aggiornato che non ha ancora detto niente:** un tocco su cuore o playlist può andare a vuoto una volta;
+  quello dopo va.
+- **Telefono 2.0.1 senza account:** l'orologio dice «Aggiorna Fluidify sul telefono», ma serve anche accedere.
+- **Orologio che non ha mai fatto l'accesso da solo:** la musica compare al primo accesso. Anche la 2.0.1, senza, non suonava.
+- **Memoria dell'orologio del tutto piena:** servono pochi byte per l'elenco. Se non ci sono, la musica resta dov'era e si riprova
+  alla riapertura.
+- **Non toccato:** la qualità dei download scelta sulla 2.0.1 (96 o 320) torna a 160 dopo l'aggiornamento. I brani già presenti
+  restano come sono.
+
+## Annunciare l'orologio qualche giorno dopo?
+
+**Non serve più, ma conviene: due o tre giorni.** In quei giorni chi aggiorna il telefono usa l'orologio 2.0.1 quasi del tutto
+come prima, e la coppia meno provata dal vivo (orologio nuovo, telefono vecchio) capita a meno persone. Non sparisce: chi non
+aggiorna mai il telefono la incontrerà comunque, perché la 2.0.1 aggiorna l'orologio da sola. Dopo l'annuncio, un telefono già
+alla 3.0 se ne accorge entro sei ore, quando risente l'orologio.
