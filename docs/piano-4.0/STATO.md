@@ -13,7 +13,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | **Blocca l'uscita:** brani scaricati con la 2.0.1 nascosti dopo l'aggiornamento | `t3/fluidify-vecchi-download-24-12`, thread `mcp:launch:b6aa6c71…`; rimedio provato in `rev-aggiornamento/` | autore al lavoro dal 24/12 14:4x; poi revisore `mcp:launch:3ac17415…` |
 | **Blocca l'uscita:** orologio nuovo che non comanda un telefono 2.0.1; musica dell'orologio nascosta dopo l'aggiornamento | `t3/fluidify-orologio-201-24-12`, thread «Orologio: chi aggiorna dalla 2.0.1» (Opus high, VM) | autore al lavoro dal 24/12 pomeriggio; poi un revisore |
 | Conferme di Aria che non dicono che cosa si conferma | `87a45f09` | **unito** il 24/12, letto dall'orchestratore; 111 prove del ponte. Mai provato con Spotify vero né con PampAI: copione sull'S25 |
-| Tre schermate per il trailer | `t3/fluidify-schermate-24-12`, thread `mcp:launch:b79adc37…` | in corso, entro le 18 |
+| Schermate per il trailer | `t3/fluidify-schermate-24-12` (24 MB, **non si unisce**), copie sul PC in `Documents\Fluidify-prove\trailer` | pronte e guardate il 24/12; si rifà solo la barra di stato, che sembrava di un iPhone |
 | Note di versione | [uscita/NOTE-DI-VERSIONE.md](uscita/NOTE-DI-VERSIONE.md) | bozza |
 | Prove dal vivo | [PROVE-S25-R39-3.md](PROVE-S25-R39-3.md), versione corta in cima | pronte, servono APK e via |
 | Nome e codice | **3.0.0** (40) | deciso da Alessio il 24/12; «4.0» in questi documenti è solo il nome del lavoro |

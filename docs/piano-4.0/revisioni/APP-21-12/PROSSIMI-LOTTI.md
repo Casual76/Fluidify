@@ -88,6 +88,10 @@ Dal rapporto del giro breve (`OROLOGIO-21-12.md`). Il codice comune lo sa già, 
 
 Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standalone.network.route.value != Route.NONE }`.
 
+## Dopo: ombra dei vetri col taglio dritto
+
+Trovata disegnando le schermate del trailer (24/12). L'ombra di alcuni vetri finisce con un taglio dritto: sotto i tasti della playlist (`PlaylistScreen.kt`, la testata taglia a `:1732`, la dissolvenza a `:1294`) e attorno a «Copertina · Testo · Info» nel lettore, causa non cercata. In Scuro non si vede, in Chiaro appena.
+
 ## Dopo: indice dei download rovinato
 
 Rarissimo. Oggi l'app si apre e lo dice, ma non scarica più niente: se ne esce solo cancellando i dati dell'app. Proposta dell'orchestratore: nella pagina dei download un tasto «Ricomincia», con conferma, che toglie indice e brani vecchi insieme, così non restano file che nessuno vede. Con un indice di una versione futura non si offre: basta aggiornare. Non blocca la 4.0.
