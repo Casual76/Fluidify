@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Aria shows before Fluidify writes on the account: see bridge/ConfirmationTexts.kt. -->
+<resources>
+    <string name="aria_create_title">Playlist „%1$s“ erstellen?</string>
+    <string name="aria_create_detail">Privat, in deinem Spotify-Konto.</string>
+    <string name="aria_rename_title">„%1$s“ in „%2$s“ umbenennen?</string>
+    <string name="aria_rename_unread_title">Eine deiner Playlists in „%1$s“ umbenennen?</string>
+    <plurals name="aria_append_title">
+        <item quantity="one">%1$d Titel zu „%2$s“ hinzufügen?</item>
+        <item quantity="other">%1$d Titel zu „%2$s“ hinzufügen?</item>
+    </plurals>
+    <plurals name="aria_append_unread_title">
+        <item quantity="one">%1$d Titel zu einer deiner Playlists hinzufügen?</item>
+        <item quantity="other">%1$d Titel zu einer deiner Playlists hinzufügen?</item>
+    </plurals>
+    <string name="aria_name_unread">Ich kann ihren Namen gerade nicht lesen.</string>
+    <plurals name="aria_more_songs">
+        <item quantity="one">und %1$d weiterer</item>
+        <item quantity="other">und %1$d weitere</item>
+    </plurals>
+    <plurals name="aria_missing_songs">
+        <item quantity="one">Ein Titel existiert nicht auf Spotify.</item>
+        <item quantity="other">%1$d Titel existieren nicht auf Spotify.</item>
+    </plurals>
+</resources>
