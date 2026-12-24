@@ -6,11 +6,16 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Alessio, tramite l'engine (24/12, ricevuto alle 14:1x):** Fluidify esce nel primo gruppo con PampAI, Sounds, Weather, Classeviva, Transit, Store con Account, la galleria e l'engine. Giorno non fissato (dipende dal trailer). **Engine dell'uscita: R39.4**, non ancora pubblicata. **Da ora solo correzioni.** Nessuna pubblicazione né installazione senza il sì scritto di Alessio e il VIA dell'engine.
 
+**Calendario (engine, 24/12 sera):** la serie finale non parte stasera (disco della VM vicino a 150 GB, notte del Browser dalle 23:30). La R39.4 è in prova: quando esce, l'engine scrive e conferma il posto. **Il 25 Alessio non c'è:** le prove con lui si fissano dopo; servono anche il suo orologio e un dispositivo per la 2.0.1 pubblica che non sia il telefono di tutti i giorni.
+
 | Lavoro | Dove | Stato |
 |---|---|---|
-| Aggancio R39.2 e prima serie completa con tutto insieme | `t3/fluidify-r39-3`, thread `mcp:launch:15c25c8f…` (VM) | in corso dal 24/12 13:0x; la R39.4 si aggancia lì |
-| Che cosa succede a chi aggiorna dalla 2.0.1 e dalla beta.7 | thread `mcp:launch:94549a1d…` (VM), rapporto `AGGIORNAMENTO-201.md` | in corso, entro le 19 |
-| Tre schermate per il trailer | `t3/fluidify-schermate-24-12`, thread `mcp:launch:b79adc37…` | in corso, entro le 18 |
+| Aggancio R39.2 e prima serie completa con tutto insieme | `t3/fluidify-r39-3`, thread `mcp:launch:15c25c8f…` (VM) | **verde** il 24/12: con Soloist 580 classi e 5.426 prove, senza 527 e 4.939, zero cadute (l'app in tre gruppi di classi); le 43 classi che toccano qualcosa di globale anche in un processo solo, in due ordini mescolati, 806 su 806. Unito (`da5a5c1c`). Non comprende le correzioni per la 2.0.1. Resta fermo ad aspettare la R39.4 |
+| Che cosa succede a chi aggiorna dalla 2.0.1 e dalla beta.7 | thread `mcp:launch:94549a1d…` (VM), rapporto `AGGIORNAMENTO-201.md` | **finito** il 24/12, [rapporto](uscita/AGGIORNAMENTO-201.md): cinque difetti prima dell'uscita, tre bloccano; tutti assegnati |
+| **Blocca l'uscita:** brani scaricati con la 2.0.1 nascosti dopo l'aggiornamento | `t3/fluidify-vecchi-download-24-12`, thread `mcp:launch:b6aa6c71…`; rimedio provato in `rev-aggiornamento/` | scritto (`ea6a3b56`, con chiave personale e ricerche; 818 prove, 0 cadute); revisore nuovo xhigh al lavoro dal 24/12 sera, poi si unisce |
+| **Blocca l'uscita:** orologio nuovo che non comanda un telefono 2.0.1; musica dell'orologio nascosta dopo l'aggiornamento | `t3/fluidify-orologio-201-24-12`, thread «Orologio: chi aggiorna dalla 2.0.1» (Opus high, VM) | **unito** il 24/12 sera (`dad06a59`; [revisione](uscita/REV-OROLOGIO-201.md), undici punti chiusi, ultima differenza letta dall'orchestratore; orologio 487 prove, telefono 113). Da provare con un orologio vero |
+| Conferme di Aria che non dicono che cosa si conferma | `87a45f09` | **unito** il 24/12, letto dall'orchestratore; 111 prove del ponte. Mai provato con Spotify vero né con PampAI: copione sull'S25 |
+| Schermate per il trailer | `t3/fluidify-schermate-24-12` (24 MB, **non si unisce**), copie sul PC in `Documents\Fluidify-prove\trailer` | pronte e guardate il 24/12; si rifà solo la barra di stato, che sembrava di un iPhone |
 | Note di versione | [uscita/NOTE-DI-VERSIONE.md](uscita/NOTE-DI-VERSIONE.md) | bozza |
 | Prove dal vivo | [PROVE-S25-R39-3.md](PROVE-S25-R39-3.md), versione corta in cima | pronte, servono APK e via |
 | Nome e codice | **3.0.0** (40) | deciso da Alessio il 24/12; «4.0» in questi documenti è solo il nome del lavoro |

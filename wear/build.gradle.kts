@@ -145,6 +145,9 @@ android {
         buildConfig = true
     }
 
+    // What a 2.0.1 and a 2.1.0-beta.7 really write and read, for the tests of an update half done.
+    sourceSets["test"].java.srcDir(rootProject.file("tests/versioni-vecchie"))
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

@@ -74,7 +74,7 @@ internal class PlaylistOperations(private val store: OperationStore) {
     suspend fun claimed(key: String, fingerprint: String): Boolean = mutex.withLock {
         val old = store.get(key) ?: return@withLock false
         if (old["fingerprint"]?.jsonPrimitive?.content != fingerprint) throw BridgeFailure("operation_conflict")
-        true
+        "refused" !in old // A refused write left nothing behind to be unsure about.
     }
     suspend fun run(key: String, fingerprint: String, create: Boolean, target: String?,
         dispatch: suspend () -> String, readback: suspend (String) -> Boolean): String =
@@ -89,6 +89,7 @@ internal class PlaylistOperations(private val store: OperationStore) {
         operation?.check() // A revoked FIFO waiter cannot claim, refresh, dispatch or reconcile.
         val old = store.get(key)
         if (old != null && old["fingerprint"]?.jsonPrimitive?.content != fingerprint) throw BridgeFailure("operation_conflict")
+        old?.get("refused")?.let { throw BridgeFailure(it.jsonPrimitive.content) }
         fun save(id: String?) = store.put(key, buildJsonObject {
             put("fingerprint", fingerprint); id?.let { put("id", it) }
         })
@@ -98,7 +99,13 @@ internal class PlaylistOperations(private val store: OperationStore) {
             operation?.check()
             // For rename the target is known even if transport dies before its response.
             save(if (create) null else target)
-            id = dispatch()
+            id = try { dispatch() } catch (e: BridgeFailure) {
+                // Remembered, so that a repeat is refused again instead of read back as a lost write.
+                if (e.code == "invalid_tracks") store.put(key, buildJsonObject {
+                    put("fingerprint", fingerprint); put("refused", e.code)
+                })
+                throw e
+            }
             if (id.isBlank()) throw BridgeFailure("write_uncertain")
             // Keep an admitted mutation's receipt across network revocation for the same owner.
             // This is local durable reconciliation, never publication or renewed network authority.

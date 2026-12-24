@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
 import dev.pampa.fluidify.wear.protocol.*
+import dev.pampa.fluidify.wear.protocol.logic.TransferPreference
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -68,6 +69,8 @@ class WatchDownloadAccountBoundaryTest {
         val f = Fixture(backgroundScope)
         val phone = f.phone("synthetic-A", "a-1")
         assertFalse(f.downloads.onRequest(DownloadRequest(owner, "legacy")))
+        assertFalse("the session before, of the same account",
+            f.downloads.onRequest(DownloadRequest(owner, "A", accountSession = "a-0", accountNamespace = phone.namespace)))
         assertTrue(f.downloads.onRequest(DownloadRequest(owner, "A", accountSession = phone.session, accountNamespace = phone.namespace)))
         assertNull(f.authority.capture())
         assertTrue(f.downloads.store.owners.value.isEmpty())
@@ -110,7 +113,8 @@ class WatchDownloadAccountBoundaryTest {
         assertTrue(File(f.context.filesDir, "downloads/accounts/${b.namespace}/owners.json").isFile)
     }
 
-    @Test fun explicitLegacyClaimKeepsOriginalBytesAndNeverAssignsOnFirstLogin() = runTest {
+    /** The older folder goes to the account signed in on the watch, moved whole, and to no other after it. */
+    @Test fun legacyMovesToTheOnlyAccountAndIsNeverReassigned() = runTest {
         val f = Fixture(backgroundScope)
         val legacy = File(f.context.filesDir, "downloads").apply { mkdirs() }
         File(legacy, "owners.json").writeText(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()),
@@ -120,21 +124,64 @@ class WatchDownloadAccountBoundaryTest {
             parentFile!!.mkdirs(); writeBytes(byteArrayOf(8, 9))
         }
         File(legacy, "meta/${hex.take(2)}/${hex.drop(2)}.json").apply { parentFile!!.mkdirs(); writeText(sidecar()) }
+        val bytes = legacyAudio.readBytes()
         f.phone("synthetic-A", "a-1")
-        val a = f.native("synthetic-A")
-        assertTrue(f.downloads.store.hasLegacy())
-        assertTrue(f.downloads.store.owners.value.isEmpty())
-        assertFalse(f.files().has(track))
-        f.downloads.store.claimLegacy(a)
+        assertTrue("a phone's account is not the watch's", f.downloads.store.owners.value.isEmpty())
+        assertTrue(legacyAudio.isFile)
+        f.native("synthetic-A")
+        assertFalse(f.downloads.store.hasLegacy())
         assertEquals(42L, f.downloads.store.owners.value.single().addedAtEpochMs)
-        assertTrue(File(legacy, "owners.json").isFile)
+        assertFalse("moved, not copied", legacyAudio.exists())
         assertTrue(f.files().has(track))
-        assertArrayEquals(legacyAudio.readBytes(), f.files().audioFile(track)!!.readBytes())
+        assertArrayEquals(bytes, f.files().audioFile(track)!!.readBytes())
         f.phone("synthetic-B", "b-1")
         val b = f.native("synthetic-B")
         assertTrue(f.downloads.store.owners.value.isEmpty())
         assertFalse(f.downloads.store.hasLegacy())
         try { f.downloads.store.claimLegacy(b); fail("Legacy reassigned") } catch (_: IllegalStateException) { }
+    }
+
+    /** 2.0.1 wrote one number for the whole watch, under this very name; it came back as 160 after the update. */
+    @Test fun theQualityChosenIn201IsKeptUntilTheAccountChoosesItsOwn() = runTest {
+        val f = Fixture(backgroundScope)
+        val prefs = f.context.getSharedPreferences("watch_downloads", 0)
+        val phone = f.phone("synthetic-A", "a-1")
+        f.native("synthetic-A")
+        assertEquals("nothing was ever chosen", 160, f.downloads.qualityKbps)
+        for (chosen in WatchDownloads.QUALITY_STEPS) {
+            prefs.edit().putInt("quality_kbps", chosen).commit()
+            assertEquals(chosen, f.downloads.qualityKbps)
+            f.downloads.changed(schedule = false)
+            assertEquals("what the screen and the phone are told", chosen, f.downloads.status.value.qualityKbps)
+        }
+        prefs.edit().putInt("quality_kbps", 7).commit()
+        assertEquals("not a quality there is", 160, f.downloads.qualityKbps)
+        prefs.edit().putInt("quality_kbps", 320).commit()
+        // Chosen now, on the watch and then on the phone: 160 included, which is also the default.
+        f.downloads.qualityKbps = 160
+        assertEquals(160, f.downloads.qualityKbps)
+        assertTrue(f.downloads.onRequest(DownloadRequest(qualityKbps = 96, accountSession = phone.session, accountNamespace = phone.namespace)))
+        assertEquals(96, f.downloads.qualityKbps)
+    }
+
+    @Test fun theWayToDownloadChosenIn201IsKeptUntilTheAccountChoosesItsOwn() = runTest {
+        val f = Fixture(backgroundScope)
+        val prefs = f.context.getSharedPreferences("watch_downloads", 0)
+        val phone = f.phone("synthetic-A", "a-1")
+        f.native("synthetic-A")
+        assertEquals("nothing was ever chosen", TransferPreference.BLUETOOTH_FIRST, f.downloads.preference)
+        prefs.edit().putString("preference", vecchia.v201.TransferPreference.WIFI_FIRST.name).commit()
+        assertEquals(TransferPreference.WIFI_FIRST, f.downloads.preference)
+        f.downloads.changed(schedule = false)
+        assertEquals("what the phone is told", TransferPreference.WIFI_FIRST, f.downloads.status.value.preference)
+        // Chosen now, on the watch and then on the phone: the default is a choice too.
+        f.downloads.preference = TransferPreference.BLUETOOTH_FIRST
+        assertEquals(TransferPreference.BLUETOOTH_FIRST, f.downloads.preference)
+        assertTrue(f.downloads.onRequest(DownloadRequest(preference = TransferPreference.WIFI_FIRST,
+            accountSession = phone.session, accountNamespace = phone.namespace)))
+        assertEquals(TransferPreference.WIFI_FIRST, f.downloads.preference)
+        prefs.edit().clear().putString("preference", "CARRIER_PIGEON").commit()
+        assertEquals("not a way there is", TransferPreference.BLUETOOTH_FIRST, f.downloads.preference)
     }
 
     @Test fun revokedReceiptAndLateNativeVerificationCannotRestoreFromKeptCredential() = runTest {
@@ -228,15 +275,17 @@ class WatchDownloadAccountBoundaryTest {
         assertEquals(WatchDownloads.PAUSED_STORAGE, f.downloads.status.value.paused)
     }
 
-    @Test fun interruptedLegacyCopyReservesItsExplicitOwnerAndCanResumeOnlyThere() = runTest {
+    @Test fun interruptedLegacyMoveReservesItsOwnerAndCanResumeOnlyThere() = runTest {
         val f = Fixture(backgroundScope)
         val legacy = File(f.context.filesDir, "downloads").apply { mkdirs() }
         File(legacy, "owners.json").writeText(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()), listOf(KeptOwner(owner, "Legacy"))))
-        File(legacy, "audio/ab/track").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(5)) }
+        val song = File(legacy, "audio/ab/track").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(5)) }
+        val blocker = File(legacy, "accounts/${WatchDownloadAuthority.namespace("synthetic-A")}/audio")
+            .apply { parentFile!!.mkdirs(); writeText("synthetic-conflict") }
         f.phone("synthetic-A", "a-1")
-        val a = f.native("synthetic-A")
-        val blocker = File(f.files().root, "audio").apply { writeText("synthetic-conflict") }
-        f.downloads.claimLegacy(a)
+        f.native("synthetic-A")
+        assertArrayEquals("what would not move is still there", byteArrayOf(5), song.readBytes())
+        assertEquals("Legacy", f.downloads.store.owners.value.single().title)
         assertTrue(f.downloads.store.hasLegacy())
         f.phone("synthetic-B", "b-1")
         val b = f.native("synthetic-B")

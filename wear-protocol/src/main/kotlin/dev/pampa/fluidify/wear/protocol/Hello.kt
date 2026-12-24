@@ -16,6 +16,18 @@ object ProtocolVersion {
     const val MINOR = 0
 }
 
+/**
+ * The first build that says and reads the account session ([AccountState.localDataSession]): 2.1.0-beta.2.
+ *
+ * A build from before it (2.0.1 is 24) neither sends a session nor knows what one is, and still has
+ * the same [ProtocolVersion.MAJOR]. Only a peer whose own [Hello.versionCode] says so may be spoken
+ * to, or answered, without a session: a missing one proves nothing by itself.
+ */
+const val ACCOUNT_SESSION_SINCE = 26L
+
+/** Whether [versionCode], as a [Hello] carries it, is a build from before the account session. */
+fun predatesAccountSession(versionCode: Long): Boolean = versionCode in 1 until ACCOUNT_SESSION_SINCE
+
 @Serializable
 enum class Role { PHONE, WATCH }
 

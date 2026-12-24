@@ -94,7 +94,7 @@ internal class MusicTool(override val name: String, override val parameters: Jso
     }
     override val needsConfirmation get() = write
     override val isAction get() = write
-    override suspend fun describe(args: JsonObject, ctx: FluidifyBridgeContext) = if (write) ConfirmationText("Fluidify: $name", args["name"]?.jsonPrimitive?.content) else null
+    override suspend fun describe(args: JsonObject, ctx: FluidifyBridgeContext) = if (write) confirmationFor(name, args, ctx) else null
     override suspend fun run(args: JsonObject, ctx: FluidifyBridgeContext): ToolOutput =
         execute(args, ctx, null)
 
@@ -305,7 +305,10 @@ internal class MusicTool(override val name: String, override val parameters: Jso
                     val snapshot = api.playlistSnapshot(id!!)
                     if (snapshot.snapshotId != args.string("expectedSnapshotId") || snapshot.tracks?.total != baseCount) throw BridgeFailure("precondition_failed")
                     fence()
-                    api.addToPlaylist(id, AddTracksRequestDto(uris)); id!!
+                    try { api.addToPlaylist(id, AddTracksRequestDto(uris)) }
+                    // A 400 refuses the whole request: a track is not on Spotify and nothing was added.
+                    catch (e: retrofit2.HttpException) { throw if (e.code() == 400) BridgeFailure("invalid_tracks") else e }
+                    id!!
                 } else { api.renamePlaylist(id!!, PlaylistNameDto(title)); id!! }
             }, readback = { entity ->
                 authenticate(); val p = api.playlist(entity, "id,uri,name,images,description,owner,public,tracks(total)"); fence()
@@ -332,8 +335,9 @@ internal class MusicTool(override val name: String, override val parameters: Jso
             } else false
             val code = if (access != null && ctx.history.session.value.access != access) "account_revoked"
                 else bridgeFailureCode(e, onlineOperation)
-            return failure(code, operation, onlineOperation?.writeUncertain == true ||
-                (previousClaim && code != "precondition_failed" && code != "operation_conflict") || code.endsWith("uncertain"))
+            // Spotify's own refusal of the tracks is certain even though the request was sent.
+            return failure(code, operation, code != "invalid_tracks" && (onlineOperation?.writeUncertain == true ||
+                (previousClaim && code != "precondition_failed" && code != "operation_conflict") || code.endsWith("uncertain")))
         }
     }
 }

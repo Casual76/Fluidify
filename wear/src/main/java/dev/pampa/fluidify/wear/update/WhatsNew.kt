@@ -45,17 +45,17 @@ internal object WhatsNew {
 
     /**
      * Called as the process starts: if this is the first start of a newer version, writes down
-     * what is new and says so in a quiet notification that opens the More page.
+     * what is new and says so in a quiet notification that opens the More page. True when it is.
      */
-    fun onStart(context: Context) {
+    fun onStart(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val current = BuildConfig.VERSION_NAME
         val last = prefs.getString(KEY_LAST_RUN, null)
-        if (last == current) return
+        if (last == current) return false
         val edit = prefs.edit().putString(KEY_LAST_RUN, current)
         if (!justUpdated(last, current)) {
             edit.apply()
-            return
+            return false
         }
         // Only notes that were written for this very version: the ones of an offer that was
         // accepted and then superseded by another are not what this one brought.
@@ -63,6 +63,7 @@ internal object WhatsNew {
             .takeIf { prefs.getString(KEY_NOTES_VERSION, null) == current }.orEmpty()
         edit.putString(KEY_NEWS_VERSION, current).putString(KEY_NEWS, notes).apply()
         WatchUpdateNotifications.showUpdated(context, current, hasNotes = notes.isNotBlank())
+        return true
     }
 
     /** What the running version brought, if it has not been read yet and there is anything to say. */

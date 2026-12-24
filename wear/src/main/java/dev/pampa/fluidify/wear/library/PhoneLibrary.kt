@@ -140,7 +140,7 @@ class PhoneLibrary(context: Context, private val link: PhoneLink) {
         val account = link.accountSessions.capture() ?: return null
         val cacheKey = "${account.namespace}:$key"
         return link.accountSessions.use(account) {
-            (memory[cacheKey] as? T) ?: runCatching {
+            (memory[cacheKey] as? T) ?: if (!account.known) null else runCatching {
                 val file = File(File(directory, hash(account.namespace)), "$key.json")
                 if (!file.isFile) null else WearCodec.decodeOrNull(serializer, file.readBytes())
             }.getOrNull()?.also { memory[cacheKey] = it as Any }
@@ -150,13 +150,16 @@ class PhoneLibrary(context: Context, private val link: PhoneLink) {
     private fun <T> write(account: Scope, key: String, serializer: KSerializer<T>, value: T) =
         link.accountSessions.use(account) {
             val cacheKey = "${account.namespace}:$key"
-            val folder = File(directory, hash(account.namespace)).apply { mkdirs() }
-            val atomic = android.util.AtomicFile(File(folder, "$key.json"))
-            val stream = atomic.startWrite()
-            try {
-                stream.write(WearCodec.encode(serializer, value))
-                atomic.finishWrite(stream)
-            } catch (failure: Exception) { atomic.failWrite(stream); throw failure }
+            // An account with no name is kept in memory only: the next nameless one may be another.
+            if (account.known && link.accountSessions.nameSaid) {
+                val folder = File(directory, hash(account.namespace)).apply { mkdirs() }
+                val atomic = android.util.AtomicFile(File(folder, "$key.json"))
+                val stream = atomic.startWrite()
+                try {
+                    stream.write(WearCodec.encode(serializer, value))
+                    atomic.finishWrite(stream)
+                } catch (failure: Exception) { atomic.failWrite(stream); throw failure }
+            }
             memory[cacheKey] = value as Any
             fetchedAt[cacheKey] = System.currentTimeMillis()
         }

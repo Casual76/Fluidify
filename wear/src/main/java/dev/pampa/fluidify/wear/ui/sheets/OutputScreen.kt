@@ -73,7 +73,7 @@ fun OutputScreen(
     val notUpdated = stringResource(R.string.not_updated)
     val noOthers = stringResource(R.string.orologio_no_other_devices)
     val loadingText = stringResource(R.string.loading)
-    val failedText = stringResource(R.string.couldnt_load)
+    val failedText = dev.pampa.fluidify.wear.ui.browse.phoneFailedText()
     val retryText = stringResource(R.string.retry)
     WatchList(title = stringResource(R.string.orologio_name_audio_output), onRefresh = refresh, refreshing = refreshing) {
         if (watchOutputs.isNotEmpty() || onConnectHeadphones != null) {

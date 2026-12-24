@@ -47,10 +47,29 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
     override fun onCreate() {
         super.onCreate()
         // The first start of a version that was just installed says so, once (see WhatsNew).
-        runCatching { dev.pampa.fluidify.wear.update.WhatsNew.onStart(this) }
+        val updated = runCatching { dev.pampa.fluidify.wear.update.WhatsNew.onStart(this) }.getOrDefault(false)
+        // The watch may have been updated before its phone: which one it is has to be asked anew,
+        // before the tile or the screen is touched.
+        if (updated) android.os.Handler(android.os.Looper.getMainLooper()).post { link.greet() }
         // Applied whenever the process starts, not only when the app is opened: the listener
         // service wakes it far more often, and a watch app never opened kept Wear's default.
         runCatching { dev.pampa.fluidify.wear.system.Bridging.apply(this, surfacePrefs.phoneNotifications) }
+    }
+
+    /**
+     * The phone said who is signed in. If that makes the watch forget its account (a sign-out, or
+     * another account) the engine must stop before the credential goes: the engine writes it back
+     * while it runs, and plays on with a credential that is no longer wanted. So it goes through
+     * [accountGone], which stops playback first, and not straight to the auth.
+     */
+    internal fun onPhoneAccount(account: dev.pampa.fluidify.wear.protocol.AccountState) {
+        if (!link.accountSessions.accept(account)) return
+        state.observeAirPodsBatteryAccount(account)
+        // Signed in without a session is an old phone, not a sign-out: the watch's own account stays.
+        downloads.onPhoneAccount(explicit = !account.signedIn)
+        val auth = standalone.auth
+        val phone = link.accountSessions.capture()
+        if (auth.forgets(account)) scope.launch { accountGone(phone) } else auth.onAccount(account)
     }
 
     /**
@@ -92,7 +111,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
 
     val state: WatchState by lazy { WatchState(this).also { it.onAccepted = surfaces::onState } }
     val art: ArtStore by lazy { ArtStore(this).also { it.onStored = surfaces::onCoverStored } }
-    val link: PhoneLink by lazy { PhoneLink(this, scope, state, art) }
+    val link: PhoneLink by lazy { PhoneLink(this, scope, state, art).also { it.onAccount = ::onPhoneAccount } }
 
     /**
      * Installs builds the phone sends; see [WatchUpdater].

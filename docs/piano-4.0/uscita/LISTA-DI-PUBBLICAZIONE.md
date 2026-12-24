@@ -6,16 +6,19 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 
 - [ ] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, serie completa verde con e senza Soloist.
 - [ ] **Brani scaricati dalla 2.0.1**: visibili e suonabili dal primo avvio, anche senza rete, senza domande e senza doppioni. Trovato il 24/12, blocca l'uscita.
-- [ ] Gli altri difetti di `AGGIORNAMENTO-201.md` segnati «prima dell'uscita».
+- [x] **Orologio dalla 2.0.1**, codice: corretto, rivisto e unito il 24/12.
+- [ ] **Orologio dalla 2.0.1**, dal vivo: i passi 1, 2 e 4 di [REV-OROLOGIO-201.md](REV-OROLOGIO-201.md) con un orologio vero.
+- [ ] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale che smette di funzionare, ricerche recenti perse.
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
+- [ ] Aria e Fluidify insieme sull'S25, copione di PampAI (`D:\pampai-build\uscita-2.0.0\passi-fluidify-s25.md`), dopo le conferme corrette. Se non passa, le playlist restano fuori da note e trailer.
 - [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
 - [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
 
 ## Controlli sugli APK finali
 
 - [ ] Firma di rilascio, la stessa della 2.0.1 e della beta.7 (telefono e orologio).
-- [ ] `aapt2`: pacchetto `dev.pampa.fluidify`, 3.0.0 (40), minSdk 26 e 36, non `debuggable`.
+- [ ] `aapt2`: pacchetto `dev.pampa.fluidify`, `versionName` **esattamente `3.0.0`** (con «3.0» le versioni vecchie rifiutano l'APK), codice 40, minSdk 26 e 36, non `debuggable`.
 - [ ] Telefono: **nessuna** dichiarazione `android.hardware.type.watch`, `com.pampa.store.WEAR_APK`, `com.google.android.wearable.standalone`, nemmeno a `false` (lo Store le rifiuta). Il 24/12 negli APK del 18 e del 21/12 non c'erano.
 - [ ] `libsquarecore.so` e le 12 `libsq*.so` di Soloist; pagine da 16 KB; R8, `lintVital`, permessi confrontati con la beta.7.
 - [ ] Nessun dato privato nello ZIP: percorsi, account, Client ID, chiavi.
@@ -27,8 +30,9 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 2. [ ] Codice dell'uscita su `master` e tag `stable-fluidify-v3.0.0`, engine raggiungibile al commit scritto in `engine.commit`.
 3. [ ] APK dell'orologio e del telefono nella release, SHA-256 riletti dopo il caricamento.
 4. [ ] Note di versione in italiano e inglese.
-5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; che cosa fare di `beta` secondo il controllo dell'aggiornamento. Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
+5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; **anche `beta` va portata a 3.0.0**, se no chi segue il canale Beta non riceve niente (il publisher lo fa da solo: controllare). Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
 6. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
+7. [ ] **`manifest-wear.json` dopo il telefono, non insieme** (quanto dopo: secondo il rapporto dell'orologio). I telefoni con la 2.0.1 mandano da soli la versione nuova all'orologio appena la vedono annunciata.
 
 ## Se qualcosa va male
 

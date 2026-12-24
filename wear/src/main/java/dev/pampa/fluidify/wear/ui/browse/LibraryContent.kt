@@ -87,11 +87,20 @@ class PhoneDataTexts(val loading: String, val failed: String, val notUpdated: St
 @Composable
 fun rememberPhoneDataTexts(): PhoneDataTexts = PhoneDataTexts(
     loading = stringResource(R.string.loading),
-    failed = stringResource(R.string.couldnt_load),
+    failed = phoneFailedText(),
     notUpdated = stringResource(R.string.not_updated),
     retry = stringResource(R.string.retry),
-    signedOut = stringResource(R.string.engine_needs_phone),
+    signedOut = if (phoneTooOld()) stringResource(R.string.phone_outdated) else stringResource(R.string.engine_needs_phone),
 )
+
+/** The phone's Fluidify is what is in the way; see PhoneAccountSession.outdated. */
+@Composable
+private fun phoneTooOld(): Boolean =
+    dev.pampa.fluidify.wear.link.PhoneAccountSession.forContext(LocalContext.current).outdated.collectAsState().value
+
+/** Why something asked of the phone did not come: an old phone is said to be one. */
+@Composable
+fun phoneFailedText(): String = stringResource(if (phoneTooOld()) R.string.phone_outdated else R.string.couldnt_load)
 
 /**
  * Says what a list built from [data] has to say about it, and gives back what there is to show:
