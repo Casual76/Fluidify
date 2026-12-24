@@ -6,6 +6,7 @@ import android.util.Log
 import dev.pampa.fluidify.wear.protocol.SpotifyIds
 import dev.pampa.fluidify.wear.protocol.WatchDownloadOwner
 import dev.pampa.fluidify.wear.protocol.WearCodec
+import dev.pampa.fluidify.wear.protocol.logic.songsAfterReading
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,9 +101,10 @@ class WatchDownloadFiles internal constructor(
         deleteAll(leaving.tracks.filterNot { it in stillWanted })
     }
 
-    /** The owner's tracks as read now; tracks taken out of the playlist go from the disk too. */
-    private fun setTracksImpl(uri: String, tracks: List<String>, title: String? = null) {
+    /** The owner's tracks as read now; tracks taken out of the playlist go from the disk too, on [songsAfterReading]'s word. */
+    private fun setTracksImpl(uri: String, read: List<String>, title: String?, whole: Boolean) {
         val owner = _owners.value.firstOrNull { it.uri == uri } ?: return
+        val tracks = songsAfterReading(owner.tracks, read, whole)
         val removed = owner.tracks.toSet() - tracks.toSet()
         val updated = _owners.value.map { if (it.uri == uri) it.copy(tracks = tracks, title = title ?: it.title) else it }
         val stillWanted = updated.flatMap { it.tracks }.toSet()
@@ -302,7 +304,7 @@ class WatchDownloadFiles internal constructor(
     fun isComplete(uri: String): Boolean = use { isCompleteImpl(uri) }
     fun keep(uri: String, title: String, artUrl: String? = null): Unit = use { keepImpl(uri, title, artUrl) }
     fun drop(uri: String): Unit = use { dropImpl(uri) }
-    fun setTracks(uri: String, tracks: List<String>, title: String? = null): Unit = use { setTracksImpl(uri, tracks, title) }
+    fun setTracks(uri: String, tracks: List<String>, title: String? = null, whole: Boolean): Unit = use { setTracksImpl(uri, tracks, title, whole) }
     fun pending(): List<String> = use { pendingImpl() }
     fun unavailable(uri: String): Boolean = use { unavailableImpl(uri) }
     fun recordFailure(uri: String): Unit = use { recordFailureImpl(uri) }

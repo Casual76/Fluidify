@@ -148,6 +148,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAirPods: (() -> Unit)? = null,
     onOpenDiagnostics: (() -> Unit)? = null,
+    /** Asks again whose the downloads of before the accounts are. */
+    onOldDownloads: () -> Unit = {},
     /**
      * Signed in to Spotify, whether or not the library has arrived. It is what the way out goes by: with
      * the library refused, this page is the only place that has it (CA-1).
@@ -430,7 +432,7 @@ fun SettingsScreen(
         if (open == SettingsPage.Playback) item("quality") {
             QualitySection(app.quality, app.experimentLab, soloistOn)
 
-            DownloadsSection()
+            DownloadsSection(onOldDownloads)
         }
 
         // Also librespot's: the crossfade is mixed by the engine's own player.
@@ -1042,7 +1044,7 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boole
  * this one is chosen once and lives on the phone until it is deleted.
  */
 @Composable
-private fun DownloadsSection() {
+private fun DownloadsSection(onOldDownloads: () -> Unit) {
     val context = LocalContext.current
     val app = remember(context) {
         context.applicationContext as dev.lelonio.square.SquareApplication
@@ -1056,6 +1058,8 @@ private fun DownloadsSection() {
     val wifiOnly by settings.wifiOnly.collectAsStateWithLifecycle()
     val likedSongs by settings.downloadLikedSongs.collectAsStateWithLifecycle()
     val offline by settings.offlineMode.collectAsStateWithLifecycle()
+    val old by store.legacy.collectAsStateWithLifecycle()
+    val somebody by app.accountLocalData.access.collectAsStateWithLifecycle()
 
     var confirmingClear by remember { mutableStateOf(false) }
     var clearAccount by remember { mutableStateOf<dev.lelonio.square.data.AccountLocalDataCoordinator.Access?>(null) }
@@ -1082,6 +1086,27 @@ private fun DownloadsSection() {
         )
         FluidListDivider()
         InfoRow(stringResource(R.string.downloaded_tracks), files.size.toString())
+
+        // Only with files of before that wait for an answer, and with somebody there to give it.
+        if (old.files > 0 && somebody != null) {
+            FluidListDivider()
+            ActionRow(
+                stringResource(R.string.old_downloads_row),
+                subtitle = pluralStringResource(R.plurals.old_downloads_count, old.files, old.files,
+                    android.text.format.Formatter.formatShortFileSize(context, old.bytes)),
+                onClick = onOldDownloads,
+            )
+        }
+
+        // Songs of before that nobody can name any more: there, and only «Remove all downloads» takes them away.
+        if (old.strays > 0 && somebody != null) {
+            FluidListDivider()
+            InfoRow(
+                stringResource(R.string.old_downloads_strays),
+                pluralStringResource(R.plurals.old_downloads_count, old.strays, old.strays,
+                    android.text.format.Formatter.formatShortFileSize(context, old.strayBytes)),
+            )
+        }
 
         FluidListDivider()
         FluidToggleRow(
@@ -1125,7 +1150,7 @@ private fun DownloadsSection() {
             }
         }
 
-        if (files.isNotEmpty()) {
+        if (files.isNotEmpty() || old.strays > 0 && somebody != null) {
             FluidListDivider()
             ActionRow(stringResource(R.string.remove_all_downloads), destructive = true) {
                 clearAccount = store.captureAccess()

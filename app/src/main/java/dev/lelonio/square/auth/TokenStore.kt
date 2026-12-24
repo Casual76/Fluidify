@@ -105,8 +105,8 @@ class TokenStore internal constructor(
     /** Pin a Web API call to the verified native identity and this token generation.
      * The external guard runs outside the token monitor; it never performs I/O.
      */
-    internal fun requestGuard(expected: Long = generation): () -> Unit {
-        val identity = captureAccessGuard?.invoke()
+    internal fun requestGuard(expected: Long = generation, unverified: Boolean = false): () -> Unit {
+        val identity = if (unverified) null else captureAccessGuard?.invoke()
         val guard: () -> Unit = {
             synchronized(control) { checkGeneration(expected) }
             identity?.invoke()
@@ -119,10 +119,12 @@ class TokenStore internal constructor(
     suspend fun validAccessToken(
         networkPermit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit? = null,
         expectedGeneration: Long? = null,
+        /** Only to ask Spotify whose this grant is ([WebApiAccount.verifyKept]); never for anything of the account's. */
+        unverified: Boolean = false,
     ): String {
         // An external request may predate service bootstrap as well as the refresh mutex.
         val expected = expectedGeneration ?: generation
-        val guard = requestGuard(expected)
+        val guard = requestGuard(expected, unverified)
         val networkRevision = networkPermit?.revision ?: dev.lelonio.square.data.SpotifyNetworkPolicy.revision
         return control.refresh.withLock {
             val request = synchronized(control) {

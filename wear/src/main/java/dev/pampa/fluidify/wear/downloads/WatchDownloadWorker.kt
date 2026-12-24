@@ -160,7 +160,7 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
             val complete = CompleteTrackList.read(MAX_TRACKS, PAGE) { offset, limit ->
                 app.link.request(RpcMethod.Context(owner.uri, offset, limit), ContextPage.serializer(), expectedAccount = phone).getOrNull()
             } ?: continue
-            store.setTracks(owner.uri, complete.second, complete.first)
+            store.setTracks(owner.uri, complete.after(owner.tracks), complete.title, complete.whole)
         }
     }
 

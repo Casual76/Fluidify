@@ -2,6 +2,8 @@ package dev.lelonio.square.auth
 
 import android.content.Context
 import android.os.FileObserver
+import dev.lelonio.square.data.HistoryAccount
+import dev.lelonio.square.data.localAccountKey
 import dev.lelonio.square.data.writeDownloadIndexAtomically
 import java.io.File
 import java.security.MessageDigest
@@ -42,7 +44,10 @@ class LocalSpotifyAuthority internal constructor(
             // Upgrade path: the native reusable cache is written from APWelcome's canonical
             // identity, not OAuth input or a last-account preference. Import it once, locally.
             val kept = credentials()
-            State(canonical = kept?.canonical, fingerprint = kept?.fingerprint).also(::persist)
+            // On a phone with no room it is imported again the next time: no reason for the app not to start.
+            State(canonical = kept?.canonical, fingerprint = kept?.fingerprint).also {
+                try { persist(it) } catch (full: java.io.IOException) { android.util.Log.w("SpotifyAuthority", "not written", full) }
+            }
         } else {
             runCatching {
                 check(Json.parseToJsonElement(raw).jsonObject.keys == setOf("version", "lineage", "canonical", "fingerprint"))
@@ -54,6 +59,21 @@ class LocalSpotifyAuthority internal constructor(
             }
                 .getOrElse { State().also(::persist) }
         }
+    }
+
+    /**
+     * Whose account was in when this version of the app started for the first time, before anybody could sign in: as
+     * [dev.lelonio.square.data.localAccountKey] has it, empty for nobody, null when it was not looked at. What 2.0 left with
+     * no name on it is theirs for certain; anybody who comes later may be somebody else.
+     */
+    internal var whoWasThere: String? = null
+
+    /** Once, in [file], and the same from then on, however many times the app is closed and whoever comes in. */
+    internal fun rememberWhoWasThere(file: File) {
+        whoWasThere = file.takeIf { it.isFile }?.readText()
+            ?: binding()?.let { localAccountKey(HistoryAccount(it.canonical)) }.orEmpty().also {
+                try { writeDownloadIndexAtomically(file, it) } catch (full: java.io.IOException) { android.util.Log.w("SpotifyAuthority", "not written", full) }
+            }
     }
 
     internal fun <T> locked(block: () -> T): T = synchronized(gate) { block() }
@@ -165,7 +185,10 @@ class LocalSpotifyAuthority internal constructor(
                         { stateFile.takeIf { it.isFile }?.readText() },
                         { text -> stateFile.parentFile!!.mkdirs(); writeDownloadIndexAtomically(stateFile, text) },
                         { readKeptIdentity(EngineCredentials.dir(app).resolve("reusable/credentials.json")) },
-                    ).also { it.watch(EngineCredentials.dir(app)) }
+                    ).also {
+                        it.rememberWhoWasThere(File(app.noBackupFilesDir, "spotify-who-was-there"))
+                        it.watch(EngineCredentials.dir(app))
+                    }
                 }
             }
         }

@@ -89,7 +89,7 @@ class WatchDownloadAccountBoundaryTest {
         val a = f.native("synthetic-A")
         f.downloads.keep(a, owner, "A")
         val old = f.files()
-        old.setTracks(owner, listOf(track))
+        old.setTracks(owner, listOf(track), whole = true)
         arrive(old)
         val bytes = old.audioFile(track)!!.readBytes()
         val date = old.owners.value.single().addedAtEpochMs
@@ -97,9 +97,9 @@ class WatchDownloadAccountBoundaryTest {
         val b = f.native("synthetic-B")
         assertTrue(f.downloads.store.offlineTracks(owner).isEmpty())
         f.downloads.keep(b, owner, "B")
-        f.files().setTracks(owner, listOf(track))
+        f.files().setTracks(owner, listOf(track), whole = true)
         assertFalse(f.files().has(track))
-        try { old.setTracks(owner, emptyList()); fail("Stale response admitted") } catch (_: CancellationException) { }
+        try { old.setTracks(owner, emptyList(), whole = true); fail("Stale response admitted") } catch (_: CancellationException) { }
         f.phone("synthetic-A", "a-2")
         f.native("synthetic-A")
         assertEquals("A", f.downloads.store.owners.value.single().title)

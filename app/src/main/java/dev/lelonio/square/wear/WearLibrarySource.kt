@@ -10,6 +10,7 @@ import dev.lelonio.square.data.AccountLocalDataCoordinator.Access
 import dev.lelonio.square.data.AccountRequestCache
 import dev.lelonio.square.data.writeDownloadIndexAtomically
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.TrackList
 import dev.lelonio.square.data.SpotifyHome
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.pampa.fluidify.wear.protocol.ContextPage
@@ -46,13 +47,15 @@ class WearLibrarySource internal constructor(
     private val engineUp: suspend () -> Boolean = { app.wearBridge.engineReady(ENGINE_WAIT_MS) },
     private val albumsOf: suspend () -> List<CatalogPlaylist>? = { app.gateway.savedAlbums(SECTION_ROWS, ::halfRead) },
     private val artistsOf: suspend () -> List<dev.lelonio.square.data.SearchItem>? = { app.gateway.followedArtists(SECTION_ROWS, ::halfRead) },
-    private val tracksOf: suspend (uri: String) -> List<CatalogTrack> = { app.spotifyBackend.tracksOf(it) },
+    /** The watch says it keeps this one and has nothing of it yet. */
+    private val stillEmpty: suspend (uri: String) -> Boolean = { app.wearBridge.watchDownloads.hasNothingOf(it) },
+    private val songsIn: suspend (uri: String) -> TrackList = { app.spotifyBackend.songsIn(it) },
 ) {
     constructor(app: SquareApplication) : this(app, app.accountLocalData)
 
     private val downloads get() = downloadStore()
     private val contextsLock = Mutex()
-    private val contexts = AccountRequestCache<Pair<Long, List<CatalogTrack>>>(accounts)
+    private val contexts = AccountRequestCache<Pair<Long, TrackList>>(accounts)
 
     /**
      * The watch's Home: the listener's pins on top, then what they played lately, then what they
@@ -286,37 +289,69 @@ class WearLibrarySource internal constructor(
 
     suspend fun context(access: Access, uri: String, offset: Int, limit: Int): ContextPage = withContext(Dispatchers.IO) {
         downloads.ready()
-        val offline = downloads.read(access) {
-            if (owners.value.containsKey(uri)) tracksForOwner(uri) else null
-        }
-        if (offline != null) return@withContext accounts.use(access) {
+        val here = downloads.read(access) { listForOwner(uri) }
+        val list = contextList(access, uri, here, offset, keeping = limit >= DOWNLOADS_FROM)
+        if (here != null) {
             val label = downloads.labelOf(uri)
-            ContextPage(uri, label?.name.orEmpty(), artKey = artKeyOf(label?.artworkUrl),
-                artUrl = label?.artworkUrl, tracks = offline.drop(offset).take(limit).map { it.toItem() }, total = offline.size)
+            return@withContext page(ContextPage(uri, label?.name.orEmpty(), artKey = artKeyOf(label?.artworkUrl),
+                artUrl = label?.artworkUrl, tracks = emptyList()), list, offset, limit).also { accounts.use(access) { Unit } }
         }
-        accounts.requireOnline(access)
-        // An artist too, with or without the listener's own key: the backend reads Spotify's own artist page
-        // first, as the phone's does (C1). This was still refusing for want of the key (F-12).
-        val tracks = contextsLock.withLock {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (offset == 0) contexts.remove(access, uri)
-            val cached = contexts.get(access, uri)?.takeIf { now - it.first <= 120_000L }
-            cached?.second ?: tracksOf(uri).also {
-                contexts.put(access, uri, now to it)
-            }
-        }
-        accounts.requireOnline(access)
         val playlist = runCatching { app.spotifyBackend.playlists().firstOrNull { it.uri == uri } }.getOrNull()
         val label = downloads.labelOf(uri)
+        val tracks = list.tracks
         val art = playlist?.artworkUrl ?: label?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl
-        ContextPage(
+        page(ContextPage(
             uri = uri,
             title = playlist?.name ?: label?.name ?: tracks.firstOrNull()?.album.orEmpty().takeIf { uri.startsWith("spotify:album:") }.orEmpty(),
             artKey = artKeyOf(art),
             artUrl = art?.takeIf { it.startsWith("https://") },
-            tracks = tracks.drop(offset).take(limit).map { it.toItem() },
-            total = tracks.size,
-        )
+            tracks = emptyList(),
+        ), list, offset, limit)
+    }
+
+    /**
+     * The songs of [uri], as this phone keeps them ([here]) or as Spotify gives them, the same ones from the first page to
+     * the last: a page of one reading after a page of another can lose a song between them, with the count right. So a
+     * reading begins at the first page, and one that is asked for further on is not [TrackList.whole], whatever it says. The
+     * list a screen opens meanwhile is another one ([keeping]).
+     */
+    private suspend fun contextList(access: Access, uri: String, here: TrackList?, offset: Int, keeping: Boolean): TrackList {
+        if (here == null) accounts.requireOnline(access)
+        // An artist too, with or without the listener's own key: the backend reads Spotify's own artist page
+        // first, as the phone's does (C1). This was still refusing for want of the key (F-12).
+        return contextsLock.withLock {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val key = if (keeping) "keeping $uri" else uri
+            if (offset == 0) contexts.remove(access, key)
+            contexts.get(access, key)?.takeIf { now - it.first <= 120_000L }?.second ?: run {
+                val read = here ?: songsIn(uri)
+                TrackList(read.rows, whole = offset == 0 && (if (here != null) here.whole else keeping && isSure(access, uri, read)))
+                    .also { contexts.put(access, key, now to it) }
+            }
+        }.also { if (here == null) accounts.requireOnline(access) }
+    }
+
+    /** As [TrackList.sure], against the reading before for the watch; and with every song under the one address it is listed at. */
+    private fun isSure(access: Access, uri: String, read: TrackList): Boolean = accounts.use(access) {
+        val prints = app.getSharedPreferences("$READ_LISTS_PREFS:${access.namespace}", android.content.Context.MODE_PRIVATE)
+        val sure = read.sure(prints.getString(uri, null)) && read.rows.none { it.also != null }
+        if (read.whole && !read.atOnce) prints.edit().putString(uri, read.print).apply()
+        sure
+    }
+
+    /**
+     * [list] on [page]. A watch opening a collection is given what can be read in it. One that keeps it ([DOWNLOADS_FROM])
+     * is given every address, the songs with no name too, or it would take them for gone (a blank title: it does not ask
+     * for one it does not have, or it would go on asking every night for what is not there); and, when the phone cannot say
+     * that this is all of it, a [ContextPage.total] that a watch of before 3.0 does not act on, unless it has nothing to lose.
+     */
+    private suspend fun page(page: ContextPage, list: TrackList, offset: Int, limit: Int): ContextPage {
+        val keeping = limit >= DOWNLOADS_FROM
+        val rows = if (keeping) list.rows.map { it.track?.toItem() ?: LibraryItem(it.uri, title = if (it.unread) it.uri else "", kind = LibraryKind.TRACK) }
+            else list.tracks.map { it.toItem() }
+        val sure = !keeping || rows.isNotEmpty() && (list.whole || stillEmpty(page.uri))
+        return page.copy(tracks = rows.drop(offset).take(limit), total = if (sure) rows.size else rows.size + 1,
+            rows = rows.size, whole = list.whole)
     }
 
     suspend fun search(access: Access, query: String): LibraryPage = withContext(Dispatchers.IO) {
@@ -372,6 +407,10 @@ class WearLibrarySource internal constructor(
         private const val ENGINE_WAIT_MS = 6_000L
         /** Four requests: more would push the answer past the watch's patience. */
         private const val SECTION_ROWS = 200
+        /** What a watch asks at a time for its downloads, from 2.0 on; a screen asks for a hundred. */
+        private const val DOWNLOADS_FROM = 200
+        /** What was read last of the lists a watch keeps, as [TrackList.print]: nothing of what is in them. */
+        private const val READ_LISTS_PREFS = "wear_read_lists"
         // The old global wear-home.json and preferences stay untouched and unassigned.
 
         private const val MADE_FOR_YOU_PREFS = "wear_made_for_you"

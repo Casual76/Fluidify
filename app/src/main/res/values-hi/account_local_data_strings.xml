@@ -1,7 +1,18 @@
 <resources>
-    <string name="legacy_downloads_title">ये डाउनलोड किस खाते के हैं?</string>
-    <string name="legacy_downloads_message">खातों को अलग करने से पहले सहेजे गए डाउनलोड अभी भी इस डिवाइस पर हैं। क्या मौजूदा फ़ाइलें और ऑफ़लाइन संग्रह Spotify खाते %1$s को सौंपें?\n\nकोई नया डाउनलोड या अपने आप सिंक शुरू नहीं होगा। दूसरा खाता चुनने के लिए बाद में चुनें और उस खाते में लॉग इन करें।</string>
-    <string name="legacy_downloads_later">बाद में / दूसरा खाता</string>
-    <string name="legacy_downloads_assign">इस खाते को सौंपें</string>
+    <string name="legacy_downloads_title">ये डाउनलोड किसके हैं?</string>
+    <string name="legacy_downloads_message">ये अपडेट से पहले ही फ़ोन पर थे। क्या इन्हें %1$s के खाते में जोड़ें?</string>
+    <string name="legacy_downloads_message_unnamed">ये अपडेट से पहले ही फ़ोन पर थे। क्या इन्हें उस खाते में जोड़ें जिससे आपने लॉग इन किया है?</string>
+    <string name="legacy_downloads_later">बाद में</string>
+    <string name="legacy_downloads_assign">यहाँ जोड़ें</string>
     <string name="legacy_downloads_failed">डाउनलोड नहीं सौंपे जा सके। आपकी फ़ाइलें सुरक्षित हैं; फिर से कोशिश करें।</string>
+    <string name="old_downloads_row">अपडेट से पहले के डाउनलोड</string>
+    <plurals name="old_downloads_count">
+        <item quantity="one">%1$d गीत, %2$s</item>
+        <item quantity="other">%1$d गीत, %2$s</item>
+    </plurals>
+    <string name="old_downloads_strays">पुराने डाउनलोड जो पहचाने नहीं गए</string>
+    <plurals name="old_downloads_found">
+        <item quantity="one">%1$d डाउनलोड किया गीत फिर मिल गया। वह «डाउनलोड किए गीत» में है।</item>
+        <item quantity="other">%1$d डाउनलोड किए गीत फिर मिल गए। वे «डाउनलोड किए गीत» में हैं।</item>
+    </plurals>
 </resources>

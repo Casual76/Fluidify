@@ -67,6 +67,25 @@ class NativeDownloadSourceOwnerTest {
         assertEquals(field(first, "namespace"), field(second, "namespace"))
     }
 
+    /** The player starts by itself, from the wrist or a button: nobody opens a screen, and the songs of 2.0 play all the same. */
+    @Test fun whoComesInWithNoScreenOpenPlaysWhatTwoPointZeroHadDownloaded() = kotlinx.coroutines.runBlocking {
+        val context = accountDataTestContext()
+        val old = dev.lelonio.square.testing.OldDownloads(context)
+        old.twoPointZero(mapOf("spotify:playlist:trip" to listOf(1, 2)))
+        val account = AccountLocalDataFixture()
+        val store = DownloadStore(context, kotlinx.coroutines.Dispatchers.Unconfined, ::writeDownloadIndexAtomically, account.accounts)
+        val owner = NativeDownloadSourceOwner(store)
+        val bound = mutableListOf<String>()
+        val following = launch(kotlinx.coroutines.Dispatchers.Unconfined) { owner.follow(account.accounts.access) { bound += owner.binding() } }
+        suspend fun until(done: () -> Boolean) = kotlinx.coroutines.withTimeoutOrNull(5_000) { while (!done()) kotlinx.coroutines.delay(5) }
+        until { bound.isNotEmpty() }
+        assertEquals("null", bound.last())
+        account.connect()
+        until { old.id(1) in bound.last() && old.id(2) in bound.last() }
+        assertTrue(bound.last(), old.id(1) in bound.last() && old.id(2) in bound.last())
+        following.cancel()
+    }
+
     @Test fun logoutClearsTheSourceWithoutGrantingAuthorityFromKeptCredentials() = runTest {
         val account = AccountLocalDataFixture().also { it.connect() }
         val store = DownloadStore(accountDataTestContext(), StandardTestDispatcher(testScheduler),

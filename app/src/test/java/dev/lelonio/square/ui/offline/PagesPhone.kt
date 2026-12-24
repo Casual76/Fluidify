@@ -8,12 +8,15 @@ import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.auth.EngineCredentials
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogPlaylist
+import dev.lelonio.square.data.DownloadSettingsStore
+import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.Gateway
 import dev.lelonio.square.data.HistoryAccess
 import dev.lelonio.square.data.HistoryAccount
 import dev.lelonio.square.data.LikedTracks
 import dev.lelonio.square.data.PathfinderKeys
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.download.DownloadQueue
 import dev.lelonio.square.playback.OfflineMode
 import dev.lelonio.square.testing.EnginePages
 import dev.lelonio.square.testing.MadeUpSpotify
@@ -120,6 +123,17 @@ internal class PagesPhone(
         account.accounts.capture()
         account.history = null; account.epoch = null
         OfflineMode.setNoSession(false)
+    }
+
+    /** The app is started again: what the stores had in mind goes with the process, and only the disk is left. */
+    fun newProcess() {
+        app.downloadQueue.stop()
+        val accounts = account.accounts
+        val settings = DownloadSettingsStore(app, accounts)
+        val store = DownloadStore(app, accounts, settings::adoptOldConsent)
+        for ((name, value) in listOf("downloadSettings" to settings, "downloads" to store, "downloadQueue" to DownloadQueue(app, store, settings))) {
+            SquareApplication::class.java.getDeclaredField("$name\$delegate").run { isAccessible = true; set(app, lazyOf(value)) }
+        }
     }
 
     /** The engine gets a session for the account that is in, as after a start or a hole. */

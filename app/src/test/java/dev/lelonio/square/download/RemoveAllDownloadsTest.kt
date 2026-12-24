@@ -6,6 +6,7 @@ import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadSettingsStore
 import dev.lelonio.square.data.DownloadStore
+import dev.lelonio.square.data.refreshOwner
 import dev.lelonio.square.data.accountDataTestContext
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -53,6 +54,21 @@ class RemoveAllDownloadsTest {
             consent = { settings.downloadLikedSongs.value }))
         store.refreshOwner(underway, listOf(CatalogTrack("spotify:track:a", "Song", "Band")), null)
         assertTrue("the sync already underway put them back", store.owners.value.isEmpty())
+    }
+
+    /** The queue is stopped half way through a song: that half is of nobody any more, and goes with the rest. */
+    @Test fun theSongsHalfWayGoToo() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val access = fixture.connect()
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler), { file, text -> file.writeText(text) }, fixture.accounts)
+        store.setOwner(access, "spotify:playlist:p", listOf(CatalogTrack("spotify:track:b", "Song", "Band")), null)
+        val folder = java.io.File(context.filesDir, "${DownloadStore.DIR_NAME}/audio/aa").apply { mkdirs() }
+        for (name in listOf("bb.part", "bb.part.id", "cc")) java.io.File(folder, name).writeText("x")
+
+        removeAllDownloads(access, store, DownloadSettingsStore(context, fixture.accounts), stopQueue = {}, deleteAudio = {})
+
+        assertEquals("only what is half way", listOf("cc"), folder.list()!!.toList())
     }
 
     /** CB-7: switching it off wakes the app's own cleaning, which starts the queue again for whatever is still wanted. */

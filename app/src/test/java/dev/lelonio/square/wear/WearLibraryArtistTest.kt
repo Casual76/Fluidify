@@ -8,6 +8,7 @@ import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.SearchItem
+import dev.lelonio.square.data.TrackList
 import dev.lelonio.square.data.accountDataTestContext
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.ui.SquareAppPlayerTest
@@ -38,7 +39,7 @@ class WearLibraryArtistTest {
         val store = DownloadStore(accountDataTestContext(), fixture.accounts)
         val asked = mutableListOf<String>()
         val songs = (1..3).map { CatalogTrack("spotify:track:$it", "Song $it", "Band") }
-        val library = WearLibrarySource(app, fixture.accounts, { store }) { asked += it; songs }
+        val library = WearLibrarySource(app, fixture.accounts, { store }) { asked += it; TrackList.some(songs) }
         assertFalse(app.webApi.isReady)
 
         val page = library.context(access, "spotify:artist:band", offset = 0, limit = 2)

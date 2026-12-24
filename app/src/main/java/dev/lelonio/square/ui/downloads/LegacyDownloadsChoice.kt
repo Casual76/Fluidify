@@ -11,16 +11,18 @@ import dev.lelonio.square.data.DownloadStore
 @Composable
 fun LegacyDownloadsChoice(
     choice: DownloadStore.LegacyAssignment,
+    name: String?,
     error: String? = null,
     onConfirm: (DownloadStore.LegacyAssignment) -> Unit,
     onLater: () -> Unit,
-) = LegacyDownloadsChoiceContent(choice.recipient, { onConfirm(choice) }, onLater, error)
+) = LegacyDownloadsChoiceContent(name, { onConfirm(choice) }, onLater, error)
 
 @Composable
-internal fun LegacyDownloadsChoiceContent(recipient: String, confirm: () -> Unit, later: () -> Unit, error: String? = null) {
+internal fun LegacyDownloadsChoiceContent(recipient: String?, confirm: () -> Unit, later: () -> Unit, error: String? = null) {
     FluidAlert(
         title = stringResource(R.string.legacy_downloads_title),
-        message = stringResource(R.string.legacy_downloads_message, recipient) + error?.let { "\n\n$it" }.orEmpty(),
+        message = (if (recipient == null) stringResource(R.string.legacy_downloads_message_unnamed)
+            else stringResource(R.string.legacy_downloads_message, recipient)) + error?.let { "\n\n$it" }.orEmpty(),
         onDismissRequest = later,
         actions = listOf(
             FluidAlertAction(stringResource(R.string.legacy_downloads_later), later),

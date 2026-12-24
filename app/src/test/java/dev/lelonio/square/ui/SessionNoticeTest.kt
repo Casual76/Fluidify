@@ -58,6 +58,23 @@ class SessionNoticeTest {
         }
     }
 
+    /** A key that is somebody else's has not expired, and the card says what it is. */
+    @Test fun aKeyThatIsNotUsedSaysWhy() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val why = app.getString(R.string.wf_i10_identity_mismatch)
+        compose.setContent {
+            notices = rememberFluidNotificationHostState()
+            Box(Modifier.fillMaxSize()) {
+                SessionExpiredNotice(true, notices, onReconnect = {}, onDismiss = {}, reason = why)
+                FluidNotificationHost(notices, Modifier.align(Alignment.TopCenter))
+            }
+        }
+        compose.mainClock.advanceTimeBy(900)
+        assertEquals(0, cards())
+        assertEquals(1, compose.onAllNodesWithText(why, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText(app.getString(R.string.web_api_expired_action), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
     private fun cards() = compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().size
 
     /**

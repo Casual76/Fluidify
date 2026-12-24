@@ -180,6 +180,14 @@ data class ContextPage(
     val artKey: String? = null,
     val artUrl: String? = null,
     val tracks: List<LibraryItem>,
+    /**
+     * For a watch that keeps the list, one more than there are when the phone cannot say that these are all: up to the
+     * beta.7 a watch deletes what a list of the right length does not have, and leaves a longer one alone.
+     */
     val total: Int = tracks.size,
     val unavailableReason: String? = null,
+    /** How many there are to read, page after page, whatever [total] says. Null from a phone of before 3.0. */
+    val rows: Int? = null,
+    /** The list was read whole, and what it does not have was taken out of it: see [dev.pampa.fluidify.wear.protocol.logic.songsAfterReading]. */
+    val whole: Boolean = false,
 )
