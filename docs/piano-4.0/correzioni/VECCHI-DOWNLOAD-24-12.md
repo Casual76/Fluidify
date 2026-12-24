@@ -43,25 +43,33 @@ posto, la prima sincronizzazione li avrebbe cancellati. Se era acceso, passa a u
 raccolta, e il suo file si cancella, solo se l'elenco letto è **intero** e il brano non c'è. Un elenco non intero può solo
 aggiungere brani. Un elenco vuoto non dice niente.
 
+**Un elenco di più pagine deve arrivare uguale due volte di fila** (`TrackList.sure`). Se la playlist cambia fra una pagina e l'altra, un brano
+spostato può non stare in nessuna delle due col totale giusto. I brani nuovi entrano subito, quelli tolti escono alla seconda lettura uguale.
+
 **Quando un elenco è intero** (`TrackList.whole`):
 
 | Da dove arriva | Serve | Può togliere brani? |
 |---|---|---|
-| Lettura normale, playlist e Brani che ti piacciono | Tutte le pagine; voci arrivate uguali al totale che Spotify dichiara in ogni pagina, contando podcast e file locali; un indirizzo per ogni voce | Sì, se intero |
-| La stessa, con voci senza indirizzo | In più, gli indirizzi del motore: tanti brani quanti ne risultano di qua, con dentro tutti quelli già noti. Così si sa quali sono le voci vuote | Sì, se tornano i conti. Per i Piaciuti il motore non risponde, quindi no |
-| Chiave personale | Come la prima riga. Una voce vuota può essere un podcast o un brano sparito: nel dubbio non è intero | Sì, se intero |
+| Lettura normale, playlist e Brani che ti piacciono | Tutte le pagine, nessuna ripetuta; voci arrivate uguali al totale che Spotify dichiara in ogni pagina, contando podcast e file locali; un indirizzo per ogni voce | Sì, se intero |
+| La stessa, con voci senza indirizzo | In più, gli indirizzi del motore: tanti brani quanti ne risultano di qua, e quelli già noti nello stesso ordine. Così si sa quali sono le voci vuote | Sì, se tornano i conti e alla seconda lettura uguale, perché il motore può essere rimasto indietro. Per i Piaciuti il motore non risponde, quindi no |
+| Chiave personale | Come la prima riga. Una voce vuota o senza indirizzo, o una pagina ripetuta: non è intero | Sì, se intero |
 | Motore (`contextTrackUris`): album, artisti, playlist quando il resto non risponde | Non dichiara un totale, quindi manca con che cosa confrontarlo | **Mai** |
 | Pagina tenuta in memoria, elenco 2.0.1 già sul telefono | Possono venire da una risposta a metà | **Mai** |
 
 Un brano «non ascoltabile qui» o senza titolo ha il suo indirizzo: è nell'elenco e resta. Lo stesso brano con un altro indirizzo,
-quando Spotify dice qual è, non viene scaricato due volte.
+quando Spotify dice qual è, non viene scaricato due volte. Se non lo dice, il file vecchio resta finché quello nuovo non è arrivato (si riconoscono da titolo
+e artista). Un brano senza nome già sul telefono per un'altra raccolta è anche di questa, e resta quando si toglie la prima.
 
 **Dal lato delle cancellazioni.** Un file va via solo da `pruneOrphans` e `clearAll`. Un brano lascia una raccolta in quattro punti:
 `refreshOwner` (la regola), `removeSingle` e `removeOwner` (li chiede la persona, o spegne «Tieni offline i Brani che ti piacciono»),
-`forgetOwners` («Elimina tutti i download»). Tenere di nuovo una raccolta, anche di un artista, adesso aggiunge e basta.
+`forgetOwners` («Elimina tutti i download», che adesso toglie anche i pezzi rimasti a metà). Tenere di nuovo una raccolta, anche di un artista, adesso aggiunge e basta.
 
 **Orologio.** Il telefono manda tutti gli indirizzi, anche dei brani senza titolo, e dice se l'elenco è intero.
 - Orologio nuovo: se non lo è, aggiunge e non toglie. Vale anche con un telefono ancora alla 2.0.1, che non lo dice mai.
+- **«Intero» vale per l'elenco che si consegna, non per quello che si è letto.** Se anche il telefono tiene la raccolta, manda pure gli indirizzi dei brani
+  che non ha perché arrivati senza nome. Prima li saltava dicendo «è tutto», e l'orologio li cancellava.
+- Tutte le pagine di una richiesta vengono dalla stessa lettura. Quello che apre intanto una schermata è a parte.
+- L'orologio nuovo non mette in coda un brano nuovo che Spotify non dà più: ci avrebbe riprovato per sempre. Se l'aveva già, resta.
 - Orologio 2.0.1 o beta: il totale mandato è più alto di uno, e il suo codice scarta l'elenco senza toccare niente. Se dichiara di non avere
   ancora niente di quella raccolta, il totale è quello giusto e la scarica. Le pagine aperte dal polso ricevono i dati di prima.
 
@@ -76,7 +84,7 @@ e lo si dice una volta: «Ho ritrovato 300 brani scaricati. Sono in Brani scaric
 
 | | |
 |---|---|
-| V-4 | Se nessuno era dentro al primo avvio, i vecchi cuori restano come raccolta a parte, accanto a quelli di chi entra. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
+| V-4 | Alla prima partenza della versione nuova, prima che si possa entrare, si scrive chi era dentro (`noBackupFilesDir/spotify-who-was-there`, solo un codice). Se chi entra poi non è quello, i vecchi cuori restano come raccolta a parte, accanto ai suoi. Non dipende da che cosa finisce prima. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
 | V-5 | «Più tardi» vale per chi l'ha detto; al prossimo si chiede |
 | V-6 | Con zero brani la domanda non arriva |
 | V-8 | Chi ha già un suo elenco di ricerche, anche vuoto, lo ritrova com'è |
@@ -89,10 +97,12 @@ e lo si dice una volta: «Ho ritrovato 300 brani scaricati. Sono in Brani scaric
 - Chi aveva perso l'elenco **passando alla beta.7** non lo ritrova: lì un elenco vuoto può voler dire «li ho tolti io». I file non si cancellano.
 - **Piaciuti con una voce vuota per sempre:** quelli nuovi arrivano, ma un cuore tolto non libera il file finché quella voce resta. Lo stesso vale per una
   playlist se nemmeno il motore sa dire qual è.
+- **Playlist o Piaciuti di più pagine:** un brano tolto esce dai download dopo due letture uguali, non subito.
 - **Album e artisti** non perdono mai brani da soli.
+- **Brani con due indirizzi** (la chiave personale dà la copia del proprio Paese): se il telefono tiene la raccolta e ce n'è uno, dal polso non si toglie niente.
+- **Album tenuto da un orologio 2.0.1 o beta:** la prima lettura viene scartata. Si scarica alla lettura dopo (di notte in carica), o aggiornando l'orologio.
 - **Orologio 2.0.1 o beta** con una raccolta già scaricata e un elenco mai intero: non perde niente, ma non riceve i brani nuovi finché non si aggiorna.
-- **Playlist cambiata mentre la si legge, a pagine:** se nello stesso momento un brano esce e uno entra, il totale torna e un brano può non essere visto.
-  Al giro dopo si riscarica.
+  Con un elenco intero prova anche i brani che Spotify non dà più, e ci riprova.
 - **Memoria piena**, account cambiato e app riaperta (V-7): i brani vanno al secondo, perché l'attribuzione non si era potuta scrivere.
 - **Copia della beta fissata in alto** (V-9): la playlist vera va fissata di nuovo.
 - **Testo al 200%:** l'avviso mostra due righe, il resto si legge toccandolo. Succede a tutti gli avvisi, lo decide l'engine.
