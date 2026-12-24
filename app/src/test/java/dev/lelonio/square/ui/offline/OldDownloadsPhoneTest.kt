@@ -118,9 +118,9 @@ class OldDownloadsPhoneTest {
             val there = old.songs()
             val beta = AccountLocalDataFixture()
             runBlocking { beta.connect("alba"); if (!alone) { beta.logout(); beta.connect("bruno") } }
-            val now = AccountLocalDataFixture(beta.receipt, beta.kept)
+            val now = AccountLocalDataFixture(beta.receipt, beta.kept, File.createTempFile("who", "").also { it.delete() })
             assertEquals("the update finds them in", if (alone) "alba" else "bruno", now.authority.binding()?.canonical)
-            now.authority.rememberWhoWasThere(File.createTempFile("who", "").also { it.delete() })
+            assertEquals("", now.authority.whoWasThere)
             val who = if (alone) "alba" else "bruno"
             phone = PagesPhone(app, now)
             MadeUpSpotify.removed = old::remove
