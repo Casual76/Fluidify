@@ -53,6 +53,17 @@ class ApplicationEndsTest(@Suppress("unused") private val start: Int) {
         assertTrue(app.appScope.coroutineContext.job.isCompleted)
     }
 
+    /**
+     * Left behind, it closed the process (code 10) at the first error in a thread of a test already over. It is put in
+     * by the first application of the process and by no other, so it is gone from its end on.
+     */
+    @Test fun theCrashHandlerEndsWithIt() {
+        val app = ApplicationProvider.getApplicationContext<SquareApplication>()
+        app.onTerminate()
+        val left = Thread.getDefaultUncaughtExceptionHandler()?.javaClass?.simpleName
+        assertFalse("still there: $left", left == "FluidCrashHandler")
+    }
+
     companion object {
         private val left = mutableListOf<kotlinx.coroutines.Job>()
 
