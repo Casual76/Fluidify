@@ -8,6 +8,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Calendario (engine, 24/12 sera):** la serie finale non parte stasera (disco della VM vicino a 150 GB, notte del Browser dalle 23:30). La R39.4 è in prova: quando esce, l'engine scrive e conferma il posto. **Il 25 Alessio non c'è:** le prove con lui si fissano dopo; servono anche il suo orologio e un dispositivo per la 2.0.1 pubblica che non sia il telefono di tutti i giorni.
 
+**Regola dei download (engine, 24/12 sera):** un elenco dalla rete può aggiungere o segnare come vecchio, mai cancellare da solo. Si cancella solo con l'elenco completo e confermato (tutte le pagine, voci uguali al totale dichiarato) o se lo chiede la persona. **Se la 3.0 tarda oltre i primi di gennaio:** valutare una 2.0.2 con solo questa correzione, perché il difetto è anche nella 2.0.1 pubblica (`versionCode` fra 25 e 30, così la beta.7 e la 3.0 restano più nuove). Decide Alessio; stima chiesta all'autore.
+
 | Lavoro | Dove | Stato |
 |---|---|---|
 | Aggancio R39.2 e prima serie completa con tutto insieme | `t3/fluidify-r39-3`, thread `mcp:launch:15c25c8f…` (VM) | **verde** il 24/12: con Soloist 580 classi e 5.426 prove, senza 527 e 4.939, zero cadute (l'app in tre gruppi di classi); le 43 classi che toccano qualcosa di globale anche in un processo solo, in due ordini mescolati, 806 su 806. Unito (`da5a5c1c`). Non comprende le correzioni per la 2.0.1. Resta fermo ad aspettare la R39.4 |
