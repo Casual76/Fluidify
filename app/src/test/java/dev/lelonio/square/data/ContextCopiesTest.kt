@@ -47,6 +47,22 @@ class ContextCopiesTest {
         assertEquals(songs, caches.read(list, access)?.tracks)
     }
 
+    /**
+     * Written over in its place, a copy that was read in that moment was half a copy, and half a copy is thrown away:
+     * a heart put in Liked Songs with the list just being read lost the whole of it (`HeartTest`, once in a while).
+     */
+    @Test fun aCopyReadWhileItIsWrittenIsNotThrownAway() = runTest {
+        val access = account.connect()
+        val many = List(3_000) { CatalogTrack("spotify:track:$it", "Song $it", "Artist") }
+        caches.disk(access).write(list, many, null)
+        val writing = kotlin.concurrent.thread {
+            kotlinx.coroutines.runBlocking { repeat(40) { round -> caches.disk(access).edit(list, account.accounts, access) { it.drop(1) + it.first().copy(name = "$round") } } }
+        }
+        var reads = 0
+        while (writing.isAlive) { assertEquals("read ${reads++}", many.size, caches.read(list, access)?.tracks?.size) }
+        assertTrue("$reads reads", reads > 3)
+    }
+
     @Test fun signingOutLeavesNoCopyOfAnyAuthority() = runTest {
         val a = account.connect("a").also { caches.disk(it).write(list, songs, null) }
         val again = account.connect("a").also { caches.disk(it).write(list, songs, null) }
