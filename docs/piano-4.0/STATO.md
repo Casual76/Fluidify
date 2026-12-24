@@ -2,6 +2,19 @@
 
 Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
+## 24 dicembre 2026 · Grande uscita, primo gruppo
+
+**Alessio, tramite l'engine (24/12, ricevuto alle 14:1x):** Fluidify esce nel primo gruppo con PampAI, Sounds, Weather, Classeviva, Transit, Store con Account, la galleria e l'engine. Giorno non fissato (dipende dal trailer). **Engine dell'uscita: R39.4**, non ancora pubblicata. **Da ora solo correzioni.** Nessuna pubblicazione né installazione senza il sì scritto di Alessio e il VIA dell'engine.
+
+| Lavoro | Dove | Stato |
+|---|---|---|
+| Aggancio R39.2 e prima serie completa con tutto insieme | `t3/fluidify-r39-3`, thread `mcp:launch:15c25c8f…` (VM) | in corso dal 24/12 13:0x; la R39.4 si aggancia lì |
+| Che cosa succede a chi aggiorna dalla 2.0.1 e dalla beta.7 | thread `mcp:launch:94549a1d…` (VM), rapporto `AGGIORNAMENTO-201.md` | in corso, entro le 19 |
+| Tre schermate per il trailer | `t3/fluidify-schermate-24-12`, thread `mcp:launch:b79adc37…` | in corso, entro le 18 |
+| Note di versione | [uscita/NOTE-DI-VERSIONE.md](uscita/NOTE-DI-VERSIONE.md) | bozza |
+| Prove dal vivo | [PROVE-S25-R39-3.md](PROVE-S25-R39-3.md), versione corta in cima | pronte, servono APK e via |
+| Nome e codice | proposta 4.0.0 (40) | decide Alessio |
+
 ## 21 dicembre 2026 · Fluid Engine R39.1 (serie completa verde)
 
 **Modelli e account (Alessio, 21/12 dopo le 22 e 22/12 alle 22:04; sostituisce tutte le regole precedenti):** di serie **Claude Opus 5.6** (`claude-opus-5-6`) e **Sonnet 5.6** (`claude-sonnet-5-6`). **Gli agenti nuovi vanno sull'account Claude primario** (`claudeAgent`, sul PC e sulla Cloud VM `e65e3032-3940-4033-bd91-d85f785c8115`), per dividere il carico durante la notte. Chi sta già lavorando resta sul suo account. Se il primario arriva al limite, i nuovi passano sul secondario (`claudeAgent_claude_secondary` sul PC, `claude-2` sulla VM) e lo si scrive qui; il terziario no. **L'orchestratore è sul terziario** (`claudeAgent_claude_tertiary`): ce l'ha passato Alessio il 23/12 alle 22:27; per gli agenti non è cambiato niente. Gli altri modelli (Gemini 4 Neon su `antigravity`, GPT-6.3 Astra su `codex`, Haiku 5.5) solo per i compiti adatti a loro. Chi rivede un lavoro è sempre un agente nuovo, mai l'autore.
