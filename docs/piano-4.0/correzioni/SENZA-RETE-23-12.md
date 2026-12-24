@@ -142,11 +142,19 @@ segnate come difetti. Il caso è anche fissato in `twoAccountsAtOnce…`. Non ho
 Uno era sfuggito al primo giro (il file di A non riscritto): la prova lasciava a B il tempo di scrivere il suo. Corretta la
 prova, lo vede.
 
-## Per l'unione con le pagine
+## L'unione con le pagine
 
-`LibraryScreen.kt` si unisce senza conflitti, ma la riga «Senza rete» può sparire dalla Libreria: nei due punti serve
-`if (networkLine != null || needsKey) item(…)`. La prova c'è già: `OfflineWordsUiTest.theLibraryToo` e
-`andSoDoesTheLibrary` cercano la riga nella vera `LibraryScreen` e cadono se manca.
+Fatta: `t3/fluidify-4` a `be96948d` è dentro.
+
+- **I conflitti, quattro.** `SquareApp.kt`, `HomeScreen.kt`, `LibraryScreen.kt` come scritto in `PAGINE-23-12.md`; il quarto è
+  in `PlaylistScreen.kt`, due gruppi di parametri vicini, tenuti tutti. La pagina non letta è `PageFailure`, con «Torna
+  online» come rimedio.
+- **La trappola** in `LibraryScreen.kt`: `val noticed = networkLine != null || needsKey`. `OfflineWordsUiTest` cerca la riga
+  nella vera Libreria e cade se manca.
+- **«Nuova playlist» nel foglio** guarda `withoutNetwork()` prima di chiedere il nome (senza prova propria).
+- **Nella playlist non letta** «Riprova» non c'è se l'offline è scelto a mano: non servirebbe, e in cima c'è «Torna online».
+- **Una prova delle pagine ritoccata**, `aNewPlaylistTakesTheSong…`: apre il foglio senza nessuno dentro, e adesso il
+  foglio lo dice. Guarda ancora che la seconda canzone non venga toccata.
 
 ## Limiti
 
@@ -163,7 +171,7 @@ prova, lo vede.
 
 ## Le corse
 
-Tutte dalla coda condivisa della VM, il 23 dicembre.
+Tutte dalla coda condivisa della VM, il 23 e 24 dicembre.
 
 | Corsa | Esito |
 |---|---|
@@ -177,11 +185,17 @@ Tutte dalla coda condivisa della VM, il 23 dicembre.
 | Sequenze a caso, 1000–1599, prima della revisione | 600, nessuna caduta |
 | Dopo la revisione: `ui/offline`, `ui/requests`, file, menu | 110 prove, una caduta: una prova mia che scorreva un menu tutto a schermo. Corretta e ripetuta |
 | Sequenze a caso con i passi del revisore, 1–40 e 3000–3599 | 640, nessuna caduta |
-@@CORSE@@
+| Interfaccia (`ui.*`) dopo l'unione | 1696 prove, una caduta: quella delle pagine detta sopra, corretta e ripetuta con tutta la sua classe |
+| Dati, accesso, download, orologio lato telefono, widget, più `checkReleaseManifestComponents`, dopo l'unione | La prima volta il processo delle prove si è chiuso a metà, senza prove cadute: vedi sotto. Poi cinque volte di fila 763 prove, tutte passate |
 
 **La 1341.** Era ancora l'orologio del banco: saltava prima che una domanda arrivasse al suo filo, e l'app la credeva
 bloccata da 20 secondi. Ripetuta 60 volte per modo: senza aspettare le risposte cade 27 volte, aspettandole mai. È cambiata
 solo la prova.
+
+**L'interruzione, non spiegata.** Una volta su sei il processo del gruppo dei dati è uscito col codice 10, mentre girava
+`SceneWidgetTest`. Quel codice è di `FluidCrashHandler`, che `SquareApplication` installa dal 3 dicembre: chiude il processo
+per qualunque errore non preso, anche in un filo lasciato indietro da una prova finita. Quale errore fosse si è perso con la
+corsa; nelle quattro ripetizioni che l'avrebbero stampato non è tornato. Non so se c'entri questo ramo.
 
 Non ho rifatto tutta la riproduzione e le AirPods: non ne ho toccato i file. Ho rifatto le prove che passano dal menu del
 brano (`PlaybackCoherenceTest`) e dall'albero per l'auto.
