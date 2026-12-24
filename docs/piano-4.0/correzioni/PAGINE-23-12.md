@@ -1,7 +1,8 @@
 # Pagine del telefono: correzioni del 23 dicembre
 
-Ramo `t3/fluidify-pagine-23-12`, da `e08af88b`, con dentro la base `5076eb94`. Due giri: il primo, e quello dopo la
-revisione ([`REV-PAGINE.md`](../revisioni/APP-21-12/REV-PAGINE.md)), che è il capitolo qui sotto. Parte dai rapporti [`G1.md`](../revisioni/APP-21-12/G1.md) e
+Ramo `t3/fluidify-pagine-23-12`, da `e08af88b`, con dentro la base `b76a6b2f` (senza rete compresa). Tre giri: il
+primo, quello dopo la revisione ([`REV-PAGINE.md`](../revisioni/APP-21-12/REV-PAGINE.md)) e uno breve dopo la seconda
+([`REV-PAGINE-2.md`](../revisioni/APP-21-12/REV-PAGINE-2.md)), che è il capitolo qui sotto. Parte dai rapporti [`G1.md`](../revisioni/APP-21-12/G1.md) e
 [`G1G2-bis.md`](../revisioni/APP-21-12/G1G2-bis.md), con le decisioni di Alessio (titoli di sezione, «…» ovunque, brano in
 corso) e quelle dell'orchestratore («Segui» di vetro, tessere della Home tutte uguali).
 
@@ -31,6 +32,44 @@ quelle di adesso.
 - **Amici:** il campo per aggiungere un amico è largo quanto il riquadro e resta sopra la tastiera.
 - **Telefono girato:** il foglio «Aggiungi» si apre intero, il brano condiviso dice come si chiama, «Aggiungi un amico»
   non è più tagliato.
+
+## Il giro breve, 24 dicembre
+
+| Voce | Prima | Adesso | File | Prova |
+|---|---|---|---|---|
+| D1 | «Fluidify» nella barra della Home a 2,1–2,3 su copertina nera di giorno e bianca di notte | È il titolo dell'engine, come in Libreria e in Cronologia: gira da solo al chiaro e allo scuro. Il disco del logo resta nella pagina e scorre via. Nessuna ombra in più, anzi una in meno | `home/HomeScreen.kt` | `HomeBarTest` |
+| D2 | Uscite: la copertina si misurava senza il 10% per lato, le parole cominciano al 5 | `width / 20` | `components/SoftCover.kt` | `aCoverIsMeasuredAsFarAsItsWordsGo` |
+| D3 | Cambiando lingua, testo o tema del telefono, lo sfondo ripartiva dal viola | Resta quello che c'era | `SquareApp.kt` (`AppBackdrop`) | `thePagesBackdropIsKept…` |
+| D4 | Lettore aperto, un brano senza copertina e poi uno con: un vuoto scuro e uno scatto | L'alone resta e la copertina ne esce. L'apertura è immediata come prima | stesso | `inTheOpenPlayerACoverComesOut…`, `thePlayersBackdropIsThereAtOnce` |
+| D5 | «Nuova playlist»: se il brano non ci andava a foglio chiuso, nessuno lo diceva; se il foglio era di un altro brano, spariva la sua conferma | Il foglio aperto non si tocca. Un avviso dice «La prima: non aggiunto a Nuova», il perché se manca la rete, e «Riprova». Vale per ogni aggiunta col foglio chiuso nel mezzo, e per un album che si ferma a metà | `MainViewModel.kt` (`addBehindTheSheet`), `RootMenus.kt` | `NewPlaylistTest`, sei prove |
+| Ritocco 1 | Impostazioni: 26 sopra i titoli | 20 sopra e 8 sotto, come dappertutto | `settings/SettingsPieces.kt` | `aSectionHasTheSameAir…` |
+| Ritocco 2 | Scheda «Info» del lettore: «1,2M» | «1,2 Mln», come nella pagina artista | `player/ArtistInfoView.kt` | `listenersAreCountedInThePlayer…` |
+| Ritocco 3 | Nel riquadro «Aggiungi» del lettore mancava «Nuova playlist» | C'è, con le regole di A5 e di D5, e guarda la rete prima di chiedere il nome | `player/PlayerScreen.kt`, `SquareApp.kt` | `aPlaylistIsMadeFromThePlayerToo` |
+| Ritocco 4 | `HeartTest.theCopyOfLikedSongs…` cadeva ogni tanto | Era un difetto vero, già corretto: vedi sotto | `data/ContextCacheStore.kt` | `aCopyReadWhileItIsWritten…` |
+
+**D1, il passaggio.** Il nome scivola da accanto al disco al centro della barra rimpicciolendo, in un pezzo solo, come fanno
+gli altri titoli. Il disco esce con la pagina. Il nome è grande come «Libreria» (34 invece di 30) e, come prima, non cresce
+col testo del telefono. Immagine: `scelte-alessio/dopo-marchio-home.png`.
+
+**D1, i numeri.** Su copertina nera e bianca il nome è fra 16 e 19, nei due temi. Sulle 39 copertine del revisore, ferme in due
+punti, sta sotto 3 solo su quattro divise a metà fra chiaro e scuro (nero e bianco, blu e giallo, ciano e nero, scacchi: 2,3–3,0): lì
+l'engine tiene il lato del tema, in tutte le pagine. È un titolo da 21 in grassetto, il suo minimo è 3.
+
+**La sonda nelle prove.** Finora nel banco la sonda dell'engine non leggeva, quindi nessuna immagine mostrava le barre che
+girano. `HomeBarTest` la fa leggere: chi vuole provare un'altra barra può copiare `settle()` da lì.
+
+**`HeartTest`.** Non era lentezza: col motore che risponde dopo cinque secondi passa lo stesso. La causa era nella copia
+di una playlist sul telefono. Veniva riscritta al suo posto, e chi la leggeva in quell'istante ne trovava mezza e la buttava: la copia dei «Brani che ti piacciono» spariva, e all'apertura dopo si rileggeva da
+capo. «Senza rete» l'ha già corretto scrivendo accanto e sostituendo in un colpo solo. Ripetuta col processore pieno: con la
+scrittura di prima cade 6 volte su 150, sempre con la copia sparita; con quella di adesso mai, su 230. Ho aggiunto la prova che
+mancava.
+
+**Resta da sapere, sul tablet.** Con il pannello del lettore aperto, il nome nella barra della Home è al centro della finestra e
+non della pagina, come già in Libreria. Prima era al centro della pagina. È fra le richieste all'engine.
+
+**Corse:** `ui` delle classi toccate, di quelle che disegnano la Home, del lettore, delle Impostazioni e senza rete: 872
+prove, 0 cadute, 1 saltata (chiede il motore di Soloist). `checkReleaseManifestComponents` passa. Rimessi i difetti in una copia: cadono le
+prove di ognuno, quella della barra a 2,1 e 2,3, gli stessi numeri del revisore.
 
 ## Il giro dopo la revisione
 
@@ -87,7 +126,8 @@ hanno bisogno due, il tramonto (40%) e la terracotta (6%).
 giorno, e una sfumatura scura in cima anche da ferma. Non ci sono più: ora la Home usa la stessa sfocatura dell'engine, con
 le stesse misure. **La Libreria era già a posto:** nelle immagini del primo giro la barra mancava per un difetto della prova,
 che fotografava il fondale di un passo prima. Con uno scatto a vuoto in più si vede, uguale a Cronologia e Statistiche.
-Sotto Android 13 tutte e tre hanno la fascia di vetro di prima, senza quella piena.
+Sotto Android 13 tutte e tre hanno la fascia di vetro di prima, senza quella piena. *Dal 24 dicembre la Home usa la barra
+intera dell'engine, titolo compreso: vedi D1.*
 
 **Le prove che non vedevano i difetti.** Degli undici che la revisione aveva rimesso senza far cadere niente, adesso ne cade
 una per ciascuno: «…» e menu in Cronologia e Statistiche, artisti tondi in Cerca e in Libreria, il filtro intero, la spunta
@@ -262,42 +302,25 @@ insieme, nello stesso fotogramma: finché la copertina non c'è, o se non arriva
    `ContinuousCornerShape` allora non lo tratta più da capsula e lo stringe (`roundedEquivalent`, per 0,82): il cerchio
    diventa un quadrato morbido. Succede a 340, 360, 420 e 440 dpi. Basta contare come metà un raggio che ne dista meno di
    un punto. Nell'app il rimedio è `Round`; chiunque altro scriva `size / 2` ci casca.
-5. **Una barra per una pagina col suo marchio.** La striscia sfocata della barra la disegna l'host sopra la pagina, e
-   coprirebbe il marchio della Home, che si aggancia come fanno i titoli. Per questo la Home usa `FluidScrollEdge` per
-   conto suo. Mancano due cose che le altre barre hanno e non sono pubbliche: la sfumatura sotto l'orologio
-   (`fluidStatusBarFade`, copiata nell'app) e il lato che gira al chiaro o allo scuro con quello che passa sotto. Serve un
-   posto nella barra per un disegno dell'app al posto del titolo.
+5. **Il titolo al centro della pagina, col pannello aperto.** Una pagina che lascia posto in fondo alla barra (il pannello del
+   lettore sul tablet) ha il titolo al centro della finestra e non di quello che resta. Succede in Libreria e in Home.
+   *Il posto per un marchio nella barra e la sonda pubblica (`rememberFluidScrollEdgeShade`) a Fluidify non servono più.*
 6. **Filtro scelto (`FluidChip`), di notte:** la scritta è a 4,2–4,4 con certe copertine. Ne servono 4,5.
 7. **Campo di ricerca: la crocetta.** Il tondo che svuota il campo è a 1,8 di giorno e 2,3 nel Nero. Ne servono 3. La scritta
    grigia dentro il campo, con una copertina bianca nello Scuro, è a 4,3.
 
 ## Per chi unisce
 
-- **La base `5076eb94` è già dentro**, senza conflitti. Tolte in otto lingue le sei frasi rimaste senza uso dalle
-  Impostazioni; due prove degli AirPods che ne usavano una ora usano «Annulla» di tutta l'app.
-- **«Senza rete» entra dopo, e ha tre conflitti** (provati con `5e6c42a0`), tutti di poche righe:
-  - `SquareApp.kt`, chiamata a `PlaylistScreen`: tenere `onLeaveOffline = leaveOffline`, `trackDownload = trackDownload`,
-    `releaseDate = trackReleaseDate` e `onRetry`; togliere il `when` di `trackDownload`.
-  - `HomeScreen.kt` e `LibraryScreen.kt`, pagina non letta: tenere la riga con `PageFailure` e aggiungerle
-    `remedy = if (state.leaveOffline) stringResource(R.string.senza_rete_torna_online) to onLeaveOffline else null`.
-- **La trappola, che non dà conflitto:** in `LibraryScreen.kt` la riga dell'avviso compare con
-  `val noticed = state.offline || needsKey`. Con «senza rete» deve diventare
-  `val noticed = networkLine != null || needsKey`, o la pagina non dice mai che manca la rete. È una riga sola.
-- **«Nuova playlist» nel foglio** (`RootMenus.kt`, `onCreate`): prima di chiedere il nome va guardato
-  `viewModel.withoutNetwork()`, come fa già la Libreria.
+- **La base `b76a6b2f` è già dentro**, senza conflitti, con «senza rete». Tolte in otto lingue le sei frasi rimaste senza uso
+  dalle Impostazioni; due prove degli AirPods che ne usavano una ora usano «Annulla» di tutta l'app.
+- **File di altri toccati nel giro breve,** su richiesta: `MainViewModel.kt` (solo l'aggiunta a una playlist),
+  `settings/SettingsPieces.kt`, `player/ArtistInfoView.kt`, `player/PlayerScreen.kt`.
 - **La base del primo giro, `43ad2985`** (testi, coda di Soloist, attesa della rete). Nei tre conflitti: l'avviso in fondo
   alla Home resta `PageMessage`, con «Accedi con Spotify» al posto della chiave personale; Statistiche e la loro prova
   restano quelle di qui. Tolte in otto lingue sei frasi che nessuno mostra più: i tre saluti della Home, «Riprova» della
   vecchia Home, sottotitolo e numero in classifica delle vecchie Statistiche.
-- **Titoli di sezione:** `SectionTitle` in `components/PageMeasures.kt` e `SettingsTitle` delle Impostazioni hanno la
-  stessa lettera e gli stessi 8 sotto. Sopra, qui sono 20 come chiesto; nelle Impostazioni, dal codice, 26: 10 e 10 fra
-  un gruppo e l'altro (`SettingsGroupGap`), più i 6 del titolo. Per averli identici basta togliere quei 6.
 - **Con le Impostazioni:** `strings_pagine.xml` è solo di questo ramo. `player/AddToPlaylistSheet.kt` l'ho toccato io,
   perché le voci del foglio erano qui.
-- **Numeri degli ascoltatori:** nella scheda «Info» del lettore (`player/ArtistInfoView.kt`) si legge ancora «1,2M». Per
-  averli uguali basta che usi `library/compactCount`.
-- **«Nuova playlist» nel lettore:** il riquadro «Aggiungi» dentro il lettore non ce l'ha ancora: basta passargli
-  `onCreate`.
 
 ## Che cosa guardare su telefono e tablet
 
@@ -306,13 +329,16 @@ insieme, nello stesso fotogramma: finché la copertina non c'è, o se non arriva
 3. **Cronologia con la musica accesa:** scorrere giù e aspettare il brano dopo. La pagina non si muove.
 4. **Statistiche:** cambiare mese; uscire e tornare. Aprire «Come leggere il riepilogo».
 5. **Telefono girato:** una playlist, un album, un artista; il foglio «Aggiungi»; un brano da un link.
-6. **Foglio «Aggiungi»:** «Nuova playlist», dare un nome, controllare che il brano ci sia. Poi con un album intero.
+6. **Foglio «Aggiungi»:** «Nuova playlist», dare un nome, controllare che il brano ci sia. Poi con un album intero, e dal
+   lettore.
 7. **Amici, con la tastiera aperta** e cinque o più amici.
 8. **Playlist lunga, scorrendo veloce:** la maniglia a destra passa sopra i «…» e poi se ne va.
 9. **Sfondo:** Play e Pausa più volte. Non salta. All'avvio la prima copertina entra piano.
 10. **Tablet:** titolo di una playlist in mezzo alla sua lista, col pannello aperto e chiuso.
 11. **Una copertina nera col tema chiaro e una bianca nello scuro:** il titolo della playlist si legge.
-12. **Casuale sulla copertina:** acceso si accende il vetro, nel colore di Play. Dirlo anche con TalkBack.
+12. **Home scorsa sulle uscite,** nei due temi: «Fluidify» in alto cambia colore con la copertina, e il disco esce con la pagina.
+13. **Tema del telefono da chiaro a scuro con l'app aperta:** lo sfondo resta del colore della copertina.
+14. **Casuale sulla copertina:** acceso si accende il vetro, nel colore di Play. Dirlo anche con TalkBack.
 
 ## Le corse
 
@@ -330,8 +356,8 @@ La saltata è di `SettingsLookTest` e chiede il motore di Soloist, che qui non �
 in otto lingue, accesso a Spotify e le poche prove fuori da `ui` che usano pezzi di qui; qualche classe è in due gruppi.
 
 **Una prova instabile, non di questo ramo:** `HeartTest.theCopyOfLikedSongsGainsTheSong` è caduta una volta su tre. Aspetta
-al massimo 8 secondi che il cuore entri nella copia dei Brani che ti piacciono, e la macchina era piena. Può essere solo
-lentezza; se ricapita, da guardare è la parte dei dati, che qui non ho toccato.
+al massimo 8 secondi che il cuore entri nella copia dei Brani che ti piacciono. Sembrava lentezza, ma era un difetto vero dei
+dati, trovato nel giro breve: vedi sopra, «`HeartTest`».
 
 Rimettendo i difetti ho trovato tre prove mie che restavano verdi: il telefono girato (la lista non si era chiusa davvero),
 la data intera (al 130% ci stava lo stesso) e l'ombra in cima alla Home (di notte non si distingue). Rifatte.

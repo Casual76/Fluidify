@@ -29,6 +29,10 @@ Il codice del ramo `t3/fluidify-pagine-23-12` è così. Il perché è in
 Cronologia e Statistiche, Scuro sopra e Chiaro sotto. Disegnate dal codice del ramo; copertine, nomi e facce sono
 inventati. Da guardare insieme: i titoli, i margini e le righe dei brani sono gli stessi, e la barra in alto è una sola.
 
+**`dopo-marchio-home.png`: il nome «Fluidify» in alto, prima e dopo,** mentre le uscite ci passano sotto. Prima si perdeva sulla
+copertina nera di giorno e su quella bianca di notte. Ora cambia colore da solo, come i titoli delle altre pagine, senza
+ombre in più. Il disco del logo sta accanto al nome in cima alla pagina, e scorre via con lei.
+
 ## Com'è venuta
 
 Immagini disegnate dal codice del ramo, non da un telefono. Copertine e titoli sono inventati.
