@@ -773,6 +773,21 @@ class PagineInsiemeTest {
         compose.onNodeWithText(word(R.string.settings)).assertExists()
     }
 
+    /** An artist has as many listeners in the player as on the page, and they are written alike: it was «1,2M» there. */
+    @Test fun listenersAreCountedInThePlayerAsOnTheArtistsPage() {
+        var page by mutableStateOf(0)
+        show {
+            if (page == 0) dev.lelonio.square.ui.player.ArtistInfoView(dev.lelonio.square.data.ArtistInfo(uri = "spotify:artist:a", name = "Banda", monthlyListeners = 1_240_000), loading = false)
+            else Record(record.copy(kind = MainViewModel.DetailKind.ARTIST, tracks = songs.take(3), monthlyListeners = 1_240_000))
+        }
+        fun said() = compose.onAllNodes(hasText("ascoltatori", substring = true), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+            .config[SemanticsProperties.Text].first().text
+        val player = said()
+        compose.runOnIdle { page = 1 }; compose.waitForIdle()
+        assertEquals(said(), player)
+        assertTrue(player, "1,2 Mln" in player.replace('\u00a0', ' '))
+    }
+
     /** B-11: with nobody signed in the history says so, and the way there is under it. */
     @Test fun theHistoryOfNobodySendsToTheSettings() {
         var sent = 0
