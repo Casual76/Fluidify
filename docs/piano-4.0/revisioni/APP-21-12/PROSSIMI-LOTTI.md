@@ -92,9 +92,13 @@ Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standa
 
 Trovata disegnando le schermate del trailer (24/12). L'ombra di alcuni vetri finisce con un taglio dritto: sotto i tasti della playlist (`PlaylistScreen.kt`, la testata taglia a `:1732`, la dissolvenza a `:1294`) e attorno a «Copertina · Testo · Info» nel lettore, causa non cercata. In Scuro non si vede, in Chiaro appena.
 
+## Dopo: playlist lunghe che cambiano ogni giorno
+
+Una playlist scaricata di più di 200 brani, che cambia ogni giorno, letta una volta al giorno e mai aperta, non legge mai due volte lo stesso elenco: i brani tolti restano sul telefono (nella prova 850 invece di 250 in 60 giorni). Non si perde niente, si occupa spazio. Rimedio probabile: se la prima lettura intera toglierebbe qualcosa, rileggere subito una seconda volta.
+
 ## Dopo: indice dei download rovinato
 
-Rarissimo. Oggi l'app si apre e lo dice, ma non scarica più niente: se ne esce solo cancellando i dati dell'app. Proposta dell'orchestratore: nella pagina dei download un tasto «Ricomincia», con conferma, che toglie indice e brani vecchi insieme, così non restano file che nessuno vede. Con un indice di una versione futura non si offre: basta aggiornare. Non blocca la 4.0.
+Rarissimo. Riguarda l'indice della 3.0: quello della 2.0.1, mancante o rovinato, si ricostruisce già dalle schede dei brani (`fromTheCards`, 24/12), e la stessa strada potrebbe bastare qui. Oggi l'app si apre e lo dice, ma non scarica più niente: se ne esce solo cancellando i dati dell'app. Proposta dell'orchestratore: nella pagina dei download un tasto «Ricomincia», con conferma, che toglie indice e brani vecchi insieme, così non restano file che nessuno vede. Con un indice di una versione futura non si offre: basta aggiornare. Non blocca la 4.0.
 
 ## Dopo: una parola in più dal motore Rust
 
