@@ -213,6 +213,8 @@ Se qualcosa manca, prima di toccare altro: `adb logcat -d -s DownloadStore Downl
   (`SongsStillThereTest`) sono nel progetto; anche le altre sue passano tutte.
 - **Difetti rimessi uno per volta:** 72 (i 56 del revisore e 16 su questo giro). Alla prima passata le prove ne vedevano 67; con quelle aggiunte dopo li vedono
   tutti. Le sette prove entrate dopo la corsa larga sono passate con le vicine: 131, 0 cadute.
+- **Terzo giro:** 416 prove vicine (telefono 362, orologio 54), 0 cadute. Rimessi i difetti, ognuna delle prove nuove cade. Il passaggio 2.0.1, beta.7, oggi
+  è provato anche col codice vero dei download della beta: dentro la stessa persona, un'altra o nessuno, nessun file perso.
 - **La regola** ha le sue prove in `KeptSongsTest` (protocollo), `TrackListTest` (che cosa rende intero un elenco, strada per strada) e `CompleteTrackListTest` (orologio).
 - **A caso:** `OldDownloadsTest` (150 sequenze, adesso anche con elenco sparito, rovinato, rimasto nel file temporaneo o vecchio, brani di nessuna playlist, schede mancanti) e
   `OldDownloadsPhoneTest` (12 giornate, sempre dalla schermata di accesso, con Spotify che risponde a metà, playlist che cambia mentre la si legge e un brano tolto
