@@ -52,11 +52,11 @@ internal object PageBarIds {
 }
 
 /**
- * The buttons of a page that draws its own title: the home's mark, a record's cover and name.
+ * The buttons of a page that draws its own title: a record's cover and name.
  *
  * The engine's collapsing bar with its title and its band of glass left out. The band follows the scroll it is given,
- * and the one given here never moves: these two pages already have a top of their own, and a second veil over it would
- * blur the very thing the page put there. What is kept is everything about the buttons: their glass, what it samples
+ * and the one given here never moves: this page already has a top of its own, and a second veil over it would blur the
+ * very thing the page put there. What is kept is everything about the buttons: their glass, what it samples
  * ([backdrop]), the side it takes over a light or a dark picture, and the way they become the next page's.
  *
  * @param backdrop what is under the buttons, recorded without them.

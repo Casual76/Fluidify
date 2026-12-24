@@ -3,11 +3,9 @@ package dev.lelonio.square.ui.components
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,36 +94,6 @@ fun FluidifyWordmark(
  * caller asking for a 22dp letter asks the system for 30.3dp of type.
  */
 private const val CapHeightRatio = 0.727f
-
-/**
- * The launcher art beside the name.
- *
- * The real icon rather than a drawing of one: this is what the user tapped to
- * get here, and showing the same thing is what says the two are one app.
- */
-@Composable
-fun AppLockup(
-    modifier: Modifier = Modifier,
-    iconSize: Dp = 28.dp,
-    nameHeight: Dp = 14.dp,
-    /**
-     * What to put the mark on, when it should sit on glass.
-     *
-     * Null leaves it bare, which is what everywhere but the home header wants:
-     * a plate is a control, and a mark in the middle of a login page is not one.
-     */
-    onPlate: Boolean = false,
-) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (!onPlate) {
-            AppGlyph(iconSize)
-        } else {
-            AppPlate(iconSize)
-        }
-        Spacer(Modifier.width(iconSize * 0.32f))
-        FluidifyWordmark(nameHeight)
-    }
-}
 
 /**
  * The mark on a round pane of the app's own glass.
