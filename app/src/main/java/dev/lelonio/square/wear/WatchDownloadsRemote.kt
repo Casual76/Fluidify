@@ -23,7 +23,7 @@ import java.io.IOException
 class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink) {
 
     private val prefs = app.getSharedPreferences("watch_downloads_remote", android.content.Context.MODE_PRIVATE)
-    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + dev.lelonio.square.loggedFailures("WatchDownloads"))
     private val receipts = WatchDownloadReceipts { request ->
         app.accountLocalData.captureOnline()?.let {
             it.requestSession == request.accountSession && it.namespace == request.accountNamespace

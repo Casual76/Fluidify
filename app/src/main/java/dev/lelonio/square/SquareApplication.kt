@@ -90,6 +90,8 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         dev.lelonio.square.playback.soloist.Soloist.configurePolicySource(
             dev.lelonio.square.update.FluidifyUpdates.MANIFEST_URL,
         )
+        crashesWentTo = Thread.getDefaultUncaughtExceptionHandler()
+        started = true
         diagnostics
         // Restore the manual network prohibition before starting any Spotify work.
         downloadSettings.offlineMode.value
@@ -221,8 +223,14 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(TerminateWaitMillis) { appScope.coroutineContext.job.cancelAndJoin() }
         }
+        // The diagnostics close the process at an error nobody took. Left there, one in a thread of a test already
+        // over closed the whole run, in the middle of another test (code 10).
+        if (started) Thread.setDefaultUncaughtExceptionHandler(crashesWentTo)
         super.onTerminate()
     }
+
+    private var started = false
+    private var crashesWentTo: Thread.UncaughtExceptionHandler? = null
 
     val tokenStore: TokenStore by lazy { TokenStore(this) }
 

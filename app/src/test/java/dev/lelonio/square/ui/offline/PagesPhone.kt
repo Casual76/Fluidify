@@ -156,6 +156,13 @@ internal class PagesPhone(
         turn()
     }
 
+    /** The last network is gone, and Android says so at once; the engine may not know for a minute. */
+    fun nothingAtAll() {
+        val manager = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(manager).networkCallbacks.toList().forEach { it.onLost(checkNotNull(manager.activeNetwork)) }
+        turn()
+    }
+
     fun noSession() { OfflineMode.setNoSession(true); turn() }
 
     fun tap(playlist: CatalogPlaylist): String {

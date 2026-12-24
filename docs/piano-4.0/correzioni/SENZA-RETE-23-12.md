@@ -38,8 +38,9 @@ regola del cuore non è toccata.
   turno, al massimo 20 secondi. Vale per tutta l'app: anche chiudendo e riaprendo la schermata, e per chi vuole solo
   sapere se una playlist è in Libreria.
 - **Le parole.** «In attesa della rete» è della musica, viene solo da `NetworkWait.line` e le pagine non la dicono mai:
-  la musica può suonare dal telefono mentre la pagina è vecchia. Le pagine dicono «Senza rete» solo se la rete manca per
-  Android e manca anche la sessione: una rete che Android non sa verificare, ma con Spotify che risponde, è una rete. Se
+  la musica può suonare dal telefono mentre la pagina è vecchia. Le pagine dicono «Senza rete» se per Android non c'è
+  nessuna rete, qualunque cosa creda il motore, o se ce n'è una che Android non sa verificare e manca anche la sessione:
+  con Spotify che risponde, quella è una rete. Se
   la rete c'è e Spotify tace, dopo otto secondi si legge «Spotify non risponde. Vedi l'ultima copia salvata.» con «Riprova»,
   che chiede davvero una sessione nuova al motore. Quando la rete torna, «Senza rete» sparisce e in quegli otto secondi non
   si dice niente. La playlist aperta dice le stesse cose, con gli stessi tempi. Con la connessione lenta resta la frase di prima.
@@ -142,6 +143,42 @@ segnate come difetti. Il caso è anche fissato in `twoAccountsAtOnce…`. Non ho
 Uno era sfuggito al primo giro (il file di A non riscritto): la prova lasciava a B il tempo di scrivere il suo. Corretta la
 prova, lo vede.
 
+## Terzo giro (24 dicembre)
+
+Dalla seconda revisione (`REV-SENZA-RETE-2.md`), sopra `98cbfa1c`.
+
+| | Che cosa cambia | Prova |
+|---|---|---|
+| S2-1 | Una modifica partita mentre cade la rete: «Modifica non confermata. Si ricontrolla quando torna la rete.» Il tasto torna indietro, la Libreria si rilegge anche dopo un buco breve e si vede quello che c'è su Spotify. Vale per rinominare, eliminare, creare, aggiungere, togliere e «Segui». Niente parte due volte | `aRenameOrADeletionCutShort…`, `aButtonCutShort…`, `aMenuCutShort…`, `anAnswerThatNeverCame…`, `aReplyLostWithTheSession…` |
+| S2-2 | Indice dei download illeggibile o di una versione futura: l'app si apre e dice «Non riesco a leggere i download. I file restano sul telefono.» Indice e brani non si toccano, la musica parte, l'orologio e l'auto rispondono | `aDamagedIndex…`, `norDoesOneOfALaterVersion`, `anIndexThatCannotBeRead…` |
+| S2-3 | Il widget non chiude più l'app: una scheda rifiutata si ridisegna senza copertina, e se non basta si salta il giro. Vedi sotto | `aCardThatIsRefusedTakesNobodyWithIt` |
+| S2-4 | Senza nessuna rete per Android la riga esce dopo i suoi due secondi e i menu si spengono, anche col motore che crede ancora nella sessione. Passare dal Wi-Fi ai dati non conta come restare senza | `withNoNetworkAtAll…`, `fromOneNetworkToAnother…` |
+| S2-5 | Con l'app dietro non si richiede niente; tornando si richiede subito | `nobodyLooking…` |
+| S2-6 | Il conto delle attese riparte quando torna la rete | `aNewConnection…` |
+| S2-7 | I brani arrivati di una playlist a metà restano, uscendo e rientrando, con la rete e senza | `halfAPlaylistIsThere…` |
+
+Una playlist a metà regge anche ricerca, ordinamento e casuale: si cerca e si ordina quello che c'è, «Elenco incompleto»
+resta anche sotto «nessun risultato», e quando arriva il resto la ricerca e l'ordine scelti valgono per tutto
+(`halfAPlaylistIsSearched…`, `shuffledHalf…`).
+
+**Gli altri lavori di lunga vita.** Un errore non preso in un `CoroutineScope` senza gestore chiude tutta l'app. Ho dato lo
+stesso gestore, che scrive nel registro (`LoggedFailures.kt`), a quelli che servono qualcosa accanto all'app: widget; orologio
+lato telefono (`PhoneWearBridge`, `PhoneWearListenerService`, `WearRpcHandler`, `WatchFileServer`, `WatchThumbServer`,
+`WatchDownloadsRemote`, `WatchUpdateRetryReceiver`, `AudioLightPublisher`); AirPods (notifica dei comandi e riquadro rapido);
+coda dei download. Due chiudevano canali con l'orologio senza prendere l'errore. Non toccati: riproduzione, Soloist, installazione sull'orologio,
+Cronologia, impostazioni condivise e servizio dei download: lì un errore inatteso va visto, o serve guardarci dentro.
+
+**Il codice 10, chiuso alla radice.** Il gestore dei crash, installato dalla vera applicazione nelle prove che la avviano,
+restava attivo anche dopo: da lì in poi un errore in un filo lasciato indietro da una prova finita chiudeva tutto il
+processo. Adesso se ne va con la prova (`onTerminate`, che sul telefono non viene mai chiamato; `theCrashHandlerEndsWithIt`, che cade senza la correzione).
+Con le due classi indicate dal revisore ho visto un solo errore non preso, in 104 giri col vecchio widget e 104 col nuovo:
+col vecchio, ma la traccia non passava dal nostro codice. Quindi il widget poteva chiudere l'app, e ora non può; ma non posso
+dire che fosse proprio lui, quella volta.
+
+**Difetti rimessi:** dodici, uno per volta, tutti visti dalla loro prova. Uno è nato cercando perché una prova cadeva ogni tanto
+anche senza difetti: se la pagina dell'artista non si leggeva, lo stato di «Segui» appena corretto andava perso. Senza la
+correzione cade 4 volte su 25, con la correzione 0 su 40.
+
 ## L'unione con le pagine
 
 Fatta: `t3/fluidify-4` a `be96948d` è dentro.
@@ -162,6 +199,9 @@ Fatta: `t3/fluidify-4` a `be96948d` è dentro.
   consumare dati. Al posto di quelle che mancano c'è il riquadro disegnato dall'app.
 - **Artisti:** la pagina di un artista non aveva una copia e non ce l'ha: senza rete dice «Ora non disponibile», se non è
   scaricato o già aperto.
+- **Un indice dei download illeggibile resta tale:** l'app va, ma non scarica più niente finché non lo si può leggere. Per una
+  versione futura basta aggiornare; se è rovinato, oggi l'unica via è cancellare i dati dell'app. Rifarlo da capo lascerebbe
+  i brani già scaricati sul telefono senza che nessuno li veda: è una scelta da fare insieme.
 - **«Posizione»** vuol dire con l'app aperta. Riaprendola si parte dall'alto, come prima.
 - **«Annulla»** su una playlist tolta prima di un buco di rete la rimette in cima, non al posto di prima.
 - **Una risposta che non arriva per più di 20 secondi** non blocca la pagina: si richiede, e per un momento le letture
@@ -187,27 +227,33 @@ Tutte dalla coda condivisa della VM, il 23 e 24 dicembre.
 | Sequenze a caso con i passi del revisore, 1–40 e 3000–3599 | 640, nessuna caduta |
 | Interfaccia (`ui.*`) dopo l'unione | 1696 prove, una caduta: quella delle pagine detta sopra, corretta e ripetuta con tutta la sua classe |
 | Dati, accesso, download, orologio lato telefono, widget, più `checkReleaseManifestComponents`, dopo l'unione | La prima volta il processo delle prove si è chiuso a metà, senza prove cadute: vedi sotto. Poi cinque volte di fila 763 prove, tutte passate |
+| Terzo giro: classi toccate | 252 prove, 4 cadute, tutte di prove mie appena scritte. Corrette e ripetute: passate |
+| Terzo giro: sequenze a caso, 7000–7699, coi passi nuovi | 700, nessuna caduta; prima di «Segui» e del gestore dei crash |
+| Terzo giro: dati, accesso, download, orologio, widget, `checkReleaseManifestComponents` | 766 prove, tutte passate |
+| Terzo giro: codice finale | 1828 prove (classi toccate, Libreria, dati, orologio, widget, AirPods in funzione, menu del brano), 6 cadute: la stessa prova nuova del gestore dei crash, scritta male, sei volte. Riscritta; poi 224 prove passate, con 200 sequenze nuove (8000–8199) e `checkReleaseManifestComponents` |
 
 **La 1341.** Era ancora l'orologio del banco: saltava prima che una domanda arrivasse al suo filo, e l'app la credeva
 bloccata da 20 secondi. Ripetuta 60 volte per modo: senza aspettare le risposte cade 27 volte, aspettandole mai. È cambiata
 solo la prova.
 
-**L'interruzione, non spiegata.** Una volta su sei il processo del gruppo dei dati è uscito col codice 10, mentre girava
+**L'interruzione (spiegata nel terzo giro).** Una volta su sei il processo del gruppo dei dati è uscito col codice 10, mentre girava
 `SceneWidgetTest`. Quel codice è di `FluidCrashHandler`, che `SquareApplication` installa dal 3 dicembre: chiude il processo
 per qualunque errore non preso, anche in un filo lasciato indietro da una prova finita. Quale errore fosse si è perso con la
-corsa; nelle quattro ripetizioni che l'avrebbero stampato non è tornato. Non so se c'entri questo ramo.
+corsa; nelle quattro ripetizioni che l'avrebbero stampato non è tornato.
 
 Non ho rifatto tutta la riproduzione e le AirPods: non ne ho toccato i file. Ho rifatto le prove che passano dal menu del
 brano (`PlaybackCoherenceTest`) e dall'albero per l'auto.
 
 ## Che cosa provare sul telefono
 
-0. Con la rete debole: «Aggiungi a una playlist» e «Segui» funzionano. Senza rete, tenere premuto un brano e toccare una
+1. Rinominare una playlist e mettere subito la modalità aereo; toglierla dopo pochi secondi: il nome è quello di Spotify.
+2. Con la rete debole: «Aggiungi a una playlist» e «Segui» funzionano. Senza rete, tenere premuto un brano e toccare una
    voce spenta: dice perché, anche con TalkBack.
-1. Libreria, un filtro, una ricerca, a metà lista. Modalità aereo per 10 secondi, poi via: non si muove niente.
-2. Lo stesso per 5 minuti: appare la riga, poi sparisce senza passare da «Spotify non risponde», e la lista è ancora lì.
-3. Una playlist lunga aperta uscendo di casa mentre si carica: «Elenco incompleto», e si completa tornando.
-4. Modalità aereo, app chiusa dalle recenti e riaperta: Libreria e Home con le copertine, playlist già viste apribili,
+3. Libreria, un filtro, una ricerca, a metà lista. Modalità aereo per 10 secondi, poi via: non si muove niente.
+4. Uscire dal Wi-Fi con la Libreria aperta e i dati spenti: «Senza rete» entro due o tre secondi.
+5. Lo stesso per 5 minuti: appare la riga, poi sparisce senza passare da «Spotify non risponde», e la lista è ancora lì.
+6. Una playlist lunga aperta uscendo di casa mentre si carica: «Elenco incompleto», e si completa tornando.
+7. Modalità aereo, app chiusa dalle recenti e riaperta: Libreria e Home con le copertine, playlist già viste apribili,
    brani scaricati che suonano.
-5. Offline dalle Impostazioni, poi «Torna online» dalla Home.
-6. Uscire, poi modalità aereo e riaprire: niente dell'account di prima, e «Per accedere serve la rete.».
+8. Offline dalle Impostazioni, poi «Torna online» dalla Home.
+9. Uscire, poi modalità aereo e riaprire: niente dell'account di prima, e «Per accedere serve la rete.».

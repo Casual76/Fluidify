@@ -162,6 +162,9 @@ class OfflinePagesSequenceTest {
                 can("offline by hand", { app.downloadSettings.setOfflineMode(true); phone.turn() })
                 repeat(2) { can("online by hand", { app.downloadSettings.setOfflineMode(false); phone.turn() }) }
                 can("close", ::shut)
+                can("Android: nothing at all", { phone.nothingAtAll() }); can("Android: not verified", { phone.android(works = false) })
+                repeat(2) { can("Android: it works", { phone.android(works = true) }) }
+                can("behind the other apps", { phone.model.appSeen(false) }); can("in front again", { phone.model.appSeen(true) })
                 can(if (full) "room again" else "the disk is full", { full = !full })
                 val me = phone.signedIn
                 if (me != null) {
@@ -173,6 +176,30 @@ class OfflinePagesSequenceTest {
                     if (random.nextInt(2) == 0) can("out and in at once", { signOut(); signInAs(me) })
                     if (connected) can("the library does not answer", {
                         MadeUpSpotify.failing = setOf("library"); phone.model.retryPages(); phone.settle(3); MadeUpSpotify.failing = emptySet()
+                    })
+                    val changeable = phone.ready?.playlists.orEmpty().filter { ":playlist:" in it.uri }
+                    if (connected && changeable.isNotEmpty()) for (arrives in listOf(true, false)) can("a change, and the network goes ${if (arrives) "after" else "before"}", {
+                        val row = changeable.random(random)
+                        val cut = { MadeUpSpotify.reachable = false; phone.account.nativeReady = false }
+                        if (arrives) MadeUpSpotify.written = cut else MadeUpSpotify.writing = cut
+                        when (random.nextInt(4)) {
+                            0 -> phone.model.renamePlaylist(row.uri, "Renamed $me x${random.nextInt(99)}")
+                            1 -> phone.model.deletePlaylist(row.uri)
+                            2 -> phone.model.toggleSaved()
+                            else -> phone.model.toggleFollowArtist()
+                        }
+                        phone.settle(random.nextInt(1, 6)); MadeUpSpotify.written = {}; MadeUpSpotify.writing = {}
+                        phone.drop(told = random.nextBoolean()); connected = false
+                        if (random.nextBoolean()) { phone.connect(); connected = true }
+                    })
+                    val open = pageOf?.uri
+                    if (connected && open != null) can("the page goes silent", {
+                        MadeUpSpotify.failing = setOf("songs:$open"); phone.model.openPlaylist(pageOf!!); phone.settle(4)
+                        if (random.nextBoolean()) phone.pass(70_000)
+                        MadeUpSpotify.failing = emptySet()
+                    })
+                    if (connected) can("ten minutes of silence", {
+                        MadeUpSpotify.failing = setOf("library", "albums", "home"); phone.model.refresh(); phone.pass(600_000); MadeUpSpotify.failing = emptySet()
                     })
                     can("closed while writing", {
                         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(1_001, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -299,6 +326,7 @@ class OfflinePagesSequenceTest {
         }
 
         private fun end() {
+            if (phone.running) { phone.model.appSeen(true); phone.android(works = true) }
             trace += "end"; full = false; dir.listFiles().orEmpty().filter { it.name.endsWith(".tmp") }.forEach { it.delete() }
             if (!phone.running) open()
             if (phone.signedIn == null) signInAs("alba")

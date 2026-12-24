@@ -275,6 +275,30 @@ class DownloadStore internal constructor(
         }
     }
 
+    private val _unreadable = MutableStateFlow(false)
+    /** The index is there and cannot be read, or cannot be made: damaged, of a later version, a full disk. */
+    val unreadable: StateFlow<Boolean> = _unreadable.asStateFlow()
+
+    /**
+     * [load], for whoever can do without: false when there is no reading the index. Nothing is downloaded then, as far
+     * as the app knows, and nothing of what is there is touched: not the index, which a later version may well read,
+     * nor the songs. Tried again every time it is asked.
+     */
+    suspend fun ready(): Boolean = try {
+        load()
+        _unreadable.value = false
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        android.util.Log.w("DownloadStore", "index not read; files retained", failure)
+        _unreadable.value = true
+        false
+    }
+
+    /** What asks for a change of an index that cannot be read: it ends there, and does not take the app with it. */
+    class Unreadable : CancellationException("The index of the downloads cannot be read")
+
     private fun normalized(index: Index): Index {
         check(index.version in 1..2) { "Unsupported legacy download index" }
         return index.copy(version = 2,
@@ -283,7 +307,7 @@ class DownloadStore internal constructor(
 
     private suspend fun <T> mutate(access: AccountLocalDataCoordinator.Access, block: () -> T): T =
         withContext(ioDispatcher) {
-            load()
+            if (!ready()) throw Unreadable()
             writeLock.withLock { accounts.use(access, block) }
         }
 
@@ -501,7 +525,7 @@ class DownloadStore internal constructor(
         ownerUri: String,
         allowCreate: Boolean = false,
         consent: () -> Boolean = { false },
-    ): OwnerRefreshToken? = mutate(access) {
+    ): OwnerRefreshToken? = if (!ready()) null else mutate(access) {
         if ((!allowCreate && ownerUri !in _index.value.owners) ||
             (allowCreate && (ownerUri != LIKED || !consent()))) return@mutate null
         val requiredConsent = if (allowCreate) consent else ({ true })

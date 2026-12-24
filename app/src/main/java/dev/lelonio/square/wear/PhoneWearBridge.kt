@@ -84,7 +84,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class PhoneWearBridge(private val app: SquareApplication) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + dev.lelonio.square.loggedFailures("PhoneWearBridge"))
     val link = WearLink(app)
     private val artwork = WearArtworkSender(app, link)
 

@@ -285,6 +285,33 @@ class AccountLocalDataTest {
         assertTrue(File(root, "audio/aa/bb").exists())
     }
 
+    /** Whoever can do without goes on; nothing is changed, and it is read as soon as it can be. */
+    @Test fun anIndexThatCannotBeReadIsLeftAloneAndTriedAgain() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val a = fixture.connect()
+        val before = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
+        before.addSingle(a, t)
+        val index = File(before.root, "account-index-v1.json")
+        val good = index.readText()
+        for (bad in listOf("{broken", "", good.replaceFirst("{", "{\"version\":9,"))) {
+            index.writeText(bad)
+            val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
+            assertFalse(store.ready())
+            assertTrue(store.unreadable.value)
+            assertTrue(store.owners.value.isEmpty())
+            assertNull(store.beginOwnerRefresh(a, DownloadStore.SINGLES))
+            for (change in listOf<suspend () -> Unit>({ store.addSingle(a, t) }, { store.pruneOrphans(a) { fail("deleted $it") } }, { store.clearAll(a) { fail("deleted $it") } })) {
+                try { change(); fail("Changed an index nobody has read") } catch (_: DownloadStore.Unreadable) { }
+            }
+            assertEquals(bad, index.readText())
+            index.writeText(good)
+            assertTrue(store.ready())
+            assertFalse(store.unreadable.value)
+            assertEquals(listOf(t.uri), store.owners.value[DownloadStore.SINGLES])
+        }
+    }
+
     @Test fun legacyV1GlobalDatesStayUnknownAndV2OccurrenceDatesRemainDistinct() = runTest {
         val context = accountDataTestContext()
         legacy(context, version = 1)

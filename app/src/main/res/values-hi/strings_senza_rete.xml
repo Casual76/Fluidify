@@ -8,4 +8,6 @@
     <string name="senza_rete_azione">इसके लिए नेटवर्क चाहिए।</string>
     <string name="senza_rete_torna_online">ऑनलाइन जाएँ</string>
     <string name="senza_rete_incompleto">सूची अधूरी है</string>
+    <string name="senza_rete_modifica">बदलाव की पुष्टि नहीं हुई। नेटवर्क लौटने पर फिर जाँच होगी।</string>
+    <string name="senza_rete_download_illeggibili">डाउनलोड पढ़े नहीं जा सके। फ़ाइलें फ़ोन पर ही हैं।</string>
 </resources>

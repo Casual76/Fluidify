@@ -68,7 +68,7 @@ import dev.lelonio.square.io.WriteWatchdog
  */
 class WatchFileServer(private val app: SquareApplication) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.lelonio.square.loggedFailures("WatchFileServer"))
     private val transfers = AccountNativeTransfer(scope, app.accountLocalData) { uri ->
         NativeBridge.cancelDownload(uri)
     }
@@ -126,7 +126,7 @@ class WatchFileServer(private val app: SquareApplication) {
     }
 
     private suspend fun answer(access: Access, out: OutputStream, channel: ChannelClient.Channel, request: FileRequest) {
-        app.downloads.load()
+        app.downloads.ready()
         app.accountLocalData.use(access) { Unit }
         val stageKbps = request.stageKbps
         if (stageKbps != null) app.accountLocalData.requireOnline(access)

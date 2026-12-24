@@ -8,4 +8,6 @@
     <string name="senza_rete_azione">Bunun için ağ gerekiyor.</string>
     <string name="senza_rete_torna_online">Çevrimiçi ol</string>
     <string name="senza_rete_incompleto">Liste eksik</string>
+    <string name="senza_rete_modifica">Değişiklik doğrulanmadı. Bağlantı gelince yeniden bakılacak.</string>
+    <string name="senza_rete_download_illeggibili">İndirilenler okunamıyor. Dosyalar telefonda duruyor.</string>
 </resources>

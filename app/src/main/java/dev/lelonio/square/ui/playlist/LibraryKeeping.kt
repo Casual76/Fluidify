@@ -39,8 +39,13 @@ internal class LibraryKeeping(
     private val write: suspend (access: AccountLocalDataCoordinator.Access, uri: String, keep: Boolean) -> Unit,
     /** The rootlist's own row for a playlist; null when it cannot be had. */
     private val rowOf: suspend (uri: String) -> CatalogPlaylist?,
+    /** The change was sent, and what became of it did not come back; true when that is all there is to say, and is said. */
+    private val inDoubt: (AccountLocalDataCoordinator.Access, uri: String) -> Boolean = { _, _ -> false },
     private val logFailure: (Exception) -> Unit = {},
 ) {
+    /** Sent, and nobody knows: neither done nor refused. */
+    class NotKnown(cause: Throwable?) : Exception("The change was not answered", cause)
+
     private val locks = mutableMapOf<String, Mutex>()
 
     /**
@@ -49,12 +54,21 @@ internal class LibraryKeeping(
      * Of the account the menu was opened with: an «Undo» left on screen never writes to the next one.
      */
     fun changeOf(item: CatalogPlaylist): suspend (keep: Boolean) -> Boolean {
+        val change = outcomeOf(item)
+        return { keep -> change(keep) == true }
+    }
+
+    /** [changeOf], null when nobody knows how it went: that has been said already. */
+    fun outcomeOf(item: CatalogPlaylist): suspend (keep: Boolean) -> Boolean? {
         val owner = accounts.capture()?.namespace
         return change@{ keep ->
             val access = accounts.captureOnline()?.takeIf { it.namespace == owner } ?: return@change false
             try {
                 set(access, item, keep)
                 true
+            } catch (unknown: NotKnown) {
+                logFailure(unknown)
+                null
             } catch (cancelled: CancellationException) {
                 // The connection or the account went away under the question; the caller did not.
                 currentCoroutineContext().ensureActive()
@@ -75,7 +89,7 @@ internal class LibraryKeeping(
                 if (keep) artists.keep(SearchItem(uri, item.name, "", item.artworkUrl)) else artists.letGo(uri)
             }
             else -> {
-                val known = playlists.keep(item, keep, access) { write(access, uri, keep) }
+                val known = playlists.keep(item, keep, access) { send(access, uri, keep) }
                 show(access, uri) { it.copy(saved = keep) }
                 // A tile does not say whose the playlist is, and the menu goes by that.
                 if (keep && known?.owner == null) details(access, uri)
@@ -87,12 +101,25 @@ internal class LibraryKeeping(
         // In the order they were asked: an «Undo» never overtakes what it undoes.
         locks.getOrPut(uri) { Mutex() }.withLock {
             accounts.requireOnline(access)
-            write(access, uri, keep)
+            send(access, uri, keep)
             accounts.use(access) { publish() }
         }
         show(access, uri) {
             if (CollectionKind.of(uri) == CollectionKind.ARTIST) it.copy(following = keep) else it.copy(saved = keep)
         }
+    }
+
+    /**
+     * Once, whatever happens. The network going under the question is not a refusal: it may have got there. An answer
+     * that comes when the access is no longer that one is not taken either, and the library says what it was.
+     */
+    private suspend fun send(access: AccountLocalDataCoordinator.Access, uri: String, keep: Boolean) {
+        val failure = try { write(access, uri, keep); null } catch (thrown: Exception) { thrown }
+        currentCoroutineContext().ensureActive()
+        if (failure == null && accounts.isOnlineCurrent(access)) return
+        if (failure is retrofit2.HttpException && accounts.isOnlineCurrent(access)) throw failure
+        if (inDoubt(access, uri)) throw NotKnown(failure)
+        throw failure ?: NotKnown(null)
     }
 
     private fun show(

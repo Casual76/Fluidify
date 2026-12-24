@@ -43,7 +43,7 @@ class WearRpcHandler(private val app: SquareApplication, private val bridge: Pho
     private val library by lazy { WearLibrarySource(app) }
 
     /** Where answers are worked out; see [onRequest]. */
-    private val answers = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val answers = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO + dev.lelonio.square.loggedFailures("WearRpc"))
 
     /**
      * Answers [request], always: within [budgetFor] the method, and with an error (or, for the
@@ -152,7 +152,7 @@ class WearRpcHandler(private val app: SquareApplication, private val bridge: Pho
      * CDN without asking Spotify for a key of its own.
      */
     private suspend fun phoneDownloads(access: Access, uris: List<String>) = withContext(Dispatchers.IO) {
-        app.downloads.load()
+        app.downloads.ready()
         app.accountLocalData.use(access) { Unit }
         // The store may not have been told where it lives yet: this can run in a process
         // the listener service woke, with no engine started.

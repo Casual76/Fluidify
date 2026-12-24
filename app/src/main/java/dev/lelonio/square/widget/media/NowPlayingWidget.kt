@@ -124,7 +124,7 @@ class NowPlayingWidgetActions : BroadcastReceiver() {
  */
 object NowPlayingWidgetBridge {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + dev.lelonio.square.loggedFailures(TAG))
 
     /**
      * Where the cards are drawn: one at a time and in the order they were told, so that none has to be drawn under
@@ -284,7 +284,7 @@ object NowPlayingWidgetBridge {
                     else lastSong(app) ?: pushed
                 // Publish new metadata immediately; never leave the previous cover under a new track.
                 if (!artworkEpoch.isCurrent(token)) return@launch
-                MediaWidgetUpdater.update(app, ids, snapshot.copy(artwork = snapshot.artwork ?: cachedCover?.takeIf { it.first == snapshot.artworkUri }?.second), widgetSettings(app))
+                draw(app, ids, snapshot.copy(artwork = snapshot.artwork ?: cachedCover?.takeIf { it.first == snapshot.artworkUri }?.second), widgetSettings(app))
                 val withCover = snapshot.copy(artwork = snapshot.artwork ?: cover(app, snapshot.artworkUri))
                 synchronized(renderLock) {
                     if (!artworkEpoch.isCurrent(token)) return@launch
@@ -293,9 +293,32 @@ object NowPlayingWidgetBridge {
                     if (pushed.availability == MediaPlaybackAvailability.Active) last = withCover
                     if (withCover.clockRuns) clockJob = scope.launch(drawing) { followSong(app, withCover, token) }
                 }
-                MediaWidgetUpdater.update(app, ids, withCover, widgetSettings(app))
+                draw(app, ids, withCover, widgetSettings(app))
             }
         }
+    }
+
+    /**
+     * One drawing, that never takes the app with it: the launcher, the system and a picture too big for them can all
+     * refuse a card. That card is drawn again without the cover, which is most of what it weighs; refused again, it
+     * stays as it was until the next piece of news.
+     */
+    internal fun draw(app: Context, ids: IntArray, snapshot: MediaPlaybackSnapshot, settings: AppSettings) {
+        for (id in ids) {
+            val failure = refusal(app, id, snapshot, settings) ?: continue
+            android.util.Log.w(TAG, "card not drawn", failure)
+            if (snapshot.artwork != null) refusal(app, id, snapshot.copy(artwork = null), settings)
+                ?.let { android.util.Log.w(TAG, "nor without its cover", it) }
+        }
+    }
+
+    private fun refusal(app: Context, id: Int, snapshot: MediaPlaybackSnapshot, settings: AppSettings): Throwable? = try {
+        MediaWidgetUpdater.update(app, intArrayOf(id), snapshot, settings)
+        null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        failure
     }
 
     /**
@@ -321,7 +344,7 @@ object NowPlayingWidgetBridge {
                 if (!artworkEpoch.isCurrent(token)) return
                 last = now
             }
-            MediaWidgetUpdater.update(app, ids, now, widgetSettings(app))
+            draw(app, ids, now, widgetSettings(app))
             if (over) return
         }
     }
@@ -451,6 +474,7 @@ object NowPlayingWidgetBridge {
     }
 
     /** How often the bar is written again while a song goes. */
+    private const val TAG = "NowPlayingWidget"
     private const val BAR_STEP_MS = 20_000L
     /** How far from the song the card may count: more than the player's own corrections, less than anybody sees. */
     private const val ASTRAY_MS = 1_500L

@@ -49,7 +49,7 @@ class AirPodsControlService : Service() {
     @Volatile private var latestStart = 0
     private var destroyed = false
     override fun onBind(intent: Intent?) = null
-    private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.lelonio.square.loggedFailures("AirPodsControl"))
 
     /**
      * Keeps the line of the notification true to the session: it is put up before the controls channel

@@ -60,9 +60,10 @@ internal fun OfflineNotice(
     val line = rememberPagesLine(when {
         reason == OfflineMode.Reason.MANUAL -> PagesLine.MANUAL
         incomplete -> PagesLine.INCOMPLETE
+        !network && kept -> PagesLine.LAST_SEEN
         reason == OfflineMode.Reason.SLOW -> PagesLine.SLOW
         reason == null || !kept -> null
-        else -> if (network) PagesLine.SILENT else PagesLine.LAST_SEEN
+        else -> PagesLine.SILENT
     })
     // The song on now waits for the network and starts again by itself: said first, it is what is
     // happening to the music the listener is not hearing. In the words, and at the moment, of the player.
@@ -140,11 +141,11 @@ internal fun pagesLine(
     return when {
         reason == OfflineMode.Reason.MANUAL -> PagesLine.MANUAL
         ready.offline -> PagesLine.DOWNLOADS
+        // Even with the engine still sure of its session: it takes it a minute to find out.
+        !network -> PagesLine.LAST_SEEN
         reason == OfflineMode.Reason.SLOW -> PagesLine.SLOW
-        // With rows as Spotify has them there is nothing to say, whatever Android thinks of the network.
-        !ready.stale -> null
-        network -> PagesLine.SILENT
-        else -> PagesLine.LAST_SEEN
+        ready.stale -> PagesLine.SILENT
+        else -> null
     }
 }
 

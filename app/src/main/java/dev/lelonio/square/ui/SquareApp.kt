@@ -373,6 +373,10 @@ fun SquareApp(
     val offlineReason by dev.lelonio.square.playback.OfflineMode.reason.collectAsStateWithLifecycle()
     val network by viewModel.network.collectAsStateWithLifecycle()
     val networkLine = dev.lelonio.square.ui.components.rememberPagesLine(state, offlineReason, network)
+    androidx.lifecycle.compose.LifecycleStartEffect(viewModel) {
+        viewModel.appSeen(true)
+        onStopOrDispose { viewModel.appSeen(false) }
+    }
     val leaveOffline: () -> Unit = { viewModel.downloadSettings.setOfflineMode(false) }
     // The download questions (artist, removal, the old downloads) are read by RootPlaylistAlerts.
 
