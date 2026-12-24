@@ -3144,13 +3144,19 @@ internal fun AppBackdrop(
         // the hand-over is not instant: for the length of one fade there are
         // two covers on the page, the old one whole underneath and the new
         // one growing over it.
-        var settled by remember { mutableStateOf<String?>(null) }
+        // Kept when the activity is made again, for another language or the phone's own night: the page went back to the
+        // halo and took its colour once more (D3).
+        var settled by rememberSaveable { mutableStateOf<String?>(null) }
         // A song with no cover in between: the one after it comes out of the app's light, not out of the cover before.
         if (artworkUrl == null && settled != null) settled = null
         // Whether the first cover grows. On a page it does (G1-44); the player is made anew at every opening, and there
         // it is simply there: growing, it was a dark player taking its colour each time (P1).
-        val grows = settled != null || words
-        if (artworkUrl == null || settled == null && words) {
+        // Unless the app's light is there already, after a song with no cover: out of that it grows as on a page, and
+        // the light stays until it has (D4).
+        var lit by remember { mutableStateOf(words) }
+        if (artworkUrl == null && !lit) lit = true
+        val grows = settled != null || lit
+        if (artworkUrl == null || settled == null && lit) {
             // Nothing playing yet: instead of a flat black page, the app's own
             // light comes from behind - a soft amethyst halo from above, where
             // the artwork's wash will stand once there is one. And until it does,
