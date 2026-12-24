@@ -335,7 +335,8 @@ class WearLibrarySource internal constructor(
     private fun isSure(access: Access, uri: String, read: TrackList): Boolean = accounts.use(access) {
         val prints = app.getSharedPreferences("$READ_LISTS_PREFS:${access.namespace}", android.content.Context.MODE_PRIVATE)
         val sure = read.sure(prints.getString(uri, null)) && read.rows.none { it.also != null }
-        if (read.whole && !read.atOnce) prints.edit().putString(uri, read.print).apply()
+        // Two in a row: after one that is not whole, or that came at once, the next is the first again.
+        prints.edit().run { if (read.whole && !read.atOnce) putString(uri, read.print) else remove(uri) }.apply()
         sure
     }
 

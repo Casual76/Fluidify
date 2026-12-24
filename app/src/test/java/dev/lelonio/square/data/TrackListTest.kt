@@ -150,6 +150,10 @@ class TrackListTest {
         assertEquals("1234", read(1, 3, 4))
         assertEquals("134", read(1, 3, 4))
         assertEquals("14", read(1, 4, atOnce = true))
+        // Two in a row, and not two: anything else between them, and it is the first again.
+        assertEquals("145", read(1, 4, 5)); assertEquals("145", read(1, 5))
+        store.refreshOwner(store.beginOwnerRefresh(access, "spotify:playlist:p")!!, rows(1, 4, 5, whole = false), null)
+        assertEquals("145", read(1, 5)); assertEquals("15", read(1, 5))
         val pages = TrackList(rows(1, 2, whole = true).rows, true, atOnce = false)
         assertFalse(pages.sure(null) || pages.sure("something else")); assertTrue(pages.sure(pages.print))
         assertEquals("one page or more", listOf(true, false), listOf(

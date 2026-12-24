@@ -284,6 +284,23 @@ class HalfAnswersTest {
         }
     }
 
+    /** The last whole reading was of weeks ago, and Spotify gives that copy once more: with half a one between, it is not two in a row. */
+    @Test fun theWatchBelievesTwoReadingsInARowAndNotTwoOfEver() {
+        File(app.filesDir, DownloadStore.DIR_NAME).deleteRecursively(); old.consent(false); phone.newProcess()
+        phone.signIn("alba")
+        for (before3 in listOf(false, true)) {
+            app.getSharedPreferences("wear_read_lists:" + app.accountLocalData.capture()!!.namespace, 0).edit().clear().commit()
+            MadeUpSpotify.songsAtOnce = 5; spotify(songs = (1..11).toList())
+            val watch = WristWatch(app, old, before3, trip, (1..12).toList())
+            watch.refresh()
+            MadeUpSpotify.cutShort = mapOf("songs:$trip" to 7); watch.refresh(); MadeUpSpotify.cutShort = emptyMap()
+            watch.refresh()
+            assertTrue("before 3.0: $before3", 12 in watch.has)
+            watch.refresh()
+            assertEquals((1..11).toList(), watch.has)
+        }
+    }
+
     /** The pages a watch asks for are all of one reading, or they are not said to be all of it. */
     @Test fun thePagesOfAWatchAreOfOneReading() {
         File(app.filesDir, DownloadStore.DIR_NAME).deleteRecursively(); old.consent(false); phone.newProcess()

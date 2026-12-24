@@ -13,7 +13,7 @@ chi rispondeva di sì riceveva delle copie ferme, accanto alle playlist vere.
 |---|---|
 | Dalla 2.0.1, un account | Nessuna domanda. Alla prima apertura, anche in modalità aereo, i brani sono nelle loro playlist, si suonano, e le playlist continuano ad aggiornarsi. «Tieni offline i Brani che ti piacciono» resta acceso se lo era, sempre con «Solo su Wi-Fi» |
 | Nessuno dentro | I brani aspettano. Vanno al primo account che entra |
-| Dalla beta.7, «Più tardi» | Come dalla 2.0.1 |
+| Dalla beta.7, «Più tardi» o nessuna risposta | Come dalla 2.0.1, ma i vecchi «Brani che ti piacciono» sono una raccolta a parte: nella beta possono essere passate più persone, e non si sa di chi siano |
 | Dalla beta.7, già risposto | Le copie tornano playlist vere. Se una playlist era stata riscaricata resta una sola, a meno che la copia vecchia abbia brani in più: allora restano tutte e due |
 | Un altro account ha già download suoi | Unico caso con la domanda, una volta sola. «Più tardi», o un tocco fuori, vale per sempre, anche se la rete va e viene o si riapre l'app |
 | Chi ha detto «Più tardi» | Impostazioni, Riproduzione: «Download di prima dell'aggiornamento», quanti brani e quanto occupano. Toccando torna la domanda |
@@ -69,7 +69,7 @@ e artista). Un brano senza nome già sul telefono per un'altra raccolta è anche
 - **«Intero» vale per l'elenco che si consegna, non per quello che si è letto.** Se anche il telefono tiene la raccolta, manda pure gli indirizzi dei brani
   che non ha perché arrivati senza nome. Prima li saltava dicendo «è tutto», e l'orologio li cancellava.
 - Tutte le pagine di una richiesta vengono dalla stessa lettura. Quello che apre intanto una schermata è a parte.
-- L'orologio nuovo non mette in coda un brano nuovo che Spotify non dà più: ci avrebbe riprovato per sempre. Se l'aveva già, resta.
+- L'orologio nuovo non cerca un brano che Spotify non dà più: ci avrebbe riprovato per sempre. Se ha già il file, resta.
 - Orologio 2.0.1 o beta: il totale mandato è più alto di uno, e il suo codice scarta l'elenco senza toccare niente. Se dichiara di non avere
   ancora niente di quella raccolta, il totale è quello giusto e la scarica. Le pagine aperte dal polso ricevono i dati di prima.
 
@@ -84,7 +84,7 @@ e lo si dice una volta: «Ho ritrovato 300 brani scaricati. Sono in Brani scaric
 
 | | |
 |---|---|
-| V-4 | Alla prima partenza della versione nuova, prima che si possa entrare, si scrive chi era dentro (`noBackupFilesDir/spotify-who-was-there`, solo un codice). Se chi entra poi non è quello, i vecchi cuori restano come raccolta a parte, accanto ai suoi. Non dipende da che cosa finisce prima. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
+| V-4 | Alla prima partenza della versione nuova, prima che si possa entrare, si scrive chi era dentro (`noBackupFilesDir/spotify-who-was-there`, solo un codice). Se chi entra poi non è quello, i vecchi cuori restano come raccolta a parte, accanto ai suoi. Non dipende da che cosa finisce prima. Se prima c'era la beta non si dà per certo nessuno. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
 | V-5 | «Più tardi» vale per chi l'ha detto; al prossimo si chiede |
 | V-6 | Con zero brani la domanda non arriva |
 | V-8 | Chi ha già un suo elenco di ricerche, anche vuoto, lo ritrova com'è |
@@ -98,6 +98,12 @@ e lo si dice una volta: «Ho ritrovato 300 brani scaricati. Sono in Brani scaric
 - **Piaciuti con una voce vuota per sempre:** quelli nuovi arrivano, ma un cuore tolto non libera il file finché quella voce resta. Lo stesso vale per una
   playlist se nemmeno il motore sa dire qual è.
 - **Playlist o Piaciuti di più pagine:** un brano tolto esce dai download dopo due letture uguali, non subito.
+- **Playlist di più pagine che cambia ogni giorno,** letta una volta al giorno e mai aperta: due letture non sono mai uguali e i brani tolti si accumulano, sul
+  telefono e sull'orologio (nella prova del revisore 850 invece di 250 in 60 giorni). Aprirla una volta mentre sta ferma li toglie. Per dopo l'uscita, il rimedio più
+  semplice: invece dell'impronta di tutto l'elenco, ricordare per ogni raccolta quali brani mancavano all'ultima lettura intera, e togliere solo quelli
+  che mancano anche a questa. Sul telefono sono poche righe in `readingOf`. Per il polso il conto va fatto sull'orologio, che sa che cosa ha: quello alla 2.0.1 resta com'è.
+- **Una copia vecchia ma coerente, in una pagina sola,** passa per buona alla prima lettura: da qui non si riconosce.
+- **Brano tenuto sotto l'indirizzo di riserva:** se quello vero arriva senza nome, o con l'artista scritto diverso, il file va via subito.
 - **Album e artisti** non perdono mai brani da soli.
 - **Brani con due indirizzi** (la chiave personale dà la copia del proprio Paese): se il telefono tiene la raccolta e ce n'è uno, dal polso non si toglie niente.
 - **Album tenuto da un orologio 2.0.1 o beta:** la prima lettura viene scartata. Si scarica alla lettura dopo (di notte in carica), o aggiornando l'orologio.
@@ -207,6 +213,8 @@ Se qualcosa manca, prima di toccare altro: `adb logcat -d -s DownloadStore Downl
   (`SongsStillThereTest`) sono nel progetto; anche le altre sue passano tutte.
 - **Difetti rimessi uno per volta:** 72 (i 56 del revisore e 16 su questo giro). Alla prima passata le prove ne vedevano 67; con quelle aggiunte dopo li vedono
   tutti. Le sette prove entrate dopo la corsa larga sono passate con le vicine: 131, 0 cadute.
+- **Terzo giro:** 416 prove vicine (telefono 362, orologio 54), 0 cadute. Rimessi i difetti, ognuna delle prove nuove cade. Il passaggio 2.0.1, beta.7, oggi
+  è provato anche col codice vero dei download della beta: dentro la stessa persona, un'altra o nessuno, nessun file perso.
 - **La regola** ha le sue prove in `KeptSongsTest` (protocollo), `TrackListTest` (che cosa rende intero un elenco, strada per strada) e `CompleteTrackListTest` (orologio).
 - **A caso:** `OldDownloadsTest` (150 sequenze, adesso anche con elenco sparito, rovinato, rimasto nel file temporaneo o vecchio, brani di nessuna playlist, schede mancanti) e
   `OldDownloadsPhoneTest` (12 giornate, sempre dalla schermata di accesso, con Spotify che risponde a metà, playlist che cambia mentre la si legge e un brano tolto

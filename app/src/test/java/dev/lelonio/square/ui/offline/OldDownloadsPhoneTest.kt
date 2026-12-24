@@ -4,6 +4,7 @@ package dev.lelonio.square.ui.offline
 import androidx.test.core.app.ApplicationProvider
 import dev.lelonio.square.R
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.KeptPagesStore
@@ -106,6 +107,32 @@ class OldDownloadsPhoneTest {
                 phone.close(); phone.newProcess(); if (soon) phone.account.authority.whoWasThere = ""
                 phone.connect(); phone.open(); phone.settle(40); phone.pass(6_000)
             }
+        }
+    }
+
+    /** Alba's, from 2.0.1; in the beta Alba does not answer and goes out, and Bruno comes in; then the update. */
+    @Test fun afterTheBetaTheHeartsOfWhoWentOutStay() {
+        for (alone in listOf(false, true)) {
+            phone.dispose(); prepare()
+            old.betaWaiting(lists)
+            val there = old.songs()
+            val beta = AccountLocalDataFixture()
+            runBlocking { beta.connect("alba"); if (!alone) { beta.logout(); beta.connect("bruno") } }
+            val now = AccountLocalDataFixture(beta.receipt, beta.kept)
+            assertEquals("the update finds them in", if (alone) "alba" else "bruno", now.authority.binding()?.canonical)
+            now.authority.rememberWhoWasThere(File.createTempFile("who", "").also { it.delete() })
+            val who = if (alone) "alba" else "bruno"
+            phone = PagesPhone(app, now)
+            MadeUpSpotify.removed = old::remove
+            MadeUpSpotify.account(who).run { songs[collection] = listOf(70, 71).map(old::track) }
+            phone.newProcess(); phone.signIn(who); phone.open(); phone.settle(40); phone.pass(6_000)
+            repeat(2) {
+                assertEquals("$who, start $it", emptySet<String>(), there - old.songs())
+                assertEquals("theirs, and in sight", all.map(old::uri).toSet(), mine())
+                assertNull(model.legacyDownloadChoice.value)
+                phone.close(); phone.newProcess(); phone.connect(); phone.open(); phone.settle(40); phone.pass(6_000)
+            }
+            assertEquals(listOf(70, 71).map(old::uri), app.downloads.owners.value[liked])
         }
     }
 

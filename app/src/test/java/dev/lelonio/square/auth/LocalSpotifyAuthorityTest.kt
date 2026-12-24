@@ -47,6 +47,18 @@ class LocalSpotifyAuthorityTest {
         }
     }
 
+    /** The beta had been there: whoever is in now, it does not say whose the downloads of 2.0 are. */
+    @Test fun afterTheBetaNobodyIsCertain() {
+        for (now in listOf(a, b, null)) {
+            val disk = Disk(kept = a)
+            val beta = disk.authority() // As it is in the beta, which writes down nobody.
+            if (now != a) { beta.invalidate(); disk.kept = now }
+            if (now == b) assertNotNull(beta.confirm(beta.verification()!!, "account-b"))
+            val file = File.createTempFile("who", "").also { it.delete() }
+            repeat(2) { assertEquals("", disk.authority().run { rememberWhoWasThere(file); whoWasThere }) }
+        }
+    }
+
     /** A phone full of downloads has no room for this either, and starts all the same with who was in. */
     @Test fun aFullDiskDoesNotStopTheFirstStart() {
         val authority = LocalSpotifyAuthority({ null }, { throw IOException("no space left") }, { a })

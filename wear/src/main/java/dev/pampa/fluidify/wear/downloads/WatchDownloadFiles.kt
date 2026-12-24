@@ -101,6 +101,12 @@ class WatchDownloadFiles internal constructor(
         deleteAll(leaving.tracks.filterNot { it in stillWanted })
     }
 
+    /** The owner's list as the phone gives it: a song with no more than an address stays if it is on the disk, and is not looked for. */
+    private fun followImpl(uri: String, list: CompleteTrackList.Read) {
+        val here = _owners.value.firstOrNull { it.uri == uri }?.tracks.orEmpty().filter(::hasImpl)
+        setTracksImpl(uri, list.after(here), list.title, list.whole)
+    }
+
     /** The owner's tracks as read now; tracks taken out of the playlist go from the disk too, on [songsAfterReading]'s word. */
     private fun setTracksImpl(uri: String, read: List<String>, title: String?, whole: Boolean) {
         val owner = _owners.value.firstOrNull { it.uri == uri } ?: return
@@ -305,6 +311,7 @@ class WatchDownloadFiles internal constructor(
     fun keep(uri: String, title: String, artUrl: String? = null): Unit = use { keepImpl(uri, title, artUrl) }
     fun drop(uri: String): Unit = use { dropImpl(uri) }
     fun setTracks(uri: String, tracks: List<String>, title: String? = null, whole: Boolean): Unit = use { setTracksImpl(uri, tracks, title, whole) }
+    fun follow(uri: String, list: CompleteTrackList.Read): Unit = use { followImpl(uri, list) }
     fun pending(): List<String> = use { pendingImpl() }
     fun unavailable(uri: String): Boolean = use { unavailableImpl(uri) }
     fun recordFailure(uri: String): Unit = use { recordFailureImpl(uri) }
