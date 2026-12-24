@@ -1,12 +1,12 @@
 # Note di versione · bozza del 24/12/2026
 
-Nome proposto: **Fluidify 4.0** (`versionName` `4.0.0`, `versionCode` `40`). **Il nome lo decide Alessio.** Il codice deve essere più alto di 31, quello delle ultime beta e delle build private.
+**Fluidify 3.0**, scelto da Alessio il 24/12: `versionName` `3.0.0`, `versionCode` `40` (basta che sia più alto di 31, quello delle ultime beta e delle build private). Nel codice si scrive con l'aggancio della R39.4.
 
 Da rileggere prima dell'uscita: la parte «Se aggiorni», quando arriva il controllo dalla 2.0.1 e dalla beta; tutto il resto, dopo le prove dal vivo. Le funzioni citate sono nell'app di oggi. Niente numeri o promesse che non abbiamo misurato.
 
 ## Testo per Pampa Store e per l'app (italiano)
 
-> Fluidify 4.0: tutta nuova, dal vetro alla musica.
+> Fluidify 3.0: tutta nuova, dal vetro alla musica.
 >
 > **Nuovo aspetto.** Il vetro è quello del Fluid Engine 4. Home, Cerca, Libreria, playlist, artisti e Impostazioni hanno le stesse righe, gli stessi titoli e gli stessi colori. Il lettore prende la luce della copertina.
 >
@@ -24,7 +24,7 @@ Da rileggere prima dell'uscita: la parte «Se aggiorni», quando arriva il contr
 
 ## English
 
-> Fluidify 4.0: new all over, from the glass to the music.
+> Fluidify 3.0: new all over, from the glass to the music.
 >
 > **A new look.** The glass is Fluid Engine 4's. Home, Search, Library, playlists, artists and Settings share the same rows, titles and colours. The player takes its light from the cover.
 >

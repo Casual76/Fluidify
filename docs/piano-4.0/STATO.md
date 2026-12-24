@@ -13,7 +13,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 | Tre schermate per il trailer | `t3/fluidify-schermate-24-12`, thread `mcp:launch:b79adc37…` | in corso, entro le 18 |
 | Note di versione | [uscita/NOTE-DI-VERSIONE.md](uscita/NOTE-DI-VERSIONE.md) | bozza |
 | Prove dal vivo | [PROVE-S25-R39-3.md](PROVE-S25-R39-3.md), versione corta in cima | pronte, servono APK e via |
-| Nome e codice | proposta 4.0.0 (40) | decide Alessio |
+| Nome e codice | **3.0.0** (40) | deciso da Alessio il 24/12; «4.0» in questi documenti è solo il nome del lavoro |
+| Orologio nel catalogo dello Store | niente `app.wear` il primo giorno | la consegna attuale verso l'orologio resta com'è (engine, 24/12) |
 
 ## 21 dicembre 2026 · Fluid Engine R39.1 (serie completa verde)
 
