@@ -8,7 +8,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [x] **Brani scaricati dalla 2.0.1**, codice: visibili dal primo avvio, anche senza rete, senza domande e senza doppioni. Unito il 24/12 dopo tre revisioni.
 - [ ] **Brani scaricati dalla 2.0.1**, dal vivo: i sei passi di [REV-VECCHI-DOWNLOAD.md](REV-VECCHI-DOWNLOAD.md) su un dispositivo che non sia il telefono di tutti i giorni; si devono **sentire**.
 - [x] **Nessun brano scaricato cancellato da una lettura a metà**, telefono e orologio, anche con un orologio ancora alla 2.0.1. Unito il 24/12.
-- [ ] I tre ritocchi della terza lettura ([REV-VECCHI-DOWNLOAD-3.md](REV-VECCHI-DOWNLOAD-3.md), A, B e C).
+- [x] I tre ritocchi della terza lettura, uniti il 24/12 ([REV-VECCHI-DOWNLOAD-3.md](REV-VECCHI-DOWNLOAD-3.md), A, B e C).
 - [x] **Orologio dalla 2.0.1**, codice: corretto, rivisto e unito il 24/12.
 - [ ] **Orologio dalla 2.0.1**, dal vivo: i passi 1, 2 e 4 di [REV-OROLOGIO-201.md](REV-OROLOGIO-201.md) con un orologio vero.
 - [x] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale e ricerche recenti. Uniti il 24/12; la chiave è da provare con Spotify vero.
