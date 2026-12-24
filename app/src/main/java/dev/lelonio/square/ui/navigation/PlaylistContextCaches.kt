@@ -15,15 +15,20 @@ internal class PlaylistContextCaches(private val context: Context) {
     fun memoryKey(uri: String, access: AccountLocalDataCoordinator.Access) = "${access.binding.lineage}:$uri"
 
     // ContextCacheStore uses a 32-bit filename hash. A collision is a cache miss, never another page.
-    suspend fun read(uri: String, access: AccountLocalDataCoordinator.Access): ContextCacheStore.Entry? =
-        disk(access).read(uri)?.takeIf { it.uri == uri }
+    suspend fun read(uri: String, access: AccountLocalDataCoordinator.Access, howeverOld: Boolean = false): ContextCacheStore.Entry? =
+        disk(access).read(uri, howeverOld)?.takeIf { it.uri == uri }
+
+    /** Signed out: the lists of every authority there has been on this phone. */
+    fun forget() { File(context.applicationContext.cacheDir, DIR_NAME).deleteRecursively() }
 
     fun disk(access: AccountLocalDataCoordinator.Access): ContextCacheStore {
-        val directory = File(context.applicationContext.cacheDir, "playlist-authorities/${access.binding.lineage}")
+        val directory = File(context.applicationContext.cacheDir, "$DIR_NAME/${access.binding.lineage}")
         val scoped = object : ContextWrapper(context.applicationContext) {
             override fun getApplicationContext(): Context = this
             override fun getCacheDir(): File = directory
         }
         return ContextCacheStore(scoped)
     }
+
+    private companion object { const val DIR_NAME = "playlist-authorities" }
 }

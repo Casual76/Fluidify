@@ -44,6 +44,9 @@ import dev.lelonio.square.nativecore.NativeBridge
 class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, coil.ImageLoaderFactory {
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .okHttpClient { dev.lelonio.square.data.SpotifyMediaClient.create() }
+        // A cover's address names the picture, so the copy on the phone never goes out of date. Asking whether it had
+        // is what lost the covers with no network. Coil keeps it within its limit (2% of the disk, 250 MB at most).
+        .respectCacheHeaders(false)
         .build()
 
     /** Observation is inert: no Bluetooth/service creation or automatic consent. */
@@ -264,6 +267,12 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     val recentContexts: dev.lelonio.square.data.RecentContextsStore by lazy {
         dev.lelonio.square.data.RecentContextsStore(this)
     }
+
+    /** The last Home and Library of the account that is in, for a start without a network. */
+    internal val keptPages by lazy { dev.lelonio.square.data.KeptPagesStore(this) }
+
+    internal val readTurns = dev.lelonio.square.ui.requests.ReadTurns()
+
     /** How the library was left looking: grid or list, and the sort. */
     val libraryView: dev.lelonio.square.data.LibraryViewStore by lazy {
         dev.lelonio.square.data.LibraryViewStore(this)

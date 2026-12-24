@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.ui.components
 
+import androidx.annotation.StringRes
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.Export
@@ -52,6 +53,8 @@ internal data class CollectionStanding(
     val pinned: Boolean = false,
     /** The library can be written to now: a source that allows it, and a connection. */
     val writable: Boolean = false,
+    /** It could be, and Spotify cannot be asked: the same entries, spent, and these words are why. */
+    @StringRes val waiting: Int? = null,
 ) {
     /**
      * With what the open page knows of itself on top. Where the page knows nothing the library's word stands:
@@ -79,6 +82,7 @@ internal fun collectionStandingOf(
     artist: Boolean?,
     pinned: Boolean,
     writable: Boolean,
+    @StringRes waiting: Int? = null,
 ): CollectionStanding {
     val row = playlists?.firstOrNull { it.uri == uri }
     val known = playlists != null && (whole || row != null)
@@ -96,6 +100,7 @@ internal fun collectionStandingOf(
         },
         pinned = pinned,
         writable = writable,
+        waiting = waiting,
     )
 }
 
@@ -122,25 +127,28 @@ internal fun collectionContextActions(
 ): List<FluidContextAction> = buildList {
     val kind = CollectionKind.of(uri)
     val album = kind == CollectionKind.ALBUM
-    fun entry(id: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, destructive: Boolean = false, act: () -> Unit) =
-        add(FluidContextAction(label = word(id), icon = icon, destructive = destructive, onClick = act))
+    fun entry(id: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, destructive: Boolean = false, enabled: Boolean = true, act: () -> Unit) =
+        add(FluidContextAction(label = word(id), icon = icon, destructive = destructive, enabled = enabled,
+            disabledReason = standing.waiting?.takeIf { !enabled }?.let(word), onClick = act))
+    // What has to reach Spotify is there with no network too, but spent: the menu does not change shape under the finger.
+    val changes = standing.writable || standing.waiting != null
 
     if (onQueue != null) {
         entry(if (album) R.string.wf_root_enqueue_album else R.string.wf_root_enqueue_collection, PhosphorIcons.Regular.Queue, act = onQueue)
     }
     if (onAddAll != null) {
-        entry(if (album) R.string.add_album_to_playlist else R.string.add_playlist_to_playlist, PhosphorIcons.Regular.Plus, act = onAddAll)
+        entry(if (album) R.string.add_album_to_playlist else R.string.add_playlist_to_playlist, PhosphorIcons.Regular.Plus, enabled = standing.waiting == null, act = onAddAll)
     }
     val saved = standing.saved
     // Deleted with its page still open it is not in the library any more: there is nothing to rename there (D-11).
-    val editable = kind == CollectionKind.PLAYLIST && standing.mine == true && saved != false && standing.writable
+    val editable = kind == CollectionKind.PLAYLIST && standing.mine == true && saved != false && changes
     // Not for the account's own playlist, where taking it out of the library is deleting it.
     val keepable = when (kind) {
         CollectionKind.ALBUM, CollectionKind.ARTIST -> true
         CollectionKind.PLAYLIST -> standing.mine == false || saved == false
         CollectionKind.FIXTURE, CollectionKind.OTHER -> false
     }
-    if (keepable && saved != null && standing.writable) {
+    if (keepable && saved != null && changes) {
         entry(
             when {
                 kind == CollectionKind.ARTIST -> if (saved) R.string.action_unfollow else R.string.follow
@@ -148,6 +156,7 @@ internal fun collectionContextActions(
                 else -> R.string.add_to_library
             },
             if (saved) PhosphorIcons.Regular.MinusCircle else PhosphorIcons.Regular.PlusCircle,
+            enabled = standing.writable,
         ) { onLibrary(!saved) }
     }
     if (kind != CollectionKind.FIXTURE) {
@@ -161,7 +170,7 @@ internal fun collectionContextActions(
         entry(if (standing.pinned) R.string.unpin else R.string.pin, PhosphorIcons.Regular.PushPin, act = onPin)
     }
     if (editable) {
-        entry(R.string.rename, PhosphorIcons.Regular.PencilSimple, act = onRename)
-        entry(R.string.delete, PhosphorIcons.Regular.Trash, destructive = true, act = onDelete)
+        entry(R.string.rename, PhosphorIcons.Regular.PencilSimple, enabled = standing.writable, act = onRename)
+        entry(R.string.delete, PhosphorIcons.Regular.Trash, destructive = true, enabled = standing.writable, act = onDelete)
     }
 }

@@ -345,6 +345,7 @@ internal fun RootSharedTrack(
  */
 @Composable
 internal fun RootAddToPlaylist(menus: RootMenus, viewModel: MainViewModel) {
+    val context = LocalContext.current
     val state by viewModel.addToPlaylist.collectAsStateWithLifecycle()
     val batch by viewModel.collectionBatch.collectAsStateWithLifecycle()
     MenuFirstFrame(RootMenus.ADD_TO_PLAYLIST, state.open)
@@ -356,7 +357,11 @@ internal fun RootAddToPlaylist(menus: RootMenus, viewModel: MainViewModel) {
         batch = batch,
         onStopBatch = viewModel::stopCollectionBatch,
         onResumeBatch = viewModel::resumeCollectionBatch,
-        onCreate = if (!viewModel.canEditPlaylists) null else { { menus.askName(viewModel.newPlaylistRequest()) } },
+        // As in the library: before the name is asked for, or it would be written for nothing.
+        onCreate = if (!viewModel.canEditPlaylists) null else { {
+            viewModel.withoutNetwork()?.let { AppNotices.say(context, context.getString(it)) }
+                ?: menus.askName(viewModel.newPlaylistRequest())
+        } },
     )
 }
 

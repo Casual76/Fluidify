@@ -13,6 +13,8 @@ internal class I07LatestRequest<T>(
     private val scope: CoroutineScope,
     private val publish: (State) -> Unit = {},
     private val timeoutMs: Long = 20_000L,
+    /** When every request here is for the same thing: one begins when the last has really ended; see [ReadTurns]. */
+    private val turnOf: ((Any) -> OneAtATime)? = null,
 ) {
     enum class Phase { IDLE, LOADING, FAILED, UNAVAILABLE }
     data class State(val key: String? = null, val phase: Phase = Phase.IDLE)
@@ -45,9 +47,9 @@ internal class I07LatestRequest<T>(
         catch (_: Exception) { unavailable(key); return null }
         return scope.launch {
             try {
-                ticket.ensureCurrent()
-                proof.ensureCurrent()
-                val result = withTimeout(timeoutMs) { read() }
+                val turn = turnOf?.invoke(proof.owner)
+                val result = if (turn == null) checkedRead(ticket, proof, read)
+                    else turn.run { checkedRead(ticket, proof, read) }
                 currentCoroutineContext().ensureActive()
                 proof.publish {
                     ticket.ensureCurrent()
@@ -72,6 +74,12 @@ internal class I07LatestRequest<T>(
                 }
             }
         }.also { job = it }
+    }
+
+    private suspend fun checkedRead(ticket: RequestOwnership.Ticket, proof: I07RequestProof, read: suspend () -> T): T {
+        ticket.ensureCurrent()
+        proof.ensureCurrent()
+        return withTimeout(timeoutMs) { read() }
     }
 
     private fun reportFailure(ticket: RequestOwnership.Ticket, proof: I07RequestProof, key: String) {

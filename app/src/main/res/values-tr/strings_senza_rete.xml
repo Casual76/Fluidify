@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home, Libreria e playlist senza rete (23/12/2026). -->
+<resources>
+    <string name="senza_rete_ultima">Ağ yok. Son kaydedilen kopya gösteriliyor.</string>
+    <string name="senza_rete_non_risponde">Spotify yanıt vermiyor. Son kaydedilen kopya gösteriliyor.</string>
+    <string name="senza_rete_prima_volta">Ağ yok. Geri geldiğinde Ana sayfa ve Kitaplık yüklenecek.</string>
+    <string name="senza_rete_accesso">Giriş yapmak için ağ gerekiyor.</string>
+    <string name="senza_rete_azione">Bunun için ağ gerekiyor.</string>
+    <string name="senza_rete_torna_online">Çevrimiçi ol</string>
+    <string name="senza_rete_incompleto">Liste eksik</string>
+</resources>
