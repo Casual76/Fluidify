@@ -1,0 +1,36 @@
+# Lista di pubblicazione · Fluidify 3.0.0 (40)
+
+Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell'engine**. Ogni voce si spunta con chi l'ha fatta, l'ora e la prova.
+
+## Prima del giorno
+
+- [ ] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, serie completa verde con e senza Soloist.
+- [ ] **Brani scaricati dalla 2.0.1**: visibili e suonabili dal primo avvio, anche senza rete, senza domande e senza doppioni. Trovato il 24/12, blocca l'uscita.
+- [ ] Gli altri difetti di `AGGIORNAMENTO-201.md` segnati «prima dell'uscita».
+- [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
+- [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
+- [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
+- [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
+
+## Controlli sugli APK finali
+
+- [ ] Firma di rilascio, la stessa della 2.0.1 e della beta.7 (telefono e orologio).
+- [ ] `aapt2`: pacchetto `dev.pampa.fluidify`, 3.0.0 (40), minSdk 26 e 36, non `debuggable`.
+- [ ] Telefono: **nessuna** dichiarazione `android.hardware.type.watch`, `com.pampa.store.WEAR_APK`, `com.google.android.wearable.standalone`, nemmeno a `false` (lo Store le rifiuta). Il 24/12 negli APK del 18 e del 21/12 non c'erano.
+- [ ] `libsquarecore.so` e le 12 `libsq*.so` di Soloist; pagine da 16 KB; R8, `lintVital`, permessi confrontati con la beta.7.
+- [ ] Nessun dato privato nello ZIP: percorsi, account, Client ID, chiavi.
+- [ ] SHA-256 e dimensione di ogni file, scritti qui.
+
+## Il giorno, in quest'ordine
+
+1. [ ] **Sorgenti di glibc e GCC**: `fluidify-soloist-runtime-sources-glibc-2.41-12-deb13u5-gcc-14-14.2.0-19.tar` (117 MB) caricati nella release **prima** dell'APK. SHA-256 riletto dopo il caricamento.
+2. [ ] Codice dell'uscita su `master` e tag `stable-fluidify-v3.0.0`, engine raggiungibile al commit scritto in `engine.commit`.
+3. [ ] APK dell'orologio e del telefono nella release, SHA-256 riletti dopo il caricamento.
+4. [ ] Note di versione in italiano e inglese.
+5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; che cosa fare di `beta` secondo il controllo dell'aggiornamento. Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
+6. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
+
+## Se qualcosa va male
+
+- `manifest.json` torna alla voce di prima: nessun altro riceve l'aggiornamento. Chi l'ha già installato non può tornare indietro senza disinstallare, quindi si corregge in avanti con una 3.0.1.
+- Soloist si spegne a distanza (`experiment.soloist.off`, o il blocco di una singola versione), e l'app torna al lettore di sempre.
