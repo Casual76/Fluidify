@@ -56,7 +56,7 @@ Pubblicata il 23/12 alle 6:56 col sì di Alessio: tag `v4.0.0-r39.2`, commit `7e
 
 ## Richieste all'engine, secondo gruppo (mandate il 23/12 alle 23:3x come FY-98…FY-102)
 
-Cerchi non tondi a certe densità (FY-98, difetto); contrasto di filtro scelto, crocetta della ricerca e pallini spenti (FY-99); posto per un marchio nella barra in alto (FY-100; **da aggiungere col prossimo messaggio all'engine:** rendere pubblica la sonda `rememberFluidScrollEdgeShade`, D1 di REV-PAGINE-2); pagine Diagnostica, aggiornamenti e licenze con lo stile dell'app (FY-101); piccole, fra cui `held` pubblico (FY-102). Quando si aggancia una versione che le contiene, togliere i rimedi nell'app: `Round`, `ExpandingGroup`, `fluidStatusBarFade` copiata, foglio di Soloist tenuto fermo a mano.
+Cerchi non tondi a certe densità (FY-98, difetto); contrasto di filtro scelto, crocetta della ricerca e pallini spenti (FY-99); posto per un marchio nella barra in alto (FY-100, **non serve più a Fluidify**: dal 24/12 la Home usa la barra dell'engine col nome come titolo); pagine Diagnostica, aggiornamenti e licenze con lo stile dell'app (FY-101); piccole, fra cui `held` pubblico (FY-102). Quando si aggancia una versione che le contiene, togliere i rimedi nell'app: `Round`, `ExpandingGroup`, `fluidStatusBarFade` copiata, foglio di Soloist tenuto fermo a mano.
 
 ## Richieste all'engine (mandate il 23/12, in lista come FY-93…FY-97)
 

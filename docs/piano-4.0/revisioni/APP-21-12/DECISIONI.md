@@ -31,6 +31,7 @@ Risposte date in chat la sera del 21/12/2026, con il tool delle domande. Valgono
 | Riquadro col titolo e il cuore | **A metà strada** fra com'era e il vetro scuro; nome dell'artista più pieno (Alessio, 22/12) |
 | Riquadri delle nuove uscite in Home | **B leggera**: copertina sfocata davvero, nessun velo, parole nere sulle copertine chiare e bianche sulle altre (scelta dell'orchestratore il 23/12, seguendo il gusto già detto da Alessio; mostrata in chat, può cambiarla) |
 | Filtri di Home, Cerca e Libreria | Restano come sono: **si scorrono di lato** (orchestratore, 23/12) |
+| Barra in alto della Home | Come nelle altre pagine: sale **solo il nome «Fluidify»**, che diventa chiaro o scuro da solo; il logo resta nella pagina. Nessuna ombra sulle copertine (orchestratore, 24/12, `dopo-marchio-home.png`; mostrata ad Alessio, può cambiarla) |
 | Barra di avanzamento | **Sempre del colore della copertina**, anche quando si confonde con lo sfondo (Alessio, 22/12) |
 | Lettore finito | **Approvato da Alessio** il 22/12 sera sulle immagini vere (`dopo-*.png`, `baae58be`) |
 | Titolo lungo nel lettore a tutto schermo | **Scorre piano una volta** e si ferma; radio, coda e cuore restano dove sono (Alessio, 22/12) |
