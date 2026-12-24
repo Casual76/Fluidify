@@ -194,17 +194,23 @@ Se qualcosa manca, prima di toccare altro: `adb logcat -d -s DownloadStore Downl
 
 ## Prove
 
-- **Corsa larga** con dentro `t3/fluidify-4` (orologio, R39.2): 2.284 prove, 0 cadute. Telefono 2.037 (dati, accesso, download, lettori di Spotify,
-  pagine, Libreria, playlist, Impostazioni, riproduzione, parte dell'orologio), orologio 143, protocollo 104, più `AppStringsTest` e
+- **Corsa larga** con dentro `t3/fluidify-4` (R39.2): 2.304 prove, 0 cadute. Telefono 2.055 (dati, accesso, download, lettori di Spotify,
+  pagine, Libreria, playlist, Impostazioni, riproduzione, parte dell'orologio), orologio 145, protocollo 104, più `AppStringsTest` e
   `checkReleaseManifestComponents`. La serie completa non l'ho fatta.
 - **Elenchi letti male** (`ui/offline/HalfAnswersTest`, col view model vero e il motore finto che adesso **cancella davvero**): otto modi in cui Spotify può
   lasciare fuori qualcosa (senza dati, non ascoltabili qui, «finito» prima del totale, pagina vuota, rete che cade a metà, motore che legge quattro titoli o
   nessuno, elenco vuoto), ognuno al primo avvio dopo la 2.0.1, al secondo, aprendo la playlist, e su orologio nuovo e vecchio con playlist, album e
   Piaciuti. Nessun file perso. La prova contraria: un brano tolto davvero se ne va, anche con un podcast e un file locale nella playlist.
   Una playlist con una voce morta per sempre continua ad aggiornarsi.
+- **Secondo giro:** playlist che cambia fra una pagina e l'altra, brani senza nome visti dall'orologio nuovo e 2.0.1, seconda persona dalla schermata di accesso,
+  copia in memoria a metà, artista tenuto di nuovo, Android Auto per primo, indirizzo cambiato, pezzi a metà. Le cinque prove del revisore
+  (`SongsStillThereTest`) sono nel progetto; anche le altre sue passano tutte.
+- **Difetti rimessi uno per volta:** 72 (i 56 del revisore e 16 su questo giro). Alla prima passata le prove ne vedevano 67; con quelle aggiunte dopo li vedono
+  tutti. Le sette prove entrate dopo la corsa larga sono passate con le vicine: 131, 0 cadute.
 - **La regola** ha le sue prove in `KeptSongsTest` (protocollo), `TrackListTest` (che cosa rende intero un elenco, strada per strada) e `CompleteTrackListTest` (orologio).
 - **A caso:** `OldDownloadsTest` (150 sequenze, adesso anche con elenco sparito, rovinato, rimasto nel file temporaneo o vecchio, brani di nessuna playlist, schede mancanti) e
-  `OldDownloadsPhoneTest` (12 giornate, con Spotify che risponde a metà e un brano tolto davvero): alla fine si contano i file sul disco.
+  `OldDownloadsPhoneTest` (12 giornate, sempre dalla schermata di accesso, con Spotify che risponde a metà, playlist che cambia mentre la si legge e un brano tolto
+  davvero): si contano i file sul disco e i brani su due orologi, uno nuovo e uno 2.0.1. Con numeri più larghi: 2.100 sequenze e 200 giornate, 0 cadute.
 - **Coi dati scritti dal codice vero della 2.0.1:** le prove del revisore `RimedioProva`, `Ritrovati`, `Telefono` e `Orologio`.
 - **Le tre che mancavano:** il «no» ai cuori detto nella beta, i codici 4xx sulla chiave, i brani dati al motore senza schermate aperte.
 - **Disegnate e guardate:** l'avviso e la riga in Impostazioni, chiaro e scuro, telefono stretto, testo al 200%, otto lingue coi plurali.

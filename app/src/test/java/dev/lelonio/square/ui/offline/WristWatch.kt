@@ -17,8 +17,14 @@ internal class WristWatch(private val app: SquareApplication, private val old: O
     private val list: String, var has: List<Int>) {
     private val phoneSide = WearLibrarySource(app, app.accountLocalData, stillEmpty = { has.isEmpty() }, songsIn = { app.spotifyBackend.songsIn(it) })
 
+    /** What happens on the phone while the watch waits for the next page. */
+    var between: () -> Unit = {}
+
+    /** Somebody opens the same list on the watch, to see it. */
+    fun open() = runBlocking { phoneSide.context(app.accountLocalData.capture()!!, list, 0, 100) }
+
     private suspend fun page(offset: Int): ContextPage? =
-        runCatching { phoneSide.context(app.accountLocalData.capture()!!, list, offset, 200) }.getOrNull()
+        runCatching { if (offset > 0) between(); phoneSide.context(app.accountLocalData.capture()!!, list, offset, 200) }.getOrNull()
 
     fun refresh() = runBlocking {
         val read = mutableListOf<String>()

@@ -112,6 +112,8 @@ class HalfAnswersTest {
             MadeUpSpotify.failing = emptySet(); half()
             phone.tap(phone.ready!!.playlists.first { it.uri == trip }); phone.settle(20); phone.pass(6_000)
             nothingDeleted("$what, opening it")
+            // On the phone they have a name: the page has them too.
+            if (MadeUpSpotify.noData.isNotEmpty() || MadeUpSpotify.notHere.isNotEmpty()) assertEquals(what, 12, phone.model.playlist.value.tracks.size)
         }
     }
 
@@ -169,6 +171,18 @@ class HalfAnswersTest {
     }
     @Test fun theWatchLosesNothing() = wrist(before3 = false)
     @Test fun norDoesOneOfBefore() = wrist(before3 = true)
+
+    /** Every entry read, and none is a song: as an empty list, it says nothing of what is on the wrist. */
+    @Test fun aListOfNothingButPodcastsEmptiesNoWatch() {
+        File(app.filesDir, DownloadStore.DIR_NAME).deleteRecursively(); old.consent(false); phone.newProcess()
+        phone.signIn("alba")
+        spotify(songs = emptyList()); MadeUpSpotify.others = mapOf("songs:$trip" to 3)
+        for (before3 in listOf(false, true)) {
+            val watch = WristWatch(app, old, before3, trip, (1..12).toList())
+            watch.refresh()
+            assertEquals((1..12).toList(), watch.has)
+        }
+    }
 
     @Test fun theWatchFollowsItsPlaylists() {
         File(app.filesDir, DownloadStore.DIR_NAME).deleteRecursively(); old.consent(false); phone.newProcess()
@@ -267,6 +281,25 @@ class HalfAnswersTest {
             val all = if (list == liked) lists.getValue(DownloadStore.LIKED) else lists.getValue(trip)
             val watch = WristWatch(app, old, before3, list, all)
             repeat(3) { watch.refresh(); assertEquals("$list, reading $it", all.toSet(), watch.has.toSet()) }
+        }
+    }
+
+    /** The pages a watch asks for are all of one reading, or they are not said to be all of it. */
+    @Test fun thePagesOfAWatchAreOfOneReading() {
+        File(app.filesDir, DownloadStore.DIR_NAME).deleteRecursively(); old.consent(false); phone.newProcess()
+        phone.signIn("alba")
+        val all = (1..260).toList()
+        for (before3 in listOf(false, true)) for (slow in listOf(false, true)) {
+            spotify(songs = all)
+            val watch = WristWatch(app, old, before3, trip, all + 261)
+            // The 250th goes to the top: it is on the first page of the new reading, and was on the second of the old one.
+            watch.between = {
+                spotify(songs = listOf(250) + (all - 250))
+                if (slow) org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(3)) else watch.open()
+            }
+            watch.refresh()
+            assertTrue("before 3.0: $before3, slow: $slow", watch.has.containsAll(all))
+            assertEquals("what a screen reads meanwhile is no doubt about the watch's own", slow, 261 in watch.has)
         }
     }
 

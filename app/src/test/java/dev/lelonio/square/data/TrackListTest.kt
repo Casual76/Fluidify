@@ -32,8 +32,8 @@ class TrackListTest {
 
     private fun playlist(total: Int?, offset: Int, vararg entries: String?) = PlaylistContents.parse("""{"data":{"playlistV2":{"content":{
         ${total?.let { "\"totalCount\":$it," }.orEmpty()}"pagingInfo":{"offset":$offset},"items":[${entries.joinToString(",") { it?.let { e -> "{\"itemV2\":$e}" } ?: "null" }}]}}}}""")!!
-    private fun saved(total: Int, next: Int?, vararg entries: String) = SavedTracks.parse("""{"data":{"me":{"library":{"tracks":{
-        "totalCount":$total,"pagingInfo":{"nextOffset":$next},"items":[${entries.joinToString(",") { "{\"track\":$it}" }}]}}}}}""")!!
+    private fun saved(total: Int?, next: Int?, vararg entries: String) = SavedTracks.parse("""{"data":{"me":{"library":{"tracks":{
+        ${total?.let { "\"totalCount\":$it," }.orEmpty()}"pagingInfo":{"nextOffset":$next},"items":[${entries.joinToString(",") { "{\"track\":$it}" }}]}}}}}""")!!
 
     private fun read(vararg pages: GatewayPage?, addresses: (suspend () -> List<String>)? = null): TrackList? = runBlocking {
         val left = pages.toMutableList()
@@ -56,6 +56,7 @@ class TrackListTest {
         assertEquals("«that is all», before its time", "1 2", read(saved(11, null, song(1), song(2))).said())
         assertEquals("more than it says", "1 2 3", read(playlist(2, 0, song(1), song(2), song(3))).said())
         assertEquals("it does not say", "1 2", read(playlist(null, 0, song(1), song(2))).said())
+        assertEquals("nor for the hearts", "1 2", read(saved(null, null, song(1), song(2))).said())
         assertEquals("changed while it was read", "1 2 3", read(playlist(4, 0, song(1), song(2)), playlist(3, 2, song(3))).said())
         assertEquals("the first page twice", "1 2 1 2", read(playlist(4, 0, song(1), song(2)), playlist(4, 0, song(1), song(2))).said())
         assertEquals("the first page twice, and it does not say so", "1 2 1 2", read(saved(4, 2, song(1), song(2)), saved(4, null, song(1), song(2))).said())
