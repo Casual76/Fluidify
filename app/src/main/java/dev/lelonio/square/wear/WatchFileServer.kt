@@ -115,7 +115,13 @@ class WatchFileServer(private val app: SquareApplication) {
         val line = ReadWatchdog(channels.getInputStream(channel).await(), 30_000L) { channels.close(channel) }
             .use { WearChannelIo.readLine(it, MAX_LINE) } ?: return false
         val request = WearCodec.decodeOrNull(FileRequest.serializer(), line.encodeToByteArray()) ?: return false
-        if (app.accountLocalData.captureRequest(request.accountSession) !== access) return false
+        if (app.accountLocalData.captureRequest(request.accountSession) !== access) {
+            // A watch from before the session takes a closed channel for a broken one, and tries four times
+            // for each song: it is told no.
+            val no = refusal(request) ?: return false
+            channels.getOutputStream(channel).await().use { WearChannelIo.writeLine(it, FileHeader.serializer(), no) }
+            return true
+        }
         // Closing the stream when the answer is written is what tells the watch the file has ended.
         val observer = app.accountLocalData.observe { current ->
             if (current !== access) scope.launch { channels.close(channel).await() }
@@ -291,8 +297,11 @@ class WatchFileServer(private val app: SquareApplication) {
         WearChannelIo.writeLine(out, FileHeader.serializer(), header.copy(accountSession = access.requestSession))
     }
 
-    private companion object {
-        const val TAG = "WatchFileServer"
+    internal companion object {
+        fun refusal(request: FileRequest): FileHeader? =
+            if (request.accountSession == null) FileHeader(ok = false, error = "account-changed") else null
+
+        private const val TAG = "WatchFileServer"
         const val BUFFER = 64 * 1024
         const val MAX_LINE = 16 * 1024
         const val ENGINE_WAIT_MS = 30_000L

@@ -110,6 +110,12 @@ object AckErrors {
     /** The phone could not be reached, or did not answer in time. Never sent by a phone. */
     const val UNREACHABLE = "unreachable"
 
+    /** The phone is there, but its Fluidify is too old for this. Never sent by a phone. */
+    const val PHONE_OUTDATED = "phone-outdated"
+
+    /** The phone is there, and nobody is signed in on it. Never sent by a phone. */
+    const val PHONE_SIGNED_OUT = "phone-signed-out"
+
     /** The phone's player could not be started. */
     const val PHONE_UNAVAILABLE = "phone-unavailable"
 

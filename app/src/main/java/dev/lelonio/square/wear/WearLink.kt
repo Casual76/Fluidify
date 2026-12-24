@@ -25,11 +25,14 @@ import java.security.MessageDigest
  */
 class WearLink(
     private val context: Context,
+    private val sendMessage: suspend (String, String, ByteArray) -> Unit = { node, path, bytes ->
+        Wearable.getMessageClient(context).sendMessage(node, path, bytes).await()
+    },
+    private val putItem: suspend (PutDataRequest) -> Unit = { Wearable.getDataClient(context).putDataItem(it).await() },
     private val connectedNodes: suspend () -> List<Node> = { Wearable.getNodeClient(context).connectedNodes.await() },
 ) {
 
     private val capabilities by lazy { Wearable.getCapabilityClient(context) }
-    private val messages by lazy { Wearable.getMessageClient(context) }
     private val data by lazy { Wearable.getDataClient(context) }
 
     @Volatile private var installedCheckedAt = 0L
@@ -83,7 +86,7 @@ class WearLink(
     } ?: false
 
     suspend fun send(nodeId: String, path: String, bytes: ByteArray): Boolean = catchingNonCancel {
-        messages.sendMessage(nodeId, path, bytes).await()
+        sendMessage(nodeId, path, bytes)
         true
     }.onFailure { Log.i(TAG, "message $path to $nodeId failed: ${it.message}") }.getOrDefault(false)
 
@@ -95,7 +98,7 @@ class WearLink(
     }
 
     suspend fun put(request: PutDataRequest): Boolean = catchingNonCancel {
-        data.putDataItem(request).await()
+        putItem(request)
         true
     }.onFailure { Log.i(TAG, "data ${request.uri} failed: ${it.message}") }.getOrDefault(false)
 

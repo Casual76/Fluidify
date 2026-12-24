@@ -216,10 +216,15 @@
             android:name=".widget.media.NowPlayingWidgetActions"
             android:exported="false" />
 
-        <!-- Il tasto "Riprova" della notifica di aggiornamento dell'orologio fallito. -->
+        <!-- Il tasto "Riprova" della notifica di aggiornamento dell'orologio fallito, e il telefono appena
+             aggiornato: l'orologio che gli va dietro si cerca subito. -->
         <receiver
             android:name=".wear.WatchUpdateRetryReceiver"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".playback.PlaybackService"

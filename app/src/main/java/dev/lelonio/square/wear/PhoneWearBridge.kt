@@ -82,10 +82,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * With no watch running the companion, nothing here does anything.
  */
-class PhoneWearBridge(private val app: SquareApplication) {
+class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = WearLink(app)) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + dev.lelonio.square.loggedFailures("PhoneWearBridge"))
-    val link = WearLink(app)
     private val artwork = WearArtworkSender(app, link)
 
     /** Keeps the watch app up to date from here; see [WatchUpdateCoordinator]. */
@@ -172,6 +171,15 @@ class PhoneWearBridge(private val app: SquareApplication) {
                 }
             }
         }
+    }
+
+    /**
+     * The first word of a new version of this app to the watch: an older watch is brought up to date
+     * now, and one that is ahead hears that this phone has caught up (see [WatchUpdateCoordinator.onWatchHello]).
+     */
+    private suspend fun greetAfterUpdate() {
+        if (updates.greetedByThisVersion || !link.hasWatch()) return
+        refreshWatchLink()
     }
 
     /** The current player, for the RPC handler. Main thread. */
@@ -693,7 +701,8 @@ class PhoneWearBridge(private val app: SquareApplication) {
 
     private suspend fun handleCommand(nodeId: String, envelope: CommandEnvelope) {
         link.noteWatchSeen()
-        val access = WearCommandAccess.capture(app.accountLocalData, envelope) ?: run {
+        if (envelope.accountSession == null) tellOldWatch(nodeId)
+        val access = WearCommandAccess.capture(app.accountLocalData, envelope, answersWithoutSession(nodeId)) ?: run {
             val ack = CommandAck(envelope.id, false, error = "account-changed")
             link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
             refreshWatchAccount()
@@ -741,6 +750,20 @@ class PhoneWearBridge(private val app: SquareApplication) {
         val ack = CommandAck(id = envelope.id, ok = error == null, error = error, appliedSeq = appliedSeq, sentAtEpochMs = System.currentTimeMillis())
         link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
     }
+
+    /**
+     * This process may be born of that watch's first word, and has told it of no account yet: said now,
+     * rather than refusing it for not having been told.
+     */
+    internal suspend fun tellOldWatch(nodeId: String) {
+        if (!updates.predatesAccountSession(nodeId)) return
+        link.noteWatchSeen()
+        withTimeoutOrNull(TELL_ACCOUNT_MS) { catchingNonCancel { auth.publishAccount() } }
+    }
+
+    /** For a watch from before the session, and the account it knows this phone by; see [WearCommandAccess]. */
+    internal fun answersWithoutSession(nodeId: String): (dev.lelonio.square.data.AccountLocalDataCoordinator.Access) -> Boolean =
+        { access -> updates.predatesAccountSession(nodeId) && auth.told(access) }
 
     /** Repair a stale watch's correlation without replaying its rejected command. */
     internal fun refreshWatchAccount() {
@@ -1009,6 +1032,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         scope.launch {
             app.accountLocalData.access.collect { access -> auth.publishAccount(access != null) }
         }
+        scope.launch { greetAfterUpdate() }
     }
 
     companion object {
@@ -1019,6 +1043,9 @@ class PhoneWearBridge(private val app: SquareApplication) {
         const val PHONE_DEVICE_ID = "phone"
         private const val QUEUE_WAIT_MS = 4_000L
         private const val ATTACH_WAIT_MS = 8_000L
+
+        /** Of a command's nine seconds, what saying the account first may take. */
+        private const val TELL_ACCOUNT_MS = 1_500L
         private const val WAKER_HOLD_MS = 30_000L
 
         /** How long a command that writes to the account waits for the engine: inside the watch's ack timeout. */

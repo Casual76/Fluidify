@@ -177,6 +177,7 @@
     <string name="updated_to">%1$s sürümüne güncellendi</string>
     <string name="updated_to_tap">Yeniliklere bak</string>
     <string name="update_downloading_wifi">Wi-Fi ile indiriliyor…</string>
+    <string name="watch_downloads_lists_lost">Eski listeler artık okunamıyor ama şarkılar hâlâ burada: onları bulmak için bir çalma listesini yeniden tut</string>
     <string name="watch_downloads_legacy_note">Eski indirmelerin sahibi bilinmiyor. Bunları bir hesaba atamadan saklayabilir veya bu saatte oturum açılan hesaba atayabilirsin.</string>
     <string name="watch_downloads_legacy_assign">Eski indirmeleri ata…</string>
     <string name="watch_downloads_legacy_confirm">Onayla: %1$s hesabına ata</string>
