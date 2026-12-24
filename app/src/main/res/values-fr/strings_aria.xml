@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Aria shows before Fluidify writes on the account: see bridge/ConfirmationTexts.kt. -->
+<resources>
+    <string name="aria_create_title">Créer la playlist «\u00A0%1$s\u00A0»\u00A0?</string>
+    <string name="aria_create_detail">Privée, dans votre compte Spotify.</string>
+    <string name="aria_rename_title">Renommer «\u00A0%1$s\u00A0» en «\u00A0%2$s\u00A0»\u00A0?</string>
+    <string name="aria_rename_unread_title">Renommer l’une de vos playlists en «\u00A0%1$s\u00A0»\u00A0?</string>
+    <plurals name="aria_append_title">
+        <item quantity="one">Ajouter %1$d titre à «\u00A0%2$s\u00A0»\u00A0?</item>
+        <item quantity="other">Ajouter %1$d titres à «\u00A0%2$s\u00A0»\u00A0?</item>
+    </plurals>
+    <plurals name="aria_append_unread_title">
+        <item quantity="one">Ajouter %1$d titre à l’une de vos playlists\u00A0?</item>
+        <item quantity="other">Ajouter %1$d titres à l’une de vos playlists\u00A0?</item>
+    </plurals>
+    <string name="aria_name_unread">Impossible de lire son nom pour le moment.</string>
+    <plurals name="aria_more_songs">
+        <item quantity="one">et %1$d autre</item>
+        <item quantity="other">et %1$d autres</item>
+    </plurals>
+    <plurals name="aria_missing_songs">
+        <item quantity="one">Un titre n’existe pas sur Spotify.</item>
+        <item quantity="other">%1$d titres n’existent pas sur Spotify.</item>
+    </plurals>
+</resources>

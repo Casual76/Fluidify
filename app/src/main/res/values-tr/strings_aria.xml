@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Aria shows before Fluidify writes on the account: see bridge/ConfirmationTexts.kt. -->
+<resources>
+    <string name="aria_create_title">“%1$s” çalma listesi oluşturulsun mu?</string>
+    <string name="aria_create_detail">Gizli, Spotify hesabında.</string>
+    <string name="aria_rename_title">“%1$s” adı “%2$s” olarak değiştirilsin mi?</string>
+    <string name="aria_rename_unread_title">Çalma listelerinden birinin adı “%1$s” olarak değiştirilsin mi?</string>
+    <plurals name="aria_append_title">
+        <item quantity="one">“%2$s” listesine %1$d şarkı eklensin mi?</item>
+        <item quantity="other">“%2$s” listesine %1$d şarkı eklensin mi?</item>
+    </plurals>
+    <plurals name="aria_append_unread_title">
+        <item quantity="one">Çalma listelerinden birine %1$d şarkı eklensin mi?</item>
+        <item quantity="other">Çalma listelerinden birine %1$d şarkı eklensin mi?</item>
+    </plurals>
+    <string name="aria_name_unread">Adını şu anda okuyamıyorum.</string>
+    <plurals name="aria_more_songs">
+        <item quantity="one">ve %1$d tane daha</item>
+        <item quantity="other">ve %1$d tane daha</item>
+    </plurals>
+    <plurals name="aria_missing_songs">
+        <item quantity="one">Bir şarkı Spotify’da yok.</item>
+        <item quantity="other">%1$d şarkı Spotify’da yok.</item>
+    </plurals>
+</resources>

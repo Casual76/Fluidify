@@ -183,6 +183,10 @@ interface SpotifyApi {
         @Query("limit") limit: Int = 20,
     ): PageDto<AlbumDto>
 
+    /** One at a time: the call for several was taken away in March 2026. */
+    @GET("v1/tracks/{id}")
+    suspend fun track(@Path("id") trackId: String): TrackDto
+
     /**
      * The three below exist for one field each: the picture at the top of a
      * page opened by name alone.
