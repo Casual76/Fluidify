@@ -88,8 +88,8 @@ internal fun Modifier.settingsColumn(): Modifier = fluidReadingWidth(FluidScreen
  * by his own choice too (23/12): do not «correct» it. As it is written: in capitals, the engine's way, it was the
  * only page of the app that did.
  *
- * Not the `SectionTitle` of the other pages, though it looks the same: that one brings its own 20 dp at the
- * sides and other distances above and below (22 and 6, against 6 and 8 here).
+ * The `SectionTitle` of the other pages without its margins: 20 at the sides and 20 above, which here are the page's
+ * and the groups' ([SettingsGroupGap]). The air is the same, 20 above and 8 below.
  */
 @Composable
 internal fun SettingsTitle(text: String, modifier: Modifier = Modifier) {
@@ -97,7 +97,7 @@ internal fun SettingsTitle(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).semantics { heading() },
+        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp).semantics { heading() },
     )
 }
 

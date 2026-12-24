@@ -29,6 +29,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -127,6 +129,8 @@ class Lettore2112PlayerTest {
         liked: Boolean = false,
         onLike: (() -> Unit)? = null,
         onAdd: () -> Unit = {},
+        onCreate: (() -> Unit)? = null,
+        onLeave: () -> Unit = {},
         onCollapse: () -> Unit = {},
     ) {
         PlayerScreen(
@@ -142,7 +146,8 @@ class Lettore2112PlayerTest {
             ground = requireNotNull(LocalGlassBackdrop.current),
             artist = null, artistLoading = false, onRefreshDevices = {}, onSelectDevice = {},
             onSetDeviceVolume = { _, _ -> }, onAddToPlaylist = onAdd, onLike = onLike, inLikedSongs = liked,
-            addToPlaylist = MainViewModel.AddToPlaylistState(), onPickPlaylist = {},
+            addToPlaylist = MainViewModel.AddToPlaylistState(trackUri = "spotify:track:one", trackTitle = "Notturno sul lago"), onPickPlaylist = {},
+            onCreatePlaylist = onCreate, onLeavePlaylists = onLeave,
             videoOn = videoPlayer != null, videoPlayer = videoPlayer, videoMode = videoPlayer != null,
             airPods = airPods,
         )
@@ -153,6 +158,20 @@ class Lettore2112PlayerTest {
 
     private fun named(id: Int) = compose.onNodeWithContentDescription(context.getString(id))
     private fun SemanticsNodeInteraction.box() = fetchSemanticsNode().boundsInRoot
+
+    /** The list of playlists in the player has «New playlist» over it, as the sheet has; and what is on its way when it goes is somebody else's to say (D5). */
+    @Test fun aPlaylistIsMadeFromThePlayerToo() {
+        var made = 0
+        var left = 0
+        compose.setContent { Host(360, 780) { Screen(onCreate = { made++ }, onLeave = { left++ }) } }
+        compose.waitForIdle()
+        named(R.string.add_to_playlist).performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("picker-new-playlist").performClick(); compose.waitForIdle()
+        assertEquals(1, made)
+        assertEquals(0, left)
+        compose.onAllNodesWithContentDescription(context.getString(R.string.add_to_playlist)).onFirst().performClick(); compose.waitForIdle()
+        assertEquals("closed", 1, left)
+    }
 
     // ------------------------------------------------------------------ G2-10
 
@@ -1107,13 +1126,6 @@ class Lettore2112PlayerTest {
 
     @Test fun theBeamsOfTheAuraComeBackToWhereTheyStarted() {
         for (beam in 0..1) assertEquals("beam $beam", beamOffset(beam, 0f), beamOffset(beam, (2 * Math.PI).toFloat()), 0.001f)
-    }
-
-    @Test fun followersAreCountedInTheReadersLanguage() {
-        assertEquals("1,2M", compactCount(1_234_000, java.util.Locale.ITALIAN))
-        assertEquals("1.2M", compactCount(1_234_000, java.util.Locale.ENGLISH))
-        assertEquals("48K", compactCount(48_020, java.util.Locale.ITALIAN))
-        assertEquals("912", compactCount(912, java.util.Locale.ITALIAN))
     }
 
     @Test fun aSongPlayingElsewhereNeverGoesPastItsEnd() {

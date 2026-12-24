@@ -37,7 +37,6 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import dev.antigravity.fluidengine.ui.fluid.glassBackdropSource
-import dev.antigravity.fluidengine.ui.fluid.glassSurface
 import dev.antigravity.fluidengine.ui.fluid.rememberCombinedGlassBackdrop
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,9 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -91,12 +87,10 @@ import dev.lelonio.square.data.sortedByRecentlyOpened
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.loadingSemantics
 import dev.lelonio.square.ui.components.AppIcon
-import dev.lelonio.square.ui.components.AppLockup
 import dev.lelonio.square.ui.components.Artwork
 import dev.lelonio.square.ui.components.PlaylistCover
 import dev.lelonio.square.ui.components.FluidifyWordmark
 import dev.lelonio.square.ui.components.accountButton
-import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.layout
 import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
 import dev.lelonio.square.ui.components.menuTile
@@ -137,6 +131,19 @@ import dev.lelonio.square.ui.components.ShelfTile
 import dev.lelonio.square.ui.components.TileGap
 import dev.lelonio.square.ui.components.TileShape
 import dev.lelonio.square.ui.components.TileSize
+import dev.antigravity.fluidengine.ui.fluid.FluidCollapsingTitle
+import dev.antigravity.fluidengine.ui.fluid.FluidCollapsingTopBar
+import dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
+import dev.antigravity.fluidengine.ui.fluid.FluidTitleCollapse
+import dev.antigravity.fluidengine.ui.fluid.fluidTitleCollapseOrigin
+import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleCollapse
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.wrapContentHeight
+import dev.lelonio.square.ui.components.AppPlate
+import dev.lelonio.square.ui.components.panelRoom
+import dev.lelonio.square.ui.components.rememberPanelRoom
+import androidx.compose.material3.Typography
 
 /**
  * What the feed is showing.
@@ -354,42 +361,19 @@ fun HomeScreen(
             val listState = rememberLazyListState()
             val chipsScroll = rememberScrollState()
 
-            // Where the mark rests, and how far it has to go.
-            //
-            // The header is a list item now, so its position is the scroll's to
-            // decide; the only thing measured here is where it starts, and it is
-            // only believed while the list is actually at its top. Everything
-            // else — the travel, the progress, the docked place — falls out of
-            // that one number and the bar's own height.
-            val density = LocalDensity.current
-            val statusBar = contentPadding.calculateTopPadding()
-            val barHeight = statusBar +
-                dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.ControlRowHeight
-            var restingTopPx by remember { mutableFloatStateOf(Float.NaN) }
-            var lockupHeightPx by remember { mutableFloatStateOf(0f) }
+            // The app's name is the title of this page, as «Library» is of that one: the engine's, large among the rows and
+            // small in the bar, and there in the ink that is read on whatever goes by under it (D1). Its disc is of the
+            // page, and goes with it.
+            val barHeight = contentPadding.calculateTopPadding() + FluidScreenDefaults.ControlRowHeight
+            val brand = rememberBrand()
+            val brandTop = barHeight + HeaderAir + brand.line + HeaderAir
+            val collapse = rememberFluidTitleCollapse(
+                title = brand.name,
+                listState = listState,
+                horizontalPadding = PageMargin + DiscSize + DiscGap,
+                topBarHeight = brandTop + brand.nameTop,
+            )
             var airPodsRightPx by remember { mutableFloatStateOf(0f) }
-            val dockedCentrePx = with(density) {
-                (statusBar + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults
-                    .ControlRowHeight / 2).toPx()
-            }
-            // The distance between the mark's two homes, measured centre to
-            // centre. NaN until the header has been laid out once at the top.
-            val travelPx = restingTopPx + lockupHeightPx / 2f - dockedCentrePx
-
-            // How far along that travel the scroll has taken it, 0 to 1.
-            //
-            // Read from the list rather than driven by a nested-scroll
-            // connection: the list keeps its own fling untouched. Past the first
-            // item the mark is simply docked — asking for the exact offset of
-            // something scrolled far off screen means measuring items that no
-            // longer exist.
-            val collapse by remember(travelPx) {
-                derivedStateOf {
-                    if (listState.firstVisibleItemIndex > 0) 1f
-                    else if (!travelPx.isFinite() || travelPx <= 1f) 0f
-                    else (listState.firstVisibleItemScrollOffset / travelPx).coerceIn(0f, 1f)
-                }
-            }
 
             // What this page's own body looks like, on its own. With the ground
             // under it that is an opaque image containing no chrome, which is
@@ -419,7 +403,7 @@ fun HomeScreen(
 
             val overscroll = rememberFluidEdgeOverscroll()
 
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().fluidTitleCollapseOrigin(collapse)) {
                 AnimatedContent(
                     targetState = filter,
                     transitionSpec = {
@@ -531,30 +515,8 @@ fun HomeScreen(
                             chipsScroll = chipsScroll,
                             onFilter = { filterName = it.name },
                             onAirPodsRight = { airPodsRightPx = it },
-                            onLockupPlaced = { top, height ->
-                                // Believed only at the top: everywhere else this
-                                // is the scroll's answer, not the layout's.
-                                // Al netto dell'elastico, sempre.
-                                //
-                                // The measurement arrives through the layer
-                                // `fluidOverscrollContent` translates, so it
-                                // carries the bounce inside it. During a pull
-                                // the list really is at offset zero, so the
-                                // guard below lets it through — and the resting
-                                // place was being rewritten with a position
-                                // that only existed while the page was stretched.
-                                // It stayed there, too: nothing re-positions the
-                                // header when the edge springs back, so the mark
-                                // sat among the chips until something else moved
-                                // it. The resting place is where the mark would
-                                // be with the page still.
-                                if (listState.firstVisibleItemIndex == 0 &&
-                                    listState.firstVisibleItemScrollOffset == 0
-                                ) {
-                                    restingTopPx = top - overscroll.offsetPx
-                                    lockupHeightPx = height
-                                }
-                            },
+                            brand = brand,
+                            collapse = collapse,
                         )
                     }
                     // Always there, and nothing tall while there is nothing to say: the rows keep their places.
@@ -786,18 +748,13 @@ fun HomeScreen(
                 }
                 }
 
-                // The bar the mark docks into: clear at the top of the page,
-                // glass once the page has moved under the status bar.
-                val stripGlass = dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop()
-                HomeTopBar(
-                    backdrop = barBackdrop,
-                    strip = stripGlass,
-                    height = barHeight,
-                    statusBar = statusBar,
-                    collapse = { collapse },
+                HomeAirPods(
                     airPods = airPods,
-                    airPodsRightPx = { airPodsRightPx },
-                    restingTopPx = { restingTopPx },
+                    backdrop = barBackdrop,
+                    top = brandTop,
+                    brandRight = PageMargin + brand.width,
+                    rowRightPx = { airPodsRightPx },
+                    collapse = { collapse.collapseProgress },
                     contentTranslation = { overscroll.offsetPx },
                 )
 
@@ -805,16 +762,17 @@ fun HomeScreen(
                 // the library, that page's own buttons come out of the picture, and coming back
                 // they are taken in again (docs/piano-4.0/MORPH-TASTI.md). They used to sit in
                 // the header and scroll away with it.
-                val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val settingsLabel = stringResource(R.string.settings)
                 val friendsLabel = stringResource(R.string.friends_listening)
-                dev.lelonio.square.ui.components.PageBarButtons(
-                    // The page as it looks under the bar, its band of glass included.
-                    backdrop = dev.antigravity.fluidengine.ui.fluid
-                        .rememberCombinedGlassBackdrop(barBackdrop, stripGlass),
-                    onTapTop = { scope.launch { listState.animateScrollToItem(0) } },
+                val panelRoom = rememberPanelRoom()
+                MaterialTheme(typography = brand.type) { FluidCollapsingTopBar(
+                    title = brand.name,
+                    collapse = collapse,
+                    backdrop = barBackdrop,
+                    barTint = dev.lelonio.square.ui.theme.pageBarTint(),
+                    contentTranslation = { overscroll.offsetPx },
                     modifier = Modifier.align(Alignment.TopCenter),
-                ) {
+                    toolbar = {
                     // Absent rather than empty when nobody is playing: a control that opens onto
                     // nothing is worse than no control. When somebody starts, it comes out of the
                     // picture beside it.
@@ -826,104 +784,83 @@ fun HomeScreen(
                         ) { FriendFaces(friends) }
                     }
                     accountButton(state.displayName, state.avatarUrl, settingsLabel, onOpenSettings)
-                }
+                    panelRoom(panelRoom)
+                    },
+                ) }
             }
         }
     }
 }
 
+/** The app's name and its disc at the top of Home: what they measure, which the title in the bar has to know beforehand. */
+private class Brand(
+    val name: String,
+    /**
+     * The theme's letters, with the largest at a size that does not follow the reader's: the engine writes its title in
+     * it, here and in the bar, and this one is a name beside its mark, as it always was.
+     */
+    val type: Typography,
+    /** From the disc to the end of the name. */
+    val width: Dp,
+    /** How far under the top of the disc the engine's title starts, for the name to stand in the middle of it. */
+    val nameTop: Dp,
+    /** How tall the line over it is: whose account this is. */
+    val line: Dp,
+)
+
+@Composable
+private fun rememberBrand(): Brand {
+    val density = LocalDensity.current
+    val type = MaterialTheme.typography
+    val measurer = rememberTextMeasurer(2)
+    return remember(density, type, measurer) {
+        with(density) {
+            val style = type.displayLarge.let { it.copy(fontSize = it.fontSize.value.dp.toSp(), lineHeight = it.lineHeight.value.dp.toSp()) }
+            val name = measurer.measure(BrandName, style, maxLines = 1).size
+            Brand(
+                BrandName, type.copy(displayLarge = style),
+                // A hair more than it measures, or a rounding would send its last letter to a second line.
+                width = DiscSize + DiscGap + name.width.toDp() + 2.dp,
+                nameTop = (DiscSize - name.height.toDp()) / 2 - FluidScreenDefaults.TitleTopSpacing,
+                line = maxOf(measurer.measure(BrandName, type.labelLarge, maxLines = 1).size.height.toDp(), ServiceMark),
+            )
+        }
+    }
+}
+
+/** Not a word to translate. */
+private const val BrandName = "Fluidify"
+
 /**
- * The mark, drawn once, on its way between its two homes.
- *
- * The copy in the header only reserves the room; this is the one that is seen,
- * transformed onto the resting place while the page is at its top and onto the
- * middle of the bar once it has scrolled away. One piece travelling, never two
- * taking turns — the same handover the engine gives a title, for a mark that is
- * drawn rather than typed and therefore has no baseline to hang it on.
+ * The capsule of the AirPods, in the middle of what is left between the name and the end of the header's row, while the
+ * page is at its top. Over the page and not in it, because it refracts it.
  */
 @Composable
-private fun HomeTopBar(
+private fun HomeAirPods(
+    airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding?,
     backdrop: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
-    /** Where the band is recorded, for the buttons that stand on it. */
-    strip: dev.antigravity.fluidengine.ui.fluid.GlassBackdropState,
-    height: Dp,
-    statusBar: Dp,
+    top: Dp,
+    brandRight: Dp,
+    /** The end of the header's row, page inset included, in the window's pixels. */
+    rowRightPx: () -> Float,
     collapse: () -> Float,
-    restingTopPx: () -> Float,
     contentTranslation: () -> Float,
-    airPods: dev.lelonio.square.ui.airpods.AirPodsUiBinding? = null,
-    airPodsRightPx: () -> Float = { 0f },
 ) {
+    if (airPods?.homeVisible != true) return
     val density = LocalDensity.current
-    var barLeftPx by remember { mutableFloatStateOf(0f) }
-    val restingLeftPx = with(density) { HeaderSidePadding.toPx() }
-    val dockedTopPx = with(density) {
-        (statusBar + (dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.ControlRowHeight -
-            LockupHeight * DockedLockupScale) / 2).toPx()
-    }
-
-    // A dead zone first: a bar that frosts on the first pixel of a scroll frosts on a touch that was going nowhere.
-    val strength: () -> Float = {
-        val p = ((collapse() - 0.16f) / 0.84f).coerceIn(0f, 1f)
-        p * p * (3f - 2f * p)
-    }
-    Box(Modifier.fillMaxWidth().onGloballyPositioned { barLeftPx = it.positionInWindow().x }) {
-        // What goes by under the bar: out of focus, and into the page's ground towards the top. The engine's own, with
-        // the engine's own measures, so that it is the one of the library, of the history and of the settings (the
-        // reviewer's «Barra in alto»). It was a band of glass with a solid one over it, black by night: the only page
-        // of the app with a lid. The engine's bar cannot draw it here, since it would draw it over the mark.
-        if (dev.antigravity.fluidengine.ui.fluid.fluidScrollEdgeAvailable()) {
-            dev.antigravity.fluidengine.ui.fluid.FluidScrollEdge(
-                backdrop = backdrop,
-                edge = dev.antigravity.fluidengine.ui.fluid.FluidScrollEdgeSide.Top,
-                height = height,
-                exports = strip,
-                intensity = strength,
-                modifier = Modifier.clockGround(statusBar, strength),
-            )
-        } else Box(
-            // Below Android 13, and with the glass as it was before, the band every other bar has there.
-            Modifier
-                .fillMaxWidth()
-                .height(height + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.GlassFadeTail)
-                .glassBackdropSource(strip)
-                .glassSurface(
-                    state = backdrop,
-                    tint = dev.lelonio.square.ui.theme.pageBarTint(),
-                    edge = dev.antigravity.fluidengine.ui.fluid.GlassEdge.None,
-                    falloff = dev.antigravity.fluidengine.ui.fluid.GlassFalloff.FadeDown,
-                    intensity = strength,
-                ),
-        )
-        // Measured so the docked pose can be centred on the page rather than on
-        // a guess at how wide the mark is.
-        var lockupWidthPx by remember { mutableFloatStateOf(0f) }
-        // The page's width and not the window's: the mark docks in the middle
-        // of what it is the heading of, and on a window carrying the now-playing
-        // panel those are two different middles. Centred on the window it sat
-        // visibly to the left of the page it belongs to.
-        val fullWidthPx = with(density) {
-            (
-                LocalConfiguration.current.screenWidthDp.dp -
-                    dev.lelonio.square.ui.theme.LocalPageEndInset.current
-                ).toPx()
-        }
-        // The trailing measurement is the end of the header's row, including page inset.
-        // Centre in the remaining interval rather than attaching to the brand.
-        val preferredGapPx = with(density) { 8.dp.toPx() }
-        val markRightPx = restingLeftPx + lockupWidthPx
+    var leftPx by remember { mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { leftPx = it.positionInWindow().x }) {
+        val markRightPx = with(density) { brandRight.toPx() }
         // A tab transition moves both window coordinates together. Only the
         // gap matters here, and Home itself need not observe either coordinate.
-        val trailingLeftPx by remember(airPodsRightPx) {
-            derivedStateOf { airPodsRightPx() - barLeftPx }
+        val trailingLeftPx by remember(rowRightPx) {
+            derivedStateOf { rowRightPx() - leftPx }
         }
         val rawRoomPx = trailingLeftPx - markRightPx
-        val gapPx = ((rawRoomPx - with(density) { 96.dp.toPx() }) / 2f).coerceIn(0f, preferredGapPx)
-        val roomPx = rawRoomPx - 2 * gapPx
-        val capsuleWidthPx = minOf(with(density) { 120.dp.toPx() }, roomPx)
+        val gapPx = ((rawRoomPx - with(density) { 96.dp.toPx() }) / 2f).coerceIn(0f, with(density) { 8.dp.toPx() })
+        val capsuleWidthPx = minOf(with(density) { 120.dp.toPx() }, rawRoomPx - 2 * gapPx)
         val capsuleStartPx = (markRightPx + trailingLeftPx - capsuleWidthPx) / 2f
-        if (lockupWidthPx > 0f && airPods?.homeVisible == true &&
-            capsuleWidthPx >= with(density) { 96.dp.toPx() } &&
+        if (capsuleWidthPx >= with(density) { 96.dp.toPx() } &&
             remember(trailingLeftPx, markRightPx, capsuleWidthPx, collapse, gapPx) {
                 derivedStateOf {
                     dev.lelonio.square.ui.airpods.airPodsHeaderFits(
@@ -933,70 +870,21 @@ private fun HomeTopBar(
             dev.lelonio.square.ui.airpods.AirPodsCapsule(airPods,
                 Modifier.width(with(density) { capsuleWidthPx.toDp() })
                     .then(Modifier.offset {
-                        androidx.compose.ui.unit.IntOffset(capsuleStartPx.toInt(),
-                            ((restingTopPx().takeIf { it.isFinite() } ?: dockedTopPx) + contentTranslation()).toInt())
+                        androidx.compose.ui.unit.IntOffset(capsuleStartPx.toInt(), (top.toPx() + contentTranslation()).toInt())
                     }), backdrop = backdrop)
         }
-        AppLockup(
-            iconSize = 44.dp,
-            nameHeight = 22.dp,
-            onPlate = true,
-            modifier = Modifier
-                .onSizeChanged { lockupWidthPx = it.width.toFloat() }
-                .graphicsLayer {
-                    val p = collapse().coerceIn(0f, 1f)
-                    val eased = p * p * (3f - 2f * p)
-                    val scale = 1f - (1f - DockedLockupScale) * eased
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = scale
-                    scaleY = scale
-                    val centred = (fullWidthPx - lockupWidthPx * scale) / 2f
-                    translationX = restingLeftPx + (centred - restingLeftPx) * eased
-                    val resting = restingTopPx()
-                    val from = if (resting.isFinite()) resting else dockedTopPx
-                    // Never above the docked place: the mark is content while it
-                    // is in the page, and content may ride the elastic edge, but
-                    // nothing rides it into the status bar.
-                    translationY = (
-                        dockedTopPx + (from - dockedTopPx) * (1f - p) +
-                            contentTranslation() * (1f - eased)
-                        ).coerceAtLeast(dockedTopPx)
-                }.testTag("home-brand"),
-        )
     }
 }
 
-/**
- * The page's ground under the clock, gone by the middle of the bar's buttons: what the engine's bars add to that edge,
- * and keep to themselves (`fluidStatusBarFade`).
- */
-@Composable
-private fun Modifier.clockGround(statusBar: Dp, strength: () -> Float): Modifier {
-    if (statusBar <= 0.dp) return this
-    val ground = dev.lelonio.square.ui.theme.pageFloor
-    return drawWithCache {
-        val end = (statusBar + dev.antigravity.fluidengine.ui.fluid.FluidScreenDefaults.ControlRowHeight / 2).toPx()
-        val fade = Brush.verticalGradient(
-            0f to ground, 0.25f to ground.copy(alpha = 0.844f), 0.5f to ground.copy(alpha = 0.5f),
-            0.75f to ground.copy(alpha = 0.156f), 1f to ground.copy(alpha = 0f),
-            startY = statusBar.toPx(), endY = end,
-        )
-        onDrawWithContent {
-            drawContent()
-            val alpha = strength()
-            if (alpha > 0f) drawRect(fade, size = androidx.compose.ui.geometry.Size(size.width, end), alpha = alpha)
-        }
-    }
-}
+/** The disc beside the name, and what is between them. */
+private val DiscSize = 44.dp
+private val DiscGap = 14.dp
 
-/** How much smaller the mark is once it has docked in the bar. */
-private const val DockedLockupScale = 0.62f
+/** Over the line of the account, because the bar's own row is right above, and between that and the name. */
+private val HeaderAir = 4.dp
 
-/** The mark's own height in the header, icon included. */
-private val LockupHeight = 44.dp
-
-/** Where the header's row starts, which is where the mark rests: at the margin of the tiles under it. */
-private val HeaderSidePadding = PageMargin
+/** The mark of the service, before the name of the account. */
+private val ServiceMark = 15.dp
 
 /**
  * Name, picture and filters, at the top of the page.
@@ -1008,9 +896,8 @@ private val HeaderSidePadding = PageMargin
  * way back is a flick — the bar below unfolds on the first upward scroll rather
  * than only at the top, so the chips are one gesture from anywhere.
  *
- * What it keeps is the mark's resting place, reported through [onLockupPlaced]:
- * the copy here only holds the room, and the one that is seen is drawn by the
- * bar. See [HomeTopBar].
+ * What the bar takes up is the name, as on every other page. The disc beside it
+ * is of the page, and leaves with it.
  */
 @Composable
 private fun Header(
@@ -1020,14 +907,9 @@ private fun Header(
     @StringRes service: Int,
     /** Its mark, so the source is recognisable before the line is read. */
     serviceIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    /**
-     * Where the mark ended up, in the window's own pixels, and how tall it is.
-     *
-     * Reported rather than computed: the row above it is a line of type whose
-     * height is the font's business, not this file's, and a resting place
-     * guessed from paddings is a resting place that drifts with the text size.
-     */
-    onLockupPlaced: (top: Float, height: Float) -> Unit,
+    brand: Brand,
+    /** The name's way into the bar. */
+    collapse: FluidTitleCollapse,
     /** The chip drawn as active: the one that was tapped. */
     highlighted: Feed,
     /** The chips there are today: the Wrapped's only in its season. */
@@ -1057,11 +939,10 @@ private fun Header(
                 // The panel's room: without it the end of this row sat underneath
                 // the now-playing panel on every tablet where something was playing.
                 .padding(
-                    start = HeaderSidePadding,
-                    end = HeaderSidePadding + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
+                    start = PageMargin,
+                    end = PageMargin + dev.lelonio.square.ui.theme.LocalPageEndInset.current,
                 )
-                // Little, because the bar's own row is right above, with the account's picture in it.
-                .padding(top = 4.dp),
+                .padding(top = HeaderAir),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -1073,17 +954,14 @@ private fun Header(
                 // catalogue, the playlists, what the player can do — and that
                 // was nowhere on screen. Together they read as one line of
                 // provenance over the app's own name.
-                //
-                // Height goes with the alpha, so the collapsed header is a bar
-                // rather than a bar with a blank line in it.
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.height(brand.line), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         serviceIcon,
                         contentDescription = stringResource(service),
                         tint = InkDim,
                         modifier = Modifier
                             .padding(end = 6.dp)
-                            .size(15.dp),
+                            .size(ServiceMark),
                     )
                     Text(
                         listOfNotNull(
@@ -1096,37 +974,19 @@ private fun Header(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // The app's own name, at the size the account name used to be.
-                // It is what the page is, and unlike the account it is worth
-                // reading at a glance; it shrinks a little as the header
-                // collapses rather than leaving, because a bar with nothing in
-                // it says nothing about where you are.
-                // The room the mark needs, and nothing else: the visible copy
-                // is the bar's, transformed onto exactly this place while the
-                // page is at its top. Two copies drawn at once is the flicker
-                // this arrangement exists to avoid.
-                AppLockup(
-                    // Larger than the bare mark was: the glass around it is
-                    // part of the shape now, and the drawing inside has to stay
-                    // the size it was to read at a glance.
-                    iconSize = 44.dp,
-                    nameHeight = 22.dp,
-                    onPlate = true,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .onGloballyPositioned {
-                            onLockupPlaced(
-                                it.positionInWindow().y,
-                                it.size.height.toFloat(),
-                            )
-                        }
-                        .graphicsLayer { alpha = 0f },
-                )
+                // The app's own name, which is what the page is. The engine's title has its own air over it and under it:
+                // here the disc decides how much of it there is.
+                Box(Modifier.padding(top = HeaderAir).size(brand.width, DiscSize).testTag("home-brand")) {
+                    AppPlate(DiscSize)
+                    Box(Modifier.padding(start = DiscSize + DiscGap).offset(y = brand.nameTop).wrapContentHeight(Alignment.Top, unbounded = true)) {
+                        MaterialTheme(typography = brand.type) { FluidCollapsingTitle(brand.name, collapse) }
+                    }
+                }
             }
 
             // Where this row ends, for the AirPods' capsule that centres itself between here and the
             // mark. The account's picture and the friends used to close the row; they stand in the
-            // bar above it now (see PageBarButtons in the page).
+            // bar above it now (see the page).
             Spacer(
                 Modifier
                     .size(1.dp)

@@ -129,6 +129,15 @@ class PagineMisureTest {
         assertEquals("nothing where the ink is read as it is", CoverWords(DarkInk, Color.Black.copy(alpha = 0f)), plain)
     }
 
+    /** D2: the words of a card start 20 dp in, which is less than a tenth of it: that much of the cover was not looked at. */
+    @Test fun aCoverIsMeasuredAsFarAsItsWordsGo() {
+        val side = 128
+        val cover = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until side) for (x in 0 until side) cover.setPixel(x, y, if (x < side / 11) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
+        val words = dev.lelonio.square.ui.components.softCoverOf(cover).wordsAt(androidx.compose.ui.unit.IntSize(372, 372), 250f, 340f)
+        for (patch in listOf(Color.White, Color.Black)) assertTrue("${words.ink} on $patch", Oklch.contrast(words.ink, words.ground(patch)) >= 4.5f)
+    }
+
     /** G1-40; and on Android 8 as on the others, where every number had two figures and then noughts (A11). */
     @Config(sdk = [26, 27, 36])
     @Test fun aLongNumberIsWrittenAsTheLanguageWritesIt() {

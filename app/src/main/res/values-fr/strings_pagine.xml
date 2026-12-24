@@ -17,4 +17,6 @@
     <string name="pagine_more_for">Plus d’options pour %1$s</string>
     <!-- Sopra il titolo di un brano arrivato con un link. -->
     <string name="pagine_shared_song">Titre partagé</string>
+    <!-- Un avviso, quando il foglio «Aggiungi» non c'è più. Il brano, poi la playlist. -->
+    <string name="pagine_not_added">%1$s : non ajouté à %2$s.</string>
 </resources>
