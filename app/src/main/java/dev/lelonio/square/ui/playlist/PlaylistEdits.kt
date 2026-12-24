@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
@@ -49,6 +50,8 @@ internal class PlaylistEdits(
     private val stopDetailRead: (String) -> Unit,
     private val reloadDetail: (String) -> Unit,
     private val onlineAllowed: () -> Boolean = { true },
+    /** A change was sent and its answer did not come; true when nobody knows how it went, and that has been said. */
+    private val inDoubt: (AccountLocalDataCoordinator.Access, uri: String?) -> Boolean = { _, _ -> false },
     private val logFailure: (Exception) -> Unit = {},
     private val networkService: ((AccountLocalDataCoordinator.Access, SpotifyNetworkPolicy.Permit) -> PlaylistEditService)? = null,
     private val currentDetail: () -> MutableStateFlow<MainViewModel.PlaylistState> = { detail },
@@ -321,15 +324,17 @@ internal class PlaylistEdits(
                 } catch (_: SpotifyNetworkPolicy.Offline) {
                     // Revocation cannot confirm a dispatched write. Keep its uncertain outcome
                     // visible to the same account/destination, without replaying or committing it.
-                    if (accounts.isOnlineCurrent(access)) {
+                    if (!(dispatched && inDoubt(access, uri)) && accounts.isOnlineCurrent(access)) {
                         report(if (dispatched) PlaylistEditFeedback.Reason.UNCONFIRMED
                             else PlaylistEditFeedback.Reason.UNAVAILABLE)
                     }
                 } catch (cancelled: CancellationException) {
+                    // The access went away under the question, and not whoever was asking.
+                    if (dispatched && currentCoroutineContext().isActive) inDoubt(access, uri)
                     throw cancelled
                 } catch (failure: Exception) {
                     currentCoroutineContext().ensureActive()
-                    if (accounts.isOnlineCurrent(access) && (dispatched || onlineAllowed())) {
+                    if (!(dispatched && inDoubt(access, uri)) && accounts.isOnlineCurrent(access) && (dispatched || onlineAllowed())) {
                         if (failure !is SelectionChanged) logFailure(failure)
                         report(if (failure is SelectionChanged) PlaylistEditFeedback.Reason.SELECTION_CHANGED
                             else PlaylistEditFeedback.Reason.UNCONFIRMED)

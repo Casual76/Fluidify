@@ -36,6 +36,9 @@ class PlaylistRevocationFeedbackTest {
     private class Fixture(val account: AccountLocalDataFixture, val service: Service,
         val edits: PlaylistEdits, val detail: MutableStateFlow<MainViewModel.PlaylistState>)
 
+    private val doubts = mutableListOf<String?>()
+    private var said = false
+
     private suspend fun TestScope.fixture(): Fixture {
         val account = AccountLocalDataFixture().also { it.connect() }
         val row = CatalogPlaylist("spotify:playlist:synthetic", "Before")
@@ -44,7 +47,8 @@ class PlaylistRevocationFeedbackTest {
         val service = Service()
         val edits = PlaylistEdits(backgroundScope, account.accounts, library, detail, { service },
             invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {},
-            onlineAllowed = { !SpotifyNetworkPolicy.manual.value })
+            onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
+            inDoubt = { _, uri -> doubts += uri; said })
         return Fixture(account, service, edits, detail)
     }
     private fun TestScope.dispatch(f: Fixture) {
@@ -84,6 +88,20 @@ class PlaylistRevocationFeedbackTest {
         assertEquals("Before", f.detail.value.name)
         assertTrue(f.edits.feedback.value.isEmpty())
         assertEquals(1, f.service.calls)
+    }
+    /** The session itself went: nothing was said at all, and nobody read again (S2-1). */
+    @Test fun aReplyLostWithTheSessionIsInDoubtOnce() = runTest {
+        for (answer in listOf<Throwable?>(null, IOException("gone"))) {
+            doubts.clear(); said = true
+            val f = fixture(); dispatch(f)
+            f.account.nativeReady = false
+            f.account.accounts.capture()
+            if (answer == null) f.service.reply.complete(Unit) else f.service.reply.completeExceptionally(answer)
+            runCurrent()
+            assertEquals(listOf<String?>("spotify:playlist:synthetic"), doubts)
+            assertTrue("and it is said in one place only", f.edits.feedback.value.isEmpty())
+            assertEquals(1, f.service.calls)
+        }
     }
     @Test fun changedDestinationDoesNotReceiveTheOldUncertainOutcome() = runTest {
         val f = fixture(); dispatch(f)

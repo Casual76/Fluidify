@@ -49,7 +49,11 @@ class LibraryKeepingTest {
             invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
         val keeping = LibraryKeeping(scope, account.accounts, edits, albums, artists, { listOf(page) + entries.showing(it) },
             write = { _, uri, keep -> Write(uri, keep).also { writes += it }.answer.await() },
-            rowOf = { uri -> rootlist.firstOrNull { it.uri == uri } })
+            rowOf = { uri -> rootlist.firstOrNull { it.uri == uri } },
+            inDoubt = { _, uri -> doubts += uri; said })
+        /** Whose answer did not come, and whether that has been said. */
+        val doubts = mutableListOf<String>()
+        var said = true
         val states = mutableListOf<MainViewModel.UiState>()
 
         fun rows() = (library.value as MainViewModel.UiState.Ready).playlists.map { it.uri }
@@ -161,6 +165,7 @@ class LibraryKeepingTest {
     @Test fun aRefusalMovesNothingAndIsSaid() = runTest {
         val h = harness()
         h.albums.publish(listOf(album), h.albums.readVersion())
+        h.said = false
         for (item in listOf(b, album)) {
             val asked = async { h.keeping.changeOf(item)(false) }
             runCurrent()
@@ -170,6 +175,24 @@ class LibraryKeepingTest {
         assertEquals(listOf(a.uri, b.uri, c.uri), h.rows())
         assertEquals(listOf(album), h.albums.items.value)
         h.neverEmptied()
+    }
+
+    /** Sent, and the network gone before the answer: neither yes nor no, asked once, and nothing moves on a guess. */
+    @Test fun anAnswerThatNeverCameIsNotARefusal() = runTest {
+        for (arrived in listOf(true, false)) for (item in listOf(b, album)) {
+            val h = harness()
+            h.albums.publish(listOf(album), h.albums.readVersion())
+            val asked = async { h.keeping.outcomeOf(item)(false) }
+            runCurrent()
+            h.account.nativeReady = false
+            h.account.accounts.capture()
+            if (arrived) h.writes.single().taken() else h.writes.single().refused()
+            assertNull("$item", asked.await())
+            assertEquals(listOf(item.uri), h.doubts)
+            assertEquals(1, h.writes.size)
+            assertEquals(listOf(a.uri, b.uri, c.uri), h.rows())
+            assertEquals(listOf(album), h.albums.items.value)
+        }
     }
 
     /** A tile says neither whose a playlist is nor whether it can be edited: the menu goes by that. */

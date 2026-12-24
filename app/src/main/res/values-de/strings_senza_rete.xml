@@ -8,4 +8,6 @@
     <string name="senza_rete_azione">Dafür brauchst du ein Netz.</string>
     <string name="senza_rete_torna_online">Online gehen</string>
     <string name="senza_rete_incompleto">Unvollständige Liste</string>
+    <string name="senza_rete_modifica">Änderung nicht bestätigt. Wird geprüft, sobald du wieder online bist.</string>
+    <string name="senza_rete_download_illeggibili">Deine Downloads lassen sich nicht lesen. Die Dateien bleiben auf dem Handy.</string>
 </resources>

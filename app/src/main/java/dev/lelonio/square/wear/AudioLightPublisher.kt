@@ -32,7 +32,7 @@ class AudioLightPublisher(private val app: SquareApplication) {
     /** Not thread-safe, and touched from the listener's threads and the loop: always under [leaseLock]. */
     private val leases = AudioLightLeases()
     private val leaseLock = Any()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + dev.lelonio.square.loggedFailures("AudioLight"))
 
     /** The loop, while there is one; read and set under [leaseLock]. */
     private var sending: Job? = null

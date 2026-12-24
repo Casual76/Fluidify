@@ -39,7 +39,7 @@ import java.io.ByteArrayOutputStream
  */
 class WatchThumbServer(private val app: SquareApplication) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.lelonio.square.loggedFailures("WatchThumbServer"))
     private val channels by lazy { Wearable.getChannelClient(app) }
 
     fun serve(channel: ChannelClient.Channel) {

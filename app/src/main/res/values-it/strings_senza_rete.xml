@@ -15,4 +15,8 @@
     <string name="senza_rete_torna_online">Torna online</string>
     <!-- playlist interrotta a metà: si completa da sola quando si può -->
     <string name="senza_rete_incompleto">Elenco incompleto</string>
+    <!-- una modifica partita, e la rete caduta prima della risposta -->
+    <string name="senza_rete_modifica">Modifica non confermata. Si ricontrolla quando torna la rete.</string>
+    <!-- indice dei download rovinato o di una versione futura: niente si cancella -->
+    <string name="senza_rete_download_illeggibili">Non riesco a leggere i download. I file restano sul telefono.</string>
 </resources>

@@ -70,7 +70,7 @@ class DownloadQueue internal constructor(
     private val restart: () -> Boolean = { DownloadService.start(context) },
 ) {
     constructor(context: Context, store: DownloadStore, settings: DownloadSettingsStore) : this(
-        context, store, settings, CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        context, store, settings, CoroutineScope(SupervisorJob() + Dispatchers.IO + dev.lelonio.square.loggedFailures("DownloadQueue")),
         NativeBridge::downloadTrack, NativeBridge::cancelDownload,
         { dev.lelonio.square.playback.PlaybackService.accountAllowsDownloads },
     )
@@ -224,7 +224,7 @@ class DownloadQueue internal constructor(
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return@coroutineScope
         val access = store.captureOnlineAccess() ?: return@coroutineScope
         runningPermit = permit
-        store.load()
+        if (!store.ready()) return@coroutineScope
         ensureCurrent(access)
         extrasTried.clear()
         coversTried.clear()

@@ -8,4 +8,6 @@
     <string name="senza_rete_azione">Para isso é preciso ter rede.</string>
     <string name="senza_rete_torna_online">Voltar a ficar online</string>
     <string name="senza_rete_incompleto">Lista incompleta</string>
+    <string name="senza_rete_modifica">Alteração não confirmada. Vamos conferir quando a conexão voltar.</string>
+    <string name="senza_rete_download_illeggibili">Não foi possível ler os downloads. Os arquivos continuam no celular.</string>
 </resources>

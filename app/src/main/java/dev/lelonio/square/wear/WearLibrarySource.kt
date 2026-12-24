@@ -285,7 +285,7 @@ class WearLibrarySource internal constructor(
     }
 
     suspend fun context(access: Access, uri: String, offset: Int, limit: Int): ContextPage = withContext(Dispatchers.IO) {
-        downloads.load()
+        downloads.ready()
         val offline = downloads.read(access) {
             if (owners.value.containsKey(uri)) tracksForOwner(uri) else null
         }

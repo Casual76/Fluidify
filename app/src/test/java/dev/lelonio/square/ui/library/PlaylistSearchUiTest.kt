@@ -18,6 +18,7 @@ import dev.antigravity.fluidengine.ui.fluid.*
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.collectionQueueTracks
 import dev.lelonio.square.ui.theme.SquareTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -41,6 +42,7 @@ class PlaylistSearchUiTest {
         artworkUrl = "android.resource://android/${android.R.drawable.ic_media_play}",
     ))
     private val direction = mutableStateOf(false)
+    private var shuffled = false
     private var played: List<CatalogTrack> = emptyList()
 
     private fun mount(fontScale: Float = 1f, sort: TrackSort = TrackSort.ORIGINAL) {
@@ -59,7 +61,7 @@ class PlaylistSearchUiTest {
                     PlaylistScreen(
                         state = detail.value, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                         onBack = {}, onPlay = { list, _, _ -> played = list }, onEnqueue = {},
-                        shuffleOn = false, onToggleShuffle = {}, onAddToPlaylist = {},
+                        shuffleOn = shuffled, onPlayPrimary = { list, _ -> played = list }, onToggleShuffle = {}, onAddToPlaylist = {},
                         storedSort = sort.name, storedSortDescending = direction.value,
                         onSortDescendingChange = { direction.value = it },
                     )
@@ -171,6 +173,54 @@ class PlaylistSearchUiTest {
         compose.runOnIdle {
             assertEquals(tracks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }), played)
         }
+    }
+
+    /** Half a playlist, searched and sorted, and then the rest of it: what was typed and chosen stays, and is true of all. */
+    @Test fun halfAPlaylistIsSearchedSortedAndPlayedForWhatIsThereAndThenForAll() {
+        val songs = (listOf("Mare blu", "Zattera") + (1..38).map { "Onda $it" } + listOf("Mare mosso", "Costa"))
+            .mapIndexed { n, name -> CatalogTrack("synthetic:$n", name, "Artist") }
+        fun sorted(some: List<CatalogTrack>) = some.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        detail.value = detail.value.copy(tracks = songs.take(40), incomplete = true)
+        mount(sort = TrackSort.TITLE)
+        val half = context.getString(R.string.senza_rete_incompleto)
+        fun saysHalf(yes: Boolean) = compose.onAllNodesWithText(half).fetchSemanticsNodes().let { assertEquals("$half: ${it.size}", yes, it.isNotEmpty()) }
+        fun plays(tap: String, names: List<String>) {
+            compose.onNodeWithText(tap).performClick()
+            compose.runOnIdle { assertEquals(names, played.map { it.name }) }
+        }
+        compose.waitForIdle()
+        saysHalf(true)
+        compose.onNodeWithTag("playlist-track-list").performScrollToNode(hasText("Mare blu"))
+        plays("Mare blu", sorted(songs.take(40)))
+        compose.onNodeWithTag("playlist-track-list").performTouchInput { swipeUp() }
+        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.waitForIdle()
+        input().performTextInput("mosso")
+        compose.waitForIdle()
+        saysHalf(true) // under «no results» too: it may well be in the rest
+        compose.onNodeWithText(context.getString(R.string.no_results_for, "mosso")).assertExists()
+        // The rest comes, under the search.
+        compose.runOnIdle { detail.value = detail.value.copy(tracks = songs, incomplete = false) }
+        compose.waitForIdle()
+        saysHalf(false)
+        plays("Mare mosso", listOf("Mare mosso"))
+        input().performTextClearance()
+        input().performTextInput("mare")
+        compose.waitForIdle()
+        plays("Mare blu", listOf("Mare blu", "Mare mosso"))
+        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.onNodeWithTag("playlist-track-list").performScrollToNode(hasText("Costa"))
+        plays("Costa", sorted(songs))
+    }
+
+    /** In disorder it is the songs that are there: one that has not come is never promised to the player. */
+    @Test fun shuffledHalfAPlaylistPlaysOnlyWhatHasCome() {
+        detail.value = detail.value.copy(tracks = tracks.take(3), incomplete = true)
+        shuffled = true
+        mount()
+        compose.onAllNodes(hasText(context.getString(R.string.play)) and hasClickAction()).onFirst().performClick()
+        compose.runOnIdle { assertEquals(tracks.take(3), played) }
+        assertNull("nor queued as if it were all", detail.value.copy(kind = MainViewModel.DetailKind.PLAYLIST, uri = "spotify:playlist:a").collectionQueueTracks())
     }
 
     @Test fun artistAboutItemDoesNotOffsetTheSearchTarget() {

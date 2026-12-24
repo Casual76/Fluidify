@@ -665,7 +665,7 @@ class MediaBrowseTree private constructor(
         // Answered entirely from the download index: no engine, no network, no
         // waiting. Everything under here plays from the phone.
         parentId == ID_DOWNLOADS -> {
-            app.downloads.load()
+            app.downloads.ready()
             app.downloads.owners.value.keys.mapNotNull { uri ->
                 val label = app.downloads.labelOf(uri) ?: return@mapNotNull null
                 nodeLabels.put(access, uri, label.name)

@@ -129,7 +129,7 @@ class PhoneWearListenerService : WearableListenerService() {
         private const val TAG = "PhoneWearListener"
 
         /** Where questions run, outliving any one callback. */
-        private val questions = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        private val questions = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + dev.lelonio.square.loggedFailures("PhoneWearListener"))
 
         /** Most questions are answered in this long, inside the callback as before. */
         private const val INLINE_MS = 1_500L

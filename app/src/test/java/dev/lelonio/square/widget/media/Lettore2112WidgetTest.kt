@@ -213,6 +213,67 @@ class Lettore2112WidgetTest {
         }
     }
 
+    /**
+     * A launcher that refuses a card closed the whole app, music and all. Too big, it is drawn again without the cover;
+     * refused all the same, that turn is skipped, and the next is drawn (S2-3).
+     */
+    @Config(shadows = [HardLauncher::class])
+    @Test fun aCardThatIsRefusedTakesNobodyWithIt() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(android.appwidget.AppWidgetManager.getInstance(app))
+            .createWidget(NowPlayingWidget::class.java, R.layout.widget_media_controls)
+        val uncaught = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, failure -> uncaught += failure }
+        val ids = intArrayOf(android.appwidget.AppWidgetManager.getInstance(app)
+            .getAppWidgetIds(android.content.ComponentName(app, NowPlayingWidget::class.java)).single())
+        // The new widget has been told of once, on its own thread.
+        val told = System.nanoTime() + 10_000_000_000
+        while (HardLauncher.tries.get() == 0 && System.nanoTime() < told) Thread.sleep(20)
+        Thread.sleep(300)
+        fun tries(refuse: Int, failure: Throwable, act: () -> Unit): Int {
+            HardLauncher.tries.set(0); HardLauncher.refuse = refuse; HardLauncher.failure = failure
+            act()
+            return HardLauncher.tries.get()
+        }
+        try {
+            val tooBig = IllegalArgumentException("RemoteViews for widget update exceeds maximum bitmap memory usage")
+            fun draw(cover: Bitmap?) = { NowPlayingWidgetBridge.draw(app, ids, song(cover), AppSettings()) }
+            assertEquals("again, without the cover", 2, tries(1, tooBig, draw(cover(Color.RED))))
+            assertEquals("and no more than that", 2, tries(9, tooBig, draw(cover(Color.RED))))
+            assertEquals("there is no cover to take off", 1, tries(9, RuntimeException("dead"), draw(null)))
+            assertEquals(2, tries(9, OutOfMemoryError("synthetic"), draw(cover(Color.RED))))
+            // And by its own road: told of a song, with a launcher that refuses it, and then of another.
+            HardLauncher.tries.set(0); HardLauncher.refuse = 1; HardLauncher.failure = RuntimeException("dead")
+            repeat(2) { NowPlayingWidgetBridge.push(app, player(1_000L + it, 60_000)); Thread.sleep(300) }
+            val end = System.nanoTime() + 10_000_000_000
+            while (HardLauncher.tries.get() < 2 && System.nanoTime() < end) Thread.sleep(20)
+            assertTrue("drawn after a refusal", HardLauncher.tries.get() >= 2)
+            assertEquals(emptyList<Throwable>(), uncaught.toList())
+            // Cancelled is not refused.
+            try { tries(9, kotlinx.coroutines.CancellationException("over"), draw(null)); org.junit.Assert.fail("swallowed") }
+            catch (_: kotlinx.coroutines.CancellationException) { }
+        } finally {
+            HardLauncher.refuse = 0
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    /** One that refuses the next [refuse] cards. */
+    @org.robolectric.annotation.Implements(android.appwidget.AppWidgetManager::class)
+    class HardLauncher : org.robolectric.shadows.ShadowAppWidgetManager() {
+        @org.robolectric.annotation.Implementation
+        override fun updateAppWidget(appWidgetId: Int, views: android.widget.RemoteViews) {
+            if (tries.incrementAndGet() <= refuse) throw failure
+            super.updateAppWidget(appWidgetId, views)
+        }
+        companion object {
+            val tries = java.util.concurrent.atomic.AtomicInteger()
+            @Volatile var refuse = 0
+            @Volatile var failure: Throwable = RuntimeException()
+        }
+    }
+
     /** A home screen that does not take the card until it is let. */
     @org.robolectric.annotation.Implements(android.appwidget.AppWidgetManager::class)
     class SlowLauncher : org.robolectric.shadows.ShadowAppWidgetManager() {

@@ -86,6 +86,11 @@ internal object MadeUpSpotify {
     @Volatile var songsAtOnce = Int.MAX_VALUE
     /** Called as each question reaches Spotify, on its own thread. */
     @Volatile var asked: (String) -> Unit = {}
+    /** Called as a change reaches Spotify, and once it has taken it: where the network may go. */
+    @Volatile var writing: () -> Unit = {}
+    @Volatile var written: () -> Unit = {}
+    /** Every change that left the app. */
+    val changes = AtomicInteger()
 
     private val asker = ThreadLocal<Any?>()
     /** The app's own turns, with the account written on what is asked in them. */
@@ -114,7 +119,7 @@ internal object MadeUpSpotify {
 
     fun reset() {
         accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear(); answering.clear(); acrossAccounts.clear()
-        session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}
+        session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}; writing = {}; written = {}; changes.set(0)
     }
 
     fun <T> read(what: String, answer: (Account) -> T): T {
@@ -135,8 +140,12 @@ internal object MadeUpSpotify {
     }
 
     fun write(change: (Account) -> Unit) {
+        changes.incrementAndGet()
+        writing()
         if (!reachable) throw IOException("no network")
         change(account(session ?: throw IOException("no session")))
+        written()
+        if (!reachable) throw IOException("the network went before the answer")
     }
 
     fun songNamed(uri: String): CatalogTrack? = accounts.values.firstNotNullOfOrNull { account ->
@@ -222,7 +231,16 @@ internal class GatewayPages {
     @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page(it.songs[it.collection].orEmpty(), offset) }
     @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page(it.songs[uri].orEmpty(), offset) }
     @Implementation suspend fun inLibrary(uris: List<String>): List<Boolean>? = null
-    @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean = false
+    @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            MadeUpSpotify.write { account -> for (uri in uris) {
+                account.albums.removeIf { it.uri == uri }; account.artists.removeIf { it.uri == uri }
+                if (keep && ":album:" in uri) account.albums += CatalogPlaylist(uri, "Album ${uri.substringAfterLast(':')}", null)
+                if (keep && ":artist:" in uri) account.artists += SearchItem(uri, "Artist ${uri.substringAfterLast(':')}", "", null)
+            } }
+            true
+        } catch (_: IOException) { false }
+    }
     @Implementation suspend fun browsePage(uri: String): String? = null
     @Implementation suspend fun recents(limit: Int): String? = null
     @Implementation suspend fun artistOverview(artistUri: String): String? = null

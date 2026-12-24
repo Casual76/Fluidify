@@ -50,6 +50,6 @@ class WatchUpdateRetryReceiver : BroadcastReceiver() {
         /** A broadcast receiver is allowed about ten seconds; leave room to finish. */
         private const val BUDGET_MS = 9_000L
 
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + dev.lelonio.square.loggedFailures("WatchUpdateRetry"))
     }
 }

@@ -27,7 +27,7 @@ internal class TileAvailabilityObservation(
     /** Where availability is read. Null reads it in place, for a source without platform queries. */
     private val reads: CoroutineDispatcher? = null,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher + dev.lelonio.square.loggedFailures("AirPodsTile"))
     private var collector: Job? = null
     private var reading: Job? = null
     private var source: TileAvailabilitySource? = null

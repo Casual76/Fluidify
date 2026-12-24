@@ -35,7 +35,7 @@ class LibraryChangeTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
     private val asked = mutableListOf<Boolean>()
 
-    private fun change(uri: String, keep: Boolean, answer: (Boolean) -> Boolean) {
+    private fun change(uri: String, keep: Boolean, answer: (Boolean) -> Boolean?) {
         lateinit var notices: FluidNotificationHostState
         lateinit var scope: CoroutineScope
         compose.setContent {
@@ -77,6 +77,15 @@ class LibraryChangeTest {
         change("spotify:artist:one", keep = false) { false }
         says(R.string.action_failed)
         compose.onNodeWithText(context.getString(R.string.undo), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** The network went before the answer: that has been said, and «it did not work» may well be false. */
+    @Test fun whatNobodyKnowsIsNotCalledAFailure() {
+        change("spotify:album:one", keep = false) { null }
+        for (id in listOf(R.string.action_failed, R.string.undo)) {
+            compose.onNodeWithText(context.getString(id), useUnmergedTree = true).assertDoesNotExist()
+        }
+        compose.runOnIdle { assertEquals("and it is not tried again", listOf(false), asked) }
     }
 
     @Test fun keepingIsSaid() {

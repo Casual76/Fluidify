@@ -2979,7 +2979,8 @@ class PlaybackService : MediaLibraryService() {
         if (!engineStarted) {
             bindAccountCallbacks(engine, ticket)
             try {
-                container.downloads.load()
+                // Without them the music still plays, from Spotify.
+                container.downloads.ready()
                 accountLifecycle.requireCurrent(ticket)
                 // OAuth bootstrap needs no local download authority. A later canonical receipt
                 // can admit the first source for this owner; no unverified file is readable.

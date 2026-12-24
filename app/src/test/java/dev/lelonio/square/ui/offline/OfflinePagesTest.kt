@@ -20,6 +20,7 @@ import dev.lelonio.square.ui.components.pagesLine
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -426,6 +427,208 @@ class OfflinePagesTest {
         assertEquals(emptyList<String>(), files())
         phone.until("the lists too") { covers.list().orEmpty().isEmpty() }
     }
+
+    // ------------------------------------------------ a change on its way as the network goes (S2-1)
+
+    /** The change leaves the app, the network goes [arrived] or not, and is back five seconds later. */
+    private fun cutShort(arrived: Boolean, change: () -> Unit) {
+        val cut = { MadeUpSpotify.reachable = false; phone.account.nativeReady = false }
+        if (arrived) MadeUpSpotify.written = cut else MadeUpSpotify.writing = cut
+        org.robolectric.shadows.ShadowToast.reset()
+        val before = MadeUpSpotify.changes.get()
+        change()
+        phone.until("the change to leave") { MadeUpSpotify.changes.get() > before && !MadeUpSpotify.reachable }
+        MadeUpSpotify.written = {}; MadeUpSpotify.writing = {}
+        phone.drop()
+        phone.pass(5_000)
+        val said = org.robolectric.shadows.ShadowToast.shownToastCount()
+        assertEquals("said once, and not that it did not work", phone.app.getString(R.string.senza_rete_modifica),
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals(1, said)
+        phone.connect()
+        phone.until("the pages again") { whole() && !phone.ready!!.stale }
+        phone.pass(3_000)
+        assertEquals("never sent twice", before + 1, MadeUpSpotify.changes.get())
+        assertEquals("what is really there", a.playlists.map { it.name }, phone.names().drop(1))
+        assertEquals(a.albums.map { it.uri }, model.savedAlbums.value!!.map { it.uri })
+        assertEquals(a.artists.map { it.uri }.toSet(), model.followedArtists.value!!.map { it.uri }.toSet())
+    }
+
+    @Test fun aRenameOrADeletionCutShortShowsWhatIsReallyThere() {
+        loaded()
+        for (arrived in listOf(true, false)) {
+            cutShort(arrived) { model.renamePlaylist(a.playlists[0].uri, "Renamed alba $arrived") }
+            cutShort(arrived) { model.deletePlaylist(a.playlists.last().uri) }
+        }
+    }
+
+    /** The page's own button goes back, and then says what the library says. */
+    @Test fun aButtonCutShortDoesNotStayOnWhatWasOnlyWished() {
+        loaded()
+        val rows = listOf(a.playlists[1] to true, a.playlists[2] to false, a.albums[0] to true, a.albums[1] to false)
+        for ((row, arrived) in rows) {
+            val page = phone.tap(row)
+            phone.until("the page of ${row.name}") { model.playlist.value.let { it.tracks.size == 5 && !it.loading && it.saved == true } }
+            cutShort(arrived) { model.toggleSaved() }
+            phone.until("the button of ${row.name}: ${model.playlist.value.saved}") { model.playlist.value.saved == !arrived }
+            phone.leavePage(page)
+        }
+        for ((artist, arrived) in listOf(a.artists[0] to true, a.artists[0] to false)) {
+            val was = a.artists.any { it.uri == artist.uri }
+            val page = phone.tap(CatalogPlaylist(artist.uri, artist.title, artist.artworkUrl))
+            phone.settle()
+            cutShort(arrived) { model.toggleFollowArtist() }
+            val now = a.artists.any { it.uri == artist.uri }
+            phone.until("following $was -> $now: ${model.playlist.value.following}") { model.playlist.value.following == now }
+            phone.leavePage(page)
+        }
+    }
+
+    @Test fun aMenuCutShortDoesNotSayItFailed() {
+        loaded()
+        val change = model.libraryChange(a.playlists[1])
+        var told: Result<Boolean?>? = null
+        cutShort(arrived = true) { kotlinx.coroutines.MainScope().launch { told = Result.success(change(false)) } }
+        assertEquals("neither yes nor no", null, told!!.getOrThrow())
+    }
+
+    // ------------------------------------------------ Android and the engine do not agree (S2-4)
+
+    /** The Wi-Fi is off and the engine still believes in its session: it takes it up to eighty seconds. */
+    @Test fun withNoNetworkAtAllItIsSaidWhateverTheEngineBelieves() {
+        loaded()
+        fun line() = pagesLine(model.state.value, OfflineMode.reason.value, model.network.value)
+        phone.nothingAtAll()
+        MadeUpSpotify.reachable = false
+        assertEquals("at once: the page itself waits its two seconds", PagesLine.LAST_SEEN, line())
+        assertEquals(R.string.senza_rete_azione, model.withoutNetwork())
+        phone.pass(80_000)
+        assertEquals(PagesLine.LAST_SEEN, line())
+        assertWhole("the engine has not noticed")
+        MadeUpSpotify.reachable = true
+        a.addPlaylist("new")
+        phone.android(works = true)
+        phone.until("up to date") { "Playlist alba new" in phone.names() }
+        phone.settle()
+        assertNull(line())
+        assertNull(model.withoutNetwork())
+    }
+
+    /** From the Wi-Fi to the mobile network there is a moment with neither. */
+    @Test fun fromOneNetworkToAnotherNothingMoves() {
+        loaded()
+        val before = MadeUpSpotify.allReads()
+        phone.seen.clear()
+        phone.nothingAtAll()
+        phone.settle(3)
+        phone.android(works = true)
+        phone.pass(3_000)
+        assertEquals(before, MadeUpSpotify.allReads())
+        assertTrue("${phone.seen}", phone.seen.all { it is MainViewModel.UiState.Ready && !it.stale })
+    }
+
+    // ------------------------------------------------ asking again (S2-5, S2-6)
+
+    @Test fun nobodyLookingNothingIsAskedAgain() {
+        loaded()
+        MadeUpSpotify.failing = setOf("library")
+        model.refresh()
+        phone.pass(5_000)
+        assertTrue(phone.ready!!.stale)
+        model.appSeen(false)
+        val before = MadeUpSpotify.allReads()
+        phone.pass(3_600_000)
+        assertEquals("an hour behind the others", before, MadeUpSpotify.allReads())
+        MadeUpSpotify.failing = emptySet()
+        a.addPlaylist("new")
+        model.appSeen(true)
+        phone.settle(20)
+        assertTrue("as soon as it is looked at: ${phone.describe()}", "Playlist alba new" in phone.names())
+    }
+
+    /** An hour of silence, and then another network: how long the first had been silent does not count. */
+    @Test fun aNewConnectionStartsTheCountAgain() {
+        loaded()
+        MadeUpSpotify.failing = setOf("library")
+        model.refresh()
+        phone.pass(3_600_000)
+        phone.drop()
+        phone.pass(120_000)
+        phone.connect()
+        phone.settle()
+        MadeUpSpotify.failing = emptySet()
+        a.addPlaylist("new")
+        phone.pass(35_000)
+        assertTrue(phone.describe(), "Playlist alba new" in phone.names())
+    }
+
+    // ------------------------------------------------ half a playlist, left and opened again (S2-7)
+
+    @Test fun halfAPlaylistIsThereWhenItIsOpenedAgain() {
+        loaded()
+        val row = a.playlists[0]
+        val stopped = halfRead(row)
+        phone.drop()
+        stopped.countDown()
+        phone.pass(3_000)
+        fun half() = model.playlist.value.let { it.tracks.map { song -> song.uri } == a.songs[row.uri]!!.take(2).map { song -> song.uri } && it.incomplete && it.error == null && !it.loading }
+        assertTrue(phone.describe(), half())
+        phone.leavePage("entry-1")
+        phone.tap(row)
+        phone.until("the two of before") { half() }
+        phone.leavePage("entry-2")
+        // With the network they are there at once too, and then the rest.
+        MadeUpSpotify.asked = {}
+        MadeUpSpotify.slowMs = 200
+        phone.connect()
+        phone.tap(row)
+        assertEquals(2, model.playlist.value.tracks.size)
+        phone.until("the rest") { model.playlist.value.tracks.size == 5 && !model.playlist.value.incomplete }
+        MadeUpSpotify.slowMs = 0
+    }
+
+    // ------------------------------------------------ the index of the downloads cannot be read (S2-2)
+
+    private fun withIndex(text: String, check: (index: java.io.File, song: java.io.File) -> Unit) {
+        loaded()
+        phone.pass(5_000)
+        phone.close()
+        val store = phone.app.downloads
+        val index = java.io.File(store.root, "account-index-v1.json").apply { parentFile!!.mkdirs() }
+        val before = index.takeIf { it.isFile }?.readText()
+        val song = java.io.File(store.root, "audio/aa/bb").apply { parentFile!!.mkdirs(); writeText("a song") }
+        val read = DownloadStore::class.java.getDeclaredField("loaded").apply { isAccessible = true }
+        index.writeText(text)
+        read.set(store, false)
+        org.robolectric.shadows.ShadowToast.reset()
+        try { check(index, song) } finally {
+            if (before == null) index.delete() else index.writeText(before)
+            song.delete()
+            read.set(store, true)
+        }
+    }
+
+    /** It closed the app at every start, with a network and without. */
+    private fun opensAllTheSame(text: String) = withIndex(text) { index, song ->
+        phone.open()
+        phone.connect()
+        phone.until("the pages") { whole() && !phone.ready!!.stale }
+        assertEquals(phone.app.getString(R.string.senza_rete_download_illeggibili), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("said once", 1, org.robolectric.shadows.ShadowToast.shownToastCount())
+        phone.tap(a.playlists[0])
+        phone.until("its songs") { model.playlist.value.tracks.size == 5 && !model.playlist.value.loading }
+        org.robolectric.shadows.ShadowToast.reset()
+        model.toggleTrackDownload(model.playlist.value.tracks[0])
+        phone.until("why it is not downloaded") { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == phone.app.getString(R.string.senza_rete_download_illeggibili) }
+        model.resumeDownloads()
+        phone.drop()
+        phone.pass(5_000)
+        assertWhole("without a network")
+        assertEquals("not touched", text, index.readText())
+        assertTrue("nor the songs", song.exists())
+    }
+    @Test fun aDamagedIndexOfTheDownloadsDoesNotCloseTheApp() = opensAllTheSame("{broken")
+    @Test fun norDoesOneOfALaterVersion() = opensAllTheSame("""{"version":7,"accounts":{}}""")
 
     /**
      * Two readings of the same thing at one moment are a fault only if one account asks for both. Here a question of the
