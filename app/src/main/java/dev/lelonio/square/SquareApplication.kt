@@ -474,7 +474,9 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
      * at belongs to the engine, which finds it without going through here.
      */
     val downloads: dev.lelonio.square.data.DownloadStore by lazy {
-        dev.lelonio.square.data.DownloadStore(this, accountLocalData)
+        // Made here, and not when it is asked: that is under the lock of the accounts, which it takes too.
+        val settings = downloadSettings
+        dev.lelonio.square.data.DownloadStore(this, accountLocalData) { settings.adoptOldConsent(it) }
     }
 
     /** Download quality, Wi-Fi only, the offline switch. */

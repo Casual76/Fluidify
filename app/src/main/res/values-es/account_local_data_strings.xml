@@ -1,7 +1,13 @@
 <resources>
-    <string name="legacy_downloads_title">¿A quién pertenecen estas descargas?</string>
-    <string name="legacy_downloads_message">Las descargas guardadas antes de separar las cuentas siguen en este dispositivo. ¿Asignar los archivos y las colecciones sin conexión existentes a la cuenta de Spotify %1$s?\n\nNo se iniciarán nuevas descargas ni sincronizaciones automáticas. Para elegir otra cuenta, selecciona Más tarde e inicia sesión en esa cuenta.</string>
-    <string name="legacy_downloads_later">Más tarde / otra cuenta</string>
-    <string name="legacy_downloads_assign">Asignar a esta cuenta</string>
+    <string name="legacy_downloads_title">¿De quién son estas descargas?</string>
+    <string name="legacy_downloads_message">Ya estaban en el móvil antes de la actualización. ¿Añadirlas a la cuenta de %1$s?</string>
+    <string name="legacy_downloads_message_unnamed">Ya estaban en el móvil antes de la actualización. ¿Añadirlas a la cuenta con la que has entrado?</string>
+    <string name="legacy_downloads_later">Más tarde</string>
+    <string name="legacy_downloads_assign">Añadir aquí</string>
     <string name="legacy_downloads_failed">No se pudieron asignar las descargas. Tus archivos están a salvo; vuelve a intentarlo.</string>
+    <string name="old_downloads_row">Descargas de antes de la actualización</string>
+    <plurals name="old_downloads_count">
+        <item quantity="one">%1$d canción, %2$s</item>
+        <item quantity="other">%1$d canciones, %2$s</item>
+    </plurals>
 </resources>

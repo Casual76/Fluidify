@@ -3017,7 +3017,9 @@ class PlaybackService : MediaLibraryService() {
                 val ownedHandle = nativeHandle
                 nativeSourceJob = scope.launch {
                     kotlinx.coroutines.flow.combine(container.downloads.files,
-                        container.accountLocalData.access) { _, current -> current }.collect {
+                        container.accountLocalData.access) { _, current -> current }.collect { current ->
+                        // An account that comes in with no screen open: what 2.0 had downloaded is given to it there.
+                        if (current != null) container.downloads.ready()
                         accountLifecycle.runCurrent(ticket) {
                             if (ownedHandle != nativeHandle || !engineUp) return@runCurrent
                             val binding = sourceOwner.binding()

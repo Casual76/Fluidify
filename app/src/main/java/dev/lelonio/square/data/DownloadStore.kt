@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 
 /**
  * What is downloaded, and who asked for it.
@@ -51,9 +52,17 @@ class DownloadStore internal constructor(
     private val persistIndex: (File, String) -> Unit,
     private val accounts: AccountLocalDataCoordinator,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Whether Liked Songs are kept offline for this account, once what 2.0 had been told of it is that account's
+     * (see [DownloadSettingsStore.adoptOldConsent]). Asked before [LIKED] is written among its owners: without the
+     * consent the next sync would take that owner away, and its songs with it.
+     */
+    private val likedConsent: (AccountLocalDataCoordinator.Access) -> Boolean = { false },
 ) {
-    constructor(context: Context, accounts: AccountLocalDataCoordinator) : this(
+    constructor(context: Context, accounts: AccountLocalDataCoordinator,
+        likedConsent: (AccountLocalDataCoordinator.Access) -> Boolean = { false }) : this(
         context, Dispatchers.IO, { file, text -> writeDownloadIndexAtomically(file, text) }, accounts,
+        likedConsent = likedConsent,
     )
 
     /**
@@ -147,9 +156,12 @@ class DownloadStore internal constructor(
         val assets: Map<String, FileRecord> = emptyMap(),
         val legacy: Index? = null,
         val legacyAssignedTo: String? = null,
+        /** The accounts that were asked whose the old downloads are, and left it for later: not asked again. */
+        val legacyPostponedBy: Set<String> = emptySet(),
     )
 
-    data class LegacyStatus(val pending: Boolean = false, val collections: Int = 0, val files: Int = 0)
+    /** The downloads of 2.0 still waiting to know whose they are: how many songs are really there, and their weight. */
+    data class LegacyStatus(val pending: Boolean = false, val collections: Int = 0, val files: Int = 0, val bytes: Long = 0)
     class LegacyAssignment internal constructor(
         internal val store: DownloadStore,
         internal val access: AccountLocalDataCoordinator.Access,
@@ -250,29 +262,157 @@ class DownloadStore internal constructor(
      *
      * Unknown or malformed account data fails closed and keeps every physical file.
      * It must never reopen the legacy index after a prior assignment.
+     *
+     * The downloads of 2.0 had no account. They go to the first one that is in ([settle]), here and not at a question:
+     * whoever updates finds the songs where they were, with no network too.
      */
     suspend fun load() = withContext(ioDispatcher) {
         writeLock.withLock {
-            accounts.locked {
-                if (loaded) return@locked
+            // With thousands of songs, reading and writing take their time: never with the account held, or a screen
+            // that asks who is in would wait for them. Every change goes through this lock, so what is read holds.
+            val there = loaded || indexFile.exists()
+            var read = if (loaded) book else {
                 root.mkdirs()
                 // Fail closed on malformed account data. Never fall back to the global index:
                 // that could expose a previously assigned legacy collection to another account.
-                book = if (indexFile.exists()) {
-                    json.decodeFromString(AccountIndex.serializer(), indexFile.readText()).also {
-                        check(it.version == 1) { "Unsupported account download index" }
-                    }
-                } else {
-                    val legacy = if (legacyFile.exists()) normalized(
-                        json.decodeFromString(Index.serializer(), legacyFile.readText()),
-                    ) else null
-                    AccountIndex(legacy = legacy, assets = legacy?.files.orEmpty()).also { persist(it) }
+                if (!there) fromTwoPointZero()
+                else json.decodeFromString(AccountIndex.serializer(), indexFile.readText()).also {
+                    check(it.version == 1) { "Unsupported account download index" }
                 }
-                loaded = true
-                updateLegacyStatus()
-                publish(accounts.capture()?.let { book.accounts[it.namespace] } ?: Index(version = 2))
+            }
+            var onDisk = there
+            while (true) {
+                val access = accounts.capture()
+                if (loaded && (access == null || access.namespace == settledFor)) return@withContext
+                val next = if (access == null) read else try { settle(read, access) } catch (stale: CancellationException) {
+                    continue // somebody else is in, or nobody: from the top
+                }
+                val same = onDisk && next == read
+                // A phone full of downloads is just the one with no room for a new index: the songs are seen and played
+                // all the same, nothing of 2.0's is touched, and the next change, or the next start, writes it.
+                if (!same) try { persist(next) } catch (failure: IOException) {
+                    android.util.Log.w("DownloadStore", "index not written; files retained", failure)
+                }
+                val status = legacyStatus(next)
+                accounts.locked {
+                    val first = !loaded
+                    book = next
+                    settledFor = access?.namespace
+                    loaded = true
+                    _legacy.value = status
+                    if (first || !same) publish(accounts.capture()?.let { book.accounts[it.namespace] } ?: Index(version = 2))
+                }
+                read = next
+                onDisk = true
             }
         }
+    }
+
+    /** The account whose old downloads have been looked at since the app started. */
+    private var settledFor: String? = null
+
+    /**
+     * What 2.0 left: its index or, if it was killed while putting a new one in its place, the new one beside it. One
+     * that cannot be read counts for nothing, as it did there; its songs stay on the phone, and that is said.
+     */
+    private fun fromTwoPointZero(): AccountIndex {
+        val left = listOf(legacyFile, File(root, "$INDEX_NAME.tmp")).filter { it.exists() }
+        val old = left.firstNotNullOfOrNull { file ->
+            try { json.decodeFromString(Index.serializer(), file.readText()) } catch (_: IllegalArgumentException) { null }
+        }
+        oldUnreadable = old == null && left.isNotEmpty()
+        val legacy = old?.let(::normalized)
+        return AccountIndex(legacy = legacy, assets = legacy?.files.orEmpty())
+    }
+
+    private var oldUnreadable = false
+
+    /**
+     * [book] with the downloads of 2.0 in their place, when there is no doubt about whose they are: nobody else has
+     * downloads on this phone. And with the ones a beta had put aside, as second copies of the same playlists, back
+     * under the playlists they came from.
+     */
+    private fun settle(book: AccountIndex, access: AccountLocalDataCoordinator.Access): AccountIndex {
+        // Told to keep Liked Songs, and with nothing downloaded yet: that has to be kept in mind too. Or given them
+        // already, and killed before the consent was written: without it the next sync would delete them.
+        val given = book.legacyAssignedTo == access.namespace && LIKED in book.accounts[access.namespace]?.owners.orEmpty()
+        if (given || book.accounts.isEmpty() && book.legacy == null && book.legacyAssignedTo == null) likedConsent(access)
+        val others = book.accounts.filterKeys { it != access.namespace }.values
+        val taken = if (book.legacy != null && others.none { it.owners.isNotEmpty() || it.files.isNotEmpty() }) {
+            takeLegacy(book, book.legacy, access)
+        } else book
+        val index = taken.accounts[access.namespace] ?: return taken
+        val aside = index.owners.filterKeys { it in index.legacyOwnerUris }
+        if (aside.isEmpty()) return taken
+        val liked = index.legacyOwnerUris.values.any { it == LIKED } && likedConsent(access)
+        val without = index.copy(owners = index.owners - aside.keys, ownerOccurrences = index.ownerOccurrences - aside.keys,
+            labels = index.labels - aside.keys, legacyOwnerUris = index.legacyOwnerUris - aside.keys)
+        val whole = bringBack(without, aside.map { (archived, uris) ->
+            OldOwner(index.legacyOwnerUris.getValue(archived), uris, occurrencesFor(index, archived), index.labels[archived])
+        }, liked)
+        return if (whole == index) taken else taken.copy(accounts = taken.accounts + (access.namespace to whole))
+    }
+
+    /** Everything of [legacy] to [access]: files, songs, playlists under their own address, and the consent. */
+    private fun takeLegacy(book: AccountIndex, legacy: Index, access: AccountLocalDataCoordinator.Access): AccountIndex {
+        val liked = likedConsent(access)
+        val current = book.accounts[access.namespace] ?: Index(version = 2)
+        val there = legacy.files.filterValues { audioFile(it.trackId).isFile }
+        // Of nobody, by an index cut short: with the songs downloaded one by one, or the next sweep would delete them.
+        val loose = there.keys - legacy.owners.values.flatten().toSet() - current.owners.values.flatten().toSet()
+        val old = legacy.owners.map { (uri, uris) -> OldOwner(uri, uris, occurrencesFor(legacy, uri), legacy.labels[uri]) } +
+            listOf(OldOwner(SINGLES, loose.toList(), loose.map { OwnerOccurrence(it) }, null)).filter { loose.isNotEmpty() }
+        val merged = bringBack(
+            current.copy(files = there + current.files, tracks = legacy.tracks + current.tracks,
+                failures = legacy.failures + current.failures),
+            old, liked,
+        )
+        return book.copy(accounts = book.accounts + (access.namespace to merged), assets = legacy.files + book.assets,
+            legacy = null, legacyAssignedTo = access.namespace, legacyPostponedBy = emptySet())
+    }
+
+    private class OldOwner(val uri: String, val uris: List<String>, val occurrences: List<OwnerOccurrence>, val label: OwnerLabel?)
+
+    /**
+     * Each of [old] back under its own address. What cannot go there stays aside, in sight and never pruned: Liked
+     * Songs without the consent to keep them, and a playlist downloaded again since, when the old copy has songs the
+     * new one has not. No file is left without an owner here, because the next sweep would delete it.
+     */
+    private fun bringBack(into: Index, old: List<OldOwner>, liked: Boolean): Index {
+        var index = into
+        val (free, met) = old.partition { it.uri !in into.owners || it.uri == SINGLES }
+        for (owner in free + met) {
+            val here = index.owners[owner.uri]
+            index = when {
+                owner.uri == LIKED && !liked -> setAside(index, owner)
+                here == null -> index.copy(owners = index.owners + (owner.uri to owner.uris),
+                    ownerOccurrences = index.ownerOccurrences + (owner.uri to owner.occurrences),
+                    labels = owner.label?.let { index.labels + (owner.uri to it) } ?: index.labels)
+                owner.uri == SINGLES -> {
+                    val more = owner.occurrences.filter { it.uri !in here }
+                    index.copy(owners = index.owners + (SINGLES to here + more.map { it.uri }),
+                        ownerOccurrences = index.ownerOccurrences + (SINGLES to occurrencesFor(index, SINGLES) + more))
+                }
+                index.owners.values.flatten().toSet().let { claimed ->
+                    owner.uris.none { it in index.files && it !in claimed } } -> index
+                else -> setAside(index, owner)
+            }
+        }
+        return index
+    }
+
+    private fun setAside(index: Index, owner: OldOwner): Index {
+        val archived = "downloads:legacy:" + digest(owner.uri)
+        return index.copy(
+            owners = index.owners + (archived to owner.uris),
+            ownerOccurrences = index.ownerOccurrences + (archived to owner.occurrences),
+            labels = index.labels + (archived to (owner.label ?: OwnerLabel(when (owner.uri) {
+                SINGLES -> words.getString(dev.lelonio.square.R.string.downloaded_tracks)
+                LIKED -> words.getString(dev.lelonio.square.R.string.liked_songs)
+                else -> owner.uri
+            }))),
+            legacyOwnerUris = index.legacyOwnerUris + (archived to owner.uri),
+        )
     }
 
     private val _unreadable = MutableStateFlow(false)
@@ -286,7 +426,7 @@ class DownloadStore internal constructor(
      */
     suspend fun ready(): Boolean = try {
         load()
-        _unreadable.value = false
+        _unreadable.value = oldUnreadable
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -864,55 +1004,58 @@ class DownloadStore internal constructor(
             failures = current.failures - stranded), retired)
     }
 
-    suspend fun beginLegacyAssignment(access: AccountLocalDataCoordinator.Access): LegacyAssignment? =
+    /**
+     * The question, only when there is a doubt: another account has downloads here too, or [load] would have settled
+     * it. Null for who has already left it for later, unless it is them asking ([again]).
+     */
+    suspend fun beginLegacyAssignment(access: AccountLocalDataCoordinator.Access, again: Boolean = false): LegacyAssignment? =
         mutate(access) {
-            book.legacy?.let { LegacyAssignment(this, access, legacyFingerprint(it)) }
+            if (!again && access.namespace in book.legacyPostponedBy) null
+            else book.legacy?.let { LegacyAssignment(this, access, legacyFingerprint(it)) }
         }
+
+    /**
+     * The account the question was put to, if it is still the one in: the network going and coming back while it is
+     * being read makes another access of the same sign-in, and the answer is as good.
+     */
+    private fun answering(choice: LegacyAssignment): AccountLocalDataCoordinator.Access =
+        accounts.capture()?.takeIf { it.binding == choice.access.binding } ?: choice.access
+
+    fun stillAsked(choice: LegacyAssignment): Boolean = accounts.isCurrent(answering(choice))
+
+    /** «Later»: this account is not asked again by itself. */
+    suspend fun postponeLegacyAssignment(choice: LegacyAssignment) = mutate(answering(choice)) {
+        if (book.legacy == null || choice.access.namespace in book.legacyPostponedBy) return@mutate
+        val next = book.copy(legacyPostponedBy = book.legacyPostponedBy + choice.access.namespace)
+        persist(next)
+        book = next
+    }
 
     /**
      * One atomic commit is the journal: before publication the old pending document wins;
      * after it, the full destination plus consumed decision wins. No file move, deletion,
      * network request, consent or partial multi-file transition is needed on restart.
      */
-    suspend fun confirmLegacyAssignment(choice: LegacyAssignment) = mutate(choice.access) {
+    suspend fun confirmLegacyAssignment(choice: LegacyAssignment) = mutate(answering(choice)) {
         require(choice.store === this) { "Legacy choice belongs to another store" }
         val legacy = checkNotNull(book.legacy) { "Legacy downloads already assigned" }
         check(choice.fingerprint == legacyFingerprint(legacy)) { "Legacy downloads changed" }
-        val current = _index.value
-        val existingFiles = legacy.files.filterValues { audioFile(it.trackId).isFile }
-        var merged = current.copy(files = existingFiles + current.files,
-            tracks = legacy.tracks + current.tracks, failures = legacy.failures + current.failures)
-        for ((originalUri, uris) in legacy.owners) {
-            // Archive identifiers preserve provenance and prevent claiming that attribution
-            // also granted ongoing Spotify refresh or automatic liked-song downloads.
-            val archived = "downloads:legacy:" + digest(originalUri)
-            val occurrences = occurrencesFor(legacy, originalUri)
-            val label = legacy.labels[originalUri] ?: OwnerLabel(when (originalUri) {
-                SINGLES -> words.getString(dev.lelonio.square.R.string.downloaded_tracks)
-                LIKED -> words.getString(dev.lelonio.square.R.string.liked_songs)
-                else -> originalUri
-            })
-            merged = merged.copy(
-                owners = merged.owners + (archived to uris),
-                ownerOccurrences = merged.ownerOccurrences + (archived to occurrences),
-                labels = merged.labels + (archived to label),
-                legacyOwnerUris = merged.legacyOwnerUris + (archived to originalUri),
-            )
-        }
-        val next = book.copy(accounts = book.accounts + (choice.access.namespace to merged),
-            assets = legacy.files + book.assets, legacy = null, legacyAssignedTo = choice.access.namespace)
+        val access = checkNotNull(accounts.capture())
+        val next = takeLegacy(book, legacy, access)
         persist(next) // on failure, pending state and memory remain unchanged
         book = next
-        updateLegacyStatus()
-        accounts.use(choice.access) { publish(merged) }
+        _legacy.value = LegacyStatus()
+        publish(next.accounts.getValue(access.namespace))
     }
 
     private fun legacyFingerprint(index: Index) = digest(json.encodeToString(Index.serializer(), index))
     private fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    private fun updateLegacyStatus() {
-        _legacy.value = book.legacy?.let { LegacyStatus(true, it.owners.size, it.files.size) } ?: LegacyStatus()
+    private fun legacyStatus(book: AccountIndex): LegacyStatus {
+        val old = book.legacy ?: return LegacyStatus()
+        val there = old.files.values.filter { audioFile(it.trackId).isFile }
+        return LegacyStatus(true, old.owners.size, there.size, there.sumOf { it.bytes })
     }
 
     // ------------------------------------------------------------- internals

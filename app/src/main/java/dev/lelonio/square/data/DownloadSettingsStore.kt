@@ -93,6 +93,23 @@ class DownloadSettingsStore(
         }
     }
 
+    /**
+     * What 2.0 was told, before the accounts were told apart, is worth for [access]: it is being given the downloads
+     * of then. Once, and for one account: the next one in starts from no. A choice made since is not touched. True
+     * when Liked Songs are kept offline for it.
+     */
+    internal fun adoptOldConsent(access: AccountLocalDataCoordinator.Access): Boolean = accounts.use(access) {
+        if (prefs.contains(KEY_LIKED)) {
+            val old = prefs.getBoolean(KEY_LIKED, false)
+            val edit = prefs.edit().remove(KEY_LIKED)
+            if (old && !prefs.contains(likedKey(access))) edit.putBoolean(likedKey(access), true)
+            // On a full disk it holds for now, and is looked at again at the next start.
+            if (!edit.commit()) android.util.Log.w("DownloadSettings", "the consent of 2.0 was not written")
+            _likedSongs.value = prefs.getBoolean(likedKey(access), false)
+        }
+        prefs.getBoolean(likedKey(access), false)
+    }
+
     private fun likedKey(access: AccountLocalDataCoordinator.Access) = "$KEY_LIKED:v2:${access.namespace}"
 
     private val _offline = MutableStateFlow(prefs.getBoolean(KEY_OFFLINE, false))

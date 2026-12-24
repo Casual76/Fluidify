@@ -92,11 +92,12 @@ class DownloadOwnerMetadataTest {
         assertFalse(File(reopened.root, "account-index-v1.json").readText().contains("ownerOccurrences\":{\"A\""))
     }
 
-    @Test fun legacyDataIsNeverImplicitlyAssignedOnLoad() = runTest {
+    /** With somebody in it is theirs (`OldDownloadsTest`); with nobody it is nobody's, and not a word of it is shown. */
+    @Test fun legacyDataIsNotShownWithNobodyIn() = runTest {
         val context = context()
         val root = File(context.filesDir, DownloadStore.DIR_NAME).apply { mkdirs() }
         File(root, "index.json").writeText("""{"version":1,"owners":{"A":["spotify:track:t"]}}""")
-        val store = store(context)
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeDownloadIndexAtomically, AccountLocalDataFixture().accounts)
         store.load()
         assertTrue(store.legacy.value.pending)
         assertTrue(store.owners.value.isEmpty())

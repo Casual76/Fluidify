@@ -5473,7 +5473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             listOf(feedJob, homeShelvesJob, radioJob).forEach { it?.cancel() }
             _radioRequest.value = I07LatestRequest.State()
             inFlight?.cancel()
-            _legacyDownloadChoice.value = null
+            if (!same) _legacyDownloadChoice.value = null
             _legacyDownloadError.value = null
         }
         if (!answered && !same) {
@@ -5586,8 +5586,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         playlistRequests.invalidate()
         _artistDownload.value = null
         _downloadRemoval.value = null
-        _legacyDownloadChoice.value = null
-        _legacyDownloadError.value = null
         // Results on screen stay there; a search that was still looking is asked again of whoever can answer now.
         if (_search.value.loading) onSearchQuery(_search.value.query) else if (searchAccess != null) searchAccess = access
         if (canAsk) recoverUnfinishedPage() else {
@@ -5608,11 +5606,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    fun askLegacyDownloads() {
+    /** @param again it is them asking, from the Settings: «Later» said before does not count. */
+    fun askLegacyDownloads(again: Boolean = false) {
         val access = container.accountLocalData.capture() ?: return
+        // Already on screen, and the answer is still good: the network going and coming back is not another question.
+        if (_legacyDownloadChoice.value?.let(container.downloads::stillAsked) == true) return
         viewModelScope.launch {
             try {
-                val choice = container.downloads.beginLegacyAssignment(access)
+                val choice = container.downloads.beginLegacyAssignment(access, again)
                 container.downloads.read(access) { _legacyDownloadChoice.value = choice }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -5621,18 +5622,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    fun dismissLegacyDownloads() { _legacyDownloadChoice.value = null; _legacyDownloadError.value = null }
+
+    /** «Later», with its button or with a tap beside: it is asked once, and the Settings have it from then on. */
+    fun postponeLegacyDownloads(choice: DownloadStore.LegacyAssignment) {
+        _legacyDownloadChoice.value = null
+        _legacyDownloadError.value = null
+        viewModelScope.launch {
+            try { container.downloads.postponeLegacyAssignment(choice) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) { android.util.Log.w(TAG, "«Later» not kept", failure) }
+        }
+    }
+
+    /** The account by the name its owner knows; null when no name was ever read, and never its code. */
+    fun legacyRecipientName(choice: DownloadStore.LegacyAssignment): String? {
+        val kept = container.getSharedPreferences("account_profiles_v1", android.content.Context.MODE_PRIVATE)
+            .getString("name:${choice.access.namespace}", null)
+        return listOf((_state.value as? UiState.Ready)?.displayName, kept)
+            .firstNotNullOfOrNull { profileName(it, choice.recipient).ifBlank { null } }
+    }
     fun confirmLegacyDownloads(choice: DownloadStore.LegacyAssignment) {
         viewModelScope.launch {
             try {
                 container.downloads.confirmLegacyAssignment(choice)
                 _legacyDownloadChoice.value = null
                 _legacyDownloadError.value = null
+                // With no network the page was drawn without them.
+                connectionChanged()
+                resumeDownloads()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 // A revoked confirmation is discarded; the new account must receive a new choice.
                 throw cancelled
             } catch (failure: Exception) {
-                if (container.downloads.isCurrent(choice.access)) {
+                if (container.downloads.stillAsked(choice)) {
                     _legacyDownloadError.value = string(R.string.legacy_downloads_failed)
                 }
             }

@@ -1770,6 +1770,7 @@ fun SquareApp(
                             SettingsScreen(
                                 onOpenAirPods = { airPodsHost.dismissQuick(); navController.navigate(Routes.AIRPODS) },
                                 onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                                onOldDownloads = { viewModel.askLegacyDownloads(again = true) },
                                 state = state,
                                 signedIn = viewModel.signedIn,
                                 webApi = webApi,

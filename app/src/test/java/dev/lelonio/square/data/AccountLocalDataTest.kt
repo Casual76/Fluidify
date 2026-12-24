@@ -149,10 +149,20 @@ class AccountLocalDataTest {
         assertTrue(store.root.isDirectory)
     }
 
+    /** In doubt, that is with another account's downloads on the phone: until somebody answers, or «Later». */
+    private suspend fun kotlinx.coroutines.test.TestScope.inDoubt(context: android.content.Context, fixture: AccountLocalDataFixture): File {
+        val root = legacy(context, version = 2)
+        val pending = File(root, "index.json").readText().replaceFirst("\"version\":1", "\"version\":2")
+        val other = localAccountKey(HistoryAccount("somebody-else"))
+        File(root, "account-index-v1.json").writeText("""{"accounts":{"$other":{"version":2,"owners":{"$other-list":["spotify:track:x"]}}},
+            "assets":{"${t.uri}":{"trackId":"aabb","format":"OGG_320","bytes":42,"kbps":320,"downloadedAt":123}},"legacy":$pending}""")
+        return root
+    }
+
     @Test fun legacyFilesStayUnassignedAndProtectBytesDuringAnotherAccountPrune() = runTest {
         val context = accountDataTestContext()
-        val root = legacy(context, version = 2)
         val fixture = AccountLocalDataFixture()
+        val root = inDoubt(context, fixture)
         val a = fixture.connect()
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
         store.load()
@@ -171,8 +181,8 @@ class AccountLocalDataTest {
 
     @Test fun migrationConfirmsTheDisplayedRecipientAndSurvivesProcessRestart() = runTest {
         val context = accountDataTestContext()
-        legacy(context, version = 2)
         val fixture = AccountLocalDataFixture()
+        inDoubt(context, fixture)
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
         val a = fixture.connect()
         val stale = store.beginLegacyAssignment(a)!!
@@ -185,11 +195,10 @@ class AccountLocalDataTest {
         val choice = store.beginLegacyAssignment(b)!!
         assertEquals("account-b", choice.recipient)
         store.confirmLegacyAssignment(choice)
-        val archived = store.owners.value.keys.single()
-        assertEquals("spotify:playlist:legacy", store.originalLegacyOwner(archived))
-        assertEquals(listOf(t.addedAt, u.addedAt, null), store.tracksForOwner(archived).map { it.addedAt })
-        assertEquals(listOf(t.uri, t.uri, u.uri), store.owners.value[archived])
-        assertTrue(store.pending(Long.MAX_VALUE).isEmpty()) // unfinished legacy u is not a new download consent
+        assertEquals("under its own address, and not a copy", "spotify:playlist:legacy", store.owners.value.keys.single())
+        assertEquals(listOf(t.addedAt, u.addedAt, null), store.tracksForOwner("spotify:playlist:legacy").map { it.addedAt })
+        assertEquals(listOf(t.uri, t.uri, u.uri), store.owners.value["spotify:playlist:legacy"])
+        assertEquals("what was asked for and had not come yet", listOf(u.uri), store.pending(Long.MAX_VALUE))
         assertNull(store.beginLegacyAssignment(b))
         val reopened = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
         reopened.load()
@@ -203,8 +212,8 @@ class AccountLocalDataTest {
 
     @Test fun migrationKeepsNewCollectionsAndDoesNotResetTheirFailures() = runTest {
         val context = accountDataTestContext()
-        legacy(context, version = 2)
         val fixture = AccountLocalDataFixture()
+        inDoubt(context, fixture)
         val a = fixture.connect()
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
         store.setOwner(a, "spotify:playlist:legacy", listOf(u), DownloadStore.OwnerLabel("New"))
@@ -214,13 +223,13 @@ class AccountLocalDataTest {
         assertEquals(listOf(u), store.tracksForOwner("spotify:playlist:legacy"))
         assertEquals("New", store.labelOf("spotify:playlist:legacy")?.name)
         assertEquals(failures, store.failures.value)
-        assertEquals(2, store.owners.value.size)
+        assertEquals("the old one has a song the new has not: beside it, or that song would go", 2, store.owners.value.size)
     }
 
     @Test fun interruptedMigrationBeforePublicationRemainsPendingAndRetryable() = runTest {
         val context = accountDataTestContext()
-        val root = legacy(context, version = 2)
         val fixture = AccountLocalDataFixture()
+        val root = inDoubt(context, fixture)
         val a = fixture.connect()
         var reject = false
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), { file, text ->
@@ -245,8 +254,8 @@ class AccountLocalDataTest {
 
     @Test fun interruptedMigrationAfterPublicationRecoversCommittedDestinationExactlyOnce() = runTest {
         val context = accountDataTestContext()
-        legacy(context, version = 2)
         val fixture = AccountLocalDataFixture()
+        inDoubt(context, fixture)
         val a = fixture.connect()
         var crash = false
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), { file, text ->
@@ -316,11 +325,10 @@ class AccountLocalDataTest {
         val context = accountDataTestContext()
         legacy(context, version = 1)
         val fixture = AccountLocalDataFixture()
-        val a = fixture.connect()
+        fixture.connect()
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
-        store.confirmLegacyAssignment(store.beginLegacyAssignment(a)!!)
-        val archived = store.owners.value.keys.single()
-        assertEquals(listOf(null, null, null), store.tracksForOwner(archived).map { it.addedAt })
+        store.load()
+        assertEquals(listOf(null, null, null), store.tracksForOwner("spotify:playlist:legacy").map { it.addedAt })
         assertNull(store.trackOf(t.uri)?.addedAt)
     }
 

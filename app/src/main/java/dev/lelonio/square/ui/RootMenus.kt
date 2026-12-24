@@ -244,8 +244,8 @@ internal fun RootPlaylistAlerts(
     val legacyChoice by viewModel.legacyDownloadChoice.collectAsStateWithLifecycle()
     val legacyError by viewModel.legacyDownloadError.collectAsStateWithLifecycle()
     legacyChoice?.let { choice ->
-        dev.lelonio.square.ui.downloads.LegacyDownloadsChoice(choice, legacyError,
-            viewModel::confirmLegacyDownloads, viewModel::dismissLegacyDownloads)
+        dev.lelonio.square.ui.downloads.LegacyDownloadsChoice(choice, viewModel.legacyRecipientName(choice), legacyError,
+            viewModel::confirmLegacyDownloads, { viewModel.postponeLegacyDownloads(choice) })
     }
 
     val artistDownload by viewModel.artistDownload.collectAsStateWithLifecycle()
