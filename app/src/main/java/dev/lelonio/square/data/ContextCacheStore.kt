@@ -45,7 +45,8 @@ class ContextCacheStore(context: Context) {
     private val dir = File(context.applicationContext.cacheDir, DIR_NAME)
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun read(uri: String): Entry? = withContext(Dispatchers.IO) {
+    /** [howeverOld]: with nobody to ask, a list of last month is worth more than an empty page. */
+    suspend fun read(uri: String, howeverOld: Boolean = false): Entry? = withContext(Dispatchers.IO) {
         val file = fileFor(uri)
         if (!file.exists()) return@withContext null
         // A half-written or outdated file is not worth a crash: dropping it
@@ -53,7 +54,7 @@ class ContextCacheStore(context: Context) {
         val entry = runCatching { json.decodeFromString(Entry.serializer(), file.readText()) }
             .onFailure { file.delete() }
             .getOrNull()
-            ?.takeIf { it.savedAt > System.currentTimeMillis() - MAX_AGE_MS }
+            ?.takeIf { howeverOld || it.savedAt > System.currentTimeMillis() - MAX_AGE_MS }
             ?: return@withContext null
 
         // Written before the entry carried what it is a copy of. Filled in
@@ -63,7 +64,7 @@ class ContextCacheStore(context: Context) {
         // [tracksInPlaylists] would go on skipping it.
         if (entry.uri.isEmpty()) {
             val named = entry.copy(uri = uri)
-            runCatching { file.writeText(json.encodeToString(Entry.serializer(), named)) }
+            runCatching { writeDownloadIndexAtomically(file, json.encodeToString(Entry.serializer(), named)) }
             return@withContext named
         }
         entry
@@ -74,7 +75,8 @@ class ContextCacheStore(context: Context) {
             if (tracks.isEmpty()) return@withContext
             dir.mkdirs()
             val entry = Entry(tracks, snapshotId, System.currentTimeMillis(), uri)
-            runCatching { fileFor(uri).writeText(json.encodeToString(Entry.serializer(), entry)) }
+            // Beside the file and then in its place: a full disk leaves the copy of before, not half of this one.
+            runCatching { writeDownloadIndexAtomically(fileFor(uri), json.encodeToString(Entry.serializer(), entry)) }
             trim()
         }
 
@@ -133,7 +135,7 @@ class ContextCacheStore(context: Context) {
             val tracks = change(entry.tracks)
             if (tracks == entry.tracks) return@withContext
             val text = json.encodeToString(Entry.serializer(), entry.copy(tracks = tracks))
-            accounts.use(access) { runCatching { if (tracks.isEmpty()) file.delete() else file.writeText(text) } }
+            accounts.use(access) { runCatching { if (tracks.isEmpty()) file.delete() else writeDownloadIndexAtomically(file, text) } }
             Unit
         }
 

@@ -56,11 +56,16 @@ class OfflineLibraryNoticeLayoutTest {
         }
         compose.waitForIdle()
         val sort = compose.onNodeWithContentDescription(context.getString(R.string.sort)).fetchSemanticsNode().boundsInRoot
-        val notice = compose.onNodeWithText(context.getString(R.string.library_offline)).fetchSemanticsNode().boundsInRoot
+        val notice = compose.onNodeWithText(context.getString(
+            if (manual) R.string.offline_banner_manual else R.string.library_offline)).fetchSemanticsNode().boundsInRoot
         assertTrue("Offline notice overlaps the Library header: grid=$grid font=$fontScale sort=$sort notice=$notice",
             notice.top >= sort.bottom)
         val action = context.getString(R.string.library_offline_action)
-        if (manual) compose.onNodeWithText(action).assertDoesNotExist()
+        // By hand, trying again does nothing: the notice says whose choice it was, and how to undo it.
+        if (manual) {
+            compose.onNodeWithText(action).assertDoesNotExist()
+            compose.onNodeWithText(context.getString(R.string.senza_rete_torna_online)).assertExists()
+        }
         else {
             compose.onNodeWithText(action).performClick()
             assertTrue("Recoverable offline keeps its explicit retry", retries == 1)

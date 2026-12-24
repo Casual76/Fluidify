@@ -234,6 +234,9 @@ fun PlaylistScreen(
     offline: Boolean = false,
     /** Turns the listener's own offline switch back off. */
     onLeaveOffline: () -> Unit = {},
+    /** Whether the phone has a network, and «Try again»: for the line that says why nothing new comes. */
+    network: Boolean = true,
+    onAskSpotify: () -> Unit = {},
     /** Reads the page again, after it could not be read; null leaves the error without a way on. */
     onRetry: (() -> Unit)? = null,
     /** The day a song came out, for the card its «…» opens beside; see `TrackMenuButton`. */
@@ -713,7 +716,11 @@ fun PlaylistScreen(
         ) {
             item(contentType = "offline") {
                 dev.lelonio.square.ui.components.OfflineNotice(
+                    network = network,
+                    kept = state.tracks.isNotEmpty() && state.uri?.startsWith("spotify:") == true,
+                    incomplete = state.incomplete,
                     onTurnOff = onLeaveOffline,
+                    onRetry = onAskSpotify,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -981,6 +988,17 @@ fun PlaylistScreen(
                 item(key = "artist-biography", contentType = "biography") {
                     ArtistBiography(state.biography)
                 }
+            }
+
+            // Where the list ends without being over: the line above may be about something else, or scrolled away.
+            if (state.incomplete && !state.loadingMore) item(contentType = "incomplete") {
+                Text(
+                    stringResource(R.string.senza_rete_incompleto),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                )
             }
 
             // A long playlist arrives a batch at a time and this is the tail of

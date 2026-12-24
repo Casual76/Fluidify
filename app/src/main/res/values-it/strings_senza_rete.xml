@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home, Libreria e playlist senza rete (23/12/2026). -->
+<resources>
+    <!-- Home e Libreria con le righe dell’ultima volta; «In attesa della rete» è solo della musica (NetworkWait.line) -->
+    <string name="senza_rete_ultima">Senza rete. Vedi l’ultima copia salvata.</string>
+    <!-- la rete c’è, Spotify no -->
+    <string name="senza_rete_non_risponde">Spotify non risponde. Vedi l’ultima copia salvata.</string>
+    <!-- dentro, senza niente da mostrare -->
+    <string name="senza_rete_prima_volta">Senza rete. Home e Libreria si caricheranno quando torna.</string>
+    <!-- fuori, senza rete -->
+    <string name="senza_rete_accesso">Per accedere serve la rete.</string>
+    <!-- aggiungere, rinominare, seguire, scaricare -->
+    <string name="senza_rete_azione">Per farlo serve la rete.</string>
+    <!-- spegne la modalità offline scelta a mano -->
+    <string name="senza_rete_torna_online">Torna online</string>
+    <!-- playlist interrotta a metà: si completa da sola quando si può -->
+    <string name="senza_rete_incompleto">Elenco incompleto</string>
+</resources>

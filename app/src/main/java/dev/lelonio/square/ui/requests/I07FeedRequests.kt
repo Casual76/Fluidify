@@ -35,6 +35,8 @@ internal class I07FeedRequests(
     private val now: () -> Long,
     private val freshnessMs: Long = 15 * 60_000L,
     private val readTimeoutMs: Long = 20_000L,
+    /** Whose turn it is to read these rows, for the account they are of; see [ReadTurns]. */
+    private val turnOf: (Any) -> OneAtATime = OneAtATime(readTimeoutMs).let { own -> { own } },
 ) {
     class Readers(
         val releases: suspend () -> List<SearchItem>,
@@ -47,7 +49,9 @@ internal class I07FeedRequests(
     )
     private val ownership = RequestOwnership()
     private var job: Job? = null
-    private var owner: Any? = null
+    /** Whose rows these are; see [I07RequestProof.ownerOf]. */
+    var owner: Any? = null
+        private set
     private var completedAt: Long? = null
     private var state = I07FeedSnapshot()
     private fun emit(value: I07FeedSnapshot) { state = value; publish(value) }
@@ -61,6 +65,18 @@ internal class I07FeedRequests(
         emit(I07FeedSnapshot())
     }
 
+    /** The rows of the last time the app was open, until they are read: none of them counts as read. */
+    fun restore(owner: Any, rows: I07FeedSnapshot) {
+        if (this.owner != null) return
+        this.owner = owner
+        emit(rows.copy(sections = emptyMap(), availability = I07FeedAvailability.AVAILABLE))
+    }
+
+    /** Spotify can be asked again: rows read whole are good until they are too old, hole or no hole. */
+    fun available() {
+        if (state.availability == I07FeedAvailability.OFFLINE) emit(state.copy(availability = I07FeedAvailability.AVAILABLE))
+    }
+
     fun unavailable(availability: I07FeedAvailability) {
         ownership.invalidate()
         job?.cancel()
@@ -72,7 +88,7 @@ internal class I07FeedRequests(
 
     fun load(proof: I07RequestProof, readers: Readers, force: Boolean = false): Job? {
         proof.ensureCurrent()
-        if (owner !== proof.owner) { invalidate(); owner = proof.owner }
+        if (owner != proof.owner) { invalidate(); owner = proof.owner }
         if (job?.isActive == true) return job
         val complete = I07FeedSection.entries.all { state.sections[it] == I07FeedStatus.READY }
         val age = completedAt?.let { now() - it }
@@ -106,6 +122,7 @@ internal class I07FeedRequests(
                 }
             }
             try {
+                turnOf(proof.owner).run {
                 try {
                     ticket.ensureCurrent()
                     proof.ensureCurrent()
@@ -115,12 +132,12 @@ internal class I07FeedRequests(
                 } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
                     I07FeedSection.entries.forEach { update(it, I07FeedStatus.FAILED) }
-                    return@launch
+                    return@run
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {
                     currentCoroutineContext().ensureActive()
                     I07FeedSection.entries.forEach { update(it, I07FeedStatus.FAILED) }
-                    return@launch
+                    return@run
                 }
                 read(I07FeedSection.RELEASES, readers.releases) { s, v -> s.copy(newReleases = v) }
                 read(I07FeedSection.ARTISTS, readers.artists) { s, v -> s.copy(topArtists = v) }
@@ -131,6 +148,7 @@ internal class I07FeedRequests(
                 } else update(I07FeedSection.FROM_ARTISTS, I07FeedStatus.FAILED)
                 read(I07FeedSection.RECENT_CONTEXTS, readers.recentContexts) { s, v -> s.copy(jumpBackIn = v) }
                 proof.publish { ticket.ensureCurrent(); completedAt = now() }
+                }
             } finally {
                 if (ticket.isCurrent()) runCatching {
                     proof.publish {
@@ -140,8 +158,12 @@ internal class I07FeedRequests(
                         }))
                     }
                 }.onFailure {
-                    // A neutral reset contains no personal data and cannot outlive a successor.
-                    if (ticket.isCurrent()) emit(I07FeedSnapshot(availability = I07FeedAvailability.OFFLINE))
+                    // Of the same account the rows stay: only the network has gone. For anybody else a
+                    // neutral reset contains no personal data and cannot outlive a successor.
+                    if (ticket.isCurrent()) {
+                        if (proof.ownerStays()) unavailable(I07FeedAvailability.OFFLINE)
+                        else emit(I07FeedSnapshot(availability = I07FeedAvailability.OFFLINE))
+                    }
                 }
             }
         }.also { job = it }

@@ -52,6 +52,9 @@ internal class KeptItems<T : Any>(
         }
     }
 
+    /** The list as it was the last time the app was open, for want of a better one: never over one that has been read. */
+    @Synchronized fun restore(rows: List<T>) { if (mutable.value == null) { mutable.value = rows; mutableMissing.value = false } }
+
     /** [item] may be a tile that knows little of itself: a row let go before comes back as it was. */
     @Synchronized fun keep(item: T) {
         val uri = uriOf(item)

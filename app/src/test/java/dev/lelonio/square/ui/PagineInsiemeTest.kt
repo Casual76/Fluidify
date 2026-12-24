@@ -785,10 +785,12 @@ class PagineInsiemeTest {
         model.openAddToPlaylist("spotify:track:a", "La prima")
         val then = model.newPlaylistRequest().then!!
         model.openAddToPlaylist("spotify:track:b", "La seconda")
+        // Nobody is in here, and the sheet says so as it opens: any other word would be of an attempt on this song.
+        val opened = model.addToPlaylist.value
         then(made)
         val left = model.addToPlaylist.value
         assertEquals("spotify:track:b", left.trackUri)
-        assertTrue("the second one was not asked for: $left", left.open && left.busy == null && left.error == null && left.done == null)
+        assertTrue("the second one was not asked for: $left", left.open && left.busy == null && left.error == opened.error && left.done == null)
     }
 
     /** G1-42: two playlists of the same name, and the tick on the one that was pressed. */
