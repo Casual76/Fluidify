@@ -248,8 +248,9 @@ object SpotifyOAuth {
     internal suspend fun candidateAccountId(
         accessToken: String,
         permit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit = dev.lelonio.square.data.SpotifyNetworkPolicy.capture(),
+        endpoint: String = "https://api.spotify.com/v1/me",
     ): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url("https://api.spotify.com/v1/me")
+        val request = Request.Builder().url(endpoint)
             .header("Authorization", "Bearer $accessToken")
             .tag(dev.lelonio.square.data.SpotifyNetworkPolicy.Permit::class.java, permit).build()
         permit.check()

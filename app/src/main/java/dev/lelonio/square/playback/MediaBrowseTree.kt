@@ -649,6 +649,7 @@ class MediaBrowseTree private constructor(
             // First, and only when there is something in it. In a car this is
             // the shelf that always works: no engine to wait for, no signal to
             // lose in a tunnel, and the one place the music is certain to be.
+            app.downloads.ready()
             if (app.downloads.owners.value.isNotEmpty()) {
                 add(
                     browsable(access,

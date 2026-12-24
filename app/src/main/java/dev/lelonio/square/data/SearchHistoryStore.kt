@@ -61,7 +61,7 @@ data class SearchHistorySnapshot(
 
 /**
  * Search plays and opens are local to the verified Spotify account. The ones of 2.0 had none: they go, once, to the
- * first account that is in, and stay where they are while another one has searches of its own here.
+ * first account that is in, and stay where they are when somebody already has searches of their own here.
  */
 class SearchHistoryStore internal constructor(
     context: Context,
@@ -142,11 +142,10 @@ class SearchHistoryStore internal constructor(
     /** One write: whoever closes the app here finds them before it, or after it, and never nowhere. */
     private fun adoptUnowned(namespace: String) {
         val old = loadRows(UNOWNED, CatalogTrack.serializer()) { it.uri.isNotBlank() } ?: return
-        val mine = setOf(key(namespace), oldKey(namespace))
-        if (prefs.all.keys.any { it != UNOWNED && it !in mine }) return
-        val all = (load(namespace) + old.map(SearchHistoryEntry::of)).distinctBy { it.uri }.take(LIMIT)
-        prefs.edit().putString(key(namespace), json.encodeToString(serializer, all))
-            .remove(oldKey(namespace)).remove(UNOWNED).apply()
+        // Whoever has a list here, an empty one too, has it as they left it: with these back in it, what they cleared would be.
+        if (prefs.all.keys.any { it != UNOWNED }) return
+        prefs.edit().putString(key(namespace), json.encodeToString(serializer, old.map(SearchHistoryEntry::of).take(LIMIT)))
+            .remove(UNOWNED).apply()
     }
 
     private fun load(namespace: String): List<SearchHistoryEntry> =

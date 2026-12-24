@@ -61,9 +61,11 @@ fun SessionExpiredNotice(
     notifications: FluidNotificationHostState,
     onReconnect: () -> Unit,
     onDismiss: () -> Unit,
+    /** Why the key is not used, when it has not expired: it is another account's, or nobody could say whose. */
+    reason: String? = null,
 ) {
-    val title = stringResource(R.string.web_api_expired_title)
-    val body = stringResource(R.string.web_api_expired_body)
+    val title = stringResource(if (reason == null) R.string.web_api_expired_title else R.string.web_api)
+    val body = reason ?: stringResource(R.string.web_api_expired_body)
     val reconnect = stringResource(R.string.web_api_expired_action)
     val later = stringResource(R.string.later)
     val currentReconnect by rememberUpdatedState(onReconnect)
