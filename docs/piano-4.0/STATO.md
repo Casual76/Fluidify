@@ -6,6 +6,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Alessio, tramite l'engine (24/12, ricevuto alle 14:1x):** Fluidify esce nel primo gruppo con PampAI, Sounds, Weather, Classeviva, Transit, Store con Account, la galleria e l'engine. Giorno non fissato (dipende dal trailer). **Engine dell'uscita: R39.4**, non ancora pubblicata. **Da ora solo correzioni.** Nessuna pubblicazione né installazione senza il sì scritto di Alessio e il VIA dell'engine.
 
+**Calendario (engine, 24/12 sera):** la serie finale non parte stasera (disco della VM vicino a 150 GB, notte del Browser dalle 23:30). La R39.4 è in prova: quando esce, l'engine scrive e conferma il posto. **Il 25 Alessio non c'è:** le prove con lui si fissano dopo; servono anche il suo orologio e un dispositivo per la 2.0.1 pubblica che non sia il telefono di tutti i giorni.
+
 | Lavoro | Dove | Stato |
 |---|---|---|
 | Aggancio R39.2 e prima serie completa con tutto insieme | `t3/fluidify-r39-3`, thread `mcp:launch:15c25c8f…` (VM) | **verde** il 24/12: con Soloist 580 classi e 5.426 prove, senza 527 e 4.939, zero cadute (l'app in tre gruppi di classi); le 43 classi che toccano qualcosa di globale anche in un processo solo, in due ordini mescolati, 806 su 806. Unito (`da5a5c1c`). Non comprende le correzioni per la 2.0.1. Resta fermo ad aspettare la R39.4 |
