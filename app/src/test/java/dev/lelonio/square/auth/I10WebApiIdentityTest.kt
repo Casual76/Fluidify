@@ -32,7 +32,9 @@ class I10WebApiIdentityTest {
     private val refreshEntered = CompletableDeferred<Unit>()
     private val refreshAnswer = CompletableDeferred<SpotifyOAuth.Tokens>()
     private val key = UUID.randomUUID().toString()
-    private val web = WebApiAccount(ownerPrefs, native.authority) { client, guard ->
+    /** What Spotify answers of the key of 2.0. */
+    private var whoseIs: suspend (String) -> String = { error("not asked") }
+    private val web = WebApiAccount(ownerPrefs, native.authority, { token, _ -> whoseIs(token) }) { client, guard ->
         TokenStore(tokenPrefs, key, client, { _, _ ->
             refreshEntered.complete(Unit)
             withContext(NonCancellable) { refreshAnswer.await() }
@@ -81,6 +83,40 @@ class I10WebApiIdentityTest {
         assertEquals(WebApiAccount.IdentityProblem.VERIFY_AGAIN, web.identityProblem)
         assertTrue(runCatching { web.tokens.validAccessToken() }.exceptionOrNull() is WebApiAccount.IdentityMismatch)
         assertNull(I10WebReadProof.capture(native.accounts, web.tokens))
+    }
+
+    /** Nothing reads with it until the answer is written, and then only when it is this account's. */
+    @Test fun theKeyOfBeforeIsAskedAboutAndGoesOnOnlyIfItIsOurs() = runBlocking {
+        for ((owner, ours) in listOf("account-a" to true, "account-b" to false)) {
+            native.connect(); web.setClientId("client-of-$owner")
+            web.tokens.save(token("kept"))
+            whoseIs = {
+                assertEquals("candidate-kept", it)
+                assertFalse(web.isReady)
+                assertNull(I10WebReadProof.capture(native.accounts, web.tokens))
+                assertTrue(runCatching { web.tokens.validAccessToken() }.exceptionOrNull() is WebApiAccount.IdentityMismatch)
+                owner
+            }
+            assertEquals(ours, web.verifyKept(SpotifyNetworkPolicy.capture()))
+            assertEquals(ours, web.isReady)
+            assertEquals(if (ours) null else WebApiAccount.IdentityProblem.DIFFERENT_ACCOUNT, web.identityProblem)
+            assertEquals(ours, runCatching { web.tokens.validAccessToken() }.isSuccess)
+            whoseIs = { error("asked twice") }
+            assertNull(web.verifyKept(SpotifyNetworkPolicy.capture()))
+        }
+    }
+
+    @Test fun anAnswerAboutTheKeyOfBeforeThatComesLateOrNotAtAllGivesNothing() = runBlocking {
+        native.connect(); web.setClientId("client"); web.tokens.save(token("kept"))
+        whoseIs = { throw IOException("no network") }
+        assertTrue(runCatching { web.verifyKept(SpotifyNetworkPolicy.capture()) }.exceptionOrNull() is IOException)
+        assertEquals("asked again another time", WebApiAccount.IdentityProblem.VERIFY_AGAIN, web.identityProblem)
+        for (meanwhile in listOf<suspend () -> Unit>({ native.connect("account-b") }, { web.disconnect() }, { web.setClientId("other") })) {
+            native.connect(); web.disconnect(); web.setClientId("client"); web.tokens.save(token("kept"))
+            whoseIs = { meanwhile(); "account-a" }
+            assertNotEquals(true, runCatching { web.verifyKept(SpotifyNetworkPolicy.capture()) }.getOrNull())
+            assertFalse(web.isReady)
+        }
     }
 
     @Test fun lateOAuthAfterNativeSwitchCannotStartProfileRead() = runBlocking {

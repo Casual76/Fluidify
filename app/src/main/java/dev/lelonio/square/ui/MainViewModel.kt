@@ -2523,6 +2523,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 libraryReading = null
                 timesFailed = 0
                 loadProfile()
+                verifyKeptKey()
                 coversToAsk = read.filter { it.artworkUrl == null }.map { it.uri }.toSet()
                 loadMissingCovers()
                 loadHomeShelves()
@@ -2854,6 +2855,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The playlists whose cover the last reading did not bring: what they show meanwhile is the one of before. */
     private var coversToAsk: Set<String> = emptySet()
+
+    private var keptKeyJob: Job? = null
+    /** Asked and refused since the app started. */
+    private var keptKeyRefused = false
+
+    /**
+     * The personal key of 2.0: whose it is, asked of Spotify as soon as there is a network, and it goes on working by
+     * itself. When it is another account's, or Spotify will not say, it is not used and that is said once, with the
+     * way to connect it again. A network that fails says nothing of the key: it is asked with the next reading.
+     */
+    private fun verifyKeptKey() {
+        if (keptKeyRefused || keptKeyJob?.isActive == true ||
+            container.webApi.identityProblem != dev.lelonio.square.auth.WebApiAccount.IdentityProblem.VERIFY_AGAIN) return
+        keptKeyJob = viewModelScope.launch {
+            val ours = try {
+                container.webApi.verifyKept(SpotifyNetworkPolicy.capture()) ?: return@launch
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: SpotifyOAuth.IdentityRefused) {
+                keptKeyRefused = true
+                if (container.webApi.firstRefusal()) _webApi.value = _webApi.value.copy(expired = true)
+                return@launch
+            } catch (failure: Exception) {
+                android.util.Log.w(TAG, "personal key not verified: ${failure.javaClass.simpleName}")
+                return@launch
+            }
+            _webApi.value = _webApi.value.copy(connected = container.webApi.isReady, expired = !ours,
+                incomplete = ours && !grantIsComplete(), error = webApiIdentityMessage())
+            if (!ours) return@launch
+            _search.value = _search.value.copy(needsSetup = false)
+            webApiKeyChanged()
+            loadFeed(force = true)
+            loadProfile()
+        }
+    }
 
     private fun loadProfile(): Job? {
         val access = container.accountLocalData.captureOnline() ?: return null

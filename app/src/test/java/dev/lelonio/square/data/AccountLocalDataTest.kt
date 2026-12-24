@@ -401,10 +401,38 @@ class AccountLocalDataTest {
         assertFalse(audio.exists())
     }
 
-    @Test fun searchLegacyIsUnassignedAndAccountSearchRemovalSurvivesReopen() = runTest {
+    /** The searches of 2.0: the first one's who is in, once, behind the ones made since; never a second one's. */
+    @Test fun searchesOfBeforeGoToTheFirstAccountOnly() = runTest {
         val context = accountDataTestContext()
-        context.getSharedPreferences("square_search_history", 0).edit().putString("tracks",
-            """[{"uri":"spotify:track:legacy","name":"Legacy","artist":"Artist"}]""").commit()
+        val prefs = context.getSharedPreferences("square_search_history", 0)
+        fun before() = prefs.edit().putString("tracks",
+            """[{"uri":"${t.uri}","name":"T","artist":"Artist"},{"uri":"spotify:track:legacy","name":"Legacy","artist":"Artist"}]""").commit()
+        fun open(fixture: AccountLocalDataFixture) = SearchHistoryStore(context, fixture.accounts, StandardTestDispatcher(testScheduler))
+        fun SearchHistoryStore.uris() = entries.value.map { it.uri }
+        before()
+        val fixture = AccountLocalDataFixture()
+        val search = open(fixture)
+        assertTrue("nobody is in", search.entries.value.isEmpty())
+        val a = fixture.connect()
+        assertEquals(listOf(t.uri, "spotify:track:legacy"), search.uris())
+        assertFalse(prefs.contains("tracks"))
+        search.record(a, u); search.remove(a, "spotify:track:legacy")
+        fixture.connect("account-b")
+        assertTrue("another one sees nothing of them", search.entries.value.isEmpty())
+        fixture.connect()
+        assertEquals("once: what was taken away does not come back", listOf(u.uri, t.uri), open(fixture).uris())
+        // Put aside by the beta, with searches of the same account made since: together, and nothing twice.
+        before()
+        assertEquals(listOf(u.uri, t.uri, "spotify:track:legacy"), open(fixture).uris())
+        // Another one's here already: a doubt, and they stay where they are.
+        before()
+        fixture.connect("account-b")
+        assertTrue(open(fixture).entries.value.isEmpty())
+        assertTrue(prefs.contains("tracks"))
+    }
+
+    @Test fun accountSearchRemovalSurvivesReopen() = runTest {
+        val context = accountDataTestContext()
         val fixture = AccountLocalDataFixture()
         val a = fixture.connect()
         val search = SearchHistoryStore(context, fixture.accounts, StandardTestDispatcher(testScheduler))

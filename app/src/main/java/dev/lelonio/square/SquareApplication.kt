@@ -107,6 +107,11 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
                     // Cleaning the share cache is best-effort.
                 }
                 dev.lelonio.square.playback.soloist.Soloist.cleanStraysOnStartup(this@SquareApplication)
+                // The APK this version was installed from, about 20 MB: 2.0 left one behind at every update.
+                runCatching {
+                    val installed = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+                    java.io.File(cacheDir, "engine_updates").listFiles()?.filter { it.lastModified() < installed }?.forEach { it.delete() }
+                }
             }
             // VETRO: the app's old glass numbers to the engine's shared slider, once (GlassMigration),
             // written against what Pampa Store answers (revisione, grave 2; ricontrollo, medio).

@@ -183,6 +183,8 @@ object SpotifyOAuth {
      * the saved tokens rather than back off and try again.
      */
     class SessionExpired(message: String) : IllegalStateException(message)
+    /** Spotify was asked whose a grant is and would not say: asking again gets the same answer. */
+    class IdentityRefused(code: Int) : IllegalStateException("Spotify identity verification refused ($code)")
     class AuthorizationDenied : IllegalStateException("Spotify authorization denied")
     class BrowserDismissed : IllegalStateException("Spotify sign-in closed")
 
@@ -254,6 +256,7 @@ object SpotifyOAuth {
         // Same bounded, single-attempt transport as OAuth; never log candidate tokens or bodies.
         http.newCall(request).execute().use { response ->
             permit.check()
+            if (response.code in 400..499 && response.code != 408 && response.code != 429) throw IdentityRefused(response.code)
             check(response.isSuccessful) { "Spotify identity verification failed (${response.code})" }
             val body = response.body?.string().orEmpty()
             parsePrivateResponse("identity") { JSONObject(body).getString("id") }.also {
