@@ -24,6 +24,7 @@ all'orologio non è cambiata, tranne **quando** si cerca l'aggiornamento.
 | Telefono nuovo, orologio 2.0.x | Solo Play, Pausa e simili | Anche Home, Libreria, ricerca, cuore, coda, playlist, dispositivi | `app/wear/WearCommandAccess.kt`, `WearRpcHandler.kt` |
 | Aggiornamento dell'orologio | Fino a sei ore dopo | Subito, una volta per ogni versione nuova del telefono. Scelta della persona, batteria, musica in corso e rete come prima | `WatchUpdateCoordinator.kt`, `WatchUpdateRetryReceiver.kt` |
 | Musica della 2.0.1 | Nascosta fino a «Assegna i vecchi download…», poi copiata | Spostata da sola all'account dell'orologio. La domanda resta se un altro account ha già musica lì | `wear/downloads/WatchDownloadStore.kt` |
+| Qualità dei download scelta sulla 2.0.1 | Tornava a 160 | Resta quella (96, 160 o 320) finché l'account non ne sceglie una sua | `wear/downloads/WatchDownloads.kt` |
 
 ## La protezione degli account
 
@@ -60,8 +61,20 @@ La corsa rossa usa questo codice, in una copia, con le correzioni spente una per
 prove nuove. Le altre 14 restano verdi anche lì: controllano protezioni che c'erano già. Non è stata rifatta la serie completa
 del telefono, né la versione con Soloist.
 
-**Senza una prova propria:** la frase «Aggiorna Fluidify sul telefono» dentro le schermate (è provato il motivo che la fa
-scegliere) e il saluto che parte da solo appena l'app si aggiorna, sul telefono e sull'orologio.
+**Senza una prova propria:** il saluto che parte da solo appena l'app si aggiorna, sul telefono e sull'orologio.
+
+### Aggiunta dopo `c51c09f3`: qualità e frase nelle schermate
+
+- **La qualità si legge con certezza.** La 2.0.1 e tutte le versioni prima la scrivono allo stesso modo: un numero, sempre con lo
+  stesso nome, nello stesso archivio che usa la 3.0. Vale solo se è 96, 160 o 320. Prova:
+  `theQualityChosenIn201IsKeptUntilTheAccountChoosesItsOwn`. Nome e formato vengono dal codice del tag, ma qui il numero lo scrive
+  la prova. Chi è passato dalla beta senza scegliere di nuovo ritrova la scelta della 2.0.1.
+- **La frase è provata sullo schermo** in `OrologioTelefonoVecchioTest`: Home, Libreria, una raccolta, Aggiungi a playlist, Cerca,
+  Coda e Uscita audio, con un telefono 2.0.1 senza account. Nessuna dice «Telefono non raggiungibile». Con un telefono 3.0 la
+  frase non compare mai.
+
+Corse: `fy-or2412-wear-tutto2`, `:wear:testDebugUnitTest` tutto, PASS, 467 prove in 57 classi. `fy-or2412-rosso2`: con le due
+correzioni spente cadono le due prove nuove. Il codice del telefono non è cambiato.
 
 ## Limiti
 
@@ -74,8 +87,8 @@ scegliere) e il saluto che parte da solo appena l'app si aggiorna, sul telefono 
 - **Orologio che non ha mai fatto l'accesso da solo:** la musica compare al primo accesso. Anche la 2.0.1, senza, non suonava.
 - **Memoria dell'orologio del tutto piena:** servono pochi byte per l'elenco. Se non ci sono, la musica resta dov'era e si riprova
   alla riapertura.
-- **Non toccato:** la qualità dei download scelta sulla 2.0.1 (96 o 320) torna a 160 dopo l'aggiornamento. I brani già presenti
-  restano come sono.
+- **Non toccato:** la scelta «prima Bluetooth» o «prima Wi-Fi» fatta sulla 2.0.1 torna a «prima Bluetooth», per lo stesso motivo
+  della qualità. Si legge altrettanto bene, ma non era nella richiesta.
 
 ## Annunciare l'orologio qualche giorno dopo?
 

@@ -93,8 +93,11 @@ class WatchDownloads internal constructor(
 
     /** The watch's own quality, 160 unless set: the phone's default, and what a watch speaker can tell apart. */
     var qualityKbps: Int
-        get() = prefs.getInt(setting(KEY_QUALITY), DEFAULT_KBPS)
+        get() = prefs.getInt(setting(KEY_QUALITY), 0).takeIf { it in ALLOWED_KBPS } ?: chosenIn20 ?: DEFAULT_KBPS
         set(value) { authority.capture()?.let { authority.use(it) { prefs.edit { putInt(setting(KEY_QUALITY), value) } } } }
+
+    /** What was chosen up to 2.0, when there was one choice for the whole watch: it holds until an account makes its own. */
+    private val chosenIn20: Int? get() = prefs.getInt(KEY_QUALITY, 0).takeIf { it in ALLOWED_KBPS }
 
     var preference: TransferPreference
         get() = prefs.getString(setting(KEY_PREFERENCE), null)?.let { runCatching { TransferPreference.valueOf(it) }.getOrNull() }

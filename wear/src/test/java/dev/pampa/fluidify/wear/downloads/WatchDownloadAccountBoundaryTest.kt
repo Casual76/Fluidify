@@ -138,6 +138,29 @@ class WatchDownloadAccountBoundaryTest {
         try { f.downloads.store.claimLegacy(b); fail("Legacy reassigned") } catch (_: IllegalStateException) { }
     }
 
+    /** 2.0.1 wrote one number for the whole watch, under this very name; it came back as 160 after the update. */
+    @Test fun theQualityChosenIn201IsKeptUntilTheAccountChoosesItsOwn() = runTest {
+        val f = Fixture(backgroundScope)
+        val prefs = f.context.getSharedPreferences("watch_downloads", 0)
+        val phone = f.phone("synthetic-A", "a-1")
+        f.native("synthetic-A")
+        assertEquals("nothing was ever chosen", 160, f.downloads.qualityKbps)
+        for (chosen in WatchDownloads.QUALITY_STEPS) {
+            prefs.edit().putInt("quality_kbps", chosen).commit()
+            assertEquals(chosen, f.downloads.qualityKbps)
+            f.downloads.changed(schedule = false)
+            assertEquals("what the screen and the phone are told", chosen, f.downloads.status.value.qualityKbps)
+        }
+        prefs.edit().putInt("quality_kbps", 7).commit()
+        assertEquals("not a quality there is", 160, f.downloads.qualityKbps)
+        prefs.edit().putInt("quality_kbps", 320).commit()
+        // Chosen now, on the watch and then on the phone: 160 included, which is also the default.
+        f.downloads.qualityKbps = 160
+        assertEquals(160, f.downloads.qualityKbps)
+        assertTrue(f.downloads.onRequest(DownloadRequest(qualityKbps = 96, accountSession = phone.session, accountNamespace = phone.namespace)))
+        assertEquals(96, f.downloads.qualityKbps)
+    }
+
     @Test fun revokedReceiptAndLateNativeVerificationCannotRestoreFromKeptCredential() = runTest {
         val f = Fixture(backgroundScope)
         f.phone("synthetic-A", "a-1")
