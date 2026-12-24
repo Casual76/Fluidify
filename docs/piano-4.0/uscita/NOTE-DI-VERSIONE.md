@@ -2,7 +2,7 @@
 
 **Fluidify 3.0**, scelto da Alessio il 24/12: `versionName` `3.0.0`, `versionCode` `40` (basta che sia più alto di 31, quello delle ultime beta e delle build private). Nel codice si scrive con l'aggancio della R39.4.
 
-Da rileggere prima dell'uscita: la parte «Se aggiorni», quando arriva il controllo dalla 2.0.1 e dalla beta; tutto il resto, dopo le prove dal vivo. Le funzioni citate sono nell'app di oggi. Niente numeri o promesse che non abbiamo misurato.
+Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono nell'app di oggi. Niente numeri o promesse che non abbiamo misurato.
 
 ## Testo per Pampa Store e per l'app (italiano)
 
@@ -42,10 +42,13 @@ Da rileggere prima dell'uscita: la parte «Se aggiorni», quando arriva il contr
 
 ## Se aggiorni
 
-_Da completare con l'esito del controllo in corso (`AGGIORNAMENTO-201.md`)._
+Valgono solo quando i rimedi di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md) sono dentro e provati su un dispositivo.
 
-- **Dalla 2.0.1:** …
-- **Dalla beta 2.1.0:** …
+> **Se hai la 2.0.1.** Aggiorna dall'app o da Pampa Store. Resti dentro con il tuo account e ritrovi la musica scaricata, anche senza rete, insieme alla coda, al punto del brano, alle playlist fissate e alle tue impostazioni. La guida iniziale non ricompare. Cambiano poche cose: gli ascolti recenti ripartono da zero, l'ordine dei brani ora si sceglie playlist per playlist, e del vetro resta solo quanto lo volevi trasparente. Se usi le AirPods, le colleghi quando vuoi da Impostazioni; se non le hai, non vedi niente di nuovo. Se hai l'orologio, aggiorna prima il telefono.
+
+> **Se hai la beta.** La 3.0 ti arriva come una beta qualunque, anche se segui il canale Beta. Resti dentro e ritrovi musica, cronologia, ricerche, coda e AirPods. Se la beta ti aveva creato due copie della stessa playlist scaricata, tornano una sola. L'ordine dei brani va scelto di nuovo, playlist per playlist. Se hai le AirPods, all'apertura può comparire un avviso: «Controlla le AirPods da una sola app alla volta». Tocca Continua.
+
+**Da dire anche:** per tornare alla 2.0.1 bisogna disinstallare, e si perdono i brani scaricati e le impostazioni.
 
 ## Da dire in chiaro, nella pagina della release
 

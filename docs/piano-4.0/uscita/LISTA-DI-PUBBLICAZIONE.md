@@ -7,7 +7,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [ ] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, serie completa verde con e senza Soloist.
 - [ ] **Brani scaricati dalla 2.0.1**: visibili e suonabili dal primo avvio, anche senza rete, senza domande e senza doppioni. Trovato il 24/12, blocca l'uscita.
 - [ ] **Orologio dalla 2.0.1**: l'orologio nuovo comanda anche un telefono ancora vecchio; la musica scaricata sull'orologio c'è subito. Trovato il 24/12, blocca l'uscita.
-- [ ] Gli altri difetti di `AGGIORNAMENTO-201.md` segnati «prima dell'uscita».
+- [ ] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale che smette di funzionare, ricerche recenti perse.
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
 - [ ] Aria e Fluidify insieme sull'S25, copione di PampAI (`D:\pampai-build\uscita-2.0.0\passi-fluidify-s25.md`), dopo le conferme corrette. Se non passa, le playlist restano fuori da note e trailer.
@@ -29,7 +29,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 2. [ ] Codice dell'uscita su `master` e tag `stable-fluidify-v3.0.0`, engine raggiungibile al commit scritto in `engine.commit`.
 3. [ ] APK dell'orologio e del telefono nella release, SHA-256 riletti dopo il caricamento.
 4. [ ] Note di versione in italiano e inglese.
-5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; che cosa fare di `beta` secondo il controllo dell'aggiornamento. Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
+5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; **anche `beta` va portata a 3.0.0**, se no chi segue il canale Beta non riceve niente (il publisher lo fa da solo: controllare). Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
 6. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
 7. [ ] **`manifest-wear.json` dopo il telefono, non insieme** (quanto dopo: secondo il rapporto dell'orologio). I telefoni con la 2.0.1 mandano da soli la versione nuova all'orologio appena la vedono annunciata.
 
