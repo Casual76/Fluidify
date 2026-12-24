@@ -21,7 +21,11 @@ ritratto disegnato. Artisti, brani e dischi sono inventati, e cercati uno per un
 playlist sono parole comuni («Fine settimana», «Strade di notte»).
 
 **Come sono fatte.** L'app intera, disegnata sul PC con le misure del Galaxy S25 di Alessio (420 dpi, barra di stato di 95 pixel) e il
-vetro al livello pieno, col profilo «s25» dell'engine. La barra di stato e il trattino in basso sono disegnati sopra.
+vetro al livello pieno, col profilo «s25» dell'engine. La barra di stato e il trattino in basso sono disegnati sopra:
+ora «10:30», Wi-Fi, segnale e batteria pieni alla maniera di Android, fatti qui e non presi da un telefono.
+
+**La riga «Spotify · Giulia» in Home.** Nell'app c'è sempre, con o senza il nome, e nessuna impostazione la toglie: una Home uguale
+ma senza quella riga non esisterebbe. Dove nome e marchio di Spotify non devono vedersi si usano `1-lettore` e `3-playlist`.
 
 **Da sapere.**
 - Non c'era una foto vera di Fluidify con cui confrontare il vetro. La lente, i colori che passano sotto e le sfocature ci sono, e
