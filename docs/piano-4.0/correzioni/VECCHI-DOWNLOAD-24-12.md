@@ -32,19 +32,83 @@ posto, la prima sincronizzazione li avrebbe cancellati. Se era acceso, passa a u
 | Memoria piena alla prima apertura | L'elenco nuovo non si poteva scrivere e non si vedeva niente | Si vede e si suona tutto; l'elenco si scrive quando c'è posto |
 | App chiusa fra la scrittura dell'elenco e quella del consenso | Alla riapertura i brani che ti piacciono sarebbero stati cancellati | Il consenso si controlla di nuovo a ogni avvio |
 | Consenso acceso, niente ancora scaricato | Si perdeva | Resta |
-| Elenco della 2.0.1 rovinato | I download restavano bloccati per sempre | Si riparte da un elenco vuoto, come faceva la 2.0.1, e l'app lo dice. I file restano sul telefono |
+| Elenco della 2.0.1 rovinato | I download restavano bloccati per sempre | I brani si ritrovano dalle loro schede (vedi sotto) |
 | 2.0.1 chiusa mentre sostituiva il suo elenco | Quello buono, lì accanto, non si guardava | Si usa |
 | Brani nell'elenco ma di nessuna playlist | La prima pulizia li cancellava | Vanno fra i brani singoli |
 | La rete cade mentre si legge la domanda | La domanda spariva, o la risposta non valeva | Resta, e la risposta vale |
 
+## Dopo la revisione: quando un brano può sparire
+
+**La regola, in un posto solo** (`songsAfterReading`, in `wear-protocol`, usata da telefono e orologio): un brano esce da una
+raccolta, e il suo file si cancella, solo se l'elenco letto è **intero** e il brano non c'è. Un elenco non intero può solo
+aggiungere brani. Un elenco vuoto non dice niente.
+
+**Quando un elenco è intero** (`TrackList.whole`):
+
+| Da dove arriva | Serve | Può togliere brani? |
+|---|---|---|
+| Lettura normale, playlist e Brani che ti piacciono | Tutte le pagine; voci arrivate uguali al totale che Spotify dichiara in ogni pagina, contando podcast e file locali; un indirizzo per ogni voce | Sì, se intero |
+| La stessa, con voci senza indirizzo | In più, gli indirizzi del motore: tanti brani quanti ne risultano di qua, con dentro tutti quelli già noti. Così si sa quali sono le voci vuote | Sì, se tornano i conti. Per i Piaciuti il motore non risponde, quindi no |
+| Chiave personale | Come la prima riga. Una voce vuota può essere un podcast o un brano sparito: nel dubbio non è intero | Sì, se intero |
+| Motore (`contextTrackUris`): album, artisti, playlist quando il resto non risponde | Non dichiara un totale, quindi manca con che cosa confrontarlo | **Mai** |
+| Pagina tenuta in memoria, elenco 2.0.1 già sul telefono | Possono venire da una risposta a metà | **Mai** |
+
+Un brano «non ascoltabile qui» o senza titolo ha il suo indirizzo: è nell'elenco e resta. Lo stesso brano con un altro indirizzo,
+quando Spotify dice qual è, non viene scaricato due volte.
+
+**Dal lato delle cancellazioni.** Un file va via solo da `pruneOrphans` e `clearAll`. Un brano lascia una raccolta in quattro punti:
+`refreshOwner` (la regola), `removeSingle` e `removeOwner` (li chiede la persona, o spegne «Tieni offline i Brani che ti piacciono»),
+`forgetOwners` («Elimina tutti i download»). Tenere di nuovo una raccolta, anche di un artista, adesso aggiunge e basta.
+
+**Orologio.** Il telefono manda tutti gli indirizzi, anche dei brani senza titolo, e dice se l'elenco è intero.
+- Orologio nuovo: se non lo è, aggiunge e non toglie. Vale anche con un telefono ancora alla 2.0.1, che non lo dice mai.
+- Orologio 2.0.1 o beta: il totale mandato è più alto di uno, e il suo codice scarta l'elenco senza toccare niente. Se dichiara di non avere
+  ancora niente di quella raccolta, il totale è quello giusto e la scarica. Le pagine aperte dal polso ricevono i dati di prima.
+
+**Elenco della 2.0.1 sparito o rovinato.** I brani si ritrovano dalla scheda che il motore tiene accanto a ogni file, vanno in «Brani scaricati»
+e lo si dice una volta: «Ho ritrovato 300 brani scaricati. Sono in Brani scaricati.». Rispetto al rimedio del revisore:
+- elenco buono ma vecchio: i brani che voleva e che sono arrivati dopo si vedono; quelli che non voleva no, sono contati e basta;
+- brani che la 2.0.1 aveva cancellato, ma che un elenco vecchio nomina ancora: non si riscaricano, e non torna la playlist che aveva solo quelli.
+  Si riconoscono perché mancano sia il file sia la scheda, e solo una cancellazione toglie tutti e due;
+- la riga in Impostazioni è «Vecchi download non riconosciuti» e non «senza titolo»: qualcuno un titolo ce l'ha.
+
+**Gli altri rilievi**
+
+| | |
+|---|---|
+| V-4 | Se nessuno era dentro al primo avvio, i vecchi cuori restano come raccolta a parte, accanto a quelli di chi entra. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
+| V-5 | «Più tardi» vale per chi l'ha detto; al prossimo si chiede |
+| V-6 | Con zero brani la domanda non arriva |
+| V-8 | Chi ha già un suo elenco di ricerche, anche vuoto, lo ritrova com'è |
+| V-10 | Android Auto legge l'elenco prima di rispondere |
+| V-11 | L'avviso si intitola «Chiave personale» e dice il motivo |
+| V-7, V-9 | Lasciati, nei limiti |
+
+## Limiti
+
+- Chi aveva perso l'elenco **passando alla beta.7** non lo ritrova: lì un elenco vuoto può voler dire «li ho tolti io». I file non si cancellano.
+- **Piaciuti con una voce vuota per sempre:** quelli nuovi arrivano, ma un cuore tolto non libera il file finché quella voce resta. Lo stesso vale per una
+  playlist se nemmeno il motore sa dire qual è.
+- **Album e artisti** non perdono mai brani da soli.
+- **Orologio 2.0.1 o beta** con una raccolta già scaricata e un elenco mai intero: non perde niente, ma non riceve i brani nuovi finché non si aggiorna.
+- **Playlist cambiata mentre la si legge, a pagine:** se nello stesso momento un brano esce e uno entra, il totale torna e un brano può non essere visto.
+  Al giro dopo si riscarica.
+- **Memoria piena**, account cambiato e app riaperta (V-7): i brani vanno al secondo, perché l'attribuzione non si era potuta scrivere.
+- **Copia della beta fissata in alto** (V-9): la playlist vera va fissata di nuovo.
+- **Testo al 200%:** l'avviso mostra due righe, il resto si legge toccandolo. Succede a tutti gli avvisi, lo decide l'engine.
+
 ## Da sapere
 
 - Se dopo l'aggiornamento si entra con un account **diverso** da quello di prima, senza che nessuno abbia download suoi, i
-  brani vanno a lui: la 2.0.1 non scriveva di chi fossero. Poi le playlist e i cuori seguono il suo Spotify, come già
-  nella 2.0.1, quindi con il consenso acceso i cuori di prima vengono sostituiti dai suoi.
-- Lo stesso vale per i brani tolti da una playlist su Spotify: escono anche dai download, come nella 2.0.1.
-- Con l'elenco della 2.0.1 rovinato i file restano ma non si sa più che brani siano: occupano spazio finché non si
-  cancellano i dati dell'app.
+  brani vanno a lui: la 2.0.1 non scriveva di chi fossero.
+- I brani tolti davvero da una playlist su Spotify escono anche dai download, come nella 2.0.1.
+
+## La stessa correzione da sola sulla 2.0.1 (solo stima)
+
+Si può fare. Per non perdere file bastano circa **9 file e 150-200 righe**, più le prove: sul telefono `GatewayTracks`, `PlaylistContents`, `SavedTracks`,
+`Gateway`, `SpotifyBackend`, `MainViewModel` e `DownloadStore`; per l'orologio basta il totale mandato dal telefono (`WearLibrarySource`), senza aggiornare
+l'orologio. Un nono punto è il file temporaneo dell'elenco (`DownloadStore.save`): un salvataggio per volta, una decina di righe. Il recupero dalle schede non serve
+lì. Va rifatto a mano: quei file sono cambiati troppo per portare la modifica così com'è.
 
 ## Chiave personale, ricerche e gli altri difetti bassi
 
@@ -52,7 +116,7 @@ posto, la prima sincronizzazione li avrebbe cancellati. Se era acceso, passa a u
 |---|---|---|
 | **Chiave personale della 2.0.1** | Si fermava, e lo diceva solo Impostazioni, Account | Alla prima rete l'app chiede a Spotify di chi è. Se è dello stesso account resta collegata, con nome e foto. Se è di un altro, o Spotify rifiuta di dirlo, non si usa e lo si dice una volta, con «Accedi di nuovo». Se manca la rete non si dice niente e si richiede alla lettura successiva |
 | **Protezione** | | Finché la risposta non è scritta la chiave serve solo a chiedere di chi è. Anche nome e foto salvati dalla 2.0.1 aspettano: li aveva letti quella chiave, che poteva essere di un altro account. Qui il rimedio del revisore li mostrava subito |
-| **Ricerche recenti** | Sparivano | Vanno al primo account che entra, una volta, dopo quelle già fatte nella beta. Se un altro account ha già ricerche sue restano da parte |
+| **Ricerche recenti** | Sparivano | Vanno al primo account che entra, una volta. Se qualcuno ha già un suo elenco restano da parte |
 | **Molti brani** | Leggere e scrivere l'elenco teneva fermo chi chiede quale account è dentro, schermate comprese | Lettura, controllo dei file e scrittura stanno fuori da quel blocco e dal filo principale |
 | **APK dell'aggiornamento** | Circa 20 MB lasciati nella memoria temporanea a ogni aggiornamento | Tolto al primo avvio della versione nuova |
 | **Ordine dei brani** | Torna quello di Spotify | **Lasciato.** L'ordine unico della 2.0.1 oggi non esiste più: rimetterlo a tutte le playlist è una scelta di Alessio, già segnata come aperta in `PreferencesStore.unsortedOrder`. Il valore vecchio è conservato; va detto nelle note |
@@ -62,7 +126,9 @@ posto, la prima sincronizzazione li avrebbe cancellati. Se era acceso, passa a u
 `data/DownloadStore.kt` (`load`, `settle`, `takeLegacy`, `bringBack`, la domanda), `data/DownloadSettingsStore.kt`
 (`adoptOldConsent`), `SquareApplication.kt`, `playback/PlaybackService.kt` (l'elenco è letto prima di darlo al motore),
 `ui/MainViewModel.kt`, `ui/RootMenus.kt`, `ui/downloads/LegacyDownloadsChoice.kt`, `ui/settings/SettingsScreen.kt`,
-`ui/SquareApp.kt`, `res/values*/account_local_data_strings.xml`. Per la chiave `auth/WebApiAccount.kt` (`verifyKept`),
+`ui/SquareApp.kt`, `res/values*/account_local_data_strings.xml`. Per gli elenchi `wear-protocol/…/logic/KeptSongs.kt` (la regola), `data/TrackList.kt`,
+`data/Gateway.kt` (`readAll`), `data/GatewayTracks.kt`, `backend/SpotifyBackend.kt` (`songsIn`), `wear/WearLibrarySource.kt`; sull'orologio
+`downloads/CompleteTrackList.kt` e `WatchDownloadFiles.kt`. Per la chiave `auth/WebApiAccount.kt` (`verifyKept`),
 `auth/TokenStore.kt`, `auth/SpotifyOAuth.kt`, `ui/MainViewModel.kt` (`verifyKeptKey`); per le ricerche `data/SearchHistoryStore.kt`.
 
 ## Come si prova da una 2.0.1 vera
@@ -92,27 +158,44 @@ perdono accesso e download.
    In Cerca ci sono le ricerche recenti di prima, anche senza rete.
 8. Uscire dall'account in Impostazioni e rientrare con lo stesso: i brani tornano. Con un secondo account non si vedono, e non c'è domanda.
 
-**Varianti, dallo stesso punto 2** (su un emulatore si salva lo stato lì e ci si torna ogni volta):
+**Poi, dal più importante** (dallo stesso punto 2; su un emulatore si salva lo stato lì e ci si torna ogni volta):
 
-- **Nessuno dentro:** uscire dall'account nella 2.0.1, aggiornare, aprire, entrare con la rete. I brani compaiono dopo l'accesso, senza domanda.
-- **Download a metà:** al punto 2 avviare una playlist lunga e chiudere l'app a metà. Dopo l'aggiornamento i brani già
-  arrivati ci sono; con la rete arrivano gli altri.
-- **Memoria piena:** prima del punto 4 riempire il telefono lasciando il minimo per installare. I brani si vedono lo stesso.
-- **La domanda:** serve la beta.7 (`beta-fluidify-v2.1.0-beta.7`) fra le due. Dalla 2.0.1 aggiornare alla beta con
-  l'account A, rispondere «Più tardi», uscire, entrare con B, scaricare una playlist, uscire, rientrare con A, aggiornare alla 3.0. Arriva
-  la domanda col nome di A. «Più tardi»: non torna né togliendo e rimettendo la rete né riaprendo. In Impostazioni,
-  Riproduzione, c'è la riga coi brani in attesa; toccandola torna la domanda; «Mettili qui» li fa comparire.
+1. **Rete che balla.** 2.0.1 senza chiave personale, playlist da 300 brani scaricata. Aggiornare, aprire, e per due minuti togliere e rimettere la rete,
+   anche aprendo la playlist. In Impostazioni il numero dei brani non deve mai scendere.
+2. **Modalità aereo:** i passi 3-7 qui sopra. Conta soprattutto che i brani **si sentano**: al PC non si può provare.
+3. **Orologio.** Tenere sull'orologio un album e una playlist, poi la prova 1 sul telefono: l'orologio non perde brani. Da provare con l'orologio già aggiornato
+   e, prima, con l'orologio ancora alla 2.0.1. Poi togliere un brano dalla playlist su Spotify con la rete buona: dopo un po' sparisce anche dal polso.
+4. **Elenco sparito.** Serve una build di prova della 2.0.1 in cui si possa cancellare `files/downloads/index.json` (`adb shell run-as`), poi l'aggiornamento.
+   Deve dire una volta quanti brani ha ritrovato, stanno in «Brani scaricati» e devono suonare.
+5. **Chiusura forzata** nei primi secondi dopo l'aggiornamento, con 1.000 o più brani: riaprendo c'è tutto.
+6. **Chiave personale vera:** resta collegata da sola, con nome e foto. Con la chiave di un altro account compare «Chiave personale» con il motivo, una volta.
+
+Altri casi, se c'è tempo:
+
+- **Nessuno dentro:** uscire dall'account nella 2.0.1, aggiornare, aprire, entrare con la rete. I brani compaiono dopo l'accesso, senza domanda. I vecchi cuori sono una raccolta a parte.
+- **Download a metà:** avviare una playlist lunga e chiudere l'app a metà. Dopo l'aggiornamento i brani già arrivati ci sono; con la rete arrivano gli altri.
+- **Memoria piena:** prima di aggiornare riempire il telefono lasciando il minimo per installare. I brani si vedono lo stesso.
+- **Android Auto** come prima cosa aperta dopo l'aggiornamento: c'è «Download».
+- **La domanda:** serve la beta.7 (`beta-fluidify-v2.1.0-beta.7`) fra le due. Dalla 2.0.1 aggiornare alla beta con l'account A, rispondere «Più tardi», uscire,
+  entrare con B, scaricare una playlist, uscire, rientrare con A, aggiornare alla 3.0. Arriva la domanda col nome di A. «Più tardi»: non torna né togliendo e
+  rimettendo la rete né riaprendo. In Impostazioni, Riproduzione, c'è la riga coi brani in attesa; toccandola torna la domanda; «Mettili qui» li fa comparire.
 
 Se qualcosa manca, prima di toccare altro: `adb logcat -d -s DownloadStore DownloadSettings` e una foto della riga in Impostazioni.
 
 ## Prove
 
-- **Corsa larga** (dati, accesso, download, pagine senza rete, Libreria, Impostazioni, orologio lato telefono, `AppStringsTest`,
-  `checkReleaseManifestComponents`): 818 prove, 0 cadute. La serie completa non l'ho fatta.
-- **Prove nuove:** `data/OldDownloadsTest` (19, con 150 sequenze a caso di chiusure prima e dopo la scrittura, memoria piena, due
-  account, uscite, rete e domanda), `ui/offline/OldDownloadsPhoneTest` (7, col view model vero e 12 giornate a caso),
-  `ui/offline/KeptKeyPhoneTest` (4), `ui/settings/OldDownloadsUiTest` (7), due in `auth/I10WebApiIdentityTest`.
-- **Coi dati scritti dal codice vero di 2.0.1 e beta.7:** le 12 prove del revisore passano tutte. Con 2.000 brani la prima
-  apertura legge in 224 ms sul PC, le successive in 41-48, fuori dal filo principale.
-- **Prove vecchie riscritte:** le sette dei download e quella delle ricerche. Resta fissato che i dati di un account non passano a un altro.
-- **Non provato:** telefono, suono, Spotify vero (anche la sua risposta sulla chiave), APK firmato.
+- **Corsa larga** con dentro `t3/fluidify-4` (orologio, R39.2): 2.284 prove, 0 cadute. Telefono 2.037 (dati, accesso, download, lettori di Spotify,
+  pagine, Libreria, playlist, Impostazioni, riproduzione, parte dell'orologio), orologio 143, protocollo 104, più `AppStringsTest` e
+  `checkReleaseManifestComponents`. La serie completa non l'ho fatta.
+- **Elenchi letti male** (`ui/offline/HalfAnswersTest`, col view model vero e il motore finto che adesso **cancella davvero**): otto modi in cui Spotify può
+  lasciare fuori qualcosa (senza dati, non ascoltabili qui, «finito» prima del totale, pagina vuota, rete che cade a metà, motore che legge quattro titoli o
+  nessuno, elenco vuoto), ognuno al primo avvio dopo la 2.0.1, al secondo, aprendo la playlist, e su orologio nuovo e vecchio con playlist, album e
+  Piaciuti. Nessun file perso. La prova contraria: un brano tolto davvero se ne va, anche con un podcast e un file locale nella playlist.
+  Una playlist con una voce morta per sempre continua ad aggiornarsi.
+- **La regola** ha le sue prove in `KeptSongsTest` (protocollo), `TrackListTest` (che cosa rende intero un elenco, strada per strada) e `CompleteTrackListTest` (orologio).
+- **A caso:** `OldDownloadsTest` (150 sequenze, adesso anche con elenco sparito, rovinato, rimasto nel file temporaneo o vecchio, brani di nessuna playlist, schede mancanti) e
+  `OldDownloadsPhoneTest` (12 giornate, con Spotify che risponde a metà e un brano tolto davvero): alla fine si contano i file sul disco.
+- **Coi dati scritti dal codice vero della 2.0.1:** le prove del revisore `RimedioProva`, `Ritrovati`, `Telefono` e `Orologio`.
+- **Le tre che mancavano:** il «no» ai cuori detto nella beta, i codici 4xx sulla chiave, i brani dati al motore senza schermate aperte.
+- **Disegnate e guardate:** l'avviso e la riga in Impostazioni, chiaro e scuro, telefono stretto, testo al 200%, otto lingue coi plurali.
+- **Non provato:** telefono, orologio, suono, Spotify vero, APK firmato. Le risposte a metà le abbiamo costruite noi: quanto spesso arrivino non si sa.
