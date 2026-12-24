@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
 import dev.pampa.fluidify.wear.protocol.*
+import dev.pampa.fluidify.wear.protocol.logic.TransferPreference
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -159,6 +160,26 @@ class WatchDownloadAccountBoundaryTest {
         assertEquals(160, f.downloads.qualityKbps)
         assertTrue(f.downloads.onRequest(DownloadRequest(qualityKbps = 96, accountSession = phone.session, accountNamespace = phone.namespace)))
         assertEquals(96, f.downloads.qualityKbps)
+    }
+
+    @Test fun theWayToDownloadChosenIn201IsKeptUntilTheAccountChoosesItsOwn() = runTest {
+        val f = Fixture(backgroundScope)
+        val prefs = f.context.getSharedPreferences("watch_downloads", 0)
+        val phone = f.phone("synthetic-A", "a-1")
+        f.native("synthetic-A")
+        assertEquals("nothing was ever chosen", TransferPreference.BLUETOOTH_FIRST, f.downloads.preference)
+        prefs.edit().putString("preference", vecchia.v201.TransferPreference.WIFI_FIRST.name).commit()
+        assertEquals(TransferPreference.WIFI_FIRST, f.downloads.preference)
+        f.downloads.changed(schedule = false)
+        assertEquals("what the phone is told", TransferPreference.WIFI_FIRST, f.downloads.status.value.preference)
+        // Chosen now, on the watch and then on the phone: the default is a choice too.
+        f.downloads.preference = TransferPreference.BLUETOOTH_FIRST
+        assertEquals(TransferPreference.BLUETOOTH_FIRST, f.downloads.preference)
+        assertTrue(f.downloads.onRequest(DownloadRequest(preference = TransferPreference.WIFI_FIRST,
+            accountSession = phone.session, accountNamespace = phone.namespace)))
+        assertEquals(TransferPreference.WIFI_FIRST, f.downloads.preference)
+        prefs.edit().clear().putString("preference", "CARRIER_PIGEON").commit()
+        assertEquals("not a way there is", TransferPreference.BLUETOOTH_FIRST, f.downloads.preference)
     }
 
     @Test fun revokedReceiptAndLateNativeVerificationCannotRestoreFromKeptCredential() = runTest {

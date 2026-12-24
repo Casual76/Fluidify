@@ -100,7 +100,8 @@ class WatchDownloads internal constructor(
     private val chosenIn20: Int? get() = prefs.getInt(KEY_QUALITY, 0).takeIf { it in ALLOWED_KBPS }
 
     var preference: TransferPreference
-        get() = prefs.getString(setting(KEY_PREFERENCE), null)?.let { runCatching { TransferPreference.valueOf(it) }.getOrNull() }
+        // The one for the whole watch, from up to 2.0, as for the quality.
+        get() = (prefs.getString(setting(KEY_PREFERENCE), null) ?: prefs.getString(KEY_PREFERENCE, null))?.let { runCatching { TransferPreference.valueOf(it) }.getOrNull() }
             ?: TransferPreference.BLUETOOTH_FIRST
         set(value) { authority.capture()?.let { authority.use(it) { prefs.edit { putString(setting(KEY_PREFERENCE), value.name) } } } }
 

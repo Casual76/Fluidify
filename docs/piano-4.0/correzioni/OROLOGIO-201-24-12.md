@@ -25,6 +25,7 @@ all'orologio non è cambiata, tranne **quando** si cerca l'aggiornamento.
 | Aggiornamento dell'orologio | Fino a sei ore dopo | Subito, una volta per ogni versione nuova del telefono. Scelta della persona, batteria, musica in corso e rete come prima | `WatchUpdateCoordinator.kt`, `WatchUpdateRetryReceiver.kt` |
 | Musica della 2.0.1 | Nascosta fino a «Assegna i vecchi download…», poi copiata | Spostata da sola all'account dell'orologio. La domanda resta se un altro account ha già musica lì | `wear/downloads/WatchDownloadStore.kt` |
 | Qualità dei download scelta sulla 2.0.1 | Tornava a 160 | Resta quella (96, 160 o 320) finché l'account non ne sceglie una sua | `wear/downloads/WatchDownloads.kt` |
+| «Prima Bluetooth» o «prima Wi-Fi» scelto sulla 2.0.1 | Tornava a «prima Bluetooth» | Resta quello scelto, come per la qualità | `wear/downloads/WatchDownloads.kt` |
 
 ## La protezione degli account
 
@@ -76,6 +77,25 @@ del telefono, né la versione con Soloist.
 Corse: `fy-or2412-wear-tutto2`, `:wear:testDebugUnitTest` tutto, PASS, 467 prove in 57 classi. `fy-or2412-rosso2`: con le due
 correzioni spente cadono le due prove nuove. Il codice del telefono non è cambiato.
 
+### Aggiunta dopo `1645e8e4`: le altre scelte dell'orologio
+
+Confrontati tutti gli archivi di preferenze e tutte le chiavi che l'orologio salva, nel codice della 2.0.1 e in quello di adesso.
+
+| Scelta della 2.0.1 | Dopo l'aggiornamento |
+|---|---|
+| Qualità dei download; prima Bluetooth o Wi-Fi | Si perdevano: ora restano |
+| Rete cellulare, altoparlante dell'orologio, «Proponi le cuffie», ultimo ascolto | Restano: stesso archivio, stesso nome |
+| Notifiche del telefono, icona sul quadrante, barra «in riproduzione», copia di quello che suona | Restano |
+| Luce della musica, canale degli aggiornamenti, permesso notifiche già chiesto, opzioni da sviluppatore | Restano |
+| **Aggiornamenti automatici spenti sull'orologio** | Il valore resta scritto, ma col telefono 3.0 **decide il telefono** (scelta F-38, «si sceglie una volta sola»). Chi li aveva spenti solo sull'orologio li ritrova accesi, se sul telefono sono accesi. Non è un errore di lettura: non toccato |
+| Velocità, tonalità e riverbero | Tolti apposta (F-4). La 2.0.1 dell'orologio non aveva comandi per sceglierli |
+| Conteggio dei brani che non si scaricano | Riparte da zero. Non è una scelta: quei brani si riprovano |
+
+Prova: `theWayToDownloadChosenIn201IsKeptUntilTheAccountChoosesItsOwn`.
+
+Corse: `fy-or2412-wear-tutto3`, `:wear:testDebugUnitTest` tutto, PASS, 468 prove in 57 classi. `fy-or2412-rosso3`: con la correzione
+spenta cade solo la prova nuova.
+
 ## Limiti
 
 - **Niente prove su dispositivi veri**: lo scambio è simulato coi protocolli veri; Bluetooth, motore audio e installazione no.
@@ -87,8 +107,6 @@ correzioni spente cadono le due prove nuove. Il codice del telefono non è cambi
 - **Orologio che non ha mai fatto l'accesso da solo:** la musica compare al primo accesso. Anche la 2.0.1, senza, non suonava.
 - **Memoria dell'orologio del tutto piena:** servono pochi byte per l'elenco. Se non ci sono, la musica resta dov'era e si riprova
   alla riapertura.
-- **Non toccato:** la scelta «prima Bluetooth» o «prima Wi-Fi» fatta sulla 2.0.1 torna a «prima Bluetooth», per lo stesso motivo
-  della qualità. Si legge altrettanto bene, ma non era nella richiesta.
 
 ## Annunciare l'orologio qualche giorno dopo?
 
