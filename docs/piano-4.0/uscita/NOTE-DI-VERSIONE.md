@@ -10,7 +10,7 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 >
 > **Nuovo aspetto.** Il vetro è quello del Fluid Engine 4. Home, Cerca, Libreria, playlist, artisti e Impostazioni hanno le stesse righe, gli stessi titoli e gli stessi colori. Il lettore prende la luce della copertina.
 >
-> **Fuori casa.** Se la rete manca, Home, Libreria e playlist già viste restano al loro posto. La musica aspetta e riprende da sola, oppure continua dal brano scaricato.
+> **Fuori casa.** Se la rete manca, Home, Libreria e playlist già viste restano al loro posto. La musica aspetta e riprende da sola, oppure continua dal brano scaricato. E una rete che cade a metà non fa più sparire i brani scaricati.
 >
 > **AirPods.** Si collegano da sole. Batteria, modalità di ascolto, pausa quando le togli e volume che si abbassa mentre parli.
 >
@@ -28,7 +28,7 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 >
 > **A new look.** The glass is Fluid Engine 4's. Home, Search, Library, playlists, artists and Settings share the same rows, titles and colours. The player takes its light from the cover.
 >
-> **Away from home.** When the network goes, Home, your Library and the playlists you have already seen stay where they are. Music waits and starts again by itself, or carries on from the downloaded song.
+> **Away from home.** When the network goes, Home, your Library and the playlists you have already seen stay where they are. Music waits and starts again by itself, or carries on from the downloaded song. And a network that drops half way no longer takes downloaded songs away.
 >
 > **AirPods.** They connect by themselves. Battery, listening modes, pause when you take one out, and volume that drops while you talk.
 >
