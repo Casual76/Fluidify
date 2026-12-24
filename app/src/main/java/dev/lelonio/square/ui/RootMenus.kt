@@ -357,16 +357,21 @@ internal fun RootAddToPlaylist(menus: RootMenus, viewModel: MainViewModel) {
         batch = batch,
         onStopBatch = viewModel::stopCollectionBatch,
         onResumeBatch = viewModel::resumeCollectionBatch,
-        // As in the library: before the name is asked for, or it would be written for nothing.
-        onCreate = if (!viewModel.canEditPlaylists) null else { {
-            viewModel.withoutNetwork()?.let { AppNotices.say(context, context.getString(it)) }
-                ?: menus.askName(viewModel.newPlaylistRequest())
-        } },
+        onCreate = if (!viewModel.canEditPlaylists) null else { { menus.askNewPlaylist(viewModel, context) } },
     )
 }
 
 private fun MainViewModel.libraryPlaylists(): List<CatalogPlaylist> =
     (state.value as? MainViewModel.UiState.Ready)?.playlists.orEmpty()
+
+/**
+ * «New playlist» over the list of them, in the sheet and in the player. As in the library: whether it can be made is
+ * seen before the name is asked for, or it would be written for nothing.
+ */
+internal fun RootMenus.askNewPlaylist(viewModel: MainViewModel, context: android.content.Context) {
+    viewModel.withoutNetwork()?.let { AppNotices.say(context, context.getString(it)) }
+        ?: askName(viewModel.newPlaylistRequest())
+}
 
 /**
  * The name of a playlist that does not exist yet, and into it what the sheet is for now: at the tap, and not once the

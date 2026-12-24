@@ -1054,8 +1054,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Said in the app, since there is no sheet to say it any more; and asked for again from there. */
     private fun sayNotAdded(asked: AddToPlaylistState, playlist: CatalogPlaylist, why: String? = null) = AppNotices.say(
         getApplication(),
-        why ?: if (asked.trackTitle.isBlank()) string(R.string.add_failed, playlist.name)
+        // And why, when it is that Spotify cannot be reached.
+        why ?: listOfNotNull(
+            if (asked.trackTitle.isBlank()) string(R.string.add_failed, playlist.name)
             else string(R.string.pagine_not_added, asked.trackTitle, playlist.name),
+            withoutNetwork()?.let { string(it) },
+        ).joinToString(" "),
         dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error, group = "not-added",
         retry = if (why == null) { { addBehindTheSheet(asked, playlist) } } else null,
     )

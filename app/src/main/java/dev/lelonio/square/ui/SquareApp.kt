@@ -2965,7 +2965,7 @@ fun SquareApp(
                                 addToPlaylist = addToPlaylist,
                                 onPickPlaylist = viewModel::addToPlaylist,
                                 onCreatePlaylist = if (!viewModel.canEditPlaylists) null
-                                    else { { menus.askName(viewModel.newPlaylistRequest()) } },
+                                    else { { menus.askNewPlaylist(viewModel, context) } },
                                 onLeavePlaylists = viewModel::leavePlaylistPanel,
                                 playlistEditAvailable = true,
                                 onWatchVideo = null,
