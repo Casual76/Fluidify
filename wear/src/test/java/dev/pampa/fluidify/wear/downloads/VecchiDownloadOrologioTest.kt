@@ -108,6 +108,19 @@ class VecchiDownloadOrologioTest {
         assertEquals(listOf(new), files.pending())
     }
 
+    /** It went from Spotify before it came to the watch: there is no file to keep, and nothing to go on trying for. */
+    @Test fun aSongGoneBeforeItCameIsNotWaitedFor() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        val store = disk.open()
+        val files = store.forAccount(store.authority.capture()!!)
+        val gone = "spotify:track:" + "0".repeat(20) + "77"
+        files.setTracks(run, songs.take(6) + gone, whole = true)
+        assertEquals(listOf(gone), files.pending())
+        files.follow(run, CompleteTrackList.Read("Corsa", songs.take(6) + gone, whole = true, nameless = setOf(songs[0], gone)))
+        assertTrue(files.pending().isEmpty() && files.isComplete(run))
+        assertEquals("the one that is here stays, name or no name", songs.map(::song).sorted(), disk.kept())
+    }
+
     @Test fun switchedOffAnywhereItIsAllThereAfterwards() {
         for (merging in listOf(false, true)) {
             var steps = 0

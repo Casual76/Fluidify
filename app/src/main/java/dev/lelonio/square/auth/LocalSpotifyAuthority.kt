@@ -37,9 +37,12 @@ class LocalSpotifyAuthority internal constructor(
     private val json = Json { ignoreUnknownKeys = false; encodeDefaults = true }
     private val observers = mutableListOf<() -> Unit>()
     private var state: State
+    /** The beta was here before, and more than one may have come and gone in it. */
+    private val afterTheBeta: Boolean
 
     init {
         val raw = readState()
+        afterTheBeta = raw != null
         state = if (raw == null) {
             // Upgrade path: the native reusable cache is written from APWelcome's canonical
             // identity, not OAuth input or a last-account preference. Import it once, locally.
@@ -64,14 +67,15 @@ class LocalSpotifyAuthority internal constructor(
     /**
      * Whose account was in when this version of the app started for the first time, before anybody could sign in: as
      * [dev.lelonio.square.data.localAccountKey] has it, empty for nobody, null when it was not looked at. What 2.0 left with
-     * no name on it is theirs for certain; anybody who comes later may be somebody else.
+     * no name on it is theirs for certain; anybody who comes later may be somebody else. After the beta it is nobody: who
+     * is in may not be who was in when the beta came, and what 2.0 left had stayed with no name all that time.
      */
     internal var whoWasThere: String? = null
 
     /** Once, in [file], and the same from then on, however many times the app is closed and whoever comes in. */
     internal fun rememberWhoWasThere(file: File) {
         whoWasThere = file.takeIf { it.isFile }?.readText()
-            ?: binding()?.let { localAccountKey(HistoryAccount(it.canonical)) }.orEmpty().also {
+            ?: binding()?.takeIf { !afterTheBeta }?.let { localAccountKey(HistoryAccount(it.canonical)) }.orEmpty().also {
                 try { writeDownloadIndexAtomically(file, it) } catch (full: java.io.IOException) { android.util.Log.w("SpotifyAuthority", "not written", full) }
             }
     }
