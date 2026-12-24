@@ -9,6 +9,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [ ] Gli altri difetti di `AGGIORNAMENTO-201.md` segnati «prima dell'uscita».
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
+- [ ] Aria e Fluidify insieme sull'S25, copione di PampAI (`D:\pampai-build\uscita-2.0.0\passi-fluidify-s25.md`), dopo le conferme corrette. Se non passa, le playlist restano fuori da note e trailer.
 - [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
 - [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
 

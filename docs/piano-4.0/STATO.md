@@ -10,6 +10,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 |---|---|---|
 | Aggancio R39.2 e prima serie completa con tutto insieme | `t3/fluidify-r39-3`, thread `mcp:launch:15c25c8f…` (VM) | in corso dal 24/12 13:0x; la R39.4 si aggancia lì |
 | Che cosa succede a chi aggiorna dalla 2.0.1 e dalla beta.7 | thread `mcp:launch:94549a1d…` (VM), rapporto `AGGIORNAMENTO-201.md` | in corso, entro le 19 |
+| **Blocca l'uscita:** brani scaricati con la 2.0.1 nascosti dopo l'aggiornamento | `t3/fluidify-vecchi-download-24-12`, thread `mcp:launch:b6aa6c71…`; rimedio provato in `rev-aggiornamento/` | autore al lavoro dal 24/12 14:4x; poi revisore `mcp:launch:3ac17415…` |
+| Conferme di Aria che non dicono che cosa si conferma | `t3/fluidify-conferme-aria-24-12`, thread `mcp:launch:ab098afa…` (Sonnet) | in corso; poi avvisare PampAI (`mcp:b2baa476…`) |
 | Tre schermate per il trailer | `t3/fluidify-schermate-24-12`, thread `mcp:launch:b79adc37…` | in corso, entro le 18 |
 | Note di versione | [uscita/NOTE-DI-VERSIONE.md](uscita/NOTE-DI-VERSIONE.md) | bozza |
 | Prove dal vivo | [PROVE-S25-R39-3.md](PROVE-S25-R39-3.md), versione corta in cima | pronte, servono APK e via |
