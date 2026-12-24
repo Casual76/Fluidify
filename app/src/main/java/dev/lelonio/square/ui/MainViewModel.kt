@@ -933,6 +933,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!batch.destination.uri.endsWith(":collection") && batch.added > 0) {
                 _inPlaylists.value = _inPlaylists.value + batch.uris.take(batch.added)
             }
+            // With the sheet closed its end is said by the app, and so is stopping half way (D5).
+            if (!container.collectionBatch.watched) batch.error?.let { why ->
+                AppNotices.say(getApplication(), why, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error,
+                    group = "not-added", retry = ::resumeCollectionBatch)
+            }
             val key = batch.destination.uri to batch.added
             if (!batch.running && settled != key) {
                 settled = key
@@ -950,6 +955,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         container.collectionBatch.dismiss()
     }
 
+    /** The player's own list of playlists has gone with its panel: what is still on its way is said by the app (D5). */
+    fun leavePlaylistPanel() = _addToPlaylist.update { if (it.open) it else it.copy(busy = null, revision = it.revision + 1) }
+
     /**
      * Appends the captured track to [playlist].
      *
@@ -961,7 +969,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addToPlaylist(playlist: CatalogPlaylist) {
         val current = _addToPlaylist.value
         current.batch?.let { return addAllToPlaylist(current, playlist, it) }
-        val trackUri = current.trackUri?.takeIf { it.startsWith("spotify:track:") } ?: return
+        if (current.trackUri?.startsWith("spotify:track:") != true) return
         if (current.busy != null || current.playlists.none { it.uri == playlist.uri }) return
         val generation = current.revision + 1
         val sameSession = current.accountSession != null &&
@@ -971,11 +979,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
             return
         }
-        val toLibrary = playlist.uri.endsWith(":collection")
-        val unsaving = toLibrary && current.liked
+        val unsaving = playlist.uri.endsWith(":collection") && current.liked
         if (!_addToPlaylist.compareAndSet(current,
                 current.copy(revision = generation, busy = playlist.uri, done = null, removed = null, error = null))) return
+        writeToPlaylist(playlist, current, lease, generation, unsaving)
+    }
+
+    /**
+     * What the sheet was [asked] for, into a [playlist] made from it, once the sheet is closed or is about something
+     * else: that one is left as it is found, and a notice says it if the song did not go in (D5).
+     */
+    internal fun addBehindTheSheet(asked: AddToPlaylistState, playlist: CatalogPlaylist) {
+        // The one that is open can offer it too.
+        _addToPlaylist.update { if (it.open) it.copy(playlists = listOf(playlist) + it.playlists.filter { row -> row.uri != playlist.uri }) else it }
+        val session = container.accountLocalData.captureOnline()?.requestSession
+        val lease = if (asked.accountSession == null || asked.accountSession != session) null
+            else dev.lelonio.square.ui.library.CollectionWriteLease.capture(container.accountLocalData)
+        val songs = asked.batch
+        when {
+            songs != null -> if (lease == null || !container.collectionBatch.start(playlist, songs, session)) sayNotAdded(asked, playlist)
+            lease == null -> sayNotAdded(asked, playlist)
+            else -> writeToPlaylist(playlist, asked, lease, generation = NO_SHEET, unsaving = false)
+        }
+    }
+
+    /** Said in the app, since there is no sheet to say it any more; and asked for again from there. */
+    private fun sayNotAdded(asked: AddToPlaylistState, playlist: CatalogPlaylist, why: String? = null) = AppNotices.say(
+        getApplication(),
+        why ?: if (asked.trackTitle.isBlank()) string(R.string.add_failed, playlist.name)
+            else string(R.string.pagine_not_added, asked.trackTitle, playlist.name),
+        dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error, group = "not-added",
+        retry = if (why == null) { { addBehindTheSheet(asked, playlist) } } else null,
+    )
+
+    /** The song [asked] for, in or out of [playlist]. How it went is said by the sheet of [generation], or by a notice if that is gone. */
+    private fun writeToPlaylist(
+        playlist: CatalogPlaylist, asked: AddToPlaylistState,
+        lease: dev.lelonio.square.ui.library.CollectionWriteLease, generation: Long, unsaving: Boolean,
+    ) {
+        val trackUri = asked.trackUri?.takeIf { it.startsWith("spotify:track:") } ?: return
+        val toLibrary = playlist.uri.endsWith(":collection")
+        fun gone() = _addToPlaylist.value.revision != generation
         viewModelScope.launch {
+            var answered = false
             try {
                 withContext(Dispatchers.IO) {
                     lease.dispatch {
@@ -985,6 +1031,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 currentCoroutineContext().ensureActive()
                 lease.confirm {
+                    answered = true
                     // I11's shared confirmation method also clears an earlier negative lookup.
                     if (toLibrary) container.likedTracks.recordConfirmed(trackUri, !unsaving)
                     else _inPlaylists.value = _inPlaylists.value + trackUri
@@ -1000,21 +1047,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (_playlist.value.uri == playlist.uri) openPlaylist(playlist)
                     }
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { answered = true; throw cancelled }
             catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
                 if (!lease.accountCurrent()) return@launch
+                answered = true
                 val said = spotifySays(failure)
                 android.util.Log.e(TAG, "add to playlist failed: ${chain(failure)} / $said", failure)
+                val why = when {
+                    unsaving -> string(R.string.remove_failed, playlist.name)
+                    (failure as? retrofit2.HttpException)?.code() == 403 -> whyForbidden(said)
+                    else -> null
+                }
                 _addToPlaylist.update { shown -> if (shown.revision == generation) shown.copy(
                     busy = null,
-                    error = when {
-                        unsaving -> string(R.string.remove_failed, playlist.name)
-                        (failure as? retrofit2.HttpException)?.code() == 403 -> whyForbidden(said)
-                        else -> string(R.string.add_failed, playlist.name)
-                    },
+                    error = why ?: string(R.string.add_failed, playlist.name),
                 ) else shown }
+                if (gone()) sayNotAdded(asked, playlist, why)
             } finally {
+                if (!answered && gone() && lease.sameAccount()) sayNotAdded(asked, playlist, string(R.string.wf_root_collection_unconfirmed))
                 _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.finishCollectionPickerAttempt(
                     shown, generation, playlist.uri, string(R.string.wf_root_collection_unconfirmed)) }
             }
@@ -5077,6 +5128,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val LIKE_RECHECK_MS = 2_000L
         const val LIKE_RECHECK_MOST_MS = 60_000L
         const val LIKE_RECHECKS = 30
+
+        /** The «add» sheet of a song that is added with no sheet: none has this number. */
+        const val NO_SHEET = -1L
 
         const val TAG = "SquareUi"
 

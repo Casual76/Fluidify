@@ -309,6 +309,10 @@ fun PlayerScreen(
     /** The playlist picker's state, shown in the panel rather than as a sheet. */
     addToPlaylist: MainViewModel.AddToPlaylistState,
     onPickPlaylist: (dev.lelonio.square.data.CatalogPlaylist) -> Unit,
+    /** Over them, a playlist that does not exist yet; null where one cannot be made. */
+    onCreatePlaylist: (() -> Unit)? = null,
+    /** The panel with them is closed, whatever was still on its way. */
+    onLeavePlaylists: () -> Unit = {},
     /**
      * False when the source has no writable playlists.
      *
@@ -355,6 +359,7 @@ fun PlayerScreen(
     val passes = remember { LinePasses { openNow() && uncovered } }
     // Font-scale changes recreate the Activity even when ordinary window resizes do not.
     var panel by rememberSaveable { mutableStateOf(PlayerPanel.NONE) }
+    if (panel == PlayerPanel.ADD_TO_PLAYLIST) DisposableEffect(Unit) { onDispose { onLeavePlaylists() } }
     val queueScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val controlsScroll = rememberScrollState()
     val devicesScroll = rememberScrollState()
@@ -1202,6 +1207,7 @@ fun PlayerScreen(
                                         onSelect = onPickPlaylist,
                                         // The bar above already says it.
                                         titled = false,
+                                        onCreate = onCreatePlaylist,
                                     )
                                 }
                             }

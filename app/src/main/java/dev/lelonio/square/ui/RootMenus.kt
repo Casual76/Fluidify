@@ -374,27 +374,21 @@ internal fun MainViewModel.newPlaylistRequest(): NamingRequest {
 
 /**
  * Puts what the sheet was [opened] for in the playlist just [made] from it. The sheet is asked again, because what it
- * lists was read as it opened. Closed in the meantime, or for something else by now, it is left as it is found: the
- * songs go in all the same, or the new playlist would be there with nothing in it and nobody to say why.
+ * lists was read as it opened. Closed in the meantime, or at something else by now, it is left as it is found, and the
+ * songs go in behind it: or the new playlist would be there with nothing in it and nobody to say why (D5).
  */
 private fun MainViewModel.addToNewPlaylist(opened: MainViewModel.AddToPlaylistState, made: CatalogPlaylist) {
-    val now = addToPlaylist.value
-    val same = now.open && now.trackUri == opened.trackUri && now.batch == opened.batch
-    askAgain(opened, made, shown = same)
-    addToPlaylist(made)
-    if (same) return
-    if (now.open) askAgain(now, made, shown = true) else closeAddToPlaylist()
-}
-
-/** The «add» sheet for what [state] was for, with [made] among its playlists. */
-private fun MainViewModel.askAgain(state: MainViewModel.AddToPlaylistState, made: CatalogPlaylist, shown: Boolean) {
-    val songs = state.batch ?: return openAddToPlaylist(state.trackUri, state.trackTitle, asSheet = shown)
-    // The list the songs come from is the one the sheet does not offer.
-    val offered = state.playlists.map { it.uri }.toSet()
-    val source = libraryPlaylists().firstOrNull {
-        (it.editable == true || it.uri.endsWith(":collection")) && it.uri !in offered && it.uri != made.uri
+    if (addToPlaylist.value.revision != opened.revision) return addBehindTheSheet(opened, made)
+    val songs = opened.batch
+    if (songs == null) openAddToPlaylist(opened.trackUri, opened.trackTitle, asSheet = opened.open) else {
+        // The list the songs come from is the one the sheet does not offer.
+        val offered = opened.playlists.map { it.uri }.toSet()
+        val source = libraryPlaylists().firstOrNull {
+            (it.editable == true || it.uri.endsWith(":collection")) && it.uri !in offered && it.uri != made.uri
+        }
+        openAddAllToPlaylist(songs.map { CatalogTrack(it, "", "") }, opened.trackTitle, source?.uri)
     }
-    openAddAllToPlaylist(songs.map { CatalogTrack(it, "", "") }, state.trackTitle, source?.uri)
+    addToPlaylist(made)
 }
 
 /** The radio being asked for, collected here and not in the root. */

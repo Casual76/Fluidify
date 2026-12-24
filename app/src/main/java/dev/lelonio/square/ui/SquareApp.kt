@@ -2948,6 +2948,9 @@ fun SquareApp(
                                     ?.let { uri -> { viewModel.like(uri, playback.title) } },
                                 addToPlaylist = addToPlaylist,
                                 onPickPlaylist = viewModel::addToPlaylist,
+                                onCreatePlaylist = if (!viewModel.canEditPlaylists) null
+                                    else { { menus.askName(viewModel.newPlaylistRequest()) } },
+                                onLeavePlaylists = viewModel::leavePlaylistPanel,
                                 playlistEditAvailable = true,
                                 onWatchVideo = null,
                                 videoOn = spotifyVideoOn,
