@@ -29,9 +29,9 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 2. [ ] Codice dell'uscita su `master` e tag `stable-fluidify-v3.0.0`, engine raggiungibile al commit scritto in `engine.commit`.
 3. [ ] APK dell'orologio e del telefono nella release, SHA-256 riletti dopo il caricamento.
 4. [ ] Note di versione in italiano e inglese.
-5. [ ] **`manifest-wear.json` dopo il telefono, non insieme** (quanto dopo: secondo il rapporto dell'orologio). I telefoni con la 2.0.1 mandano da soli la versione nuova all'orologio appena la vedono annunciata.
-6. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; che cosa fare di `beta` secondo il controllo dell'aggiornamento. Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
-7. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
+5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; che cosa fare di `beta` secondo il controllo dell'aggiornamento. Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
+6. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
+7. [ ] **`manifest-wear.json` dopo il telefono, non insieme** (quanto dopo: secondo il rapporto dell'orologio). I telefoni con la 2.0.1 mandano da soli la versione nuova all'orologio appena la vedono annunciata.
 
 ## Se qualcosa va male
 
