@@ -84,7 +84,7 @@ e lo si dice una volta: «Ho ritrovato 300 brani scaricati. Sono in Brani scaric
 
 | | |
 |---|---|
-| V-4 | Alla prima partenza della versione nuova, prima che si possa entrare, si scrive chi era dentro (`noBackupFilesDir/spotify-who-was-there`, solo un codice). Se chi entra poi non è quello, i vecchi cuori restano come raccolta a parte, accanto ai suoi. Non dipende da che cosa finisce prima. Se prima c'era la beta non si dà per certo nessuno. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
+| V-4 | Alla prima partenza della versione nuova, prima che si possa entrare, si scrive chi era dentro (`noBackupFilesDir/spotify-who-was-there`, solo un codice). Se chi entra poi non è quello, i vecchi cuori restano come raccolta a parte, accanto ai suoi. Non dipende da che cosa finisce prima. Si scrive prima dello stato dell'accesso: se l'app muore in mezzo, all'avvio dopo si sa ancora chi era e che si viene dalla 2.0.1. Se prima c'era la beta non si dà per certo nessuno. Vale anche se rientra la stessa persona: vede due raccolte, ma non si riscarica niente |
 | V-5 | «Più tardi» vale per chi l'ha detto; al prossimo si chiede |
 | V-6 | Con zero brani la domanda non arriva |
 | V-8 | Chi ha già un suo elenco di ricerche, anche vuoto, lo ritrova com'è |

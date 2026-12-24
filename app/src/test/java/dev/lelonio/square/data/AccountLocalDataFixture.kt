@@ -10,13 +10,13 @@ import java.util.UUID
 /** Synthetic authority and isolated Android storage. Never contacts Spotify or uses real identities. */
 /** @param receipt and [kept], what a process before this one left on the disk: they are looked at as soon as it is made. */
 internal class AccountLocalDataFixture(var receipt: String? = null,
-    var kept: dev.lelonio.square.auth.LocalSpotifyAuthority.KeptIdentity? = null) {
+    var kept: dev.lelonio.square.auth.LocalSpotifyAuthority.KeptIdentity? = null, who: java.io.File? = null) {
     var history: HistoryAccess? = null
     var epoch: Long? = null
     var nativeId = ""
     private var generation = 0L
     var nativeReady = true
-    val authority = dev.lelonio.square.auth.LocalSpotifyAuthority({ receipt }, { receipt = it }, { kept })
+    val authority = dev.lelonio.square.auth.LocalSpotifyAuthority({ receipt }, { receipt = it }, { kept }, who)
     val accounts = AccountLocalDataCoordinator({ history }, { epoch }, { nativeId }, authority, { nativeReady })
 
     suspend fun connect(id: String = "account-a"): AccountLocalDataCoordinator.Access {
