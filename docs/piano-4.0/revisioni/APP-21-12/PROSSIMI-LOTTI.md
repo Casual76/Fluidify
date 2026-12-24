@@ -88,6 +88,10 @@ Dal rapporto del giro breve (`OROLOGIO-21-12.md`). Il codice comune lo sa già, 
 
 Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standalone.network.route.value != Route.NONE }`.
 
+## Dopo: indice dei download rovinato
+
+Rarissimo. Oggi l'app si apre e lo dice, ma non scarica più niente: se ne esce solo cancellando i dati dell'app. Proposta dell'orchestratore: nella pagina dei download un tasto «Ricomincia», con conferma, che toglie indice e brani vecchi insieme, così non restano file che nessuno vede. Con un indice di una versione futura non si offre: basta aggiornare. Non blocca la 4.0.
+
 ## Dopo: una parola in più dal motore Rust
 
 Musica passata qui **in pausa** mentre cade la rete: al ritorno può partire da sola. Il motore, quando dice «carico», deve dire anche se poi suonerà o resterà in pausa. Punti e righe in `RIPRODUZIONE-21-12.md`, «La parola che manca dal motore» (`5be7dff2`); la prova c'è già (sequenza 261). Raro, non blocca la 4.0.
