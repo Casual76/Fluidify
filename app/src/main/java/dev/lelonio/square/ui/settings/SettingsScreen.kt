@@ -1098,6 +1098,16 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             )
         }
 
+        // Songs of before that nobody can name any more: there, and only «Remove all downloads» takes them away.
+        if (old.strays > 0 && somebody != null) {
+            FluidListDivider()
+            InfoRow(
+                stringResource(R.string.old_downloads_strays),
+                pluralStringResource(R.plurals.old_downloads_count, old.strays, old.strays,
+                    android.text.format.Formatter.formatShortFileSize(context, old.strayBytes)),
+            )
+        }
+
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.download_wifi_only),
@@ -1140,7 +1150,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             }
         }
 
-        if (files.isNotEmpty()) {
+        if (files.isNotEmpty() || old.strays > 0 && somebody != null) {
             FluidListDivider()
             ActionRow(stringResource(R.string.remove_all_downloads), destructive = true) {
                 clearAccount = store.captureAccess()

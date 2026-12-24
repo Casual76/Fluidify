@@ -247,7 +247,7 @@ class VecchiDownloadOrologioTest {
         store.dropLegacyDuplicates()
         assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
         // Read at last: what it wants comes back to it, and nothing is fetched again.
-        store.forAccount(store.authority.capture()!!).setTracks(run, songs.take(6))
+        store.forAccount(store.authority.capture()!!).setTracks(run, songs.take(6), whole = true)
         val later = disk.open()
         later.dropLegacyDuplicates()
         assertTrue(later.isComplete(run) && later.isComplete(home))
@@ -272,7 +272,7 @@ class VecchiDownloadOrologioTest {
             assertEquals(songs.map(::song).sorted(), disk.kept())
             // What the words on the screen say to do.
             val files = store.forAccount(store.authority.capture()!!)
-            files.keep(run, "Corsa"); files.setTracks(run, songs.take(6))
+            files.keep(run, "Corsa"); files.setTracks(run, songs.take(6), whole = true)
             assertTrue(store.isComplete(run))
             assertTrue(store.pending().isEmpty())
             assertTrue(disk.open().isComplete(run))

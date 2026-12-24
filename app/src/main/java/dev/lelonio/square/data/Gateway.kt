@@ -373,18 +373,30 @@ class Gateway(private val keys: PathfinderKeys) {
      * as well: what this returns is cached and stamped as the list, so half a
      * playlist would be remembered as all of it.
      *
+     * It is [TrackList.whole] when the entries that came are as many as every
+     * page says there are, each with its address. A page that says «that is all»
+     * before its time, or comes empty, is taken for what it is worth.
+     *
+     * @param addresses the list's songs by address alone, from somewhere else,
+     *   asked only when some came without one. With the same songs in it and as
+     *   many as there are here, it says which they are.
      * @param onPage called with everything read so far, and whether more is
      *   coming, so a screen can fill in as it arrives.
      */
     suspend fun readAll(
         onPage: ((List<CatalogTrack>, Boolean) -> Unit)? = null,
+        addresses: (suspend () -> List<String>)? = null,
         page: suspend (offset: Int) -> GatewayPage?,
-    ): List<CatalogTrack>? {
+    ): TrackList? {
         val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull() ?: return null
         keys.refresh()
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
 
-        val loaded = mutableListOf<CatalogTrack>()
+        val loaded = mutableListOf<TrackRow>()
+        val totals = mutableSetOf<Int?>()
+        var entries = 0
+        var nameless = 0
+        var inPlace = true
         var offset = 0
         while (true) {
             if (runCatching { permit.check() }.isFailure) return null
@@ -396,17 +408,33 @@ class Gateway(private val keys: PathfinderKeys) {
                 .getOrNull()
                 ?: return null
 
-            loaded += read.tracks
+            loaded += read.rows
+            totals += read.total
+            entries += read.entries
+            nameless += read.nameless
+            inPlace = inPlace && (read.offset ?: offset) == offset
             val next = read.nextOffset
-            onPage?.invoke(loaded.toList(), next != null)
+            onPage?.invoke(loaded.mapNotNull { it.track }, next != null)
             // Counted as well as followed: a page naming itself as its own
             // successor would otherwise be read for ever.
             if (next == null || next <= offset) {
-                android.util.Log.i(TAG, "gateway list: ${loaded.size} of ${read.total}")
-                return loaded
+                android.util.Log.i(TAG, "gateway list: $entries of ${read.total}, $nameless with no address")
+                val all = inPlace && entries > 0 && totals.singleOrNull() == entries
+                if (all && nameless > 0 && addresses != null) {
+                    named(loaded, nameless, runCatching { addresses() }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull())?.let { return it }
+                }
+                return TrackList(loaded, whole = all && nameless == 0)
             }
             offset = next
         }
+    }
+
+    private fun named(rows: List<TrackRow>, nameless: Int, addresses: List<String>?): TrackList? {
+        val songs = addresses?.filter { it.startsWith("spotify:track:") } ?: return null
+        val known = rows.associateBy { it.uri }
+        if (songs.size != rows.size + nameless || !songs.toSet().containsAll(known.keys)) return null
+        return TrackList(songs.map { known[it] ?: TrackRow(it, null) }, whole = true)
     }
 
     private suspend fun query(operation: String, hash: String, variables: String): String {

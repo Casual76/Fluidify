@@ -8,9 +8,11 @@ import dev.lelonio.square.data.HistoryAccount
 import dev.lelonio.square.data.localAccountKey
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -28,22 +30,72 @@ internal class OldDownloads(private val context: Context) {
     fun id(n: Int) = "trk" + n.toString().padStart(19, '0')
     fun track(n: Int) = CatalogTrack(uri(n), "Song $n", "Artist $n")
     fun audio(n: Int) = File(File(root, "audio"), id(n).take(2)).resolve(id(n).drop(2))
+    fun card(n: Int) = File(File(root, "meta"), id(n).take(2)).resolve(id(n).drop(2) + ".json")
+
+    /** A song as the engine puts it down (native/src/downloads.rs of 2.0.1): the audio, and its card. */
+    fun song(n: Int, card: Boolean = true) {
+        audio(n).apply { parentFile!!.mkdirs(); writeText("song $n") }
+        if (card) card(n).apply { parentFile!!.mkdirs(); writeText("""{"v":1,"uri":"${uri(n)}","trackId":"${id(n)}","fileId":"ff$n",
+            "format":"OGG_VORBIS_320","bytes":1000,"key":"00112233445566778899aabbccddeeff","name":"Card $n","durationMs":200000,
+            "isExplicit":${n % 2 == 0},"artists":[{"name":"One $n","uri":"spotify:artist:a$n"},{"name":"Two","uri":""}],"album":"Album $n",
+            "albumArtists":["X"],"number":1,"discNumber":1,"coverUrl":"https://i.scdn.co/image/$n","downloadedAt":${1_000 + n}}""") }
+    }
+
+    /** What the engine does when a download is taken away (native/src/downloads.rs, `remove_track`). */
+    fun remove(uri: String) { uri.takeLast(19).trimStart('0').toIntOrNull()?.let { card(it).delete(); audio(it).delete() } }
+
+    /** The song is there, and its card is not, or was cut half way. */
+    fun loseCard(n: Int, torn: Boolean = false) = card(n).run { if (torn) writeText(readText().take(80)) else delete() }
+
+    /**
+     * What two savings close together did to the list of 2.0.1, which put both through one temporary file: it is
+     * nowhere, cut half way, only beside its place, cut in both, or the one of before the last songs.
+     */
+    fun loseList(how: String, later: Set<Int> = emptySet()) {
+        val whole = index.readText()
+        val beside = File(root, "index.json.tmp")
+        when (how) {
+            "nowhere" -> index.delete()
+            "torn" -> index.writeText(whole.take(whole.length / 2))
+            "beside" -> { index.delete(); beside.writeText(whole) }
+            "torn, and whole beside" -> { index.writeText(whole.take(whole.length / 2)); beside.writeText(whole) }
+            "torn twice" -> { index.writeText(whole.take(whole.length / 2)); beside.writeText(whole.take(whole.length / 3)) }
+            "of before" -> Json.parseToJsonElement(whole).jsonObject.let { all ->
+                index.writeText(JsonObject(all + ("files" to JsonObject(all.getValue("files").jsonObject - later.map(::uri).toSet()))).toString())
+            }
+            else -> error(how)
+        }
+    }
+
+    /** The beta, on a phone whose list 2.0.1 had lost: it wrote that there was nothing to give. */
+    fun betaLost(own: Map<String, Map<String, List<Int>>>) {
+        for (n in own.values.flatMap { it.values.flatten() }) song(n)
+        accounts.writeText(buildJsonObject {
+            putJsonObject("accounts") { own.forEach { (who, theirs) -> put(space(who), content(theirs, emptySet(), emptySet(), 2)) } }
+            put("assets", files(own.values.flatMap { it.values.flatten() }))
+        }.toString())
+    }
+
     fun songs(): Set<String> = File(root, "audio").walk().filter { it.isFile }.map { it.name }.toSet()
 
     /** «Keep Liked Songs offline», as 2.0 kept it: one for the phone. */
     fun consent(on: Boolean) = context.getSharedPreferences("square_downloads", 0).edit().putBoolean("liked_songs", on).commit()
 
-    /** [missing] were asked for and never arrived; [gone] are in the index, and not on the phone any more. */
-    fun twoPointZero(lists: Map<String, List<Int>>, missing: Set<Int> = emptySet(), gone: Set<Int> = emptySet(), loose: Set<Int> = emptySet()) {
+    /**
+     * [missing] were asked for and never arrived; [gone] are in the index, and only their card is on the phone; of
+     * [removed] there is neither: they were taken away, and the list that said so was lost.
+     */
+    fun twoPointZero(lists: Map<String, List<Int>>, missing: Set<Int> = emptySet(), gone: Set<Int> = emptySet(), loose: Set<Int> = emptySet(),
+        removed: Set<Int> = emptySet()) {
         root.mkdirs()
         index.writeText(content(lists, missing, loose).toString())
-        for (n in lists.values.flatten().toSet() + loose - missing - gone) audio(n).apply { parentFile!!.mkdirs(); writeText("song $n") }
+        for (n in lists.values.flatten().toSet() + loose - missing - removed) { song(n); if (n in gone) audio(n).delete() }
     }
 
     /** The beta, with the question never answered. [own]: what each account has downloaded since. */
     fun betaWaiting(lists: Map<String, List<Int>>, own: Map<String, Map<String, List<Int>>> = emptyMap()) {
         twoPointZero(lists)
-        for (n in own.values.flatMap { it.values.flatten() }) audio(n).apply { parentFile!!.mkdirs(); writeText("song $n") }
+        for (n in own.values.flatMap { it.values.flatten() }) song(n)
         accounts.writeText(buildJsonObject {
             putJsonObject("accounts") { own.forEach { (who, theirs) -> put(space(who), content(theirs, emptySet(), emptySet(), 2)) } }
             put("assets", files(lists.values.flatten() + own.values.flatMap { it.values.flatten() }))
@@ -54,6 +106,7 @@ internal class OldDownloads(private val context: Context) {
     /** The beta, with everything given to [who]: second copies, under names of its own. */
     fun betaGiven(who: String, lists: Map<String, List<Int>>, own: Map<String, List<Int>> = emptyMap()) {
         twoPointZero(lists + own)
+        lists.values.flatten().forEach { song(it) }
         val whole = content(lists.mapKeys { "downloads:legacy:" + digest(it.key) } + own, emptySet(), emptySet(), 2)
         accounts.writeText(buildJsonObject {
             putJsonObject("accounts") { put(space(who), JsonObject(whole + ("legacyOwnerUris" to buildJsonObject {

@@ -10,4 +10,9 @@
         <item quantity="one">%1$d canción, %2$s</item>
         <item quantity="other">%1$d canciones, %2$s</item>
     </plurals>
+    <string name="old_downloads_strays">Descargas antiguas no reconocidas</string>
+    <plurals name="old_downloads_found">
+        <item quantity="one">Se ha recuperado %1$d canción descargada. Está en Canciones descargadas.</item>
+        <item quantity="other">Se han recuperado %1$d canciones descargadas. Están en Canciones descargadas.</item>
+    </plurals>
 </resources>

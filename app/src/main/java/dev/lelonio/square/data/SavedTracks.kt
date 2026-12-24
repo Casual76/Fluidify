@@ -28,9 +28,9 @@ object SavedTracks {
             .getJSONObject("tracks")
 
         val items = tracks.getJSONArray("items")
-        val read = (0 until items.length()).mapNotNull { index ->
-            GatewayTracks.track(
-                items.optJSONObject(index)?.optJSONObject("track")?.optJSONObject("data"),
+        val read = (0 until items.length()).map { index ->
+            GatewayTracks.row(
+                items.optJSONObject(index)?.optJSONObject("track"),
                 // The gateway does not carry the date a track was saved. The
                 // pages arrive newest first, which is what the "recently
                 // added" order shows anyway, and sorting by a field that is
@@ -39,15 +39,16 @@ object SavedTracks {
             )
         }
 
-        GatewayPage(
-            tracks = read,
+        GatewayPage.of(
+            read,
             // Null on the last page, and null is how the caller knows it is
             // the last. Present-but-null, at that: the key is always there, so
             // asking whether it exists says nothing.
             nextOffset = tracks.optJSONObject("pagingInfo")
                 ?.takeIf { !it.isNull("nextOffset") }
                 ?.optInt("nextOffset"),
-            total = tracks.optInt("totalCount", read.size),
+            total = tracks.optInt("totalCount", -1).takeIf { it >= 0 },
+            offset = tracks.optJSONObject("pagingInfo")?.takeIf { it.has("offset") }?.optInt("offset"),
         )
     }.getOrNull()
 }

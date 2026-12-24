@@ -84,6 +84,22 @@ internal object MadeUpSpotify {
     @Volatile var failing: Set<String> = emptySet()
     /** How many songs come at a time. */
     @Volatile var songsAtOnce = Int.MAX_VALUE
+
+    // What a Spotify that answers can still leave out of a list. The songs are all in it, every time.
+    /** «That is all», after so many of these songs; the count it gives is the true one. */
+    @Volatile var cutShort: Map<String, Int> = emptyMap()
+    /** The gateway says nothing of these; the engine does. */
+    @Volatile var mute: Set<String> = emptySet()
+    /** How many names the engine reads before the network goes: the others it leaves out (native/src/catalog.rs). */
+    @Volatile var names = Int.MAX_VALUE
+    /** Songs that come with no data at all, with their address beside, and that are not to be played here. */
+    @Volatile var noData: Set<String> = emptySet()
+    @Volatile var addressBeside = false
+    @Volatile var notHere: Set<String> = emptySet()
+    /** Entries that are no songs, at the end of these lists: podcasts and local files. */
+    @Volatile var others: Map<String, Int> = emptyMap()
+    /** The engine takes a download off the phone. */
+    @Volatile var removed: (String) -> Unit = {}
     /** Called as each question reaches Spotify, on its own thread. */
     @Volatile var asked: (String) -> Unit = {}
     /** Called as a change reaches Spotify, and once it has taken it: where the network may go. */
@@ -119,7 +135,8 @@ internal object MadeUpSpotify {
 
     fun reset() {
         accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear(); answering.clear(); acrossAccounts.clear()
-        session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}; writing = {}; written = {}; changes.set(0)
+        session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}
+        cutShort = emptyMap(); mute = emptySet(); names = Int.MAX_VALUE; noData = emptySet(); addressBeside = false; notHere = emptySet(); others = emptyMap(); removed = {}; writing = {}; written = {}; changes.set(0)
     }
 
     fun <T> read(what: String, answer: (Account) -> T): T {
@@ -170,11 +187,12 @@ internal class EnginePages {
         } }.toString()
     }
     @Implementation fun contextTracks(contextUri: String): String = MadeUpSpotify.read("songs:$contextUri") { account ->
+        addresses?.invoke(contextUri)
         JsonArray(account.songs[contextUri].orEmpty().map { JsonPrimitive(it.uri) }).toString()
     }
     @Implementation fun tracksMetadata(urisJson: String): String {
         val uris = kotlinx.serialization.json.Json.parseToJsonElement(urisJson) as JsonArray
-        return buildJsonArray { uris.mapNotNull { MadeUpSpotify.songNamed((it as JsonPrimitive).content) }.forEach { song ->
+        return buildJsonArray { uris.mapNotNull { MadeUpSpotify.songNamed((it as JsonPrimitive).content) }.take(MadeUpSpotify.names).forEach { song ->
             addJsonObject { put("uri", song.uri); put("name", song.name); put("artist", song.artist); put("artworkUrl", song.artworkUrl) }
         } }.toString()
     }
@@ -184,6 +202,7 @@ internal class EnginePages {
         if (!MadeUpSpotify.reachable) throw IOException("no network")
         return "\"${MadeUpSpotify.coverOf(uri.substringAfterLast(':'))}\""
     }
+    @Implementation fun removeDownload(trackUri: String) = MadeUpSpotify.removed(trackUri)
     @Implementation fun playlistName(uri: String): String = "null"
     @Implementation fun homeFeed(timeZone: String, language: String, hash: String, appVersion: String): String =
         MadeUpSpotify.read("home") { account ->
@@ -216,6 +235,8 @@ internal class EnginePages {
 
     companion object {
         var connected: () -> Boolean = { true }
+        /** Before the engine gives a list's addresses. */
+        @Volatile var addresses: ((String) -> Unit)? = null
         val reconnections = AtomicInteger()
     }
 }
@@ -224,12 +245,12 @@ internal class EnginePages {
 @Implements(Gateway::class)
 internal class GatewayPages {
     private suspend fun <T> ask(what: String, answer: (MadeUpSpotify.Account) -> T): T? =
-        withContext(Dispatchers.IO) { try { MadeUpSpotify.read(what, answer) } catch (_: IOException) { null } }
+        if (what in MadeUpSpotify.mute) null else withContext(Dispatchers.IO) { try { MadeUpSpotify.read(what, answer) } catch (_: IOException) { null } }
 
     @Implementation suspend fun savedAlbums(most: Int, cut: () -> Unit): List<CatalogPlaylist>? = ask("albums") { it.albums.toList() }
     @Implementation suspend fun followedArtists(most: Int, cut: () -> Unit): List<SearchItem>? = ask("artists") { it.artists.toList() }
-    @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page(it.songs[it.collection].orEmpty(), offset) }
-    @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page(it.songs[uri].orEmpty(), offset) }
+    @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page("songs:collection", it.songs[it.collection].orEmpty(), offset) }
+    @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page("songs:$uri", it.songs[uri].orEmpty(), offset) }
     @Implementation suspend fun inLibrary(uris: List<String>): List<Boolean>? = null
     @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -251,8 +272,29 @@ internal class GatewayPages {
         "duration":{"totalMilliseconds":200000}}}]}}}}}"""
     }
 
-    private fun page(songs: List<CatalogTrack>, offset: Int): GatewayPage {
-        val some = songs.drop(offset).take(MadeUpSpotify.songsAtOnce)
-        return GatewayPage(some, (offset + some.size).takeIf { it < songs.size }, songs.size)
+    /** In Spotify's own words, and read by the app's own readers. */
+    private fun page(what: String, songs: List<CatalogTrack>, offset: Int): GatewayPage {
+        val entries = songs.map(::entry) + List(MadeUpSpotify.others[what] ?: 0) {
+            if (it % 2 == 0) """{"__typename":"EpisodeOrChapterResponseWrapper","data":{"__typename":"Episode","uri":"spotify:episode:$it","name":"Talk"}}"""
+            else """{"__typename":"LocalTrackResponseWrapper","data":{"__typename":"LocalTrack","uri":"spotify:local:a:b:c:$it","name":"File"}}"""
+        }
+        val end = MadeUpSpotify.cutShort[what] ?: entries.size
+        val some = entries.take(end).drop(offset).take(MadeUpSpotify.songsAtOnce)
+        val next = (offset + some.size).takeIf { it < end }
+        val read = if (what == "songs:collection") dev.lelonio.square.data.SavedTracks.parse("""{"data":{"me":{"library":{"tracks":
+            {"totalCount":${entries.size},"pagingInfo":{"nextOffset":$next},"items":[${some.joinToString(",") { """{"track":$it}""" }}]}}}}}""")!!
+        else dev.lelonio.square.data.PlaylistContents.parse("""{"data":{"playlistV2":{"content":{"totalCount":${entries.size},
+            "pagingInfo":{"offset":$offset},"items":[${some.joinToString(",") { """{"itemV2":$it}""" }}]}}}}""")!!
+        // The songs themselves are the made-up ones, whole: what is read here is which came, and how.
+        val rows = read.rows.map { row -> row.copy(track = row.track?.let { songs.first { song -> song.uri == row.uri } }) }
+        return read.copy(tracks = rows.mapNotNull { it.track }, rows = rows)
+    }
+
+    private fun entry(song: CatalogTrack): String {
+        val name = org.json.JSONObject.quote(song.name)
+        val address = if (MadeUpSpotify.addressBeside) "\"_uri\":\"${song.uri}\"," else ""
+        if (song.uri in MadeUpSpotify.noData) return """{"__typename":"TrackResponseWrapper",$address"data":null}"""
+        return """{"__typename":"TrackResponseWrapper","data":{"uri":"${song.uri}","name":$name,
+            "playability":{"playable":${song.uri !in MadeUpSpotify.notHere}}}}"""
     }
 }

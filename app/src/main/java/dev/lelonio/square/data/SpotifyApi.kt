@@ -498,7 +498,12 @@ data class TrackDto(
     val explicit: Boolean = false,
     val artists: List<ArtistDto> = emptyList(),
     val album: AlbumDto? = null,
+    /** With a market asked for: the song as the list has it, when this is another copy of it. */
+    @SerialName("linked_from") val linkedFrom: LinkedTrackDto? = null,
 )
+
+@Serializable
+data class LinkedTrackDto(val uri: String? = null)
 
 @Serializable
 data class ArtistDto(

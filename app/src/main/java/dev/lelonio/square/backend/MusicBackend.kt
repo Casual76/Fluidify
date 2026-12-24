@@ -105,7 +105,10 @@ interface MusicBackend {
     suspend fun homeRows(): List<HomeRow> = emptyList()
 
     /** Tracks of a playlist, album, or artist URI this backend owns. */
-    suspend fun tracksOf(uri: String): List<CatalogTrack>
+    suspend fun tracksOf(uri: String): List<CatalogTrack> = songsIn(uri).tracks
+
+    /** The same list with the songs that could not be read, and whether it is all there: for what a download follows. */
+    suspend fun songsIn(uri: String): dev.lelonio.square.data.TrackList
 
     /**
      * The words to a track, or null when nobody has them.

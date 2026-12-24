@@ -89,6 +89,12 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
 
     fun onStatus(bytes: ByteArray) = inventory.onStatus(bytes)
 
+    /** By the watch's own word, and not by what was asked of it: it keeps [uri], and knows no song of it. */
+    suspend fun hasNothingOf(uri: String): Boolean {
+        if (inventory.reported == null) refresh()
+        return inventory.reported?.owners?.any { it.uri == uri && it.tracks == 0 } == true
+    }
+
     /** Reads what the Data Layer already holds, for a phone that was away when it changed. */
     suspend fun refresh() {
         pending.refresh()

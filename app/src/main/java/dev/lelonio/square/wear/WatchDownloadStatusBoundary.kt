@@ -16,8 +16,14 @@ internal class WatchDownloadStatusBoundary(
 ) {
     private val mutable = MutableStateFlow<WatchDownloads?>(null)
     val status = mutable.asStateFlow()
+
+    /** The last thing a watch said since this account is in. 2.0's too, which cannot say whose it is: only for what it has. */
+    @Volatile var reported: WatchDownloads? = null
+        private set
+
     fun accountChanged() {
         mutable.value = null
+        reported = null
         val scope = capture() ?: return
         use(scope) {
             mutable.value = read(scope.namespace)?.let {
@@ -29,6 +35,9 @@ internal class WatchDownloadStatusBoundary(
     fun onStatus(bytes: ByteArray) {
         val incoming = WearCodec.decodeOrNull(WatchDownloads.serializer(), bytes) ?: return
         val scope = capture() ?: return
+        if (incoming.accountSession == null || incoming.accountSession == scope.session) {
+            if ((reported?.updatedAtEpochMs ?: 0) <= incoming.updatedAtEpochMs) reported = incoming
+        }
         if (incoming.accountSession != scope.session || incoming.accountNamespace != scope.namespace) return
         use(scope) {
             if ((mutable.value?.updatedAtEpochMs ?: 0) > incoming.updatedAtEpochMs) return@use

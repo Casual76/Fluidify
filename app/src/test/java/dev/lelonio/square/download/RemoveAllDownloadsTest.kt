@@ -6,6 +6,7 @@ import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadSettingsStore
 import dev.lelonio.square.data.DownloadStore
+import dev.lelonio.square.data.refreshOwner
 import dev.lelonio.square.data.accountDataTestContext
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch

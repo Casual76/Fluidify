@@ -421,9 +421,11 @@ class AccountLocalDataTest {
         assertTrue("another one sees nothing of them", search.entries.value.isEmpty())
         fixture.connect()
         assertEquals("once: what was taken away does not come back", listOf(u.uri, t.uri), open(fixture).uris())
-        // Put aside by the beta, with searches of the same account made since: together, and nothing twice.
+        // Put aside by the beta, and this account has cleared its own since: they do not come back with these.
+        val cleared = open(fixture)
+        cleared.remove(fixture.accounts.capture()!!, setOf(u.uri, t.uri))
         before()
-        assertEquals(listOf(u.uri, t.uri, "spotify:track:legacy"), open(fixture).uris())
+        assertEquals(emptyList<String>(), open(fixture).uris())
         // Another one's here already: a doubt, and they stay where they are.
         before()
         fixture.connect("account-b")

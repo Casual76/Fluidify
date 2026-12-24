@@ -4,6 +4,7 @@ import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.data.TrackList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -15,12 +16,12 @@ internal class CollectionDownloadReads {
         val access: AccountLocalDataCoordinator.Access,
         private val network: SpotifyNetworkPolicy.Permit,
     ) {
-        private val result = CompletableDeferred<List<CatalogTrack>>()
+        private val result = CompletableDeferred<TrackList>()
         fun matches(uri: String, access: AccountLocalDataCoordinator.Access) = this.uri == uri && this.access === access
         fun valid(store: DownloadStore) = store.isOnlineCurrent(access) && SpotifyNetworkPolicy.isCurrent(network.revision)
-        fun complete(tracks: List<CatalogTrack>) { network.check(); result.complete(tracks.toList()) }
+        fun complete(list: TrackList) { network.check(); result.complete(list) }
         fun fail(error: Throwable) { result.completeExceptionally(error) }
-        suspend fun await(): List<CatalogTrack> = result.await().also { network.check() }
+        suspend fun await(): TrackList = result.await().also { network.check() }
     }
 
     private val reads = mutableMapOf<String, Read>()

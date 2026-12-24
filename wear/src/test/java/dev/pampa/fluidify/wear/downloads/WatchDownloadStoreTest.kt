@@ -59,7 +59,7 @@ class WatchDownloadStoreTest {
     @Test
     fun aTrackIsThereOnlyOnceItsSidecarIs() {
         store.keep("spotify:playlist:p", "Run")
-        store.setTracks("spotify:playlist:p", listOf(track, other))
+        store.setTracks("spotify:playlist:p", listOf(track, other), whole = true)
         assertEquals(listOf(track, other), store.pending())
         store.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(ByteArray(10)) }
         assertFalse("a .part is not a download", store.has(track))
@@ -97,8 +97,8 @@ class WatchDownloadStoreTest {
     fun droppingAPlaylistKeepsTracksAnotherOneStillWants() {
         store.keep("spotify:playlist:a", "A")
         store.keep("spotify:album:b", "B")
-        store.setTracks("spotify:playlist:a", listOf(track, other))
-        store.setTracks("spotify:album:b", listOf(track))
+        store.setTracks("spotify:playlist:a", listOf(track, other), whole = true)
+        store.setTracks("spotify:album:b", listOf(track), whole = true)
         arrive(track)
         arrive(other)
         store.drop("spotify:playlist:a")
@@ -109,17 +109,17 @@ class WatchDownloadStoreTest {
     @Test
     fun aTrackTakenOutOfThePlaylistLeavesTheDisk() {
         store.keep("spotify:playlist:a", "A")
-        store.setTracks("spotify:playlist:a", listOf(track, other))
+        store.setTracks("spotify:playlist:a", listOf(track, other), whole = true)
         arrive(track)
         arrive(other)
-        store.setTracks("spotify:playlist:a", listOf(track))
+        store.setTracks("spotify:playlist:a", listOf(track), whole = true)
         assertFalse(store.has(other))
     }
 
     @Test
     fun offlineTracksComeFromTheSidecars() {
         store.keep("spotify:playlist:a", "A")
-        store.setTracks("spotify:playlist:a", listOf(track, other))
+        store.setTracks("spotify:playlist:a", listOf(track, other), whole = true)
         arrive(track)
         val tracks = store.offlineTracks("spotify:playlist:a")
         assertEquals(1, tracks.size)
@@ -132,7 +132,7 @@ class WatchDownloadStoreTest {
     @Test
     fun theListSurvivesARestart() {
         store.keep("spotify:playlist:a", "A")
-        store.setTracks("spotify:playlist:a", listOf(track))
+        store.setTracks("spotify:playlist:a", listOf(track), whole = true)
         val again = reopen()
         assertEquals(listOf(track), again.owners.value.single().tracks)
     }
@@ -148,7 +148,7 @@ class WatchDownloadStoreTest {
     @Test fun unavailableTracksStopRetryingAfterThreePassesAndSurviveRestart() {
         store.clearFailure(track)
         store.keep("spotify:playlist:a", "A")
-        store.setTracks("spotify:playlist:a", listOf(track))
+        store.setTracks("spotify:playlist:a", listOf(track), whole = true)
         repeat(2) { store.recordFailure(track) }
         assertEquals(listOf(track), store.pending())
         store.recordFailure(track)

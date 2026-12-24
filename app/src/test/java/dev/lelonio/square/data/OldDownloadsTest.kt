@@ -144,6 +144,7 @@ class OldDownloadsTest {
             old.root.deleteRecursively()
             old.twoPointZero(lists)
             old.index.writeText(bad)
+            all.forEach { old.loseCard(it) }
             val access = into()
             val app = Start()
             assertTrue("2.0 went on with none", app.ready())
@@ -164,6 +165,147 @@ class OldDownloadsTest {
         Start().run { ready(); plays(all) }
     }
 
+    // -------------------------------------------------------------------- 2.0.1 had lost its own list
+
+    /** Two savings close together, and 2.0.1 was left with no list: the songs are all there, each with its card. */
+    @Test fun songsWithNoListComeBackFromTheirCards() {
+        for (how in listOf("nowhere", "torn", "torn twice")) {
+            old.root.deleteRecursively(); old.consent(true)
+            old.twoPointZero(lists); old.loseList(how)
+            val left = old.index.takeIf { it.exists() }?.readText()
+            into(); offline()
+            val app = Start()
+            assertTrue(app.ready())
+            app.plays(all)
+            assertEquals(mapOf(SINGLES to all.sortedDescending().map(old::uri)), app.store.owners.value)
+            assertEquals("Card 9" to "One 9, Two", app.store.trackOf(old.uri(9))!!.let { it.name to it.artist })
+            assertEquals(320, app.store.files.value.getValue(old.uri(9)).kbps)
+            assertFalse(app.store.unreadable.value)
+            assertEquals(DownloadStore.LegacyStatus(), app.store.legacy.value)
+            assertTrue(app.settings.downloadLikedSongs.value)
+            assertEquals(emptyList<String>(), app.sweep())
+            assertEquals(all.size, app.store.found.value)
+            assertEquals(all.size to 0, runBlocking { app.store.takeFound() to app.store.takeFound() })
+            assertEquals("what cannot be read is kept", left, old.index.takeIf { it.exists() }?.readText())
+            Start().run {
+                ready(); plays(all); assertEquals("said once", 0, store.found.value)
+                runBlocking { store.setOwner(account.accounts.capture()!!, trip, (1..6).map(old::track), null) }
+                assertEquals("its playlist, asked for again, costs nothing", emptyList<String>(), store.pending())
+            }
+        }
+    }
+
+    @Test fun theListBesideItsPlaceComesBeforeTheCards() {
+        for (how in listOf("beside", "torn, and whole beside")) {
+            old.root.deleteRecursively()
+            old.twoPointZero(lists); old.loseList(how)
+            into()
+            Start().run { ready(); plays(all); assertTrue(trip in store.owners.value); assertEquals(0, store.found.value); assertFalse(store.unreadable.value) }
+        }
+    }
+
+    /** A good list, but of before: what it wants and came afterwards is there; what it does not want was taken away. */
+    @Test fun aListOfBeforeBringsBackNothingThatWasTakenAway() {
+        old.twoPointZero(lists); old.loseList("of before", later = setOf(5, 6, 21))
+        old.song(33); old.song(34, card = false)
+        into()
+        val app = Start()
+        app.ready()
+        app.plays(all)
+        assertEquals(lists.keys, app.store.owners.value.keys.mapTo(mutableSetOf()) { app.store.originalLegacyOwner(it) ?: it })
+        assertEquals(0, app.store.found.value)
+        assertEquals("they take room, and that is said", 2, app.store.legacy.value.strays)
+        assertEquals(emptyList<String>(), app.sweep())
+        runBlocking { app.store.reconcile(account.accounts.capture()!!) }
+        assertEquals(emptyList<String>(), app.sweep())
+        assertTrue(old.audio(33).isFile && old.audio(34).isFile)
+        Start().run { ready(); assertEquals(2, store.legacy.value.strays); assertEquals(all.map(old::uri).toSet(), store.files.value.keys) }
+    }
+
+    /** 2.0.1 deleted them, and then lost the list that no longer had them: they are not downloaded again. */
+    @Test fun whatWasRemovedDoesNotComeBackWithAnOldList() {
+        val removed = "spotify:playlist:removed"
+        old.twoPointZero(lists + (removed to listOf(1, 35, 36)) + (trip to (1..7).toList() + 37), removed = setOf(35, 36, 37))
+        into()
+        Start().run {
+            ready(); plays(all)
+            assertFalse("the playlist nobody has any more", removed in store.owners.value)
+            assertEquals("and the song taken out of one", (1..7).map(old::uri), store.owners.value[trip])
+            assertEquals(emptyList<String>(), store.pending())
+            assertEquals("only what is not there", uris(35, 36, 37).toSet(), sweep().toSet())
+        }
+    }
+
+    /** Not a name to give them, nor a key to play them: they stay until somebody asks for everything to go. */
+    @Test fun songsWithNoCardAreCountedAndOnlyGoWhenAsked() {
+        old.twoPointZero(lists); old.loseList("nowhere")
+        listOf(1, 2, 3).forEach { old.loseCard(it) }; listOf(20, 21).forEach { old.loseCard(it, torn = true) }
+        old.audio(50).resolveSibling("half.part").writeText("half of a song")
+        into()
+        Start().run {
+            ready(); plays(all - setOf(1, 2, 3, 20, 21))
+            assertEquals(5, store.legacy.value.strays); assertTrue(store.legacy.value.strayBytes > 0)
+            assertFalse(store.legacy.value.pending)
+            assertEquals(emptyList<String>(), sweep())
+        }
+        // One of them is downloaded again, for real, by another account: it is not nobody's any more.
+        val b = into("bruno")
+        Start().run {
+            ready(); assertEquals(5 to 0, store.legacy.value.strays to store.found.value); assertTrue(store.files.value.isEmpty())
+            old.song(1)
+            runBlocking { store.addSingle(b, old.track(1)); store.onCompleted(b, old.uri(1), DownloadStore.FileRecord(old.id(1), "OGG_VORBIS_320", 9, 320, 1)) }
+        }
+        val a = into()
+        Start().run {
+            ready(); assertEquals(4, store.legacy.value.strays)
+            val gone = mutableListOf<String>()
+            runBlocking { store.clearAll(a) { gone += it } }
+            assertEquals((all - setOf(1, 2, 3, 20, 21)).map(old::uri).toSet(), gone.toSet())
+            assertEquals(0, store.legacy.value.strays)
+        }
+        assertTrue("the other's stays", old.audio(1).isFile)
+        for (n in listOf(2, 3, 20, 21)) assertFalse("$n", old.audio(n).exists() || old.card(n).exists())
+        Start().run { ready(); assertEquals(0, store.legacy.value.strays) }
+    }
+
+    /** Written by a version still to come: it is not a list cut half way, and nothing is made in its place. */
+    @Test fun aListOfALaterVersionIsLeftAlone() {
+        old.twoPointZero(lists)
+        val later = old.index.readText().replaceFirst("{", """{"version":7,""")
+        old.index.writeText(later)
+        into()
+        Start().run { assertFalse(ready()); assertTrue(store.unreadable.value) }
+        assertEquals(later, old.index.readText())
+        assertFalse(old.accounts.exists())
+    }
+
+    @Test fun foundOnAFullDiskAreSeenAndSaidAgain() {
+        old.twoPointZero(lists); old.loseList("nowhere")
+        into()
+        Start { _, _ -> throw IOException("no space left") }.run { ready(); plays(all); assertEquals(all.size, runBlocking { store.takeFound() }) }
+        Start().run { ready(); plays(all); assertEquals(all.size, store.found.value) }
+    }
+
+    @Test fun foundWithNobodyInAreSaidToWhoComes() {
+        old.twoPointZero(lists); old.loseList("nowhere")
+        val app = Start()
+        app.ready()
+        assertEquals(0 to 0, app.store.found.value to runBlocking { app.store.takeFound() })
+        into(); app.ready()
+        app.plays(all)
+        assertEquals(all.size, runBlocking { app.store.takeFound() })
+        into("bruno"); app.ready()
+        assertEquals(0, app.store.found.value)
+    }
+
+    /** The beta made its own index, and an empty one can mean «I took them away»: nothing is brought back there. */
+    @Test fun whatTheBetaHadNoListForIsNotLookedFor() {
+        old.twoPointZero(lists); old.loseList("nowhere"); old.betaLost(mapOf("alba" to mapOf(trip to listOf(1, 2))))
+        into()
+        Start().run { ready(); plays(setOf(1, 2)); assertEquals(0, store.found.value); assertEquals(emptyList<String>(), sweep()) }
+        assertTrue("and nothing is deleted either", old.audio(9).isFile)
+    }
+
     // -------------------------------------------------------------------- who they belong to
 
     @Test fun withNobodyInTheyWaitForTheFirstWhoComes() {
@@ -177,6 +319,27 @@ class OldDownloadsTest {
         app.plays(all)
         assertTrue(app.settings.downloadLikedSongs.value)
         assertFalse(app.store.legacy.value.pending)
+    }
+
+    /** Nobody was in, and who comes keeps their own hearts too: the ones of before stay beside them. */
+    @Test fun theHeartsOfWhoWasThereBeforeStayBesideTheNextOnes() = runBlocking {
+        old.consent(true); old.twoPointZero(lists)
+        Start().ready()
+        val b = into("bruno")
+        Start().run {
+            ready(); plays(all); assertTrue(settings.downloadLikedSongs.value)
+            store.refreshOwner(store.beginOwnerRefresh(b, LIKED, allowCreate = true) { true }!!, listOf(70, 71).map(old::track), null)
+            assertEquals(uris(70, 71), store.owners.value[LIKED])
+            assertEquals(emptyList<String>(), sweep())
+        }
+        // At the next start, too, and with the ones of this one taken off.
+        Start().run {
+            ready(); assertEquals(uris(70, 71), store.owners.value[LIKED])
+            assertEquals(uris(5, 6, 7, 8, 9), store.owners.value[store.owners.value.keys.single { store.originalLegacyOwner(it) == LIKED }])
+            store.removeOwner(b, LIKED)
+            assertEquals(emptyList<String>(), sweep())
+        }
+        Start().run { ready(); assertFalse("put aside once for all", LIKED in store.owners.value); plays(all) }
     }
 
     /** What the question was there for: they never go from one account to another. */
@@ -221,6 +384,33 @@ class OldDownloadsTest {
         assertEquals(emptyList<String>(), later.sweep())
         into("bruno")
         Start().run { ready(); plays(setOf(90)); assertFalse(settings.downloadLikedSongs.value) }
+    }
+
+    /** «Later» is an answer for who said it. */
+    @Test fun laterSaidByOneDoesNotDecideForTheNext() {
+        old.betaWaiting(lists, own = mapOf("bruno" to mapOf("spotify:playlist:his" to listOf(90))))
+        val a = into()
+        Start().run { ready(); runBlocking { store.postponeLegacyAssignment(store.beginLegacyAssignment(a)!!) } }
+        val b = into("bruno")
+        Start().run {
+            ready(); plays(setOf(90))
+            val question = runBlocking { store.beginLegacyAssignment(b) }
+            assertNotNull("the only one with downloads, and asked all the same", question)
+            runBlocking { store.postponeLegacyAssignment(question!!) }
+        }
+        into()
+        Start().run { ready(); assertTrue(store.files.value.isEmpty()); assertEquals(all.size, store.legacy.value.files) }
+    }
+
+    @Test fun withNotOneSongThereIsNothingToAsk() {
+        old.betaWaiting(lists, own = mapOf("bruno" to mapOf("spotify:playlist:his" to listOf(90))))
+        all.forEach { old.audio(it).delete() }
+        val a = into()
+        Start().run {
+            ready()
+            assertNull(runBlocking { store.beginLegacyAssignment(a) })
+            assertNull(runBlocking { store.beginLegacyAssignment(a, again = true) })
+        }
     }
 
     @Test fun anAnswerForOneAccountIsNotTakenFromAnother() {
@@ -278,6 +468,17 @@ class OldDownloadsTest {
         }
     }
 
+    /** Said no in the beta, and 2.0's yes is still written beside it: no it is. */
+    @Test fun theNoSaidInTheBetaStands() {
+        for (left in listOf<() -> Unit>({ old.betaWaiting(lists) }, { old.betaGiven("alba", lists) }, { old.twoPointZero(lists) })) {
+            old.root.deleteRecursively(); context.getSharedPreferences("square_downloads", 0).edit().clear().commit()
+            left(); into()
+            DownloadSettingsStore(context, account.accounts).setDownloadLikedSongs(false)
+            old.consent(true)
+            repeat(2) { Start().run { ready(); assertFalse(settings.downloadLikedSongs.value); assertFalse(LIKED in store.owners.value); plays(all) } }
+        }
+    }
+
     /** Thrown away in the beta: the consent of before does not bring them back. */
     @Test fun likedSongsThrownAwayInTheBetaDoNotComeBack() {
         old.consent(true); old.betaGiven("alba", lists - LIKED)
@@ -330,11 +531,24 @@ class OldDownloadsTest {
         account.logout(); account.kept = null
         old.consent(random.nextBoolean())
         val away = setOf(4, 20).filter { random.nextBoolean() }.toSet()
-        when (random.nextInt(4)) {
-            0 -> old.betaWaiting(lists)
-            1 -> old.betaWaiting(lists, own = mapOf("bruno" to mapOf("spotify:playlist:his" to listOf(90))))
-            else -> old.twoPointZero(lists, gone = away)
+        val loose = setOf(30, 31).filter { random.nextBoolean() }.toSet()
+        val from = random.nextInt(8)
+        val list = if (from < 3) "whole" else listOf("whole", "nowhere", "torn", "torn twice", "beside", "torn, and whole beside", "of before").random(random)
+        var mine = all + loose - away
+        val nameless = if (random.nextInt(3) == 0) setOf(9, 21) else emptySet()
+        when (from) {
+            0 -> { old.betaWaiting(lists); mine = all }
+            1 -> { old.betaWaiting(lists, own = mapOf("bruno" to mapOf("spotify:playlist:his" to listOf(90)))); mine = all }
+            2 -> { old.betaGiven("alba", lists, own = mapOf(trip to (3..8).toList())); mine = all }
+            else -> {
+                old.twoPointZero(lists + ("spotify:playlist:removed" to listOf(1, 35)), gone = away, loose = loose, removed = setOf(35))
+                if (list != "whole") old.loseList(list, later = setOf(5, 21))
+                if (list == "of before") old.song(33) // taken away since
+                if (list in setOf("nowhere", "torn", "torn twice")) { nameless.forEach { old.loseCard(it) }; mine = mine - nameless }
+            }
         }
+        val lost = from > 2 && list in setOf("nowhere", "torn", "torn twice")
+        trace += "$from, list $list, no cards for $nameless, away $away, loose $loose"
         val there = old.songs()
         var disk = "good"
         var dead = false
@@ -345,7 +559,17 @@ class OldDownloadsTest {
             dead = disk != "full"
             throw IOException(disk)
         }
-        fun start() { app = Start(::write); app!!.ready() }
+        var said = 0
+        var asking: DownloadStore.LegacyAssignment? = null
+        fun start() { app = Start(::write); if (!app!!.ready() && !dead) error("nothing is seen, with the disk $disk — ${trace.joinToString(" · ")}") }
+        /** The network goes and comes while the question is read: for the same sign-in, the answer is good. */
+        fun answer(what: suspend (DownloadStore.LegacyAssignment) -> Unit) {
+            val question = asking ?: return
+            asking = null
+            val same = account.accounts.capture()?.binding == question.access.binding
+            val refused = runCatching { runBlocking { what(question) } }.exceptionOrNull()
+            if (same && refused is CancellationException) error("the answer was refused — ${trace.joinToString(" · ")}")
+        }
         fun tried(action: suspend () -> Unit) { try { runBlocking { action() } } catch (_: IOException) { } catch (_: CancellationException) { } }
         fun check(what: String) {
             trace += what
@@ -355,10 +579,13 @@ class OldDownloadsTest {
             val access = account.accounts.capture()
             if (access == null) { if (now.store.files.value.isNotEmpty()) no("nobody is in, and there are songs"); return }
             val seen = now.store.files.value.keys
+            if (old.uri(35) in now.store.pending() || "spotify:playlist:removed" in now.store.owners.value) no("what was removed is wanted again")
+            if (old.uri(33) in seen) no("what was taken away is back")
             if (access.account.id != "bruno" && old.uri(90) in seen) no("bruno's song seen by ${access.account.id}")
             if (disk == "good") now.sweep().map { it.substringAfterLast(':').drop(2) }.firstOrNull { it in there }?.let { no("the sweep deletes $it") }
         }
         start(); check("start")
+        if (lost && app!!.store.legacy.value.files != mine.size) error("found ${app!!.store.legacy.value}, and they are ${mine.size} — $trace")
         repeat(25) {
             val here = app
             val actions = buildList<Pair<String, () -> Unit>> {
@@ -373,6 +600,12 @@ class OldDownloadsTest {
                     add("one more" to { tried { here.store.addSingle(access, old.track(60 + random.nextInt(9))) } })
                     add("reconcile" to { tried { here.store.reconcile(access) } })
                     val question = runCatching { runBlocking { here.store.beginLegacyAssignment(access, again = random.nextBoolean()) } }.getOrNull()
+                    add("say" to { tried { if (here.store.takeFound() > 0 && disk == "good") said++ } })
+                    if (question != null) add("ask" to { asking = question })
+                    if (asking?.store === here.store) {
+                        add("later, then" to { answer { here.store.postponeLegacyAssignment(it) } })
+                        add("mine, then" to { answer { here.store.confirmLegacyAssignment(it) } })
+                    }
                     if (question != null) {
                         add("later" to { tried { here.store.postponeLegacyAssignment(question) } })
                         add("mine" to { tried { here.store.confirmLegacyAssignment(question) } })
@@ -385,6 +618,7 @@ class OldDownloadsTest {
             if (dead) { app = null; dead = false; disk = "good" }
             check(name)
         }
+        if (said > if (lost) 1 else 0) error("said $said times — ${trace.joinToString(" · ")}")
         // Whoever has them, or the first who comes and says yes: all there, and no copies.
         disk = "good"
         val whole = listOf("alba", "bruno").any { id ->
@@ -393,10 +627,10 @@ class OldDownloadsTest {
             runBlocking { app!!.store.beginLegacyAssignment(access, again = true)?.let { app!!.store.confirmLegacyAssignment(it) } }
             check("at last: $id")
             val seen = app!!.store.files.value.keys
-            val mine = (all - away).map(old::uri)
-            if (mine.none { it in seen }) false else {
-                if (!seen.containsAll(mine)) error("only some of them: ${mine - seen} — ${trace.joinToString(" · ")}")
-                if (trip !in app!!.store.owners.value) error("its playlist is not there — ${trace.joinToString(" · ")}")
+            val uris = mine.map(old::uri)
+            if (uris.none { it in seen }) false else {
+                if (!seen.containsAll(uris)) error("only some of them: ${uris - seen} — ${trace.joinToString(" · ")}")
+                if (!lost && trip !in app!!.store.owners.value) error("its playlist is not there — ${trace.joinToString(" · ")}")
                 true
             }
         }

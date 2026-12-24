@@ -178,7 +178,7 @@ class OrologioBehaviourTest {
         val access = authority.capture()!!
         app.downloads.keep(access, list, "Notturni")
         val files = app.downloads.store.forAccount(access)
-        files.setTracks(list, listOf(track, "spotify:track:0000000000000000000001"))
+        files.setTracks(list, listOf(track, "spotify:track:0000000000000000000001"), whole = true)
         if (arrived) {
             files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
             assertTrue(files.adopt(track, """{"uri":"$track","format":"OGG_VORBIS_160","name":"Canzone","artists":[]}"""))

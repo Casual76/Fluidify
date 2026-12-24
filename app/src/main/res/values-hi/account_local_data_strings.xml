@@ -7,7 +7,12 @@
     <string name="legacy_downloads_failed">डाउनलोड नहीं सौंपे जा सके। आपकी फ़ाइलें सुरक्षित हैं; फिर से कोशिश करें।</string>
     <string name="old_downloads_row">अपडेट से पहले के डाउनलोड</string>
     <plurals name="old_downloads_count">
-        <item quantity="one">%1$d गाना, %2$s</item>
-        <item quantity="other">%1$d गाने, %2$s</item>
+        <item quantity="one">%1$d गीत, %2$s</item>
+        <item quantity="other">%1$d गीत, %2$s</item>
+    </plurals>
+    <string name="old_downloads_strays">पुराने डाउनलोड जो पहचाने नहीं गए</string>
+    <plurals name="old_downloads_found">
+        <item quantity="one">%1$d डाउनलोड किया गीत फिर मिल गया। वह «डाउनलोड किए गीत» में है।</item>
+        <item quantity="other">%1$d डाउनलोड किए गीत फिर मिल गए। वे «डाउनलोड किए गीत» में हैं।</item>
     </plurals>
 </resources>

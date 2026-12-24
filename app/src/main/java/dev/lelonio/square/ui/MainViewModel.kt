@@ -40,6 +40,8 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.ContextCacheStore
 import dev.lelonio.square.data.DownloadStore
 import dev.lelonio.square.data.GatewayPage
+import dev.lelonio.square.data.TrackList
+import dev.lelonio.square.backend.row
 import dev.lelonio.square.data.LocalLibrary
 import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.TransferRequestDto
@@ -1612,7 +1614,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return granted.containsAll(SpotifyOAuth.WEB_API_SCOPES)
     }
 
-    private fun webApiIdentityMessage(): String? = when (container.webApi.identityProblem) {
+    fun webApiIdentityMessage(): String? = when (container.webApi.identityProblem) {
         dev.lelonio.square.auth.WebApiAccount.IdentityProblem.VERIFY_AGAIN -> string(R.string.wf_i10_identity_verify)
         dev.lelonio.square.auth.WebApiAccount.IdentityProblem.DIFFERENT_ACCOUNT -> string(R.string.wf_i10_identity_mismatch)
         dev.lelonio.square.auth.WebApiAccount.IdentityProblem.NATIVE_ACCOUNT_REQUIRED -> string(R.string.wf_i10_identity_native)
@@ -3809,7 +3811,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // Nothing to do: one small request said the copy on screen
                     // is the current one.
                     ensurePlaylistRequest(ticket)
-                    downloadSource?.complete(cached)
+                    // A copy, and maybe one a version before made from half an answer: it can say what is there, not what is not.
+                    downloadSource?.complete(TrackList.some(cached))
                     publishRequestedPlaylist(ticket, base.copy(tracks = cached, loadingMore = false))
                 } else {
                     loadContextInto(base, playlist.uri, showProgress = cached.isEmpty(), ticket = ticket, source = downloadSource)
@@ -4141,7 +4144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!canWrite) return sayNeedsNetwork()
         viewModelScope.launch {
             if (!downloadsReady()) return@launch
-            container.downloads.setOwner(
+            container.downloads.keepAlso(
                 access = asked.access,
                 ownerUri = asked.uri,
                 tracks = asked.tracks,
@@ -4233,6 +4236,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun sayDownloadsUnreadable() =
         say(R.string.senza_rete_download_illeggibili, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning)
+
+    /** 2.0 had lost their list, and here they are: once. */
+    private suspend fun sayDownloadsFound() {
+        val songs = container.downloads.takeFound()
+        // At the start the screen that says it is not up yet.
+        if (songs > 0) AppNotices.sayOnReturn(getApplication(), container.words.resources.getQuantityString(R.plurals.old_downloads_found, songs, songs),
+            dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+    }
 
     /** One song, from the row menu or the player. */
     fun toggleTrackDownload(track: CatalogTrack) {
@@ -4342,14 +4353,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // The page open on it reads it anyway, and brings the download with it (followDownload).
             if (uri == _playlist.value.uri) continue
             val refresh = container.downloads.beginOwnerRefresh(access, uri) ?: continue
-            val fresh = runCatching { inTurn(uri) { container.activeBackend.tracksOf(uri) } }
+            val fresh = runCatching { inTurn(uri) { container.activeBackend.songsIn(uri) } }
                 .onFailure { android.util.Log.i(TAG, "a downloaded playlist could not be synced: ${it::class.java.simpleName}") }
                 .getOrNull()
                 ?: continue
-            // An empty answer is far more likely to be a request that half
-            // failed than a playlist somebody emptied, and acting on it would
-            // delete the whole download.
-            if (fresh.isEmpty()) continue
             if (container.downloads.refreshOwner(refresh, fresh, container.downloads.labelOf(uri)) ==
                 DownloadStore.OwnerRefreshResult.MEMBERSHIP) changed = true
         }
@@ -4389,15 +4396,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.takeIf { it.isNotEmpty() }
             ?: return
         container.downloads.read(access) { Unit }
-        val tracks = runCatching { inTurn(collection) { container.activeBackend.tracksOf(collection) } }
+        val songs = runCatching { inTurn(collection) { container.activeBackend.songsIn(collection) } }
             .onFailure { android.util.Log.i(TAG, "liked songs could not be synced: ${describe(it)}") }
             .getOrNull()
             ?: return
-        if (tracks.isEmpty()) return
         if (!container.downloadSettings.downloadLikedSongs.value) return
         val result = container.downloads.refreshOwner(
             refresh,
-            tracks,
+            songs,
             DownloadStore.OwnerLabel(name = string(R.string.liked_songs)),
         )
         if (result == DownloadStore.OwnerRefreshResult.MEMBERSHIP) sweepOrphans(access)
@@ -4548,16 +4554,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .getOrNull()
 
-            val tracks = paged ?: accessPointTracks(base, uri, showProgress, ticket)
+            val list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
+            // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
+            val tracks = list.rows.mapNotNull { row ->
+                row.track ?: container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri)
+            }
 
             ensurePlaylistRequest(ticket)
-            source?.complete(tracks)
+            source?.complete(list)
             publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = false))
 
             // Stamped with the version it was read from, so the next open can ask
             // one question instead of reading it all again. Without a stamp the
             // entry still saves — it just gets refreshed silently every time.
-            val snapshotId = snapshotOf(uri)
+            // One that is not whole is not stamped either: it would be taken for the list until that changes.
+            val snapshotId = if (list.whole) snapshotOf(uri) else null
             currentCoroutineContext().ensureActive()
             ensurePlaylistRequest(ticket)
             val cacheAccess = access ?: return
@@ -4567,7 +4578,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             playlistContextCaches.disk(cacheAccess).write(uri, tracks, snapshotId)
             ensurePlaylistRequest(ticket)
-            followDownload(uri, tracks, downloadRefresh)
+            followDownload(uri, list, downloadRefresh)
         } catch (failure: Throwable) {
             source?.fail(failure)
             throw failure
@@ -4585,11 +4596,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Does nothing for a playlist nobody asked to keep, which is almost all of
      * them.
      */
-    private suspend fun followDownload(uri: String, tracks: List<CatalogTrack>, refresh: DownloadStore.OwnerRefreshToken?) {
+    private suspend fun followDownload(uri: String, list: TrackList, refresh: DownloadStore.OwnerRefreshToken?) {
         if (refresh == null) return
         val access = refresh.access
-        if (tracks.isEmpty()) return
-        if (container.downloads.refreshOwner(refresh, tracks, container.downloads.labelOf(uri)) !=
+        if (container.downloads.refreshOwner(refresh, list, container.downloads.labelOf(uri)) !=
             DownloadStore.OwnerRefreshResult.MEMBERSHIP) return
         sweepOrphans(access)
         if (container.downloads.pending().isNotEmpty()) {
@@ -4623,7 +4633,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         uri: String,
         showProgress: Boolean,
         ticket: PlaylistReadTicket,
-    ): List<CatalogTrack>? {
+    ): TrackList? {
         if (uri.endsWith(":collection")) {
             gatewayTracks(base, showProgress, ticket) { offset ->
                 container.gateway.savedTracks(offset)
@@ -4636,7 +4646,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         if (!uri.startsWith("spotify:playlist:")) return null
-        gatewayTracks(base, showProgress, ticket) { offset ->
+        gatewayTracks(base, showProgress, ticket, addresses = { Catalog.contextTrackUris(uri) }) { offset ->
             container.gateway.playlistTracks(uri, offset)
         }?.let { return it }
         if (!container.webApi.isReady) return null
@@ -4648,93 +4658,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         base: PlaylistState,
         showProgress: Boolean,
         ticket: PlaylistReadTicket,
+        addresses: (suspend () -> List<String>)? = null,
         page: suspend (offset: Int) -> GatewayPage?,
-    ): List<CatalogTrack>? = container.gateway.readAll(
-        onPage = if (showProgress) {
-            { tracks, more -> publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = more)) }
-        } else {
-            null
-        },
+    ): TrackList? = container.gateway.readAll(
+        addresses = addresses,
+        onPage = pageShower(base, showProgress, ticket),
         page = page,
     )
 
-    /** A playlist through the listener's own application; see [pagedTracks]. */
-    private suspend fun webApiPlaylistTracks(
-        base: PlaylistState,
-        uri: String,
-        showProgress: Boolean,
-        ticket: PlaylistReadTicket,
-    ): List<CatalogTrack> {
-        val id = uri.substringAfterLast(':')
-        val loaded = mutableListOf<CatalogTrack>()
-        var offset = 0
-        var expected = 0
-        while (true) {
-            val page = container.api.playlistTracks(id, limit = WEB_API_PAGE, offset = offset)
-            // Episodes and delisted tracks come back as a null track, and
-            // `is_playable` is false for anything the relinking could not find a
-            // licensed copy of here. Keeping those would put items in the queue
-            // that the engine can only skip.
-            loaded += page.items.mapNotNull { item ->
-                item.track
-                    ?.takeIf { it.isPlayable != false && it.uri.startsWith("spotify:track:") }
-                    ?.toCatalogTrack(item.addedAt)
-            }
-            offset += page.items.size
-            expected = maxOf(expected, page.total)
-            val more = page.next != null || offset < expected
-            check(!more || page.items.isNotEmpty()) { "Playlist pagination stopped before completion" }
-            if (showProgress) {
-                publishRequestedPlaylist(ticket, base.copy(
-                    tracks = loaded.toList(),
-                    loadingMore = more,
-                ))
-            }
-            if (!more) return loaded
-        }
-    }
+    /**
+     * A playlist through the listener's own application; see [pagedTracks].
+     *
+     * Episodes and delisted tracks come back as a null track, and `is_playable` is false for anything the relinking
+     * could not find a licensed copy of here. Keeping those would put items in the queue that the engine can only skip:
+     * they are rows with no song, which only a download looks at.
+     */
+    private suspend fun webApiPlaylistTracks(base: PlaylistState, uri: String, showProgress: Boolean, ticket: PlaylistReadTicket): TrackList =
+        dev.lelonio.square.backend.readTrackPages(
+            checkCurrent = { ensurePlaylistRequest(ticket) },
+            onPage = pageShower(base, showProgress, ticket),
+            page = { offset -> container.api.playlistTracks(uri.substringAfterLast(':'), limit = WEB_API_PAGE, offset = offset) },
+            row = { it.track?.row(it.addedAt) },
+        )
 
     /** Liked Songs through the listener's own application; see [pagedTracks]. */
-    private suspend fun webApiSavedTracks(
-        base: PlaylistState,
-        showProgress: Boolean,
-        ticket: PlaylistReadTicket,
-    ): List<CatalogTrack> {
-        val loaded = mutableListOf<CatalogTrack>()
-        var offset = 0
-        var expected = 0
-        while (true) {
-            val page = container.api.savedTracks(limit = WEB_API_LIBRARY_PAGE, offset = offset)
-            // The same rule as a playlist's pages: anything the engine could
-            // only skip has no business being in the queue.
-            loaded += page.items.mapNotNull { saved ->
-                saved.track
-                    .takeIf { it.isPlayable != false && it.uri.startsWith("spotify:track:") }
-                    ?.toCatalogTrack(saved.addedAt)
-            }
-            offset += page.items.size
-            expected = maxOf(expected, page.total)
-            val more = page.next != null || offset < expected
-            check(!more || page.items.isNotEmpty()) { "Playlist pagination stopped before completion" }
-            if (showProgress) {
-                publishRequestedPlaylist(ticket, base.copy(
-                    tracks = loaded.toList(),
-                    loadingMore = more,
-                ))
-            }
-            if (!more) return loaded
-        }
-    }
+    private suspend fun webApiSavedTracks(base: PlaylistState, showProgress: Boolean, ticket: PlaylistReadTicket): TrackList =
+        dev.lelonio.square.backend.readTrackPages(
+            checkCurrent = { ensurePlaylistRequest(ticket) },
+            onPage = pageShower(base, showProgress, ticket),
+            page = { offset -> container.api.savedTracks(limit = WEB_API_LIBRARY_PAGE, offset = offset) },
+            row = { it.track.row(it.addedAt) },
+        )
+
+    private fun pageShower(base: PlaylistState, showProgress: Boolean, ticket: PlaylistReadTicket): ((List<CatalogTrack>, Boolean) -> Unit)? =
+        if (!showProgress) null
+        else { tracks, more -> publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = more)) }
 
     private suspend fun accessPointTracks(
         base: PlaylistState,
         uri: String,
         showProgress: Boolean,
         ticket: PlaylistReadTicket,
-    ): List<CatalogTrack> {
+    ): TrackList {
         val uris = Catalog.contextTrackUris(uri)
-        if (uris.isEmpty()) return emptyList()
-
         val batches = uris.chunked(METADATA_BATCH)
         val loaded = mutableListOf<CatalogTrack>()
         batches.forEachIndexed { index, batch ->
@@ -4750,7 +4716,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ))
             }
         }
-        return loaded
+        return TrackList.ofContext(uris, loaded)
     }
 
     /** Everything an artist page shows, gathered in one go. */
@@ -5594,6 +5560,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         keepPages()
         viewModelScope.launch { container.downloads.unreadable.collect { if (it) sayDownloadsUnreadable() } }
+        viewModelScope.launch { container.downloads.found.collect { if (it > 0) sayDownloadsFound() } }
         viewModelScope.launch {
             // The engine takes up to a minute to find out that the network is gone, and Android knows at once. Going
             // from one network to another is not being without.
