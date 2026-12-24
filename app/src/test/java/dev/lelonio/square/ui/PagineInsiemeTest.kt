@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -265,6 +266,11 @@ class PagineInsiemeTest {
                 1 -> Record(record)
                 2 -> Record(record.copy(kind = MainViewModel.DetailKind.ARTIST, tracks = songs.take(3), albums = albums(), singles = albums().map { it.copy(uri = it.uri + "s", title = "Singolo") }))
                 3 -> Statistics()
+                4 -> androidx.compose.foundation.layout.Column {
+                    for (name in listOf("Uno", "Due")) dev.lelonio.square.ui.settings.Section(name) {
+                        Box(Modifier.testTag("group $name")) { dev.lelonio.square.ui.settings.InfoRow("Versione", "4.0") }
+                    }
+                }
             }
         }
         fun air(over: Rect?, name: String, under: () -> Rect, what: String) {
@@ -287,6 +293,8 @@ class PagineInsiemeTest {
         air(null, word(R.string.listening_stats_song), { compose.onNodeWithTag("listening-stats-song").bounds() }, "in the statistics")
         air(compose.onNodeWithTag("listening-stats-totals").bounds(), word(R.string.listening_stats_tracks),
             { compose.onAllNodes(hasText("Canzone 0") and hasText("1")).onFirst().bounds().withItsMargin() }, "in the statistics")
+        compose.runOnIdle { page = 4 }; compose.waitForIdle()
+        air(compose.onNodeWithTag("group Uno").bounds(), "Due", { compose.onNodeWithTag("group Due").bounds() }, "in the settings")
     }
 
     /** A record on its artist's page is the tile of a playlist in Home: the same size, the same corner, the same name. */
@@ -494,6 +502,45 @@ class PagineInsiemeTest {
                 assertTrue("in the player $inPlayer, after ${(it + 1) * 50} ms: $now", now.blue > now.green)
             }
         }
+    }
+
+    /** D3: another language, or the phone's own night, makes the activity again: the page is as it was left, and not violet. */
+    @Test fun thePagesBackdropIsKeptWhenTheActivityIsMadeAgain() {
+        val yellow = cover(Color(0xFFF2C81E))
+        var there by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val kept = rememberSaveableStateHolder()
+            SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
+                Box(Modifier.fillMaxSize()) { if (there) kept.SaveableStateProvider("page") { AppBackdrop(yellow, alive = false) } }
+            }
+        }
+        // How light the cover is, which the veil over it goes by, is read on another thread: until that is in too.
+        repeat(5) { step(600); Thread.sleep(60) }
+        val before = middle()
+        there = false; step(200)
+        there = true; step(16); step(16); step(16)
+        val after = middle()
+        assertTrue("$before, and then $after", abs(before.red - after.red) < 0.02f && abs(before.blue - after.blue) < 0.02f)
+    }
+
+    /** D4: with the player open, a song with no cover and then one that has it: the page went dark, and the cover came at a stroke. */
+    @Test fun inTheOpenPlayerACoverComesOutOfTheLightThatWasThere() {
+        val yellow = cover(Color(0xFFF2C81E))
+        val green = cover(Color(0xFF1EF246))
+        var song by mutableStateOf<String?>(yellow)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { SquareTheme(darkTheme = true, amoled = false, systemBars = false) { Box(Modifier.fillMaxSize()) { AppBackdrop(song, alive = false, words = false) } } }
+        step(2_000)
+        song = null
+        step(800)
+        val light = middle()
+        song = green
+        val seen = List(14) { step(if (it < 3) 16 else 80); middle() }
+        val last = seen.last()
+        assertTrue("$light, and at the end $last", last.green - light.green > 0.1f)
+        for (now in seen) assertTrue("the light goes before the cover is there: $light, $seen", now.blue >= light.blue - 0.03f || now.green > light.green + 0.05f)
+        assertTrue("at a stroke: $light, $seen", seen[2].green - light.green < (last.green - light.green) * 0.5f)
     }
 
     private fun step(ms: Long) {
