@@ -96,9 +96,41 @@ Prova: `theWayToDownloadChosenIn201IsKeptUntilTheAccountChoosesItsOwn`.
 Corse: `fy-or2412-wear-tutto3`, `:wear:testDebugUnitTest` tutto, PASS, 468 prove in 57 classi. `fy-or2412-rosso3`: con la correzione
 spenta cade solo la prova nuova.
 
+## Dopo la revisione indipendente
+
+`REV-OROLOGIO-201.md` (verifiche private): pronto da unire, niente blocca. Questo giro chiude i suoi punti.
+
+| n. | Adesso | File | Prova |
+|---|---|---|---|
+| 1 | Finché manca qualcosa, ogni tocco saluta di nuovo il telefono e aspetta la risposta **al massimo 3 secondi**. Se arriva, il comando parte da sé, una volta sola. Se non arriva lo dice, e **non parte più**, nemmeno se il telefono risponde dopo | `wear/link/PhoneLink.kt`, `I12CommandDelivery.kt`, `PhoneAccountSession.kt` | `signedInAgain…`, `aHelloThatGotLost…`, `aTapNobodyAnswered…`, `aTapBetween…` |
+| 2 | Il telefono appena svegliato dice prima l'account all'orologio vecchio (al massimo 1,5 secondi) e poi decide | `app/wear/PhoneWearBridge.kt`, `WearRpcHandler.kt` | `theFirstTouchFindsAPhoneThatWasAsleep` |
+| 3 | Le prove usano la regola vera, dal messaggio che entra a quello che esce, anche per le domande. `OrologioVecchioTest` non la riscrive più | prove; `WearLink.kt` accetta un collegamento finto | `TelefonoSenzaSessioneTest` |
+| 4 | Dalla beta: l'originale di un brano che nessuna raccolta vuole più si cancella; se una raccolta lo vuole ancora, torna al suo posto. Con una raccolta mai letta non si cancella niente e si riprova dopo | `wear/downloads/WatchDownloadStore.kt` | `whatNoListOfTheAccountHas…`, `anOriginalAListStillNeeds…`, `withAListNotReadYet…`, con spegnimento a ogni passo |
+| 5 | Una raccolta tenuta di nuovo e mai letta prende i brani da quella vecchia | `WatchDownloadFiles.kt` | `aListKeptAgain…` |
+| 6 | Elenco vecchio illeggibile: i brani passano comunque all'account, e la pagina Download dice «Le vecchie raccolte non si leggono più, ma i brani sono ancora qui: tieni di nuovo una playlist per ritrovarli» (otto lingue). Tenendola non si riscarica niente | `WatchDownloadStore.kt`, `WatchDownloadsScreen.kt` | `listsThatCannotBeRead…`, `theDownloadsPageSays…` |
+| 7 | Il mezzo brano si sposta insieme alla sua identità, mai mischiato con uno già ricominciato | `WatchDownloadStore.kt` | `halfASongGoesAlong…` |
+| 8 | All'orologio vecchio che chiede un file il telefono dice «no» invece di chiudere: smette subito | `WatchFileServer.kt` | `aWatchOf201IsToldNo…` |
+| 9 | La ricerca automatica senza rete non fa notifiche; quella chiesta dalla persona sì | `WatchUpdateCoordinator.kt` | `anAutomaticCheckWithNoNetwork…` |
+| 10 | Se il telefono non dice il nome, le pagine restano solo in memoria | `PhoneLibrary.kt` | `pagesOfAPhoneThatDoesNotSay…` |
+| 11 | Telefono senza account: «Apri Fluidify sul telefono per far accedere l'orologio» | `PhoneAccountSession.kt`, `ErrorMessages.kt` | `aPhoneWithNobodySignedIn…` |
+| – | La spinta automatica aspetta una rete non a consumo: ora c'è la prova | prove | `theAutomaticUpdateWaits…` |
+
+Presa anche `UscitaVeraTest` del revisore, più tre prove brevi per protezioni che aveva trovato scoperte sull'orologio.
+
+| Corsa | Esito |
+|---|---|
+| `fy-or2412-rev3`: `:wear:testDebugUnitTest` tutto, classi `wear` del telefono, `:app:checkReleaseManifestComponents` | PASS: 487 prove in 58 classi e 113 in 21 classi, 0 rosse; elenco dei componenti invariato |
+| `fy-or2412-rev4`: di nuovo il telefono, dopo aver riscritto la prova del punto 2 | PASS, 113 prove |
+| `fy-or2412-rosso4`, `rosso5`, `rosso6`: rimedi spenti | cadono 22 prove: almeno una per ogni punto |
+
+La prima prova del punto 2 non cadeva senza il rimedio: non riproduceva il risveglio. Riscritta, ora cade. Nella corsa rossa non c'era
+la prova sullo schermo del punto 6; quella sui file sì, e cade.
+
 ## Limiti
 
 - **Niente prove su dispositivi veri**: lo scambio è simulato coi protocolli veri; Bluetooth, motore audio e installazione no.
+- **Il «no» ai file (punto 8)** è provato nel testo che la 2.0.1 legge, non sul canale Bluetooth.
+- **Dalla beta, brani riscaricati a un'altra qualità:** l'originale resta, perché le due copie sono diverse.
 - **Orologio 2.0.x con telefono 3.0:** non passano i **file dei brani via Bluetooth** e il **primo accesso** dell'orologio a
   Spotify. Portano file e credenziali senza dire di quale account: aspettano l'aggiornamento.
 - **Telefono appena aggiornato che non ha ancora detto niente:** un tocco su cuore o playlist può andare a vuoto una volta;

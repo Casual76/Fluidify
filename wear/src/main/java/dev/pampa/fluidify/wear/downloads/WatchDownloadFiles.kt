@@ -292,7 +292,10 @@ class WatchDownloadFiles internal constructor(
     internal var onChanged: (() -> Unit)? = null
     internal fun importLegacy(legacy: List<KeptOwner>): Unit = use {
         val existing = _owners.value.map { it.uri }.toSet()
-        save(_owners.value + legacy.filterNot { it.uri in existing })
+        // A list kept again and never read yet knows no songs: the older one does.
+        val known = legacy.associateBy { it.uri }
+        save(_owners.value.map { own -> if (own.tracks.isEmpty()) own.copy(tracks = known[own.uri]?.tracks.orEmpty()) else own } +
+            legacy.filterNot { it.uri in existing })
     }
 
     fun isKept(uri: String): Boolean = use { isKeptImpl(uri) }

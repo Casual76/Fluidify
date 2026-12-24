@@ -1,6 +1,5 @@
 package dev.pampa.fluidify.wear.link
 
-import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.CommandAck
 import dev.pampa.fluidify.wear.protocol.CommandEnvelope
@@ -11,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** One captured intent, awaited at most once. No timeout or null reply authorizes another send. */
 class I12CommandRequest internal constructor(
@@ -53,14 +53,14 @@ internal class I12CommandDelivery(
     private val ids: AtomicLong,
     private val resolveNode: suspend () -> String?,
     private val transmit: suspend (String, CommandEnvelope, () -> Boolean) -> Boolean,
-    /** Asked for something with no account to ask for: the phone is looked for, for the next time. */
-    private val onNoAccount: () -> Unit = {},
+    /** With no account to ask for: looks for the phone, and waits a moment for it to say whose it is. */
+    private val hearAccount: suspend () -> PhoneAccountSession.Scope? = { null },
 ) {
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<CommandAck>>()
 
     fun prepare(command: Command, timeoutMs: Long): I12CommandRequest {
         // Capture before discovery and before PhoneRemote launches its app-scope coroutine.
-        val account = accounts.capture() ?: return unaddressed()
+        val account = accounts.capture() ?: return unaddressed(command, timeoutMs)
         val envelope = CommandEnvelope(ids.incrementAndGet(), command, account.session)
         return I12CommandRequest(
             reply = {
@@ -71,13 +71,24 @@ internal class I12CommandDelivery(
         )
     }
 
-    /** Nothing is sent without an account. A phone too old to have one to give is named as the reason. */
-    private fun unaddressed(): I12CommandRequest {
-        onNoAccount()
-        val outdated = accounts.outdated.value
+    /**
+     * Nothing is sent without an account. No screen was showing one when this was asked, so the one the
+     * phone says in a moment is the one it was for: it goes then, once. Otherwise the reason is given.
+     */
+    private fun unaddressed(command: Command, timeoutMs: Long): I12CommandRequest {
+        val heard = AtomicReference<PhoneAccountSession.Scope?>()
         return I12CommandRequest(
-            reply = { if (outdated) CommandAck(0, ok = false, error = AckErrors.PHONE_OUTDATED) else null },
-            admit = { effect -> outdated && accounts.outdated.value && accounts.useIfCurrent(null, effect) },
+            reply = {
+                withTimeoutOrNull(timeoutMs) {
+                    val account = hearAccount()
+                    if (account == null) accounts.absence()?.let { CommandAck(0, ok = false, error = it) }
+                    else {
+                        heard.set(account)
+                        deliver(CommandEnvelope(ids.incrementAndGet(), command, account.session), timeoutMs) { accounts.isCurrent(account) }
+                    }
+                }
+            },
+            admit = { effect -> accounts.useIfCurrent(heard.get(), effect) },
         )
     }
 

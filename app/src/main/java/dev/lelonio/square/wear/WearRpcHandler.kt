@@ -51,6 +51,7 @@ class WearRpcHandler(private val app: SquareApplication, private val bridge: Pho
      * cancel the reply along with the work and the watch waited its full twelve seconds for nothing.
      */
     suspend fun onRequest(nodeId: String, request: RpcRequest) {
+        if (request.accountSession == null) bridge.tellOldWatch(nodeId)
         val access = WearCommandAccess.capture(app.accountLocalData, request, bridge.answersWithoutSession(nodeId))
         if (access == null) {
             reply(nodeId, RpcResponse(request.id, false, error = "account-changed", accountSession = request.accountSession), null)

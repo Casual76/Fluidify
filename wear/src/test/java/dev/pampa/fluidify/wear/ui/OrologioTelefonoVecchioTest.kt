@@ -85,6 +85,8 @@ class OrologioTelefonoVecchioTest {
             compose.runOnIdle { screen = content }
             compose.waitForIdle()
             val expected = app.getString(words(name))
+            // An old phone is greeted, and given a moment.
+            compose.waitUntil(15_000) { compose.onAllNodesWithText(app.getString(R.string.loading)).fetchSemanticsNodes().isEmpty() }
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(expected))
             assertEquals(name, 1, compose.onAllNodesWithText(expected).fetchSemanticsNodes().size)
             for (other in never) assertTrue("$name: ${app.getString(other)}",
@@ -98,6 +100,18 @@ class OrologioTelefonoVecchioTest {
         phone.hello(); phone.publish(); phone.deliver()
         everyScreen({ R.string.phone_outdated },
             never = listOf(R.string.phone_unreachable, R.string.couldnt_load, R.string.engine_needs_phone))
+    }
+
+    /** The lists of a 2.0.1 switched off while it wrote them: not "watch almost full", and not "nothing yet". */
+    @Test fun theDownloadsPageSaysThatTheOldListsAreLostAndTheSongsAreNot() {
+        java.io.File(app.filesDir, "librespot/reusable/credentials.json").apply { parentFile!!.mkdirs() }
+            .writeText("""{"auth_type":1,"username":"alba","auth_data":"AQID"}""")
+        java.io.File(app.filesDir, "downloads/owners.json").apply { parentFile!!.mkdirs(); writeText("[{") }
+        compose.setContent { WatchFrame { dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen(app.downloads, app.art, onOpen = { _, _ -> }) } }
+        compose.waitForIdle()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(app.getString(R.string.watch_downloads_lists_lost)))
+        for (other in listOf(R.string.watch_downloads_empty, R.string.paused_storage, R.string.watch_downloads_legacy_assign))
+            assertTrue(app.getString(other), compose.onAllNodesWithText(app.getString(other), ignoreCase = true).fetchSemanticsNodes().isEmpty())
     }
 
     /** With no account either, but not old: its own words, as before. */

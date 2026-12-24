@@ -278,7 +278,7 @@ class WatchUpdateCoordinator(
             }
             if (settleAgainst(hello.versionName)) return@launch
             if (autoUpdate && checkIsDue(hello)) {
-                val update = check()
+                val update = check(quiet = true)
                 if (update != null) push(update, requestedByUser = false)
             }
         }
@@ -345,9 +345,13 @@ class WatchUpdateCoordinator(
         }
     }
 
-    /** Asks the manifest whether there is a build newer than the watch's. */
-    suspend fun check(): AvailableAppUpdate? = lock.withLock {
+    /**
+     * Asks the manifest whether there is a build newer than the watch's. [quiet]: nobody asked, so a
+     * manifest that cannot be reached is not a failure to tell of; it is asked again at the next hello.
+     */
+    suspend fun check(quiet: Boolean = false): AvailableAppUpdate? = lock.withLock {
         val watch = _watch.value ?: return null
+        val before = _state.value
         _state.value = State.Checking
         val result = newerThan?.invoke(watch.hello.versionName, channel()) ?: updater.check(watch.hello.versionName, channel())
         result.fold(
@@ -366,7 +370,8 @@ class WatchUpdateCoordinator(
             },
             onFailure = {
                 Log.w(TAG, "watch update check failed: $it")
-                _state.value = State.Failed(it.message ?: "network")
+                _state.value = if (!quiet) State.Failed(it.message ?: "network")
+                    else if (before is State.Failed) State.Idle else before
                 null
             },
         )

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority
 import dev.pampa.fluidify.wear.protocol.ACCOUNT_SESSION_SINCE
 import dev.pampa.fluidify.wear.protocol.AccountState
+import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.predatesAccountSession
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,27 @@ class PhoneAccountSession internal constructor(
     val outdated = mutableOutdated.asStateFlow()
     /** No phone has said who is signed in since this version of the watch app is here. */
     val neverTold: Boolean get() = !prefs.getBoolean("told", false)
+    /**
+     * There is no account to speak for, and a hello may bring one: nobody has said who is signed in; or
+     * an old phone had signed out, and says that it is in again only to a watch that greets it; or it
+     * is signed in, and how old it is, or its session, has still to come.
+     */
+    val unheard: Boolean get() = synchronized(gate) {
+        mutable.value == null && (neverTold || oldPhone() || prefs.getBoolean("sessionless", false))
+    }
+    /** The phone has said that nobody is signed in on it. */
+    val signedOut: Boolean get() = synchronized(gate) {
+        mutable.value == null && !neverTold && !prefs.getBoolean("sessionless", false)
+    }
+    /** False when the phone's last word was "signed in" with no name: whose account it is, is a guess. */
+    val nameSaid: Boolean get() = prefs.getBoolean("name-said", true)
+
+    /** Why there is no account to speak for, when the phone has said it; null when it has not been heard. */
+    fun absence(): String? = when {
+        outdated.value -> AckErrors.PHONE_OUTDATED
+        signedOut -> AckErrors.PHONE_SIGNED_OUT
+        else -> null
+    }
 
     fun capture(): Scope? = synchronized(gate) {
         // The watch may have signed in since: then the nameless account has a name.
@@ -66,6 +88,7 @@ class PhoneAccountSession internal constructor(
             ?: prefs.getString("username", null).takeIf { prefs.getBoolean("sessionless", false) }
         check(prefs.edit().putString("namespace", next?.namespace).putString("session", next?.session)
             .putBoolean("sessionless", sessionless).putString("username", name)
+            .putBoolean("name-said", !sessionless || account.username != null)
             .putBoolean("told", true).remove("cleared")
             .putLong("changed-at", maxOf(previousAt, account.changedAtEpochMs)).commit())
         refresh()

@@ -1,0 +1,37 @@
+package dev.pampa.fluidify.wear.link
+
+import androidx.test.core.app.ApplicationProvider
+import dev.pampa.fluidify.wear.WearApp
+import dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority
+import dev.pampa.fluidify.wear.protocol.AccountState
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** A real sign-out, or another account, still closes the watch's own; from a phone of now and from an old one. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = WearApp::class)
+class UscitaVeraTest {
+    private val app get() = ApplicationProvider.getApplicationContext<WearApp>()
+    private fun closes(oldPhone: Boolean, news: AccountState) {
+        File(app.filesDir, "librespot/reusable/credentials.json").apply { parentFile!!.mkdirs() }
+            .writeText("""{"auth_type":1,"username":"alba","auth_data":"AQID"}""")
+        app.standalone.prefs.username = "alba"
+        app.link.accountSessions.phoneSays(if (oldPhone) 24 else 40)
+        app.onPhoneAccount(if (oldPhone) AccountState(true, "alba", 50) else AccountState(true, "alba", 50, "s", WatchDownloadAuthority.namespace("alba")))
+        assertNotNull(app.downloads.authority.capture()); assertTrue(app.standalone.auth.hasCredential)
+        app.onPhoneAccount(news)
+        assertNull("the downloads close at once", app.downloads.authority.access.value)
+        val end = System.currentTimeMillis() + 5_000
+        while (app.standalone.auth.hasCredential && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(20) }
+        assertFalse(app.standalone.auth.hasCredential)
+    }
+    @Test fun signedOut() = closes(false, AccountState(false, null, 100))
+    @Test fun signedOutOnAnOldPhone() = closes(true, AccountState(false, null, 100))
+    @Test fun anotherAccount() = closes(false, AccountState(true, "bruno", 100, "s2", WatchDownloadAuthority.namespace("bruno")))
+    @Test fun anotherAccountOnAnOldPhone() = closes(true, AccountState(true, "bruno", 100))
+}

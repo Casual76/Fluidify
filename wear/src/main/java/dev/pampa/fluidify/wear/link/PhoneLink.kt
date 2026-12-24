@@ -34,6 +34,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -134,7 +136,7 @@ class PhoneLink(
                 }
             }
         },
-        onNoAccount = { if (accountSessions.neverTold) greet() },
+        hearAccount = ::hearAccount,
     )
     private val rpcPending = ConcurrentHashMap<Long, CompletableDeferred<RpcResponse>>()
     private val authPending = ConcurrentHashMap<Long, CompletableDeferred<dev.pampa.fluidify.wear.protocol.AuthGrant>>()
@@ -191,11 +193,21 @@ class PhoneLink(
      * first start after an update, which knows nothing yet of the phone it was updated from.
      */
     fun greet() {
-        scope.launch {
+        // A second tap does not say it over the first.
+        if (greeting?.isActive == true) return
+        greeting = scope.launch {
             val node = findPhone() ?: return@launch
             sayHello(node.id)
-            catchUp()
+            scope.launch { catchUp() }
         }
+    }
+    @Volatile private var greeting: Job? = null
+
+    /** The account the phone says in answer to a hello, when that may bring one; null when it does not come soon. */
+    private suspend fun hearAccount(): PhoneAccountSession.Scope? {
+        if (!accountSessions.unheard || findPhone() == null) return null
+        greet()
+        return withTimeoutOrNull(HEAR_ACCOUNT_MS) { accountSessions.scope.filterNotNull().first() }
     }
 
     /**
@@ -325,8 +337,8 @@ class PhoneLink(
      */
     suspend fun <T> request(method: RpcMethod, serializer: KSerializer<T>, timeoutMs: Long = RPC_TIMEOUT_MS,
         expectedAccount: PhoneAccountSession.Scope? = null): Result<T> {
-        val account = expectedAccount ?: accountSessions.capture() ?: return Result.failure(
-            RpcFailure(if (accountSessions.outdated.value) AckErrors.PHONE_OUTDATED else ACCOUNT_CHANGED))
+        val account = expectedAccount ?: accountSessions.capture() ?: hearAccount()
+            ?: return Result.failure(RpcFailure(accountSessions.absence() ?: ACCOUNT_CHANGED))
         if (!accountSessions.isCurrent(account)) return Result.failure(RpcFailure("account-changed"))
         val node = nodeId ?: findPhone()?.id ?: return Result.failure(RpcFailure(AckErrors.UNREACHABLE))
         val id = ids.incrementAndGet()
@@ -455,7 +467,7 @@ class PhoneLink(
      */
     private suspend fun catchUp() {
         // Who is signed in was said to the version before this one, and an old phone says it once.
-        if (accountSessions.neverTold) runCatching {
+        if (accountSessions.unheard || accountSessions.neverTold) runCatching {
             val items = data.getDataItems(Uri.Builder().scheme("wear").path(WearPaths.ACCOUNT).build()).await()
             val held = items.mapNotNull { item -> item.data }
             items.release()
@@ -480,7 +492,7 @@ class PhoneLink(
     }
 
     internal fun onHeldAccount(bytes: ByteArray) {
-        if (accountSessions.neverTold) WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.AccountState.serializer(), bytes)?.let(onAccount)
+        if (accountSessions.unheard || accountSessions.neverTold) WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.AccountState.serializer(), bytes)?.let(onAccount)
     }
 
     /** Pulls the cover [key] from the Data Layer, when the phone put it there. */
@@ -527,6 +539,9 @@ class PhoneLink(
         /** The phone may have to refresh its own session first, over its own network. */
         private const val AUTH_TIMEOUT_MS = 20_000L
         private const val HELLO_ANSWER_MS = 10_000L
+
+        /** How long a tap waits for a phone just greeted to say whose account it has. */
+        private const val HEAR_ACCOUNT_MS = 3_000L
 
         /** How long "this node is nearby" is believed without asking Play Services again. */
         private const val NEARBY_TRUST_MS = 30_000L

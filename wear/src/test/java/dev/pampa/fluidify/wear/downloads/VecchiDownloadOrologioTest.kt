@@ -210,6 +210,111 @@ class VecchiDownloadOrologioTest {
         assertEquals("only the song in two qualities is still twice", 11, disk.kept().size)
     }
 
+    private fun Disk.oldSongs() = File(downloads, "audio").walkTopDown().filter { it.isFile }.map { it.name }.toList()
+    private val Disk.own get() = File(downloads, "accounts/${WatchDownloadAuthority.namespace("alba")}")
+
+    /** Assigned in the beta, and then a list let go: its originals were left where nothing leads to them. */
+    @Test fun whatNoListOfTheAccountHasAnyMoreGoesAndTheRestStays() {
+        for (steps in listOf(Int.MAX_VALUE) + (0..12)) {
+            val disk = Disk(); disk.assignedByTheBeta()
+            disk.betaStore().let { it.forAccount(it.authority.capture()!!).drop(run) } // songs 0..3 are only there
+            runCatching { disk.open(steps).dropLegacyDuplicates() }.onFailure { if (it !is Off) throw it }
+            val store = disk.open()
+            store.dropLegacyDuplicates()
+            assertEquals("$steps", songs.drop(4).map(::song).sorted(), disk.kept())
+            assertTrue(store.isComplete(home))
+        }
+    }
+
+    @Test fun anOriginalAListStillNeedsGoesBackToIt() {
+        for (steps in listOf(Int.MAX_VALUE) + (0..12)) {
+            val disk = Disk(); disk.assignedByTheBeta()
+            // The account's copies are gone, both files: a store that failed, a download begun again.
+            for (kind in listOf("audio", "meta")) File(disk.own, kind).deleteRecursively()
+            runCatching { disk.open(steps).dropLegacyDuplicates() }.onFailure { if (it !is Off) throw it }
+            val store = disk.open()
+            store.dropLegacyDuplicates()
+            store.isAllThere("$steps")
+            assertEquals("$steps", songs.map(::song).sorted(), disk.kept())
+        }
+    }
+
+    /** A list kept and never read yet may have any song: nothing is thrown away on its account. */
+    @Test fun withAListNotReadYetNothingIsThrownAway() {
+        val disk = Disk(); disk.assignedByTheBeta()
+        disk.betaStore().let { val files = it.forAccount(it.authority.capture()!!); files.drop(run); files.keep(run, "Corsa") }
+        val store = disk.open()
+        store.dropLegacyDuplicates()
+        assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
+        // Read at last: what it wants comes back to it, and nothing is fetched again.
+        store.forAccount(store.authority.capture()!!).setTracks(run, songs.take(6))
+        val later = disk.open()
+        later.dropLegacyDuplicates()
+        assertTrue(later.isComplete(run) && later.isComplete(home))
+        assertEquals(songs.map(::song).sorted(), disk.kept())
+    }
+
+    @Test fun aListKeptAgainAndNotReadYetHasTheSongsOfTheOlderOne() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        disk.betaStore().let { it.forAccount(it.authority.capture()!!).keep(run, "Corsa") }
+        val store = disk.open()
+        store.isAllThere()
+        assertEquals(6, store.offlineTracks(run).size)
+    }
+
+    @Test fun listsThatCannotBeReadAreSaidAndTheirSongsAreFoundAgain() {
+        for (broken in listOf("", "[{\"uri\":", "null")) {
+            val disk = Disk(); disk.from201(); disk.signedIn("alba")
+            File(disk.downloads, "owners.json").writeText(broken)
+            val store = disk.open()
+            assertFalse("nothing to ask that would fail", store.hasLegacy())
+            assertTrue(store.lostLists())
+            assertEquals(songs.map(::song).sorted(), disk.kept())
+            // What the words on the screen say to do.
+            val files = store.forAccount(store.authority.capture()!!)
+            files.keep(run, "Corsa"); files.setTracks(run, songs.take(6))
+            assertTrue(store.isComplete(run))
+            assertTrue(store.pending().isEmpty())
+            assertTrue(disk.open().isComplete(run))
+        }
+        val whole = Disk(); whole.from201(); whole.signedIn("alba")
+        assertFalse(whole.open().lostLists())
+    }
+
+    @Test fun halfASongGoesAlongAndIsTakenUpAgain() {
+        for (merging in listOf(false, true)) for (alreadyFetching in listOf(false, true)) {
+            if (alreadyFetching && !merging) continue
+            val disk = Disk(); val old = disk.from201(); disk.signedIn("alba")
+            val half = "spotify:track:" + "0".repeat(20) + "77"
+            old.partFile(half)!!.apply { parentFile!!.mkdirs(); writeText("meta brano") }
+            old.partIdentityFile(half)!!.writeText("vecchio")
+            if (merging) File(disk.own, "audio/00/altro.part").apply { parentFile!!.mkdirs(); writeText("a") }
+            val hex = vecchia.v201.SpotifyIds.trackHex(half)!!
+            // Begun again by the account, in another file: the two are never mixed.
+            if (alreadyFetching) File(disk.own, "audio/${hex.take(2)}/${hex.drop(2)}.part").apply { parentFile!!.mkdirs(); writeText("nuovo") }
+            val store = disk.open()
+            val files = store.forAccount(store.authority.capture()!!)
+            assertEquals(if (alreadyFetching) "nuovo" else "meta brano", files.partFile(half)!!.readText())
+            assertEquals(!alreadyFetching, files.partIdentityFile(half)!!.isFile)
+            assertTrue("$merging: ${disk.oldSongs()}", disk.oldSongs().isEmpty())
+            store.isAllThere()
+        }
+    }
+
+    /** Something would not move, and meanwhile a list was let go: the next try does not bring it back. */
+    @Test fun aListLetGoBeforeTheMoveIsFinishedDoesNotComeBack() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        val blocker = File(disk.own, "audio").apply { parentFile!!.mkdirs(); writeText("non una cartella") }
+        val store = disk.open()
+        assertTrue("not finished", store.hasLegacy())
+        store.forAccount(store.authority.capture()!!).drop(run)
+        assertTrue(blocker.delete())
+        val again = disk.open()
+        assertFalse(again.hasLegacy())
+        assertEquals(listOf("Casa"), again.owners.value.map { it.title })
+        assertTrue(again.isComplete(home))
+    }
+
     /** Starts, switch-offs, other accounts, lists let go, in any order: no song is ever lost or given away. */
     @Test fun inAnyOrderNoMusicIsLost() {
         repeat(150) { seed ->

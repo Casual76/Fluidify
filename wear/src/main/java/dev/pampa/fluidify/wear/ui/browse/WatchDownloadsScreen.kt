@@ -47,6 +47,8 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
     var confirmLegacy by remember(account) { mutableStateOf(false) }
     var legacy by remember(account) { mutableStateOf(downloads.store.hasLegacy()) }
     val emptyText = stringResource(R.string.watch_downloads_empty)
+    val lostText = stringResource(R.string.watch_downloads_lists_lost)
+    val lostLists = remember(account, legacy, status.owners.isEmpty()) { status.owners.isEmpty() && downloads.store.lostLists() }
     val unavailableText = context.resources.getQuantityString(R.plurals.unavailable_tracks, status.unavailable, status.unavailable)
     // A line of its own at the top: at the end of the storage row it was never read.
     val pausedText = when (status.paused) {
@@ -90,7 +92,7 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
             }
         }
         pausedText?.let { noticeItem(it) }
-        if (status.owners.isEmpty()) noticeItem(emptyText)
+        if (status.owners.isEmpty()) noticeItem(if (lostLists) lostText else emptyText)
         if (status.unavailable > 0) noticeItem(unavailableText)
         status.owners.forEach { owner ->
             item(key = owner.uri) {

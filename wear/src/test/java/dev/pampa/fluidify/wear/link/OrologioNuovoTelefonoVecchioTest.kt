@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -43,11 +44,12 @@ class OrologioNuovoTelefonoVecchioTest {
         private val folder = Files.createTempDirectory(base.cacheDir.toPath(), "orologio-").toFile()
         private var starts = 0
         lateinit var link: PhoneLink; private set
+        lateinit var context: Context; private set
         lateinit var library: PhoneLibrary; private set
         init { start() }
         fun start() {
             starts++
-            val context = object : ContextWrapper(base) {
+            context = object : ContextWrapper(base) {
                 // Another path is another process: PhoneAccountSession keeps one for each.
                 private val files = File(folder, "$starts/files").apply { mkdirs() }
                 override fun getApplicationContext(): Context = this
@@ -194,6 +196,7 @@ class OrologioNuovoTelefonoVecchioTest {
         backgroundScope.launch { remote.errors.collect { said += it } }
         runCurrent()
         remote.setPlaying(true); remote.next()
+        advanceTimeBy(4_000) // greeted, and given a moment to say that somebody is in again
         runCurrent()
         assertEquals(listOf(R.string.phone_outdated, R.string.phone_outdated), said.map(ErrorMessages::textFor))
         assertFalse(remote.addToQueue("spotify:track:x"))
@@ -202,6 +205,106 @@ class OrologioNuovoTelefonoVecchioTest {
         phone.signIn("alba"); phone.deliver()
         assertFalse(watch.link.accountSessions.outdated.value)
         assertEquals(true, watch.link.send(Command.Play)?.ok)
+    }
+
+    /** 2.0.1 says who came in again only to a watch that greets it: the tile's first tap does, and is not lost. */
+    @Test fun signedInAgainOnAnOldPhoneTheFirstTapGoesByItselfAndOnce() = runTest {
+        for (command in listOf(Command.Play, Command.SetLiked("spotify:track:x", true))) {
+            val phone = FakePhone(PhoneVersion.V201, "alba")
+            val watch = Watch(backgroundScope, phone)
+            phone.publish(); open(watch)
+            phone.signIn(null); phone.deliver(); watch.link.accountSessions.clear()
+            phone.account = "alba"
+            phone.prompt = true
+            assertEquals("$command", true, watch.link.send(command)?.ok)
+            runCurrent()
+            assertEquals(listOf<Pair<String?, String>>("alba" to command::class.simpleName!!), phone.applied)
+            assertEquals(true, watch.link.send(Command.Next)?.ok)
+            assertEquals(2, phone.applied.size)
+            assertTrue(watch.library.search("x").isSuccess)
+        }
+    }
+
+    @Test fun aHelloThatGotLostIsSaidAgainAtTheNextTap() = runTest {
+        for (version in PhoneVersion.entries) for (asked in listOf(true, false)) {
+            val phone = FakePhone(version, "alba").apply { mute = true }
+            val watch = Watch(backgroundScope, phone)
+            if (version == PhoneVersion.V201) phone.publish()
+            open(watch)
+            assertNull("$version", watch.link.accountSessions.capture())
+            phone.mute = false; phone.prompt = true
+            if (asked) assertTrue("$version", watch.library.search("x").isSuccess)
+            else assertEquals("$version", true, watch.link.send(Command.Play)?.ok)
+        }
+    }
+
+    /** Asked while the phone was silent, it is not done when the phone speaks a minute later. */
+    @Test fun aTapNobodyAnsweredIsSaidAndNeverDoneLater() = runTest {
+        val phone = FakePhone(PhoneVersion.V201, "alba").apply { mute = true }
+        val watch = Watch(backgroundScope, phone)
+        phone.publish(); open(watch)
+        val remote = PhoneRemote(backgroundScope, WatchState(File(watch.context.filesDir, "s.json")), watch.link)
+        val said = mutableListOf<String>()
+        backgroundScope.launch { remote.errors.collect { said += it } }
+        runCurrent()
+        remote.next()
+        advanceTimeBy(4_000); runCurrent()
+        assertEquals(listOf(R.string.error_unreachable), said.map(ErrorMessages::textFor))
+        phone.mute = false; phone.hello(); phone.publish(); phone.deliver()
+        advanceTimeBy(60_000); runCurrent()
+        assertNotNull(watch.link.accountSessions.capture())
+        assertTrue(phone.applied.isEmpty())
+    }
+
+    /** Updated with the watch on, its hello heard and its session on the way: the tap waits for it, and goes with it. */
+    @Test fun aTapBetweenThePhonesUpdateAndItsSessionGoesWithTheSession() = runTest {
+        val phone = FakePhone(PhoneVersion.V201, "alba")
+        val watch = Watch(backgroundScope, phone)
+        phone.publish(); open(watch)
+        phone.update(PhoneVersion.V3); phone.hello()
+        assertNull(watch.link.accountSessions.capture())
+        phone.prompt = true
+        assertEquals(true, watch.link.send(Command.SetLiked("spotify:track:x", true))?.ok)
+        assertEquals("never without it", 0, phone.refused)
+        assertEquals(1, phone.applied.size)
+    }
+
+    @Test fun aPhoneWithNobodySignedInSaysToOpenItAndNotThatItIsAway() = runTest {
+        val phone = FakePhone(PhoneVersion.V3, null)
+        val watch = Watch(backgroundScope, phone)
+        phone.publish(); open(watch)
+        val remote = PhoneRemote(backgroundScope, WatchState(File(watch.context.filesDir, "s.json")), watch.link)
+        val said = mutableListOf<String>()
+        backgroundScope.launch { remote.errors.collect { said += it } }
+        runCurrent()
+        remote.setPlaying(true)
+        runCurrent()
+        assertEquals(listOf(R.string.engine_needs_phone), said.map(ErrorMessages::textFor))
+    }
+
+    /** "Signed in" and no name, after another account was: whose pages they are is a guess, and a guess is not kept. */
+    @Test fun pagesOfAPhoneThatDoesNotSayTheNameAreNotKept() = runTest {
+        val phone = FakePhone(PhoneVersion.V201, "alba")
+        val watch = Watch(backgroundScope, phone)
+        watch.context.getSharedPreferences("standalone", 0).edit().putString("username", "alba").commit()
+        phone.publish(); open(watch)
+        assertEquals("alba", watch.library.home().getOrThrow().shelves.single().title)
+        phone.signIn(null); phone.deliver()
+        phone.named = false; phone.signIn("bruno"); phone.deliver()
+        assertEquals("bruno", watch.library.section(LibrarySection.PLAYLISTS).getOrThrow().shelves.single().title)
+        val next = PhoneLibrary(watch.context, watch.link)
+        assertNull(next.cachedSection(LibrarySection.PLAYLISTS))
+        assertEquals("what had a name is", "alba", next.cachedHome()!!.shelves.single().title)
+    }
+
+    @Test fun anAnswerForAnotherSessionIsNotShown() = runTest {
+        val phone = FakePhone(PhoneVersion.V3, "alba")
+        val watch = Watch(backgroundScope, phone)
+        phone.publish(); open(watch)
+        phone.answersForAnother = true
+        assertTrue(watch.library.search("x").isFailure)
+        phone.answersForAnother = false
+        assertTrue(watch.library.search("x").isSuccess)
     }
 
     @Test fun aSignOutIsNotUndoneByTheItemItOvertook() = runTest {
@@ -230,6 +333,7 @@ class OrologioNuovoTelefonoVecchioTest {
             val random = Random(seed)
             val phone = FakePhone(PhoneVersion.V201, "alba")
             val watch = Watch(backgroundScope, phone)
+            phone.prompt = random.nextBoolean()
             phone.publish(); open(watch)
             val done = StringBuilder()
             repeat(40) {
@@ -253,9 +357,12 @@ class OrologioNuovoTelefonoVecchioTest {
                 if (phone.applied.size > served) {
                     val (forWhom, what) = phone.applied.last()
                     val transport = what in setOf("Play", "Pause", "Next")
+                    // The account it had, or the one the phone said in the moment it waited.
+                    val spoken = before ?: watch.link.accountSessions.capture()
                     if (phone.version.hasSessions && !transport) assertEquals("seed $seed: $done",
-                        WatchDownloadAuthority.namespace(forWhom!!), before!!.namespace)
-                    assertNotNull("seed $seed: nothing goes without an account", before)
+                        WatchDownloadAuthority.namespace(forWhom!!), spoken!!.namespace)
+                    assertNotNull("seed $seed: nothing goes without an account", spoken)
+                    assertEquals("seed $seed: once", served + 1, phone.applied.size)
                 }
             }
             // Quiet again, the phone near and signed in: everything works, whatever happened before.

@@ -69,6 +69,8 @@ class WatchDownloadAccountBoundaryTest {
         val f = Fixture(backgroundScope)
         val phone = f.phone("synthetic-A", "a-1")
         assertFalse(f.downloads.onRequest(DownloadRequest(owner, "legacy")))
+        assertFalse("the session before, of the same account",
+            f.downloads.onRequest(DownloadRequest(owner, "A", accountSession = "a-0", accountNamespace = phone.namespace)))
         assertTrue(f.downloads.onRequest(DownloadRequest(owner, "A", accountSession = phone.session, accountNamespace = phone.namespace)))
         assertNull(f.authority.capture())
         assertTrue(f.downloads.store.owners.value.isEmpty())

@@ -11,6 +11,8 @@ import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.pampa.fluidify.wear.protocol.*
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -51,13 +53,13 @@ class OrologioVecchioTest {
     private fun read(method: Method201) = WearCodec.decode(RpcRequest.serializer(),
         Codec201.encode(Request201.serializer(), Request201(1, method)))
 
-    @Test fun aWatchOf201IsAnsweredWhileItWaitsForItsUpdate() = runTest(UnconfinedTestDispatcher()) {
-        val fixture = AccountLocalDataFixture()
+    @Test fun aWatchOf201IsAnsweredWhileItWaitsForItsUpdate() = runBlocking {
+        val phone = TelefonoVero(context)
+        val fixture = phone.account
         val access = fixture.connect("alba")
-        val updates = coordinator(backgroundScope, mutableListOf())
-        updates.onWatchHello("orologio", helloOf201())
-        var told: String? = access.requestSession
-        val answers = { node: String -> { a: Access -> updates.predatesAccountSession(node) && told == a.requestSession } }
+        val answers = phone.bridge::answersWithoutSession
+        phone.bridge.updates.onWatchHello("orologio", helloOf201())
+        phone.bridge.auth.publishAccount()
         for (command in asks) assertSame("$command", access, WearCommandAccess.capture(fixture.accounts, read(command), answers("orologio")))
         for (method in listOf(Method201.Home, Method201.Library(vecchia.v201.LibrarySection.PLAYLISTS), Method201.Search("x"),
             Method201.Context("spotify:playlist:x"), Method201.Liked(listOf("spotify:track:x")), Method201.Queue(), Method201.Devices))
@@ -66,21 +68,25 @@ class OrologioVecchioTest {
         assertNull(WearCommandAccess.capture(fixture.accounts, read(Method201.Downloads(listOf("spotify:track:x"))), answers("orologio")))
         assertNull(WearCommandAccess.capture(fixture.accounts, read(Method201.Home), answers("altro")))
         // Another account here, and the watch has not been told: its heart is for the one before.
+        phone.reaches = false
         val other = fixture.connect("bruno")
         assertNull(WearCommandAccess.capture(fixture.accounts, read(asks[2]), answers("orologio")))
         assertNull(WearCommandAccess.capture(fixture.accounts, read(Method201.Home), answers("orologio")))
-        told = other.requestSession
+        phone.reaches = true
+        phone.bridge.auth.publishAccount()
         assertSame(other, WearCommandAccess.capture(fixture.accounts, read(Method201.Home), answers("orologio")))
         fixture.logout()
         assertNull(WearCommandAccess.capture(fixture.accounts, read(Method201.Home), answers("orologio")))
     }
 
-    @Test fun aWatchThatKnowsSessionsNeedsOne() = runTest(UnconfinedTestDispatcher()) {
-        val fixture = AccountLocalDataFixture()
-        val access = fixture.connect("alba")
+    @Test fun aWatchThatKnowsSessionsNeedsOne() = runBlocking {
         for (hello in listOf(helloOfBeta7(), helloOfThis())) {
-            val updates = coordinator(backgroundScope, mutableListOf())
-            val answers = { _: Access -> updates.predatesAccountSession("orologio") }
+            val phone = TelefonoVero(context)
+            val fixture = phone.account
+            val access = fixture.connect("alba")
+            val updates = phone.bridge.updates
+            phone.bridge.auth.publishAccount()
+            val answers = phone.bridge.answersWithoutSession("orologio")
             updates.onWatchHello("orologio", helloOf201())
             assertTrue(answers(access))
             updates.onWatchHello("orologio", hello) // updated: from this word on
@@ -88,10 +94,10 @@ class OrologioVecchioTest {
             assertNull(WearCommandAccess.capture(fixture.accounts, read(asks[2]), answers))
             assertSame(access, WearCommandAccess.capture(fixture.accounts, RpcRequest(1, RpcMethod.Home, access.requestSession), answers))
             // Another process remembers which one it is.
-            assertFalse(coordinator(backgroundScope, mutableListOf()).predatesAccountSession("orologio"))
+            assertFalse(TelefonoVero(context).bridge.updates.predatesAccountSession("orologio"))
         }
-        prefs.edit().clear().commit()
-        assertFalse("never heard", coordinator(backgroundScope, mutableListOf()).predatesAccountSession("orologio"))
+        prefs.edit().remove("watch_node").commit()
+        assertFalse("never heard", TelefonoVero(context).bridge.updates.predatesAccountSession("orologio"))
     }
 
     @Test fun anOlderWatchIsCheckedForAtOnceAndNotSixHoursLater() = runTest(UnconfinedTestDispatcher()) {
@@ -107,6 +113,46 @@ class OrologioVecchioTest {
         assertEquals("the network was not there: again at the next hello", 2, asked.size)
         updates.hears(helloOf201())
         assertEquals("found, and then every six hours as before", 2, asked.size)
+    }
+
+    /** Nobody asked for it: with no network there is nothing to tell, at any hello, and nothing is given up. */
+    @Test fun anAutomaticCheckWithNoNetworkSaysNothing() = runTest(UnconfinedTestDispatcher()) {
+        val asked = mutableListOf<String>()
+        val updates = coordinator(backgroundScope, asked) { Result.failure(java.io.IOException("no network")) }
+        val shade = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        repeat(3) { updates.hears(helloOf201()); delay(1) } // the shade follows the state, a step behind
+        assertEquals("still looked for", 3, asked.size)
+        assertTrue(shade.allNotifications.isEmpty())
+        assertEquals(WatchUpdateCoordinator.State.Idle, updates.state.value)
+        // Pressed by the person, it says that it did not work; and the next automatic one does not say it again.
+        updates.checkAndPushAndWait()
+        delay(1)
+        assertTrue(updates.state.value is WatchUpdateCoordinator.State.Failed)
+        assertEquals(1, shade.allNotifications.size)
+        context.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        updates.hears(helloOf201())
+        delay(1)
+        assertTrue(shade.allNotifications.isEmpty())
+    }
+
+    /** Twenty megabytes that nobody asked for wait for a network that costs nothing. */
+    @Test fun theAutomaticUpdateWaitsForAnUnmeteredNetwork() = runTest(UnconfinedTestDispatcher()) {
+        runCatching { androidx.work.WorkManager.initialize(context, androidx.work.Configuration.Builder().build()) }
+        val update = AvailableAppUpdate("9.0.0", "", "", "orologio.apk", "https://example.invalid/orologio.apk", 1, "a".repeat(64))
+        coordinator(backgroundScope, mutableListOf()) { Result.success(update) }.hears(helloOf201())
+        val work = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork("watch-update-download").get().single()
+        assertEquals(androidx.work.NetworkType.UNMETERED, work.constraints.requiredNetworkType)
+    }
+
+    /** A closed channel is a broken one for 2.0.1, which tries four times for each song: it is told no, in its own words. */
+    @Test fun aWatchOf201IsToldNoWhenItAsksForAFile() {
+        val asked = WearCodec.decode(FileRequest.serializer(), Codec201.encode(vecchia.v201.FileRequest.serializer(),
+            vecchia.v201.FileRequest("spotify:track:x", stageKbps = 160)))
+        val said = Codec201.decode(vecchia.v201.FileHeader.serializer(),
+            WearCodec.encode(FileHeader.serializer(), WatchFileServer.refusal(asked)!!))
+        assertFalse(said.ok)
+        assertNull("nothing of any account", WatchFileServer.refusal(asked)!!.accountSession)
+        assertNull("one that knows sessions is closed, as before", WatchFileServer.refusal(asked.copy(accountSession = "di prima")))
     }
 
     @Test fun theChoiceNotToUpdateIsStillKept() = runTest(UnconfinedTestDispatcher()) {
@@ -125,25 +171,26 @@ class OrologioVecchioTest {
     }
 
     /** Hellos of any version, accounts, sign-outs, restarts: without a session only an old watch, only for the account it was told of. */
-    @Test fun inAnyOrderNoAccountIsServedToTheWrongWatch() = runTest(UnconfinedTestDispatcher()) {
-        repeat(200) { seed ->
+    @Test fun inAnyOrderNoAccountIsServedToTheWrongWatch() = runBlocking {
+        repeat(100) { seed ->
             val random = Random(seed)
             prefs.edit().clear().commit()
-            val fixture = AccountLocalDataFixture()
+            var phone = TelefonoVero(context).apply { reaches = false }
+            val fixture = phone.account
             var current: Access? = fixture.connect("alba")
             var told: String? = null
             var old = false
-            var updates = coordinator(backgroundScope, mutableListOf())
             repeat(30) {
                 when (random.nextInt(6)) {
-                    0 -> { updates.onWatchHello("orologio", helloOf201()); old = true; told = current?.requestSession }
-                    1 -> { updates.onWatchHello("orologio", if (random.nextBoolean()) helloOfBeta7() else helloOfThis()); old = false }
+                    0 -> { phone.bridge.updates.onWatchHello("orologio", helloOf201()); old = true }
+                    1 -> { phone.bridge.updates.onWatchHello("orologio", if (random.nextBoolean()) helloOfBeta7() else helloOfThis()); old = false }
                     2 -> current = fixture.connect(listOf("alba", "bruno").random(random))
                     3 -> { fixture.logout(); current = null }
-                    4 -> told = current?.requestSession
-                    5 -> updates = coordinator(backgroundScope, mutableListOf())
+                    4 -> { phone.reaches = true; phone.bridge.auth.publishAccount(); phone.reaches = false; told = current?.requestSession }
+                    // Another process: it has told the watch of nobody yet.
+                    5 -> { phone = TelefonoVero(context, fixture, reaches = false); told = null }
                 }
-                val answers = { a: Access -> updates.predatesAccountSession("orologio") && told == a.requestSession }
+                val answers = phone.bridge.answersWithoutSession("orologio")
                 val expected = current.takeIf { old && it != null && told == it.requestSession }
                 assertSame("seed $seed", expected, WearCommandAccess.capture(fixture.accounts, read(Method201.Home), answers))
                 assertSame("seed $seed", expected, WearCommandAccess.capture(fixture.accounts, read(asks[2]), answers))

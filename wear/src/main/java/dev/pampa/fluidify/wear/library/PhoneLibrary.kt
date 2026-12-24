@@ -151,7 +151,7 @@ class PhoneLibrary(context: Context, private val link: PhoneLink) {
         link.accountSessions.use(account) {
             val cacheKey = "${account.namespace}:$key"
             // An account with no name is kept in memory only: the next nameless one may be another.
-            if (account.known) {
+            if (account.known && link.accountSessions.nameSaid) {
                 val folder = File(directory, hash(account.namespace)).apply { mkdirs() }
                 val atomic = android.util.AtomicFile(File(folder, "$key.json"))
                 val stream = atomic.startWrite()

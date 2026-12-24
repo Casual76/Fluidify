@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
 import dev.pampa.fluidify.wear.protocol.WearCodec
+import dev.pampa.fluidify.wear.protocol.SpotifyIds
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
@@ -117,7 +119,9 @@ class WatchDownloadStore(
      * anywhere, it is taken up again from where it was.
      */
     fun claimLegacy(access: WatchDownloadAuthority.Access) = authority.use(access) {
-        val list = read(File(base, "owners.json"))
+        // Cut short by a watch that went off, the lists are lost, and 2.0 itself began again without them;
+        // the songs are not, and are found again by keeping a list anew. See [lostLists].
+        val list = try { read(File(base, "owners.json")) } catch (_: SerializationException) { emptyList() }
         val reserved = marked("legacy-claim")
         if (reserved == null) mark("legacy-claim", access.namespace)
         else check(reserved == access.namespace) { "Legacy already claimed" }
@@ -134,6 +138,10 @@ class WatchDownloadStore(
         reload(access)
         check(whole) { "Some older downloads could not be moved" }
     }
+
+    /** The older lists could not be read when [claimLegacy] gave this account their songs. */
+    fun lostLists(): Boolean = marked("legacy-claimed").let { it != null && it == authority.capture()?.namespace } &&
+        try { read(File(base, "owners.json")); false } catch (_: SerializationException) { true } catch (_: java.io.IOException) { false }
 
     /** False when something is still where it was and should not be. */
     private fun moveLegacy(root: File): Boolean {
@@ -161,6 +169,18 @@ class WatchDownloadStore(
                 onStep()
             }
         }
+        // The halves of a transfer go along, to be taken up again, a file and its identity together; the
+        // one of a song the account has, or is already fetching, is of no use.
+        val halves = audio.walkTopDown().filter { it.isFile && it.name.contains(".part") }.toList()
+            .groupBy { it.relativeTo(audio).invariantSeparatorsPath.substringBefore(".part") }
+        for ((track, files) in halves) {
+            val own = File(ownAudio, track)
+            val taken = own.isFile || own.parentFile!!.listFiles().orEmpty().any { it.name.startsWith(own.name + ".part") }
+            for (half in files) {
+                if (taken) half.delete()
+                else { own.parentFile!!.mkdirs(); half.renameTo(File(own.parentFile, half.name)) }
+            }
+        }
         return whole
     }
     /** The songs under [folder], as "ab/cdef…"; not the halves of a transfer. */
@@ -170,18 +190,34 @@ class WatchDownloadStore(
 
     /**
      * The beta copied instead of moving, and left every song on the watch twice. An original goes only
-     * when the account's copy, song and sidecar, is the same byte for byte; any doubt and it stays.
+     * when the account's copy, song and sidecar, is the same byte for byte; any doubt and it stays. One
+     * the account has no copy of goes back to it if one of its lists has the song, and away if none has:
+     * the list was let go, and nothing on the watch leads to it any more.
      * Reads all of it, so off the main thread, once; [goOn] is asked before each song.
      */
-    fun dropLegacyDuplicates(goOn: () -> Boolean = { true }) = synchronized(tidying) {
+    fun dropLegacyDuplicates(goOn: () -> Boolean = { true }): Unit = synchronized(tidying) {
         val owner = marked("legacy-claimed") ?: return@synchronized
         if (marked("legacy-tidied") == owner) return@synchronized
         val root = File(base, "accounts/$owner")
+        val lists = runCatching { read(File(root, "owners.json")) }.getOrNull() ?: return@synchronized
+        val wanted = lists.flatMap { it.tracks }.mapNotNull(SpotifyIds::trackHex).toSet()
+        // A list never read yet may have any song.
+        val allRead = lists.all { it.tracks.isNotEmpty() }
+        var waiting = false
         for (track in tracksIn(File(base, "meta"), ".json")) {
             if (!goOn()) return@synchronized
             val old = File(base, "audio/$track"); val oldSidecar = File(base, "meta/$track.json")
-            val own = File(root, "audio/$track")
-            if (!own.isFile || !same(oldSidecar, File(root, "meta/$track.json"))) continue
+            val own = File(root, "audio/$track"); val ownSidecar = File(root, "meta/$track.json")
+            if (!ownSidecar.isFile && old.isFile != own.isFile) {
+                // Moved without its sidecar: a switch-off between the two, just below.
+                if (own.isFile || track.replace("/", "") in wanted) {
+                    own.parentFile!!.mkdirs(); ownSidecar.parentFile!!.mkdirs()
+                    if (own.isFile || old.renameTo(own).also { onStep() }) oldSidecar.renameTo(ownSidecar)
+                } else if (!allRead) waiting = true
+                else if (old.delete()) oldSidecar.delete()
+                continue
+            }
+            if (!own.isFile || !same(oldSidecar, ownSidecar)) continue
             if (old.exists() && !same(old, own)) continue
             // The song first: cut short here, its sidecar is still what leads back to it.
             val gone = !old.exists() || old.delete()
@@ -194,7 +230,8 @@ class WatchDownloadStore(
                 val name = half.relativeTo(root).invariantSeparatorsPath.removeSuffix(HALF_COPY)
                 if (File(root, name).isFile || File(base, name).isFile) half.delete()
             }
-        mark("legacy-tidied", owner)
+        if (!waiting) mark("legacy-tidied", owner)
+        authority.capture()?.takeIf { it.namespace == owner }?.let { runCatching { forAccount(it).invalidateAll() } }
     }
     private fun same(one: File, other: File): Boolean = runCatching {
         if (!one.isFile || !other.isFile || one.length() != other.length()) return false

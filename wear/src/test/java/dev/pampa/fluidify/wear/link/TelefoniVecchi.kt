@@ -35,6 +35,12 @@ internal class FakePhone(var version: PhoneVersion, var account: String?) : Node
     var near = true
     /** False: the engine is down, and a 2.0.1 says "signed in" without a name. */
     var named = true
+    /** What it says reaches the watch in a moment, and not when a test calls [deliver]. */
+    var prompt = false
+    /** Its hellos get lost. */
+    var mute = false
+    /** Its answers carry a session that is not its own any more. */
+    var answersForAnother = false
     /** What was done, and for whom. */
     val applied = mutableListOf<Pair<String?, String>>()
     var refused = 0
@@ -91,10 +97,12 @@ internal class FakePhone(var version: PhoneVersion, var account: String?) : Node
         check(near)
         when (path) {
             WearPaths.HELLO -> {
+                if (mute) return
                 val asks = if (version == PhoneVersion.V201) Codec201.decode(Hello201.serializer(), bytes).wantsReply
                     else CodecB7.decode(HelloB7.serializer(), bytes).wantsReply
                 if (asks) hello()
                 publish(force = true)
+                if (prompt) deliver()
             }
             WearPaths.COMMAND -> command(bytes)
             WearPaths.RPC -> rpc(bytes)
@@ -129,7 +137,7 @@ internal class FakePhone(var version: PhoneVersion, var account: String?) : Node
                 refused++
                 publish(force = true)
                 CodecB7.encode(ResponseB7.serializer(), ResponseB7(asked.id, ok = false, error = "account-changed", accountSession = asked.accountSession))
-            } else CodecB7.encode(ResponseB7.serializer(), ResponseB7(asked.id, ok = true, accountSession = session, payload = CodecB7.json.encodeToJsonElement(
+            } else CodecB7.encode(ResponseB7.serializer(), ResponseB7(asked.id, ok = true, accountSession = if (answersForAnother) "di prima" else session, payload = CodecB7.json.encodeToJsonElement(
                 vecchia.beta7.LibraryPage.serializer(), vecchia.beta7.LibraryPage(listOf(vecchia.beta7.LibraryShelf(account.orEmpty(), emptyList()))))))
         }
         link.onRpcReply(WearCodec.decode(RpcResponse.serializer(), reply))
