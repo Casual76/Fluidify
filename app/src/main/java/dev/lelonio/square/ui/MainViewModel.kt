@@ -3127,6 +3127,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 artworkUrl = state.artworkUrl ?: current.artworkUrl,
                 description = state.description.ifEmpty { current.description },
                 saved = state.saved ?: current.saved,
+                following = state.following ?: current.following,
                 mine = state.mine ?: current.mine,
             )
         }
