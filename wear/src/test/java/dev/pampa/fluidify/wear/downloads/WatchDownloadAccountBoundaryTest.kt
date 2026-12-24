@@ -110,7 +110,8 @@ class WatchDownloadAccountBoundaryTest {
         assertTrue(File(f.context.filesDir, "downloads/accounts/${b.namespace}/owners.json").isFile)
     }
 
-    @Test fun explicitLegacyClaimKeepsOriginalBytesAndNeverAssignsOnFirstLogin() = runTest {
+    /** The older folder goes to the account signed in on the watch, moved whole, and to no other after it. */
+    @Test fun legacyMovesToTheOnlyAccountAndIsNeverReassigned() = runTest {
         val f = Fixture(backgroundScope)
         val legacy = File(f.context.filesDir, "downloads").apply { mkdirs() }
         File(legacy, "owners.json").writeText(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()),
@@ -120,16 +121,16 @@ class WatchDownloadAccountBoundaryTest {
             parentFile!!.mkdirs(); writeBytes(byteArrayOf(8, 9))
         }
         File(legacy, "meta/${hex.take(2)}/${hex.drop(2)}.json").apply { parentFile!!.mkdirs(); writeText(sidecar()) }
+        val bytes = legacyAudio.readBytes()
         f.phone("synthetic-A", "a-1")
-        val a = f.native("synthetic-A")
-        assertTrue(f.downloads.store.hasLegacy())
-        assertTrue(f.downloads.store.owners.value.isEmpty())
-        assertFalse(f.files().has(track))
-        f.downloads.store.claimLegacy(a)
+        assertTrue("a phone's account is not the watch's", f.downloads.store.owners.value.isEmpty())
+        assertTrue(legacyAudio.isFile)
+        f.native("synthetic-A")
+        assertFalse(f.downloads.store.hasLegacy())
         assertEquals(42L, f.downloads.store.owners.value.single().addedAtEpochMs)
-        assertTrue(File(legacy, "owners.json").isFile)
+        assertFalse("moved, not copied", legacyAudio.exists())
         assertTrue(f.files().has(track))
-        assertArrayEquals(legacyAudio.readBytes(), f.files().audioFile(track)!!.readBytes())
+        assertArrayEquals(bytes, f.files().audioFile(track)!!.readBytes())
         f.phone("synthetic-B", "b-1")
         val b = f.native("synthetic-B")
         assertTrue(f.downloads.store.owners.value.isEmpty())
@@ -228,15 +229,17 @@ class WatchDownloadAccountBoundaryTest {
         assertEquals(WatchDownloads.PAUSED_STORAGE, f.downloads.status.value.paused)
     }
 
-    @Test fun interruptedLegacyCopyReservesItsExplicitOwnerAndCanResumeOnlyThere() = runTest {
+    @Test fun interruptedLegacyMoveReservesItsOwnerAndCanResumeOnlyThere() = runTest {
         val f = Fixture(backgroundScope)
         val legacy = File(f.context.filesDir, "downloads").apply { mkdirs() }
         File(legacy, "owners.json").writeText(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()), listOf(KeptOwner(owner, "Legacy"))))
-        File(legacy, "audio/ab/track").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(5)) }
+        val song = File(legacy, "audio/ab/track").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(5)) }
+        val blocker = File(legacy, "accounts/${WatchDownloadAuthority.namespace("synthetic-A")}/audio")
+            .apply { parentFile!!.mkdirs(); writeText("synthetic-conflict") }
         f.phone("synthetic-A", "a-1")
-        val a = f.native("synthetic-A")
-        val blocker = File(f.files().root, "audio").apply { writeText("synthetic-conflict") }
-        f.downloads.claimLegacy(a)
+        f.native("synthetic-A")
+        assertArrayEquals("what would not move is still there", byteArrayOf(5), song.readBytes())
+        assertEquals("Legacy", f.downloads.store.owners.value.single().title)
         assertTrue(f.downloads.store.hasLegacy())
         f.phone("synthetic-B", "b-1")
         val b = f.native("synthetic-B")

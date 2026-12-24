@@ -46,7 +46,9 @@ class WearAuthGranter(private val app: SquareApplication, private val link: Wear
 
     /** Who the phone is signed in as, for a watch that was away when it changed. */
     private val publication = kotlinx.coroutines.sync.Mutex()
-    private var lastPublished: Triple<Boolean, String?, String?>? = null
+    @Volatile private var lastPublished: Triple<Boolean, String?, String?>? = null
+    /** Whether [access] is the account the watch was last told of. */
+    fun told(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access): Boolean = lastPublished?.third == access.requestSession
     suspend fun publishAccount(signedIn: Boolean = app.accountLocalData.capture() != null, force: Boolean = false) {
         publication.lock()
         try {

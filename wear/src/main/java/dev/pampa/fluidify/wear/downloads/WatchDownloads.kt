@@ -28,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
@@ -52,7 +53,7 @@ class WatchDownloads internal constructor(
 
     val store = WatchDownloadStore(context, authority)
     private val prefs = context.getSharedPreferences("watch_downloads", Context.MODE_PRIVATE)
-    private var lastPhoneNamespace = sessions.capture()?.namespace
+    private var lastPhoneNamespace = sessions.capture()?.takeIf { it.known }?.namespace
 
     /**
      * Where a screen runs [keep] and [drop]: off the main thread (they write and delete files), and
@@ -72,13 +73,16 @@ class WatchDownloads internal constructor(
         authority.observe { admitted ->
             measuredNamespace = null
             changed(schedule = false)
-            scope.launch { measureStorage(); if (admitted != null) schedule(); publish(final = true) }
+            scope.launch { measureStorage(); if (admitted != null) schedule(); publish(final = true)
+                if (admitted != null) runCatching { store.dropLegacyDuplicates { isActive } }.onFailure { Log.w(TAG, "older downloads not looked through", it) } }
         }
         scope.launch { sessions.scope.collect { onPhoneAccount(); changed(schedule = false); publish(final = true) } }
         scope.launch { measureStorage() }
     }
     @Synchronized fun onPhoneAccount(explicit: Boolean = false) {
         val phone = sessions.capture()
+        // An old phone that does not say whose account it has says nothing about the watch's.
+        if (phone?.known == false) return
         val local = authority.capture()
         val changed = lastPhoneNamespace != null && phone != null && lastPhoneNamespace != phone.namespace
         lastPhoneNamespace = phone?.namespace
@@ -122,7 +126,9 @@ class WatchDownloads internal constructor(
     /** Decode admission is separate from the watch's own local identity. */
     fun onRequest(request: DownloadRequest): Boolean {
         val phone = sessions.capture() ?: return false
-        if (request.accountSession != phone.session || request.accountNamespace != phone.namespace) return false
+        // A phone from before sessions asks with neither, and only while it is one: see PhoneAccountSession.
+        val fromOldPhone = phone.session == null && phone.known && request.accountNamespace == null
+        if (request.accountSession != phone.session || (request.accountNamespace != phone.namespace && !fromOldPhone)) return false
         try { store.phoneEdit(sessions, phone) { files ->
             val receiptKey = "receipts/${phone.namespace}"
             val receipts = prefs.getStringSet(receiptKey, emptySet()).orEmpty()

@@ -52,7 +52,7 @@ class WatchListenerService : WearableListenerService() {
                 }
                 path == WearPaths.ACCOUNT -> item.data?.let { bytes ->
                     WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.AccountState.serializer(), bytes)
-                        ?.let(::onAccount)
+                        ?.let(app::onPhoneAccount)
                 }
                 path == WearPaths.PHONE -> app.link.onSettings(item.uri.host.orEmpty(), item.data)
                 path.startsWith(WearPaths.ART_PREFIX) -> {
@@ -70,21 +70,6 @@ class WatchListenerService : WearableListenerService() {
                     .onFailure { Log.i(TAG, "cover $key failed: ${it.message}") }
             }
         }
-    }
-
-    /**
-     * The phone said who is signed in. If that makes the watch forget its account (a sign-out, or
-     * another account) the engine must stop before the credential goes: the engine writes it back
-     * while it runs, and plays on with a credential that is no longer wanted. So it goes through
-     * [WearApp.accountGone], which stops playback first, and not straight to the auth.
-     */
-    private fun onAccount(account: dev.pampa.fluidify.wear.protocol.AccountState) {
-        if (!app.link.accountSessions.accept(account)) return
-        app.state.observeAirPodsBatteryAccount(account)
-        app.downloads.onPhoneAccount(explicit = true)
-        val auth = app.standalone.auth
-        val phone = app.link.accountSessions.capture()
-        if (auth.forgets(account)) app.scope.launch { app.accountGone(phone) } else auth.onAccount(account)
     }
 
     override fun onMessageReceived(event: MessageEvent) {

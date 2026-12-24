@@ -1,5 +1,6 @@
 package dev.pampa.fluidify.wear.link
 
+import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.CommandAck
 import dev.pampa.fluidify.wear.protocol.CommandEnvelope
@@ -43,25 +44,40 @@ internal object I12CommandTimeouts {
     }
 }
 
+/** A phone's refusal of a request whose session is missing or not its current one. */
+internal const val ACCOUNT_CHANGED = "account-changed"
+
 /** Transport-independent part of PhoneLink, so races exercise the production send/ACK path. */
 internal class I12CommandDelivery(
     private val accounts: PhoneAccountSession,
     private val ids: AtomicLong,
     private val resolveNode: suspend () -> String?,
     private val transmit: suspend (String, CommandEnvelope, () -> Boolean) -> Boolean,
+    /** Asked for something with no account to ask for: the phone is looked for, for the next time. */
+    private val onNoAccount: () -> Unit = {},
 ) {
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<CommandAck>>()
 
     fun prepare(command: Command, timeoutMs: Long): I12CommandRequest {
         // Capture before discovery and before PhoneRemote launches its app-scope coroutine.
-        val account = accounts.capture()
-        val envelope = account?.let { CommandEnvelope(ids.incrementAndGet(), command, it.session) }
+        val account = accounts.capture() ?: return unaddressed()
+        val envelope = CommandEnvelope(ids.incrementAndGet(), command, account.session)
         return I12CommandRequest(
             reply = {
-                if (account == null || envelope == null || !accounts.isCurrent(account)) null
+                if (!accounts.isCurrent(account)) null
                 else deliver(envelope, timeoutMs) { accounts.isCurrent(account) }
             },
-            admit = { effect -> account != null && accounts.useIfCurrent(account, effect) },
+            admit = { effect -> accounts.useIfCurrent(account, effect) },
+        )
+    }
+
+    /** Nothing is sent without an account. A phone too old to have one to give is named as the reason. */
+    private fun unaddressed(): I12CommandRequest {
+        onNoAccount()
+        val outdated = accounts.outdated.value
+        return I12CommandRequest(
+            reply = { if (outdated) CommandAck(0, ok = false, error = AckErrors.PHONE_OUTDATED) else null },
+            admit = { effect -> outdated && accounts.outdated.value && accounts.useIfCurrent(null, effect) },
         )
     }
 
@@ -74,7 +90,9 @@ internal class I12CommandDelivery(
                 val node = resolveNode() ?: return@withTimeoutOrNull null
                 currentCoroutineContext().ensureActive()
                 if (!current() || !transmit(node, envelope, current)) return@withTimeoutOrNull null
-                waiter.await().takeIf { current() }
+                val ack = waiter.await()
+                if (envelope.accountSession == null && ack.error == ACCOUNT_CHANGED) accounts.phoneKnowsSessions()
+                ack.takeIf { current() }
             }
         } finally {
             pending.remove(envelope.id, waiter)

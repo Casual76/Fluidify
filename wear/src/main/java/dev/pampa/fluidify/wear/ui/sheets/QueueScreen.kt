@@ -47,7 +47,7 @@ fun QueueScreen(
         load().fold(onSuccess = { window = it }, onFailure = { failed = true })
     }
     val loadingText = stringResource(R.string.loading)
-    val failedText = stringResource(R.string.couldnt_load)
+    val failedText = dev.pampa.fluidify.wear.ui.browse.phoneFailedText()
     val retryText = stringResource(R.string.retry)
     val emptyText = stringResource(R.string.queue_empty)
     WatchList(title = stringResource(R.string.queue)) {

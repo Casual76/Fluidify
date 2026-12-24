@@ -174,6 +174,15 @@ class PhoneWearBridge(private val app: SquareApplication) {
         }
     }
 
+    /**
+     * The first word of a new version of this app to the watch: an older watch is brought up to date
+     * now, and one that is ahead hears that this phone has caught up (see [WatchUpdateCoordinator.onWatchHello]).
+     */
+    private suspend fun greetAfterUpdate() {
+        if (updates.greetedByThisVersion || !link.hasWatch()) return
+        refreshWatchLink()
+    }
+
     /** The current player, for the RPC handler. Main thread. */
     internal val currentPlayer: Player? get() = player
 
@@ -693,7 +702,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
 
     private suspend fun handleCommand(nodeId: String, envelope: CommandEnvelope) {
         link.noteWatchSeen()
-        val access = WearCommandAccess.capture(app.accountLocalData, envelope) ?: run {
+        val access = WearCommandAccess.capture(app.accountLocalData, envelope, answersWithoutSession(nodeId)) ?: run {
             val ack = CommandAck(envelope.id, false, error = "account-changed")
             link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
             refreshWatchAccount()
@@ -741,6 +750,10 @@ class PhoneWearBridge(private val app: SquareApplication) {
         val ack = CommandAck(id = envelope.id, ok = error == null, error = error, appliedSeq = appliedSeq, sentAtEpochMs = System.currentTimeMillis())
         link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
     }
+
+    /** For a watch from before the session, and the account it knows this phone by; see [WearCommandAccess]. */
+    internal fun answersWithoutSession(nodeId: String): (dev.lelonio.square.data.AccountLocalDataCoordinator.Access) -> Boolean =
+        { access -> updates.predatesAccountSession(nodeId) && auth.told(access) }
 
     /** Repair a stale watch's correlation without replaying its rejected command. */
     internal fun refreshWatchAccount() {
@@ -1009,6 +1022,7 @@ class PhoneWearBridge(private val app: SquareApplication) {
         scope.launch {
             app.accountLocalData.access.collect { access -> auth.publishAccount(access != null) }
         }
+        scope.launch { greetAfterUpdate() }
     }
 
     companion object {

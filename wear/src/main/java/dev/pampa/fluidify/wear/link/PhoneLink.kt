@@ -104,10 +104,15 @@ class PhoneLink(
         Wearable.getCapabilityClient(context).getCapability(WearPaths.CAPABILITY_PHONE,
             if (reachableOnly) CapabilityClient.FILTER_REACHABLE else CapabilityClient.FILTER_ALL).await().nodes
     },
+    private val sendMessage: suspend (String, String, ByteArray) -> Unit = { node, path, bytes ->
+        Wearable.getMessageClient(context).sendMessage(node, path, bytes).await()
+    },
 ) : CommandChannel {
     val accountSessions = PhoneAccountSession.forContext(context)
+
+    /** What the phone's account means to the rest of the app; see WearApp.onPhoneAccount. */
+    internal var onAccount: (dev.pampa.fluidify.wear.protocol.AccountState) -> Unit = { accountSessions.accept(it) }
     private val capabilities by lazy { Wearable.getCapabilityClient(context) }
-    private val messages by lazy { Wearable.getMessageClient(context) }
     private val data by lazy { Wearable.getDataClient(context) }
 
     private val _status = MutableStateFlow(LinkStatus.UNKNOWN)
@@ -129,6 +134,7 @@ class PhoneLink(
                 }
             }
         },
+        onNoAccount = { if (accountSessions.neverTold) greet() },
     )
     private val rpcPending = ConcurrentHashMap<Long, CompletableDeferred<RpcResponse>>()
     private val authPending = ConcurrentHashMap<Long, CompletableDeferred<dev.pampa.fluidify.wear.protocol.AuthGrant>>()
@@ -176,6 +182,18 @@ class PhoneLink(
             } else {
                 sayHello(node.id)
             }
+            catchUp()
+        }
+    }
+
+    /**
+     * [connect] with nobody looking: a phone that is not near leaves nothing on the screen. For the
+     * first start after an update, which knows nothing yet of the phone it was updated from.
+     */
+    fun greet() {
+        scope.launch {
+            val node = findPhone() ?: return@launch
+            sayHello(node.id)
             catchUp()
         }
     }
@@ -267,6 +285,7 @@ class PhoneLink(
     /** The phone answered a hello (or introduced itself). */
     fun onHello(hello: Hello, fromNode: String) {
         if (hello.role != Role.PHONE) return
+        accountSessions.phoneSays(hello.versionCode)
         state.observeClock(hello.sentAtEpochMs)
         if (!hello.wantsReply) state.confirmAirPodsBatteryContact(hello.sentAtEpochMs, fromNode)
         nodeId = fromNode
@@ -306,7 +325,8 @@ class PhoneLink(
      */
     suspend fun <T> request(method: RpcMethod, serializer: KSerializer<T>, timeoutMs: Long = RPC_TIMEOUT_MS,
         expectedAccount: PhoneAccountSession.Scope? = null): Result<T> {
-        val account = expectedAccount ?: accountSessions.capture() ?: return Result.failure(RpcFailure("account-changed"))
+        val account = expectedAccount ?: accountSessions.capture() ?: return Result.failure(
+            RpcFailure(if (accountSessions.outdated.value) AckErrors.PHONE_OUTDATED else ACCOUNT_CHANGED))
         if (!accountSessions.isCurrent(account)) return Result.failure(RpcFailure("account-changed"))
         val node = nodeId ?: findPhone()?.id ?: return Result.failure(RpcFailure(AckErrors.UNREACHABLE))
         val id = ids.incrementAndGet()
@@ -324,6 +344,7 @@ class PhoneLink(
             // Also when the screen that asked has gone (the request cancelled): see [send].
             rpcPending.remove(id)
         }
+        if (account.session == null && response?.error == ACCOUNT_CHANGED) accountSessions.phoneKnowsSessions()
         if (!accountSessions.isCurrent(account) || response?.accountSession != account.session)
             return Result.failure(RpcFailure("account-changed"))
         if (response == null) return Result.failure(RpcFailure("timeout"))
@@ -409,7 +430,7 @@ class PhoneLink(
 
     private suspend fun send(node: String, path: String, bytes: ByteArray, isCurrent: () -> Boolean = { true }): Boolean = runCatching {
         if (!isNearby(node) || !isCurrent()) return false
-        messages.sendMessage(node, path, bytes).await()
+        sendMessage(node, path, bytes)
         true
     }.onFailure {
         if (it is kotlinx.coroutines.CancellationException) throw it
@@ -433,6 +454,13 @@ class PhoneLink(
      * were delivered, without asking the phone for anything.
      */
     private suspend fun catchUp() {
+        // Who is signed in was said to the version before this one, and an old phone says it once.
+        if (accountSessions.neverTold) runCatching {
+            val items = data.getDataItems(Uri.Builder().scheme("wear").path(WearPaths.ACCOUNT).build()).await()
+            val held = items.mapNotNull { item -> item.data }
+            items.release()
+            held.forEach(::onHeldAccount)
+        }.onFailure { Log.i(TAG, "account catch-up failed: ${it.message}") }
         runCatching {
             val items = data.getDataItems(Uri.Builder().scheme("wear").path(WearPaths.STATE).build()).await()
             items.forEach { item ->
@@ -449,6 +477,10 @@ class PhoneLink(
         }.onFailure { Log.i(TAG, "settings catch-up failed: ${it.message}") }
         val key = state.current.value?.snapshot?.track?.artKey ?: return
         if (!art.has(key)) fetchArt(key)
+    }
+
+    internal fun onHeldAccount(bytes: ByteArray) {
+        if (accountSessions.neverTold) WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.AccountState.serializer(), bytes)?.let(onAccount)
     }
 
     /** Pulls the cover [key] from the Data Layer, when the phone put it there. */

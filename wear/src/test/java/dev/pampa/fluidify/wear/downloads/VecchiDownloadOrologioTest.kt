@@ -1,0 +1,244 @@
+package dev.pampa.fluidify.wear.downloads
+
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+import kotlin.random.Random
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import vecchia.beta7.WatchDownloadAuthority as AuthorityB7
+import vecchia.beta7.WatchDownloadStore as StoreB7
+import vecchia.v201.WatchDownloadStore as Store201
+
+/**
+ * The music a watch already keeps, written by the stores of 2.0.1 and of the beta themselves, found
+ * by this version with no phone and no network anywhere.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class VecchiDownloadOrologioTest {
+    private val songs = (0..9).map { "spotify:track:" + "0".repeat(21) + it }
+    private val run = "spotify:playlist:corsa"
+    private val home = "spotify:album:casa"
+    /** The watch goes off: nothing of the app may catch it. */
+    private class Off : Error()
+    private val folders = mutableListOf<File>()
+    @After fun tidy() = folders.forEach { it.deleteRecursively() }
+
+    private inner class Disk {
+        private val base = ApplicationProvider.getApplicationContext<Context>()
+        private val unique = UUID.randomUUID().toString()
+        private val dir = Files.createTempDirectory(base.cacheDir.toPath(), "vecchi-").toFile().also { folders += it }
+        val context: Context = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir() = File(dir, "files").apply { mkdirs() }
+            override fun getSharedPreferences(name: String, mode: Int) = base.getSharedPreferences("$unique-$name", mode)
+        }
+        val downloads = File(context.filesDir, "downloads")
+        val receipt = File(dir, "receipt.json")
+        val credential = File(context.filesDir, "librespot/reusable/credentials.json")
+        fun signedIn(name: String) = credential.apply { parentFile!!.mkdirs() }
+            .writeText("""{"auth_type":1,"username":"$name","auth_data":"AQID"}""")
+
+        /** A new process of this version: [steps] of the move, and then the watch goes off. */
+        fun open(steps: Int = Int.MAX_VALUE): WatchDownloadStore {
+            var left = steps
+            return WatchDownloadStore(context, WatchDownloadAuthority(receipt, credential), onStep = { if (left-- <= 0) throw Off() })
+        }
+        /** Every song's bytes on the disk, however many times, by content. */
+        fun kept(): List<String> = downloads.walkTopDown().filter { it.isFile && "/audio/" in it.path && !it.name.contains(".part") }
+            .map { it.readText() }.sorted().toList()
+    }
+    private fun song(uri: String) = "suono di $uri " + "x".repeat(200)
+    private fun sidecar(uri: String, format: String = "OGG_VORBIS_160") =
+        """{"uri":"$uri","fileId":"f","format":"$format","name":"Brano ${uri.last()}","artists":[]}"""
+
+    private fun Disk.from201(): Store201 = Store201(context).also { old ->
+        old.keep(run, "Corsa"); old.setTracks(run, songs.take(6))
+        old.keep(home, "Casa"); old.setTracks(home, songs.drop(4))
+        for (uri in songs) {
+            old.partFile(uri)!!.apply { parentFile!!.mkdirs(); writeText(song(uri)) }
+            assertTrue(old.adopt(uri, sidecar(uri)))
+        }
+    }
+    private fun WatchDownloadStore.isAllThere(message: String = "") {
+        assertEquals(message, listOf("Corsa", "Casa"), owners.value.map { it.title })
+        assertTrue(message, isComplete(run) && isComplete(home))
+        assertEquals(message, songs.take(6).map { "Brano ${it.last()}" }, offlineTracks(run).map { it.name })
+        val files = forAccount(authority.capture()!!)
+        for (uri in songs) assertEquals(message, song(uri), files.audioFile(uri)!!.readText())
+    }
+
+    @Test fun from201TheMusicIsThereAtTheFirstStart() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        val store = disk.open()
+        store.isAllThere()
+        assertFalse("nothing to ask", store.hasLegacy())
+        assertEquals("moved, not copied", songs.map(::song).sorted(), disk.kept())
+        disk.open().isAllThere("the second start")
+        // Let go now is let go.
+        val again = disk.open()
+        again.forAccount(again.authority.capture()!!).drop(run)
+        assertEquals(listOf("Casa"), disk.open().owners.value.map { it.title })
+    }
+
+    @Test fun switchedOffAnywhereItIsAllThereAfterwards() {
+        for (merging in listOf(false, true)) {
+            var steps = 0
+            while (true) {
+                val disk = Disk(); disk.from201(); disk.signedIn("alba")
+                // The account has a folder already: song by song, and not the two folders at a stroke.
+                if (merging) File(disk.downloads, "accounts/${WatchDownloadAuthority.namespace("alba")}/audio/00/altro.part")
+                    .apply { parentFile!!.mkdirs(); writeText("a") }
+                val off = runCatching { disk.open(steps) }.exceptionOrNull()
+                if (off == null) break
+                assertTrue("$off", off is Off)
+                assertEquals("step $steps: nothing lost, nothing twice", songs.map(::song).sorted(), disk.kept())
+                disk.open().isAllThere("step $steps")
+                assertEquals(songs.map(::song).sorted(), disk.kept())
+                steps++
+            }
+            assertTrue("$steps", steps >= 5)
+        }
+    }
+
+    /** A marker the watch had no time to write is no marker, and not somebody else's either. */
+    @Test fun anEmptyMarkerDoesNotLoseTheMusic() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        File(disk.downloads, "legacy-claim").writeText("")
+        disk.open().isAllThere()
+    }
+
+    @Test fun aWatchNotSignedInYetFindsItsMusicWhenItIs() {
+        val disk = Disk(); disk.from201()
+        val store = disk.open()
+        assertTrue(store.owners.value.isEmpty())
+        disk.signedIn("alba")
+        assertTrue(store.authority.confirm("alba", store.authority.startTicket()))
+        store.isAllThere()
+    }
+
+    @Test fun itIsAQuestionOnlyWhenAnotherAccountKeepsMusicHere() {
+        val disk = Disk()
+        // The beta, with "bruno" and a list of his own; what 2.0.1 left was never given to anybody.
+        disk.signedIn("bruno")
+        val before = StoreB7(disk.context, AuthorityB7(disk.receipt, disk.credential))
+        before.forAccount(before.authority.capture()!!).keep("spotify:playlist:bruno", "Di Bruno")
+        disk.receipt.delete()
+        disk.from201(); disk.signedIn("alba")
+        val store = disk.open()
+        assertTrue(store.hasLegacy())
+        assertTrue(store.owners.value.isEmpty())
+        assertEquals("not touched", songs.map(::song).sorted(), disk.kept())
+        store.claimLegacy(store.authority.capture()!!)
+        store.isAllThere()
+        assertFalse(store.hasLegacy())
+        assertEquals(songs.map(::song).sorted(), disk.kept())
+        disk.receipt.delete(); disk.signedIn("bruno")
+        assertEquals(listOf("Di Bruno"), disk.open().owners.value.map { it.title })
+    }
+
+    private fun Disk.betaStore() = StoreB7(context, AuthorityB7(receipt, credential))
+    private fun Disk.assignedByTheBeta(): String {
+        from201(); signedIn("alba")
+        val beta = betaStore()
+        beta.claimLegacy(beta.authority.capture()!!)
+        assertEquals("the beta left each song twice", 20, kept().size)
+        return beta.authority.capture()!!.namespace
+    }
+
+    @Test fun theBetasDuplicatesGoWhenTheCopyIsTheSame() {
+        val disk = Disk(); disk.assignedByTheBeta()
+        val store = disk.open()
+        store.isAllThere()
+        store.dropLegacyDuplicates()
+        assertEquals(songs.map(::song).sorted(), disk.kept())
+        disk.open().isAllThere()
+    }
+
+    @Test fun anyDoubtAboutTheCopyKeepsTheOriginal() {
+        val disk = Disk(); val account = File(disk.downloads, "accounts/${disk.assignedByTheBeta()}")
+        fun audio(root: File, uri: String) = vecchia.v201.SpotifyIds.trackHex(uri)!!.let { File(root, "audio/${it.take(2)}/${it.drop(2)}") }
+        fun meta(root: File, uri: String) = File(audio(root, uri).path.replace("/audio/", "/meta/") + ".json")
+        audio(account, songs[0]).writeText(song(songs[0]).dropLast(1)) // cut short
+        audio(account, songs[1]).writeText(song(songs[1]).replaceFirst('s', 'z')) // as long, and not the same
+        audio(account, songs[2]).delete()
+        meta(account, songs[3]).writeText(sidecar(songs[3], "OGG_VORBIS_320"))
+        meta(account, songs[4]).delete()
+        disk.open().dropLegacyDuplicates()
+        for (uri in songs.take(5)) {
+            assertEquals(song(uri), audio(disk.downloads, uri).readText())
+            assertEquals(sidecar(uri), meta(disk.downloads, uri).readText())
+        }
+        for (uri in songs.drop(5)) assertFalse(audio(disk.downloads, uri).exists() || meta(disk.downloads, uri).exists())
+    }
+
+    @Test fun switchedOffWhileTidyingLosesNothing() {
+        for (steps in 0..12) {
+            val disk = Disk(); disk.assignedByTheBeta()
+            assertTrue(runCatching { disk.open(steps).dropLegacyDuplicates() }.exceptionOrNull().let { it is Off || it == null })
+            val store = disk.open()
+            store.isAllThere("$steps")
+            store.dropLegacyDuplicates()
+            store.isAllThere("$steps")
+            assertEquals("$steps", songs.map(::song).sorted(), disk.kept())
+        }
+    }
+
+    /** The beta had been cut short while copying, or its owner downloaded again without assigning. */
+    @Test fun whatTheBetaLeftHalfDoneIsFinishedAndTheAccountsOwnCopyWins() {
+        val disk = Disk(); val account = File(disk.downloads, "accounts/${disk.assignedByTheBeta()}")
+        File(disk.downloads, "legacy-claimed").delete()
+        val copies = File(account, "meta").walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+        copies.take(4).forEach { it.delete() }
+        copies[0].let { File(it.path.replace("/meta/", "/audio/").removeSuffix(".json")).delete() }
+        File(copies[6].path.replace("/meta/", "/audio/").removeSuffix(".json") + ".legacy.tmp").writeText("mez")
+        copies[5].writeText(copies[5].readText().replace("160", "320"))
+        val store = disk.open()
+        store.isAllThere()
+        assertTrue(copies[5].readText().contains("320"))
+        store.dropLegacyDuplicates()
+        store.isAllThere()
+        assertEquals("only the song in two qualities is still twice", 11, disk.kept().size)
+    }
+
+    /** Starts, switch-offs, other accounts, lists let go, in any order: no song is ever lost or given away. */
+    @Test fun inAnyOrderNoMusicIsLost() {
+        repeat(150) { seed ->
+            val random = Random(seed)
+            val disk = Disk()
+            val beta = random.nextBoolean()
+            if (beta) disk.assignedByTheBeta() else { disk.from201(); disk.signedIn("alba") }
+            if (beta && random.nextBoolean()) File(disk.downloads, "legacy-claimed").delete()
+            // The first start of this version is alba's: from there it is hers, whoever comes after.
+            runCatching { disk.open(random.nextInt(1, 6)) }.onFailure { if (it !is Off) throw it }
+            repeat(6) {
+                val who = if (random.nextInt(3) == 0) "bruno" else "alba"
+                disk.receipt.delete(); disk.signedIn(who)
+                runCatching {
+                    val store = disk.open(random.nextInt(0, 25))
+                    if (who == "bruno") {
+                        assertTrue("seed $seed", store.owners.value.none { it.uri == run || it.uri == home })
+                        assertFalse("seed $seed", store.hasLegacy())
+                    } else store.isAllThere("seed $seed")
+                    if (random.nextBoolean()) store.dropLegacyDuplicates()
+                }.onFailure { if (it !is Off) throw it }
+                assertEquals("seed $seed", songs.map(::song).toSet(), disk.kept().toSet())
+            }
+            disk.receipt.delete(); disk.signedIn("alba")
+            val store = disk.open()
+            store.isAllThere("seed $seed")
+            store.dropLegacyDuplicates()
+            store.isAllThere("seed $seed")
+            assertEquals("seed $seed", songs.map(::song).sorted(), disk.kept())
+        }
+    }
+}

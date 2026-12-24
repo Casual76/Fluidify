@@ -272,7 +272,12 @@ class WatchDownloadFiles internal constructor(
     private fun save(owners: List<KeptOwner>) {
         val tmp = File(ownersFile.path + ".tmp")
         try {
-            tmp.writeText(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()), owners))
+            // On the disk before it takes the old list's place: a watch switched off right after must
+            // not come back to an empty one.
+            java.io.FileOutputStream(tmp).use {
+                it.write(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()), owners).encodeToByteArray())
+                it.fd.sync()
+            }
             check(tmp.renameTo(ownersFile)) { "Kept list not committed" }
             _saveFailed.value = false
             _owners.value = owners

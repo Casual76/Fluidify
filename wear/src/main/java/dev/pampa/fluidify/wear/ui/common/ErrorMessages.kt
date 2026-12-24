@@ -15,6 +15,7 @@ object ErrorMessages {
     @StringRes
     fun textFor(code: String): Int = when (code) {
         AckErrors.UNREACHABLE -> R.string.error_unreachable
+        AckErrors.PHONE_OUTDATED -> R.string.phone_outdated
         AckErrors.PHONE_UNAVAILABLE -> R.string.error_phone_unavailable
         AckErrors.CONTROLS_RECONNECTING -> R.string.error_controls_reconnecting
         AckErrors.TRANSFER -> R.string.error_transfer

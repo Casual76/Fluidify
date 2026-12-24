@@ -83,6 +83,11 @@ class WatchUpdateCoordinator(
         link.put(com.google.android.gms.wearable.PutDataRequest.create(WearPaths.PHONE)
             .setData(WearCodec.encode(PhoneSettings.serializer(), settings)).setUrgent())
     },
+    /** What the manifest has that is newer than a version; a test has its own. */
+    private val newerThan: (suspend (String, UpdateChannel) -> Result<AvailableAppUpdate?>)? = null,
+    private val nameOf: suspend (String) -> String? = { node ->
+        Wearable.getNodeClient(context).connectedNodes.await().firstOrNull { it.id == node }?.displayName
+    },
 ) {
     sealed interface State {
         data object Idle : State
@@ -229,9 +234,39 @@ class WatchUpdateCoordinator(
         if (prefs.getBoolean(KEY_SETTINGS_PENDING, true)) publishSettings()
     }
 
+    /** A watch has answered this version of the phone app. */
+    val greetedByThisVersion: Boolean get() = prefs.getInt(KEY_GREETED_BY, 0) == BuildConfig.VERSION_CODE
+
+    /** Whether the watch at [nodeId] said, the last time it spoke, that it is from before the account session. */
+    fun predatesAccountSession(nodeId: String): Boolean = prefs.getString(KEY_WATCH_NODE, null) == nodeId &&
+        dev.pampa.fluidify.wear.protocol.predatesAccountSession(prefs.getLong(KEY_WATCH_CODE, 0))
+
+    private fun remember(nodeId: String, hello: Hello) {
+        prefs.edit().putString(KEY_WATCH_NODE, nodeId).putLong(KEY_WATCH_CODE, hello.versionCode)
+            .putInt(KEY_GREETED_BY, BuildConfig.VERSION_CODE).apply()
+    }
+
+    /**
+     * Whether it is time to ask the manifest: every so often, and at once for a watch older than this
+     * phone that this phone has not checked for yet. What the version before found "up to date" six
+     * hours ago says nothing about the watch that goes with this one.
+     */
+    private fun checkIsDue(hello: Hello): Boolean =
+        System.currentTimeMillis() - prefs.getLong(KEY_CHECKED, 0) > CHECK_EVERY_MS ||
+            (prefs.getInt(KEY_CHECKED_BY, 0) != BuildConfig.VERSION_CODE && compareVersions(hello.versionName, BuildConfig.VERSION_NAME) < 0)
+
+    private fun noteChecked(at: Long) {
+        prefs.edit().putLong(KEY_CHECKED, at).putInt(KEY_CHECKED_BY, BuildConfig.VERSION_CODE).apply()
+    }
+
+    /** What the last hello set going, for a caller that has to hold its process open until it is done. */
+    @Volatile internal var helloWork: kotlinx.coroutines.Job? = null
+        private set
+
     /** A watch said hello. Checks for a newer build now and then, and pushes it when allowed. */
     fun onWatchHello(nodeId: String, hello: Hello) {
-        scope.launch {
+        remember(nodeId, hello)
+        helloWork = scope.launch {
             noteWatch(nodeId, hello)
             val cached = withContext(Dispatchers.IO) { ready }
             if (cached != null && compareVersions(hello.versionName, cached.second.versionName) >= 0) {
@@ -242,8 +277,7 @@ class WatchUpdateCoordinator(
                 return@launch
             }
             if (settleAgainst(hello.versionName)) return@launch
-            val due = System.currentTimeMillis() - prefs.getLong(KEY_CHECKED, 0) > CHECK_EVERY_MS
-            if (autoUpdate && due) {
+            if (autoUpdate && checkIsDue(hello)) {
                 val update = check()
                 if (update != null) push(update, requestedByUser = false)
             }
@@ -287,9 +321,7 @@ class WatchUpdateCoordinator(
 
     /** What is known of the watch: who it is, from its hello, and when that was heard. */
     private suspend fun noteWatch(nodeId: String, hello: Hello) {
-        val name = catchingNonCancel {
-            Wearable.getNodeClient(context).connectedNodes.await().firstOrNull { it.id == nodeId }?.displayName
-        }.getOrNull() ?: _watch.value?.name.orEmpty()
+        val name = catchingNonCancel { nameOf(nodeId) }.getOrNull() ?: _watch.value?.name.orEmpty()
         _watch.value = WatchInfo(nodeId, name, hello, System.currentTimeMillis())
     }
 
@@ -317,7 +349,7 @@ class WatchUpdateCoordinator(
     suspend fun check(): AvailableAppUpdate? = lock.withLock {
         val watch = _watch.value ?: return null
         _state.value = State.Checking
-        val result = updater.check(watch.hello.versionName, channel())
+        val result = newerThan?.invoke(watch.hello.versionName, channel()) ?: updater.check(watch.hello.versionName, channel())
         result.fold(
             onSuccess = { update ->
                 val now = System.currentTimeMillis()
@@ -327,7 +359,7 @@ class WatchUpdateCoordinator(
                     State.Available(update.version, update.changelog)
                 }
                 if (update == null) {
-                    prefs.edit().putLong(KEY_CHECKED, now).apply()
+                    noteChecked(now)
                     rememberOutcome(watch.hello.versionName, notes = null)
                 }
                 update
@@ -447,6 +479,7 @@ class WatchUpdateCoordinator(
      * not know which version to compare with.
      */
     suspend fun onUpdateRequest(nodeId: String, hello: Hello) {
+        remember(nodeId, hello)
         noteWatch(nodeId, hello)
         val reply = when (val result = checkAndPushNow()) {
             CheckResult.UpToDate -> UpdateCheckReply(UpdateCheckReply.UP_TO_DATE, hello.versionName)
@@ -547,7 +580,7 @@ class WatchUpdateCoordinator(
             downloadUrl = update.downloadUrl,
         )
         val success = ready != null && _state.value !is State.Failed
-        if (success) prefs.edit().putLong(KEY_CHECKED, System.currentTimeMillis()).apply()
+        if (success) noteChecked(System.currentTimeMillis())
         return success
     }
 
@@ -871,6 +904,10 @@ class WatchUpdateCoordinator(
         private const val KEY_SETTINGS_AT = "settings_set_at"
         private const val KEY_SETTINGS_PENDING = "settings_pending"
         private const val KEY_CHECKED = "checked_at"
+        private const val KEY_CHECKED_BY = "checked_by"
+        private const val KEY_GREETED_BY = "greeted_by"
+        private const val KEY_WATCH_NODE = "watch_node"
+        private const val KEY_WATCH_CODE = "watch_version_code"
         private const val KEY_OFFER = "offer"
         private const val KEY_OFFER_NODE = "offer_node"
         private const val KEY_OFFER_AT = "offer_at"
