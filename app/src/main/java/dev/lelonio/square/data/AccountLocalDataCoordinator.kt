@@ -108,6 +108,9 @@ class AccountLocalDataCoordinator internal constructor(
     fun requireOnline(access: Access) = authority.locked {
         if (validLocked() !== access || !onlineLocked(access)) throw revoked()
     }
+
+    /** Whether [access] is who was in when this version started for the first time; null when nobody looked. */
+    internal fun wasThere(access: Access): Boolean? = authority.whoWasThere?.let { it == access.namespace }
     internal fun <T> locked(block: () -> T): T = authority.locked(block)
 
     private fun onlineLocked(value: Access) = value.origin == Origin.ONLINE && nativeReady() &&

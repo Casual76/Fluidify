@@ -31,6 +31,30 @@ class LocalSpotifyAuthorityTest {
     private fun offline(authority: LocalSpotifyAuthority) = AccountLocalDataCoordinator(
         { null }, { null }, { error("Offline path must not perform native/provider identity lookup") }, authority, { false })
 
+    /** Before anybody can sign in, and once: a second start, with somebody else in, does not write it again. */
+    @Test fun whoWasThereIsWhoWasInTheFirstTime() {
+        for ((there, expected) in listOf(a to localAccountKey(HistoryAccount("account-a")), null to "")) {
+            val file = File.createTempFile("who", "").also { it.delete() }
+            val disk = Disk(kept = there)
+            val first = disk.authority()
+            assertNull(first.whoWasThere)
+            first.rememberWhoWasThere(file)
+            assertEquals(expected, first.whoWasThere)
+            first.invalidate(); disk.kept = b
+            val next = disk.authority()
+            next.rememberWhoWasThere(file)
+            assertEquals(expected, next.whoWasThere)
+        }
+    }
+
+    /** A phone full of downloads has no room for this either, and starts all the same with who was in. */
+    @Test fun aFullDiskDoesNotStopTheFirstStart() {
+        val authority = LocalSpotifyAuthority({ null }, { throw IOException("no space left") }, { a })
+        authority.rememberWhoWasThere(File("/proc/nowhere/who"))
+        assertEquals("account-a", authority.binding()?.canonical)
+        assertEquals(localAccountKey(HistoryAccount("account-a")), authority.whoWasThere)
+    }
+
     @Test fun configuredNativeCacheBootstrapsOnlyLocalAuthorityWithoutUsernameLookup() {
         val disk = Disk(kept = a)
         val accounts = offline(disk.authority())
