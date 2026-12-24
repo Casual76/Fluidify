@@ -107,13 +107,13 @@ internal class SoftCover(
     }
 }
 
-/** [bitmap], blurred already, with its rows measured. Not to the very sides: words stand in the middle of a card. */
+/** [bitmap], blurred already, with its rows measured. Not to the very sides: words stand 20 dp in, in a card of 320 and more. */
 internal fun softCoverOf(bitmap: Bitmap): SoftCover {
     val width = bitmap.width
     val height = bitmap.height
     val pixels = IntArray(width * height)
     bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-    val side = width / 10
+    val side = width / 20
     val rows = List(height) { y ->
         val row = (side until width - side).map { x -> Color(pixels[y * width + x]).copy(alpha = 1f) }
         PictureTone(row.minBy(Oklch::luminance), row.maxBy(Oklch::luminance))
