@@ -443,6 +443,7 @@ data class PageDto<T>(
     val items: List<T>,
     val total: Int = 0,
     val next: String? = null,
+    val offset: Int? = null,
 )
 
 @Serializable

@@ -90,6 +90,24 @@ class VecchiDownloadOrologioTest {
         assertEquals(listOf("Casa"), disk.open().owners.value.map { it.title })
     }
 
+    /** The phone could not read all of the list: what comes in comes in, and no file goes. Then it could, and one was taken out. */
+    @Test fun aListThatIsNotWholeTakesNoFileAway() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        val store = disk.open()
+        val files = store.forAccount(store.authority.capture()!!)
+        val new = "spotify:track:" + "0".repeat(20) + "77"
+        for (read in listOf(listOf(songs[1], new), listOf(new), emptyList())) {
+            files.setTracks(run, read, whole = false)
+            assertEquals((songs.take(6) + new).toSet(), files.owners.value.first { it.uri == run }.tracks.toSet())
+            assertEquals(songs.map(::song).sorted(), disk.kept())
+        }
+        files.setTracks(run, emptyList(), whole = true)
+        assertEquals("a list with nothing in it says nothing", songs.map(::song).sorted(), disk.kept())
+        files.setTracks(run, songs.subList(1, 6) + new, whole = true)
+        assertEquals((songs - songs[0]).map(::song).sorted(), disk.kept())
+        assertEquals(listOf(new), files.pending())
+    }
+
     @Test fun switchedOffAnywhereItIsAllThereAfterwards() {
         for (merging in listOf(false, true)) {
             var steps = 0

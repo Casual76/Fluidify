@@ -378,8 +378,8 @@ class Gateway(private val keys: PathfinderKeys) {
      * before its time, or comes empty, is taken for what it is worth.
      *
      * @param addresses the list's songs by address alone, from somewhere else,
-     *   asked only when some came without one. With the same songs in it and as
-     *   many as there are here, it says which they are.
+     *   asked only when some came without one. With the same songs in the same
+     *   order and as many as there are here, it says which they are.
      * @param onPage called with everything read so far, and whether more is
      *   coming, so a screen can fill in as it arrives.
      */
@@ -397,6 +397,8 @@ class Gateway(private val keys: PathfinderKeys) {
         var entries = 0
         var nameless = 0
         var inPlace = true
+        val came = mutableSetOf<List<String>>()
+        var pages = 0
         var offset = 0
         while (true) {
             if (runCatching { permit.check() }.isFailure) return null
@@ -412,7 +414,10 @@ class Gateway(private val keys: PathfinderKeys) {
             totals += read.total
             entries += read.entries
             nameless += read.nameless
-            inPlace = inPlace && (read.offset ?: offset) == offset
+            // Liked Songs do not say where a page begins: the same songs again are the same page, given twice.
+            val same = !came.add(read.rows.map { it.uri }) && read.rows.isNotEmpty()
+            pages++
+            inPlace = inPlace && !same && (read.offset ?: offset) == offset
             val next = read.nextOffset
             onPage?.invoke(loaded.mapNotNull { it.track }, next != null)
             // Counted as well as followed: a page naming itself as its own
@@ -424,17 +429,20 @@ class Gateway(private val keys: PathfinderKeys) {
                     named(loaded, nameless, runCatching { addresses() }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull())?.let { return it }
                 }
-                return TrackList(loaded, whole = all && nameless == 0)
+                return TrackList(loaded, whole = all && nameless == 0, atOnce = pages == 1)
             }
             offset = next
         }
     }
 
+    /** Two sources make this one, and the second may be behind the first: it counts as read in more than one answer. */
     private fun named(rows: List<TrackRow>, nameless: Int, addresses: List<String>?): TrackList? {
         val songs = addresses?.filter { it.startsWith("spotify:track:") } ?: return null
-        val known = rows.associateBy { it.uri }
-        if (songs.size != rows.size + nameless || !songs.toSet().containsAll(known.keys)) return null
-        return TrackList(songs.map { known[it] ?: TrackRow(it, null) }, whole = true)
+        if (songs.size != rows.size + nameless) return null
+        // The same songs in the same order, as many times each: what is left over is what came without an address.
+        val known = ArrayDeque(rows)
+        val all = songs.map { if (known.firstOrNull()?.uri == it) known.removeFirst() else TrackRow(it, null) }
+        return if (known.isEmpty()) TrackList(all, whole = true, atOnce = false) else null
     }
 
     private suspend fun query(operation: String, hash: String, variables: String): String {

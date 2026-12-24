@@ -4567,8 +4567,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Stamped with the version it was read from, so the next open can ask
             // one question instead of reading it all again. Without a stamp the
             // entry still saves — it just gets refreshed silently every time.
-            // One that is not whole is not stamped either: it would be taken for the list until that changes.
-            val snapshotId = if (list.whole) snapshotOf(uri) else null
+            // With something missing it is not stamped: it would be taken for the list until that changes.
+            val snapshotId = if (list.whole && list.rows.none { it.track == null }) snapshotOf(uri) else null
             currentCoroutineContext().ensureActive()
             ensurePlaylistRequest(ticket)
             val cacheAccess = access ?: return
@@ -5555,6 +5555,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     forgetIfNobodyIsIn()
                     connectionChanged()
+                    // What 2.0 left is looked at now, with nobody in, and not when somebody comes.
+                    viewModelScope.launch { container.downloads.ready() }
                 }
             }
         }

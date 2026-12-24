@@ -578,6 +578,8 @@ class OldDownloadsTest {
             val now = app ?: return
             val access = account.accounts.capture()
             if (access == null) { if (now.store.files.value.isNotEmpty()) no("nobody is in, and there are songs"); return }
+            // As the app does: whenever there is something to say and somebody to hear it.
+            if (disk == "good" && now.store.found.value > 0) { said++; runBlocking { now.store.takeFound() } }
             val seen = now.store.files.value.keys
             if (old.uri(35) in now.store.pending() || "spotify:playlist:removed" in now.store.owners.value) no("what was removed is wanted again")
             if (old.uri(33) in seen) no("what was taken away is back")
@@ -600,7 +602,6 @@ class OldDownloadsTest {
                     add("one more" to { tried { here.store.addSingle(access, old.track(60 + random.nextInt(9))) } })
                     add("reconcile" to { tried { here.store.reconcile(access) } })
                     val question = runCatching { runBlocking { here.store.beginLegacyAssignment(access, again = random.nextBoolean()) } }.getOrNull()
-                    add("say" to { tried { if (here.store.takeFound() > 0 && disk == "good") said++ } })
                     if (question != null) add("ask" to { asking = question })
                     if (asking?.store === here.store) {
                         add("later, then" to { answer { here.store.postponeLegacyAssignment(it) } })

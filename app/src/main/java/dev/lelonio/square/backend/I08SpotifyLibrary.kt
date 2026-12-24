@@ -41,7 +41,7 @@ internal suspend fun <T> readCompleteLibraryPages(
 /**
  * A list of songs through the listener's own application, read as [readCompleteLibraryPages] reads. An entry with nothing
  * in it is a podcast or a song gone from the catalogue, and there is no telling which: with one, or with a count that
- * does not add up, the list is not [TrackList.whole].
+ * does not add up or a page that is not the one asked for, the list is not [TrackList.whole].
  *
  * @param row null for that entry, and [NO_SONG] for what is no song.
  */
@@ -53,21 +53,26 @@ internal suspend fun <T> readTrackPages(
 ): TrackList {
     val rows = mutableListOf<TrackRow?>()
     val totals = mutableSetOf<Int>()
+    var pages = 0
+    var inPlace = true
     val entries = readCompleteLibraryPages(checkCurrent) { offset ->
         page(offset).also { read ->
+            pages++
             totals += read.total
+            inPlace = inPlace && (read.offset ?: offset) == offset
             rows += read.items.map(row)
             onPage?.invoke(rows.mapNotNull { it?.track }, read.next != null || offset + read.items.size < read.total)
         }
     }.size
-    return TrackList(rows.filterNotNull().filter { it !== NO_SONG }, whole = null !in rows && entries > 0 && totals.singleOrNull() == entries)
+    return TrackList(rows.filterNotNull().filter { it !== NO_SONG },
+        whole = inPlace && null !in rows && entries > 0 && totals.singleOrNull() == entries, atOnce = pages == 1)
 }
 
 internal val NO_SONG = TrackRow("", null)
 
 /** Not playable here is still in the list: its address, with no song to put in a queue. */
-internal fun TrackDto.row(addedAt: String?): TrackRow =
-    if (!uri.startsWith("spotify:track:")) NO_SONG
+internal fun TrackDto.row(addedAt: String?): TrackRow? =
+    if (uri.isBlank()) null else if (!uri.startsWith("spotify:track:")) NO_SONG
     else TrackRow(uri, if (isPlayable == false) null else toCatalogTrack(addedAt), also = linkedFrom?.uri)
 
 /** Existing transports only; setup is availability to TRY the Web API, never proof of access. */

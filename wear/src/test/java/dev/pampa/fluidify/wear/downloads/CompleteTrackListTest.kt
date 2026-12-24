@@ -32,6 +32,13 @@ class CompleteTrackListTest {
         assertEquals("the total is there to stop the watches of before", listOf("spotify:track:a", "spotify:track:b") to false, short.tracks to short.whole)
         assertFalse("every page has to say so", CompleteTrackList.read(100, 2) { offset, _ ->
             if (offset == 0) page(3, "a", "b").copy(rows = 3, whole = true) else page(3, "c").copy(rows = 3) }!!.whole)
+        assertFalse("the first one too", CompleteTrackList.read(100, 2) { offset, _ ->
+            if (offset == 0) page(3, "a", "b").copy(rows = 3) else page(3, "c").copy(rows = 3, whole = true) }!!.whole)
+    }
+    /** A song that is gone from Spotify has an address and no name: it is not one to go on asking for. */
+    @Test fun aSongWithNoNameStaysAndIsNotAskedFor() = runBlocking {
+        val read = CompleteTrackList.read(100, 3) { _, _ -> page(3, "a", "b", "c").let { it.copy(rows = 3, whole = true, tracks = it.tracks.map { song -> if (song.title == "a") song else song.copy(title = "") }) } }!!
+        assertEquals(listOf("spotify:track:a", "spotify:track:b"), read.after(listOf("spotify:track:b")))
     }
     @Test fun truncatedOrChangingPlaylistIsNotComplete() = runBlocking {
         assertNull(CompleteTrackList.read(2, 2) { _, _ -> page(3, "a", "b") })

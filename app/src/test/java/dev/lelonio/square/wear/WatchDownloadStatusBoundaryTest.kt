@@ -34,4 +34,20 @@ class WatchDownloadStatusBoundaryTest {
         assertNull(restarted.status.value)
         assertEquals(setOf("a", "b"), disk.keys)
     }
+
+    /** What a list may be cut by: the word of a watch, of this account, since it is in; and 2.0's, which does not say whose. */
+    @Test fun theLastWordIsOfThisAccountAndOfNow() {
+        var account: PendingWatchDownloads.Scope? = PendingWatchDownloads.Scope("a", "a-1")
+        val remote = WatchDownloadStatusBoundary({ account }, { captured, block -> if (captured == account) block() }, { null }, { _, _ -> })
+        fun say(session: String?, tracks: Int, at: Long) = remote.onStatus(WearCodec.encode(WatchDownloads.serializer(), WatchDownloads(
+            owners = listOf(WatchDownloadOwner("spotify:playlist:p", "P", tracks = tracks)), accountSession = session, accountNamespace = "a", updatedAtEpochMs = at)))
+        fun said() = remote.reported?.owners?.single()?.tracks
+        say("b-1", 9, 1); assertNull("another session's", said())
+        say(null, 5, 2); assertEquals(5, said())
+        say("a-1", 7, 3); assertEquals(7, said())
+        say("a-1", 0, 1); assertEquals("late", 7, said())
+        account = PendingWatchDownloads.Scope("a", "a-2")
+        remote.accountChanged()
+        assertNull("of before", said())
+    }
 }

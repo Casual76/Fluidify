@@ -81,6 +81,34 @@ class OldDownloadsPhoneTest {
         assertTrue(old.id(1) in app.downloads.nativeBindingJson(app.accountLocalData.capture()!!, "x"))
     }
 
+    /**
+     * Out of 2.0.1, with Liked Songs kept offline; the update; the sign-in page; and somebody else comes in. The hearts of
+     * before are not this one's, and are not taken for songs this one took out: every file is still there.
+     */
+    @Test fun somebodyElseComesInFromTheSignInPageAndDeletesNothing() {
+        for (soon in listOf(false, true)) for (paged in listOf(false, true)) {
+            phone.dispose(); prepare()
+            old.twoPointZero(lists)
+            val there = old.songs()
+            MadeUpSpotify.removed = old::remove
+            if (paged) MadeUpSpotify.songsAtOnce = 1
+            // As the app has it at its first start, whenever the downloads are looked at.
+            if (soon) phone.account.authority.whoWasThere = ""
+            phone.newProcess(); phone.open()
+            if (!soon) phone.settle(20)
+            MadeUpSpotify.account("bruno").run { songs[collection] = listOf(70, 71).map(old::track) }
+            phone.signIn("bruno"); phone.settle(40); phone.pass(6_000)
+            phone.until("this one's hearts") { old.uri(70) in app.downloads.owners.value[liked].orEmpty() }
+            repeat(2) {
+                assertEquals("at once: $soon, one page: ${!paged}", emptySet<String>(), there - old.songs())
+                assertEquals(all.map(old::uri).toSet(), mine())
+                assertEquals(listOf(70, 71).map(old::uri), app.downloads.owners.value[liked])
+                phone.close(); phone.newProcess(); if (soon) phone.account.authority.whoWasThere = ""
+                phone.connect(); phone.open(); phone.settle(40); phone.pass(6_000)
+            }
+        }
+    }
+
     /** 2.0.1 could lose its own list: the songs are all back in «Downloaded songs», and that is said once. */
     @Test fun aListLostIsSaidOnceAndTheSongsAreThere() {
         old.twoPointZero(lists); old.loseList("nowhere")
@@ -166,12 +194,36 @@ class OldDownloadsPhoneTest {
         assertEquals("Alba", model.legacyRecipientName(question))
     }
 
+    /** Android Auto can be the first thing to be opened after the update: nothing has looked at the downloads yet. */
+    @Test fun androidAutoFindsThemWithNoScreenOpen() {
+        old.twoPointZero(lists)
+        phone.newProcess(); phone.signIn("alba"); phone.drop()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+        val sink = object : dev.lelonio.square.playback.SessionLikedTracks {
+            override suspend fun isLiked(uri: String): Boolean? = null
+            override suspend fun set(uri: String, liked: Boolean) = error("not used")
+        }
+        val tree = dev.lelonio.square.playback.MediaBrowseTree(app, scope, sink, app.accountLocalData)
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(app).build()
+        val session = androidx.media3.session.MediaLibraryService.MediaLibrarySession.Builder(app, player, tree).build()
+        val car = androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+            app.packageName, android.os.Process.myPid(), android.os.Process.myUid(), 1, 1, true, android.os.Bundle.EMPTY, true)
+        try {
+            val root = tree.onGetLibraryRoot(session, car, null).get().value!!.mediaId
+            val shelves = tree.onGetChildren(session, car, root, 0, 20, null)
+            phone.until("the shelves") { shelves.isDone }
+            assertEquals(app.getString(R.string.downloads), shelves.get().value!!.first().mediaMetadata.title.toString())
+        } finally { session.release(); player.release(); scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel() }
+    }
+
     /** One account that comes and goes, with the network, the app closed and reopened, in any order. */
     @Test fun anyDay() {
         val asked = System.getenv("OLD_PHONE_SEEDS")?.split("..")?.map { it.toInt() }
         val seeds = if (asked == null) 1..12 else asked[0]..asked[1]
         val fallen = seeds.mapNotNull { seed ->
             phone.dispose(); prepare(); phone.newProcess()
+            // As the app has it: at its first start nobody was in, and whoever comes comes from the sign-in page.
+            phone.account.authority.whoWasThere = ""
             val trace = mutableListOf<String>()
             runCatching { day(Random(seed), trace) }.exceptionOrNull()?.let { "seed $seed: $it — ${trace.joinToString(" · ")}" }
         }
@@ -184,20 +236,32 @@ class OldDownloadsPhoneTest {
         val lost = random.nextInt(3) == 0
         if (lost) { old.loseList(listOf("nowhere", "torn twice").random(random)); trace += "no list" }
         listOf("alba", "bruno").forEach { onSpotify(it, 1..12) }
+        MadeUpSpotify.account("bruno").run { songs[collection] = listOf(70, 71).map(old::track) }
         var there = old.songs()
         var first: String? = null
         MadeUpSpotify.removed = old::remove
+        // Alba's watches, a new one and one of before: they have the playlist, and lose of it what is taken out and no more.
+        val wrists = listOf(false, true).map { WristWatch(app, old, before3 = it, trip, (1..12).toList()) }
+        fun wrists(what: String) {
+            if (phone.signedIn == "alba" && phone.running) wrists.forEach { it.refresh() }
+            for (wrist in wrists) assertTrue("$what: the wrist is left with ${wrist.has}", wrist.has.containsAll((1..12).filter { old.audio(it).name in there }))
+        }
         // Every way it has of leaving something out; the songs are in the list all the same, but for one that goes for good.
         fun spotify(how: Int) = with(MadeUpSpotify) {
             failing = emptySet(); cutShort = emptyMap(); mute = emptySet(); names = Int.MAX_VALUE; noData = emptySet(); notHere = emptySet()
             songsAtOnce = Int.MAX_VALUE; asked = {}
+            var pages = 0
             val some = (1..20).filter { random.nextBoolean() }.map(old::uri).toSet()
             when (how) {
                 1 -> noData = some
                 2 -> notHere = some
                 3 -> cutShort = mapOf("songs:$trip" to random.nextInt(8), "songs:collection" to random.nextInt(8))
                 4 -> { mute = setOf("songs:$trip"); names = random.nextInt(9) }
-                5 -> { songsAtOnce = 4; var pages = 0; asked = { if (it.startsWith("songs:") && pages++ % 3 == 2) throw java.io.IOException("half way") } }
+                5 -> { songsAtOnce = 4; asked = { if (it.startsWith("songs:") && pages++ % 3 == 2) throw java.io.IOException("half way") } }
+                // More than a page, and somebody moves a song to the top meanwhile.
+                7 -> { songsAtOnce = 4; asked = { what -> if (what == "songs:$trip" && pages++ % 3 == 1) for (id in listOf("alba", "bruno")) account(id).run {
+                    songs[trip] = songs.getValue(trip).let { listOf(it.last()) + it.dropLast(1) } } } }
+                8 -> songsAtOnce = 4
                 6 -> failing = setOf("songs:$trip", "songs:collection", "library")
             }
         }
@@ -216,7 +280,7 @@ class OldDownloadsPhoneTest {
                     add("time" to { phone.pass(3_000) })
                     phone.ready?.playlists?.firstOrNull { it.uri == trip }?.let { row -> add("opens it" to { phone.tap(row); Unit }) }
                 }
-                val how = random.nextInt(7)
+                val how = random.nextInt(9)
                 add("spotify $how" to { spotify(how) }); add("spotify $how" to { spotify(how) })
                 add("one is taken out" to {
                     for (id in listOf("alba", "bruno")) MadeUpSpotify.account(id).run { songs[trip] = songs.getValue(trip).filter { it.uri != old.uri(2) } }
@@ -231,6 +295,7 @@ class OldDownloadsPhoneTest {
             if (who != null && phone.running && first == null) first = who
             assertTrue("deleted: ${there - old.songs()}", old.songs().containsAll(there))
             if (phone.running) assertNull("a question with one account's downloads", model.legacyDownloadChoice.value)
+            if (random.nextInt(3) == 0) wrists("on the way")
             if (who != null && who != first && phone.running) assertFalse("another's", old.uri(1) in mine())
         }
         if (first == null) return
@@ -248,7 +313,9 @@ class OldDownloadsPhoneTest {
         assertNotNull(app.downloads.owners.value[if (lost) DownloadStore.SINGLES else trip])
         trace += "and with it"
         spotify(0)
-        phone.connect(); phone.pass(6_000)
+        // Started again: a short hole is not a reason to read a list again.
+        phone.close(); phone.newProcess(); phone.connect(); phone.open(); phone.settle(20); phone.pass(6_000)
+        wrists("in the end"); wrists("and once more")
         assertTrue("deleted: ${there - old.songs()}", old.songs().containsAll(there))
         if (old.audio(2).name !in there && !lost) phone.until("the one taken out is gone") { old.uri(2) !in app.downloads.owners.value.getValue(trip) }
     }

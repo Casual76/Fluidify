@@ -125,7 +125,9 @@ class DownloadStore internal constructor(
 
     /** Position, not URI alone, identifies an occurrence (playlists allow repeats). */
     @Serializable
-    private data class OwnerOccurrence(val uri: String, val addedAt: String? = null)
+    private data class OwnerOccurrence(val uri: String, val addedAt: String? = null,
+        /** The same song's other address ([TrackRow.also]), for a source that has it under that one. */
+        val other: String? = null)
 
     @Serializable
     private data class Index(
@@ -150,8 +152,15 @@ class DownloadStore internal constructor(
         val incompleteOwners: Set<String> = emptySet(),
         /** Of [legacyOwnerUris], the ones put aside on purpose ([setAside]), and not by the beta, which did it with all. */
         val keptAside: Set<String> = emptySet(),
-        /** The collections whose list was read whole at least once ([TrackList.whole]): what they do not have was taken out. */
+        /**
+         * The collections whose list was read for [TrackList.sure]: with [unnamed] they have every song of it, and what is in
+         * neither was taken out. It is about what is kept here, which is what the watch is given ([listForOwner]).
+         */
         val wholeOwners: Set<String> = emptySet(),
+        /** Songs of a collection that came with no more than an address, and are not here: they wait for a name. */
+        val unnamed: Map<String, List<String>> = emptyMap(),
+        /** The last whole reading of a collection ([TrackList.print]), when it took more than one answer. */
+        val lastPrints: Map<String, String> = emptyMap(),
     )
 
     /** One atomic document owns every namespace and the legacy assignment decision. */
@@ -169,7 +178,7 @@ class DownloadStore internal constructor(
         val found: Int = 0,
         /** Songs of 2.0 on the phone, by engine id, that no list has and no card names: counted, and never deleted by themselves. */
         val strays: Set<String> = emptySet(),
-        /** Nobody was in when [legacy] was found: who comes first is given it, and may not be who had downloaded it. */
+        /** Nobody was in when [legacy] was found: only for when [AccountLocalDataCoordinator.wasThere] has no answer. */
         val leftByNobody: Boolean = false,
     )
 
@@ -443,8 +452,9 @@ class DownloadStore internal constructor(
 
     /** Everything of [legacy] to [access]: files, songs, playlists under their own address, and the consent. */
     private fun takeLegacy(book: AccountIndex, legacy: Index, access: AccountLocalDataCoordinator.Access): AccountIndex {
-        // The hearts of who was there before stay beside this one's: the next sync would put these in their place.
-        val liked = likedConsent(access) && !book.leftByNobody
+        // Who comes first is given them, and may not be who had downloaded them. The hearts of before stay beside this
+        // one's, then: the next sync would put these in their place, and delete them.
+        val liked = likedConsent(access) && (accounts.wasThere(access) ?: !book.leftByNobody)
         val current = book.accounts[access.namespace] ?: Index(version = 2)
         val there = legacy.files.filterValues { audioFile(it.trackId).isFile }
         // Of nobody, by an index cut short: with the songs downloaded one by one, or the next sweep would delete them.
@@ -729,13 +739,17 @@ class DownloadStore internal constructor(
     }
 
     /**
-     * A collection of this phone's as a list to go by, for the watch; null when it is not one. Whole only when its source
-     * was: one that 2.0 had cut short here would cut it on the wrist too.
+     * A collection of this phone's as a list to go by, for the watch; null when it is not one. With the songs that are not
+     * here for want of a name, or the watch would take them for gone. Whole only when its source was, one that 2.0 had cut
+     * short here would cut it on the wrist too; and not with a song that has two addresses, the watch's may be the other.
      */
     fun listForOwner(ownerUri: String): TrackList? = accounts.locked {
         val index = _index.value
         if (accounts.capture() == null) null
-        else index.owners[ownerUri]?.let { songs -> TrackList(songs.map { TrackRow(it, index.tracks[it]) }, whole = ownerUri in index.wholeOwners) }
+        else index.owners[ownerUri]?.let { songs ->
+            TrackList(songs.map { TrackRow(it, index.tracks[it]) } + index.unnamed[ownerUri].orEmpty().map { TrackRow(it, null) },
+                whole = ownerUri in index.wholeOwners && index.ownerOccurrences[ownerUri].orEmpty().none { it.other != null })
+        }
     }
 
     fun originalLegacyOwner(ownerUri: String): String? = accounts.locked {
@@ -796,7 +810,8 @@ class DownloadStore internal constructor(
      * Empty responses retain the existing collection policy and consume nothing.
      * Dates are compared by owner and position; shared track metadata is untouched.
      *
-     * What [list] may take away is [songsAfterReading]'s to say, and nobody else's.
+     * What [list] may take away is [songsAfterReading]'s to say, and nobody else's. One of more than one page takes away
+     * nothing until it is read the same again.
      */
     suspend fun refreshOwner(
         token: OwnerRefreshToken,
@@ -813,19 +828,19 @@ class DownloadStore internal constructor(
                 if (list.tracks.isEmpty()) return@mutate OwnerRefreshResult.UNCHANGED
                 val current = _index.value
                 ownerRefreshFences[uri] = Any()
-                val occurrences = occurrencesAfter(current, uri, list)
-                val whole = if (list.whole) current.wholeOwners + uri else current.wholeOwners
-                if (current.owners[uri] != occurrences.map { it.uri }) {
-                    replaceOwnerLocked(uri, list.tracks, label, resetFailures = false, occurrences = occurrences, whole = list.whole)
+                val reading = readingOf(current, uri, list)
+                if (current.owners[uri] != reading.occurrences.map { it.uri }) {
+                    replaceOwnerLocked(uri, list.tracks, label, resetFailures = false, reading = reading)
                     return@mutate OwnerRefreshResult.MEMBERSHIP
                 }
-                val labels = if (label != null) current.labels + (uri to label) else current.labels
-                if (occurrencesFor(current, uri) == occurrences && uri !in current.incompleteOwners &&
-                    labels == current.labels && whole == current.wholeOwners) {
+                val next = current.after(uri, reading).copy(incompleteOwners = current.incompleteOwners - uri,
+                    ownerOccurrences = current.ownerOccurrences + (uri to reading.occurrences),
+                    labels = if (label != null) current.labels + (uri to label) else current.labels)
+                if (occurrencesFor(current, uri) == reading.occurrences &&
+                    next.copy(ownerOccurrences = current.ownerOccurrences) == current) {
                     return@mutate OwnerRefreshResult.UNCHANGED
                 }
-                commit(current.copy(ownerOccurrences = current.ownerOccurrences + (uri to occurrences),
-                    incompleteOwners = current.incompleteOwners - uri, wholeOwners = whole, labels = labels))
+                commit(next)
                 OwnerRefreshResult.METADATA
             }
         } catch (cancelled: CancellationException) {
@@ -833,31 +848,53 @@ class DownloadStore internal constructor(
         }
     }
 
+    /** What a collection has after a list of it was read: see [readingOf]. */
+    private class Reading(val occurrences: List<OwnerOccurrence>, val unnamed: List<String>, val sure: Boolean, val print: String?)
+
     /**
      * What [ownerUri] wants once [list] was read. A song of it that came with no more than its address is there if it
-     * was already; a new one waits for a reading that names it.
+     * was already; a new one waits for a reading that names it, and is not forgotten meanwhile.
      */
-    private fun occurrencesAfter(current: Index, ownerUri: String, list: TrackList): List<OwnerOccurrence> {
-        val had = occurrencesFor(current, ownerUri).associate { it.uri to it.addedAt }
+    private fun readingOf(current: Index, ownerUri: String, list: TrackList): Reading {
+        val sure = list.sure(current.lastPrints[ownerUri])
+        val before = occurrencesFor(current, ownerUri)
+        val had = before.associateBy { it.uri }
+        val others = before.filter { it.other != null }.associateBy { it.other }
+        val unnamed = mutableListOf<String>()
         val read = list.rows.mapNotNull { row ->
-            // The same song under the address it already has here: not another one.
-            val uri = row.also?.takeIf { it in had && row.uri !in had } ?: row.uri
+            // The same song under the address it already has here: not another one. The one the list has it at goes first,
+            // because the one it is given at may be here as well, for another entry.
+            val here = row.also?.let { had[it] } ?: had[row.uri] ?: others[row.uri] ?: row.also?.let { others[it] }
+            val other = listOf(row.uri, row.also, here?.other).firstOrNull { it != null && it != (here?.uri ?: row.uri) }
             when {
-                row.track != null -> OwnerOccurrence(uri, row.track.addedAt)
-                uri in had -> OwnerOccurrence(uri, had[uri])
-                else -> null
+                row.track != null -> OwnerOccurrence(here?.uri ?: row.uri, row.track.addedAt, other)
+                here != null -> here.copy(other = other)
+                // On the phone already, for another collection: named there, and of this one too.
+                row.uri in current.files && row.uri in current.tracks -> OwnerOccurrence(row.uri, other = other)
+                else -> null.also { unnamed += row.uri }
             }
         }
         val listed = read.groupBy { it.uri }.mapValues { (_, same) -> ArrayDeque(same) }
-        return songsAfterReading(current.owners[ownerUri].orEmpty(), read.map { it.uri }, list.whole)
-            .map { listed[it]?.removeFirstOrNull() ?: OwnerOccurrence(it, had[it]) }
+        val after = songsAfterReading(before.map { it.uri }, read.map { it.uri }, sure)
+            .map { listed[it]?.removeFirstOrNull() ?: had[it] ?: OwnerOccurrence(it) }
+        val wanted = after.map { it.uri }.toSet()
+        // One that is there under another address now: the file there is stays until the other one has come.
+        val coming = if (sure) list.tracks.filter { it.uri in wanted && it.uri !in current.files }.map { it.name to it.artist }.toSet() else emptySet()
+        val until = before.filter { it.uri !in wanted && it.uri in current.files && current.tracks[it.uri]?.run { name to artist } in coming }
+        val waiting = if (sure) unnamed else (current.unnamed[ownerUri].orEmpty() + unnamed).distinct().filter { it !in wanted }
+        return Reading(after + until, waiting, sure, if (list.whole && !list.atOnce) list.print else null)
     }
+
+    private fun Index.after(ownerUri: String, reading: Reading) = copy(
+        wholeOwners = if (reading.sure) wholeOwners + ownerUri else wholeOwners,
+        unnamed = if (reading.unnamed.isEmpty()) unnamed - ownerUri else unnamed + (ownerUri to reading.unnamed),
+        lastPrints = if (reading.print == null) lastPrints - ownerUri else lastPrints + (ownerUri to reading.print),
+    )
 
     /** The person asked for these too: they are added to what [ownerUri] has, and nothing leaves it. */
     suspend fun keepAlso(access: AccountLocalDataCoordinator.Access, ownerUri: String, tracks: List<CatalogTrack>, label: OwnerLabel?) =
         mutate(access) {
-            replaceOwnerLocked(ownerUri, tracks, label,
-                occurrences = occurrencesAfter(_index.value, ownerUri, TrackList.some(tracks)), whole = false)
+            replaceOwnerLocked(ownerUri, tracks, label, reading = readingOf(_index.value, ownerUri, TrackList.some(tracks)))
         }
 
     /**
@@ -888,7 +925,7 @@ class DownloadStore internal constructor(
     ): OwnerRefreshToken = mutate(access) {
         check(consent()) { "Source read was revoked" }
         replaceOwnerLocked(ownerUri, tracks, label, sourceComplete = sourceComplete,
-            occurrences = occurrencesAfter(_index.value, ownerUri, TrackList.some(tracks)), whole = false)
+            reading = readingOf(_index.value, ownerUri, TrackList.some(tracks)))
         OwnerRefreshToken(this, ownerUri, ownerRefreshFences.getValue(ownerUri), access, consent)
     }
 
@@ -905,24 +942,23 @@ class DownloadStore internal constructor(
         label: OwnerLabel?,
         sourceComplete: Boolean = true,
         resetFailures: Boolean = true,
-        occurrences: List<OwnerOccurrence> = tracks.map { OwnerOccurrence(it.uri, it.addedAt) },
-        whole: Boolean = true,
+        reading: Reading = Reading(tracks.map { OwnerOccurrence(it.uri, it.addedAt) }, emptyList(), sure = true, print = null),
     ) {
         ownerRefreshFences[ownerUri] = Any()
         val current = _index.value
+        val songs = reading.occurrences.map { it.uri }
         commit(
-            current.copy(
-                files = reusableFiles(occurrences.map { it.uri }) + current.files,
-                owners = current.owners + (ownerUri to occurrences.map { it.uri }),
+            current.after(ownerUri, reading).copy(
+                files = reusableFiles(songs) + current.files,
+                owners = current.owners + (ownerUri to songs),
                 tracks = current.tracks + tracks.associate { it.uri to it.copy(addedAt = null) },
-                ownerOccurrences = current.ownerOccurrences + (ownerUri to occurrences),
+                ownerOccurrences = current.ownerOccurrences + (ownerUri to reading.occurrences),
                 labels = label?.let { current.labels + (ownerUri to it) } ?: current.labels,
                 // Asking again is the listener saying "try this", so the record
                 // of past failures for these tracks goes.
                 failures = if (resetFailures) current.failures - tracks.map { it.uri }.toSet() else current.failures,
                 incompleteOwners = if (sourceComplete) current.incompleteOwners - ownerUri
                     else current.incompleteOwners + ownerUri,
-                wholeOwners = if (whole) current.wholeOwners + ownerUri else current.wholeOwners,
             ),
         )
     }
@@ -982,6 +1018,8 @@ class DownloadStore internal constructor(
                 legacyOwnerUris = current.legacyOwnerUris - ownerUri,
                 incompleteOwners = current.incompleteOwners - ownerUri,
                 wholeOwners = current.wholeOwners - ownerUri,
+                unnamed = current.unnamed - ownerUri,
+                lastPrints = current.lastPrints - ownerUri,
             ),
         )
     }
@@ -1109,6 +1147,8 @@ class DownloadStore internal constructor(
         forgetOwnersLocked()
         pruneLocked(access, deleteAudio)
         dropStraysLocked()
+        // The songs that were half way: no list has them any more, and nothing would ever finish them.
+        File(root, "audio").walk().filter { it.isFile && ".part" in it.name }.toList().forEach { it.delete() }
     }
 
     /** The songs of nobody go too, asked for by name: they are not another account's, or they would be in its list. */
@@ -1131,7 +1171,8 @@ class DownloadStore internal constructor(
     private fun forgetOwnersLocked() {
         ownerRefreshFences.clear()
         commit(_index.value.copy(owners = emptyMap(), ownerOccurrences = emptyMap(), labels = emptyMap(),
-            legacyOwnerUris = emptyMap(), incompleteOwners = emptySet(), wholeOwners = emptySet()))
+            legacyOwnerUris = emptyMap(), incompleteOwners = emptySet(), wholeOwners = emptySet(),
+            unnamed = emptyMap(), lastPrints = emptyMap()))
         _progress.value = emptyMap()
     }
 
