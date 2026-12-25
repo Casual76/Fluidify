@@ -16,7 +16,8 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [ ] **Orologio, prova A** di [COPIONE-OROLOGIO.md](COPIONE-OROLOGIO.md): telefono 3.0 con orologio ancora alla 2.0.1. **Prima dell'uscita del telefono**, insieme alle prove sull'S25.
 - [ ] **Orologio, prova B**: la musica scaricata resta e suona. Prima di annunciare l'orologio, che esce dopo il telefono. La prova C resta non provata dal vivo.
 - [x] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale e ricerche recenti. Uniti il 24/12; la chiave è da provare con Spotify vero.
-- [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
+- [x] **Emulatore, 25/12, APK firmato:** 2.0.1 pubblica parte; 3.0.0 sopra, otto casi su otto senza un `NO`, anche con 1.000 brani e l'app chiusa a forza; 21 prime aperture valide su 21, zero crash. Registri letti dall'orchestratore, compreso il blocco del giro 17: era l'emulatore. Dati in `D:\fluidweather-qa\finestra-firmati`.
+- [ ] Emulatore con l'account di Alessio: [copione](COPIONE-ACCOUNT-EMULATORE.md).
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
 - [x] **Aria non si nomina** in note, README, pagina dello Store e trailer di Fluidify: nella PampAI 2.0.0 le azioni sulle playlist non possono funzionare (regole di PampAI sulla privacy) e la lettura non è mai stata provata dal vivo (PampAI, 25/12). Il 25/12 non era nominata da nessuna parte nelle note e nel README: ricontrollare sui testi finali. La prova insieme sull'S25 va a dopo l'uscita.
 - [x] **Archivio dei sorgenti di glibc e GCC rifatto** il 25/12 con l'etichetta `stable-fluidify-v3.0.0`, controllato con `--verify-archive`: `Documents\Fluidify-sorgenti-soloist\3.0.0\`, 117 985 280 byte, SHA-256 `53cec8db326c8bec3ada5dca28b2ca62a205da46290993b0729b00187c2be175`. È **questo** da caricare, non quello di prova nella cartella sopra. Da rifare se cambia `LICENSES/Square-Soloist.md`.

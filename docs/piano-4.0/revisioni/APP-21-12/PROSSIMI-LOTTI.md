@@ -100,6 +100,10 @@ In `wear/.../screenshots/PlayerScreenshots`: `ambientLowBitHasNoImage` (riga 112
 
 `libsquarecore.so` porta dentro circa 600 percorsi della macchina che la compila (`C:\Users\<nome>\.cargo\…`): niente chiavi né account, e c'è già nella 2.0.1 e nella beta.7 pubbliche. Rimedio: `--remap-path-prefix` nella compilazione Rust (`core/build.gradle.kts`), attento a non sostituire i parametri che ci sono già (pagine da 16 KB). Lasciato per non rifare la firma il 25/12.
 
+## Dopo: il mini lettore nella pagina di accesso
+
+Chi nella 2.0.1 era uscito dall'account, aprendo la 3.0 vede nella pagina di accesso il mini lettore con l'ultimo brano della coda di prima. Era così anche nella 2.0.1. Con nessuno dentro non dovrebbe esserci (visto sull'emulatore il 25/12, caso `uscito`).
+
 ## Dopo: Aria e le playlist
 
 La parte di Fluidify è pronta e resta nel catalogo (conferme vere, `invalid_tracks`, `operationId`). PampAI 2.0.0 non monta creare, rinominare e aggiungere, salvo diversa scelta di Alessio: le sue regole rifiutano le letture che servono prima dell'azione. Quando PampAI le corregge: prova insieme sull'S25 col copione, poi rimettere le azioni nella frase di `routerHint` (`bridge/FluidifyToolHost.kt`).
