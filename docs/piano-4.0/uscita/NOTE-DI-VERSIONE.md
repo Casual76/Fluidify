@@ -58,6 +58,7 @@ Valgono solo quando i rimedi di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md) son
 
 ## Da dire in chiaro, nella pagina della release
 
+- **Problema noto (3.0.1):** con l'app dell'orologio 2.0.1, se attivi «Tieni sull'orologio» per un album direttamente dal polso, la musica può arrivare solo di notte, in carica. Per averla subito spegni e riaccendi l'interruttore. *With the 2.0.1 watch app, turning on "Keep on this watch" for an album from the watch itself may only download it overnight, on the charger. To get it right away, turn the switch off and on again.*
 - Soloist scarica da Spotify il suo programma e lo rinnova circa ogni 90 giorni. Fluidify controlla che arrivi dal server di Spotify, ma non ha un elenco di versioni approvate (scelta di Alessio, 5/12; rischio accettato e da scrivere).
 - Solo telefoni a 64 bit per Soloist. Senza Soloist l'app funziona come prima.
 
