@@ -67,6 +67,7 @@ import dev.pampa.fluidify.wear.ui.sheets.EssentialsScreen
 import dev.pampa.fluidify.wear.ui.sheets.OutputScreen
 import dev.pampa.fluidify.wear.ui.sheets.VolumeScreen
 import dev.pampa.fluidify.wear.update.WatchUpdater
+import dev.pampa.fluidify.wear.update.shownVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -206,7 +207,7 @@ class OrologioCorrectionsTest {
         runBlocking {
             updater.onInstallResult(Intent().putExtra("session", 7).putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE_ABORTED))
         }
-        val version = kotlinx.coroutines.flow.MutableStateFlow<String?>("4.0.0-beta.12")
+        val version = kotlinx.coroutines.flow.MutableStateFlow<String?>("4.0.0-beta.12\u00A0·\u00A0123")
         show(fontScale) {
             MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, updater = updater, phoneVersion = version,
                 surfaces = app.surfacePrefs, standalone = app.standalone, onDownloads = {})
@@ -217,6 +218,25 @@ class OrologioCorrectionsTest {
     @Test fun g3_02_nothingCutInMore() = nothingCutInMore(1f)
     @Test @Config(qualifiers = "it-$WatchSmall") fun g3_02_nothingCutInMoreSmallest() = nothingCutInMore(1.3f)
     @Test @Config(qualifiers = "de-$WatchSmall") fun g3_02_nothingCutInMoreGerman() = nothingCutInMore(1.3f)
+
+    @Test @Config(qualifiers = "fr-$WatchSmall") fun g3_02_nothingCutInMoreFrench() = nothingCutInMore(1.3f)
+
+    /** Two builds of one release are told apart by their code (25/12): the watch's own, and the phone's from its hello. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test @Config(qualifiers = "it-$WatchSmall") fun theVersionsAreReadWithTheirCodes() {
+        val hello = dev.pampa.fluidify.wear.protocol.Hello(dev.pampa.fluidify.wear.protocol.Role.PHONE, "3.0.0", 41)
+        assertEquals("3.0.0\u00A0·\u00A041", hello.shownVersion)
+        assertEquals("a hello with no code", "3.0.0", hello.copy(versionCode = 0).shownVersion)
+        val phone = kotlinx.coroutines.flow.MutableStateFlow<String?>(hello.shownVersion)
+        show(1.3f) { MoreScreen(FakeControls(sampleSnapshot()), onOutput = {}, phoneVersion = phone) }
+        val own = "${dev.pampa.fluidify.wear.BuildConfig.VERSION_NAME}\u00A0·\u00A0${dev.pampa.fluidify.wear.BuildConfig.VERSION_CODE}"
+        val row = "Orologio $own · telefono 3.0.0\u00A0·\u00A041"
+        scrollTo(hasText(row))
+        compose.onNodeWithText(row).assertIsDisplayed()
+        System.getenv("FOTO_VERSIONE")?.let {
+            compose.onNode(androidx.compose.ui.test.isRoot()).captureRoboImage(File(it), RoborazziOptions(taskType = RoborazziTaskType.Record))
+        }
+    }
 
     @Test @Config(qualifiers = "de-$WatchSmall") fun g3_02_nothingCutInTheSongsOptions() {
         val snapshot = sampleSnapshot().let { it.copy(track = it.track!!.copy(title = "Lago", artistUri = "spotify:artist:x")) }

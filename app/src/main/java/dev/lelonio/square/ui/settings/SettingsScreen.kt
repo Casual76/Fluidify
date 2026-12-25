@@ -66,7 +66,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Regular
-import dev.lelonio.square.BuildConfig
 import dev.lelonio.square.R
 import dev.lelonio.square.data.AppThemeMode
 import dev.lelonio.square.data.AppLanguages
@@ -593,7 +592,7 @@ fun SettingsScreen(
                     state = update.state.withAppWords(context.resources),
                     onCheck = update::check,
                     onInstall = update::install,
-                    currentVersion = BuildConfig.VERSION_NAME,
+                    currentVersion = dev.lelonio.square.update.FluidifyUpdates.shownVersion,
                     lastCheckedAtMillis = update.lastCheckedAtMillis,
                     channel = updateChannel,
                     onChannelChange = chooseUpdateChannel,
