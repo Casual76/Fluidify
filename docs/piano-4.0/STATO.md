@@ -6,7 +6,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
 - **Tre correzioni dell'orologio**, ramo `t3/fluidify-301-orologio` (`b561d0e3`), thread `mcp:launch:ebe92ea5…` (VM): 79 classi, 509 prove, 0 cadute. **Revisione dell'orchestratore: approvate tranne un punto.** La ripartenza dopo 90 secondi scatta anche quando il telefono è appena nato e non sa che cosa c'è sull'orologio: rimandata, si accelera solo se l'orologio ha detto di non avere brani. Poi si unisce.
-- **Codice accanto alla versione** in Informazioni, telefono e orologio: ramo `t3/fluidify-301-versione`, thread `mcp:10773c21…` (VM), in lavorazione.
+- **Codice accanto alla versione: unito** (21:40, `c2c3fb2e`), letto dall'orchestratore. Telefono «3.0.1 · 42», orologio «Orologio … · telefono …», solo da leggere: gli aggiornamenti confrontano il numero pulito. 35 classi, 366 prove, 0 cadute.
 - **Già nel ramo:** descrizione del catalogo approvata, README, beta.7 nello storico.
 - **Prima dell'uscita, su dispositivi veri:** un album e una playlist oltre i 200 brani tenuti dal polso. Serve un orologio con la 2.0.1, o la prova resta sulla VM.
 - **Dopo:** orologio 3.0 con l'icona nuova e la prova B, nel giorno che decide Alessio.
