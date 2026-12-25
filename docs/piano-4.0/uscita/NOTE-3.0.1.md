@@ -25,8 +25,7 @@ On mobile data, while roaming, with Battery Saver on or when the phone is hot, t
 
 - **Mai provata con un orologio 2.0.1 vero:** nessuno ne ha uno. Provata col codice vero della 2.0.1 sulla VM. Tentativo con due emulatori accoppiati, telefono e Wear, il 26/12 sul PC, in una finestra data dall'engine.
 - La lettura vera dal Data Layer e il lavoro programmato dei 90 secondi non sono mai stati eseguiti su Android vero.
-- **Da aggiungere al testo quando le tre correzioni di `t3/fluidify-301-cronologia` sono unite e provate:**
+- **Da aggiungere al testo quando le correzioni di `t3/fluidify-301-token-orologio` sono unite e provate:**
   - dopo un cambio di telefono l'app poteva chiudersi a ogni avvio. Scrivere quello che si è visto nelle prove: resta collegata da sola, o chiede di rientrare;
-  - la cronologia di ascolto rovinata si mette da parte, e l'app avvisa;
-  - pagina della release: se dopo un cambio di telefono l'orologio non si collega, uscire e rientrare in Spotify. Si perdono playlist fissate e ordine.
+  - pagina della release: se dopo un cambio di telefono l'orologio non si collega, uscire e rientrare in Spotify. Si azzerano playlist fissate, ordine e ultimi ascolti della Home; download e cronologia restano. L'app lo suggerisce quando si preme «Tieni sull'orologio».
 - L'elenco dei brani sull'orologio che non si sovrascrive più va nelle note dell'app dell'orologio, non qui.
