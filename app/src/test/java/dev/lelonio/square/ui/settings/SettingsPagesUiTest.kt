@@ -47,6 +47,14 @@ import org.robolectric.annotation.GraphicsMode
 class SettingsPagesUiTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<SquareApplication>()
+    private val asked = mutableListOf<String>()
+    /** The app's updater, that only notes which version it was asked to compare. */
+    private val updater = object : dev.antigravity.fluidengine.foundation.AppUpdater {
+        override suspend fun check(currentVersionName: String, channel: dev.antigravity.fluidengine.foundation.UpdateChannel, ignoredVersion: String) =
+            Result.success<dev.antigravity.fluidengine.foundation.AvailableAppUpdate?>(null).also { asked += currentVersionName }
+        override fun install(update: dev.antigravity.fluidengine.foundation.AvailableAppUpdate) =
+            kotlinx.coroutines.flow.emptyFlow<dev.antigravity.fluidengine.foundation.AppUpdateInstallState>()
+    }
     private var left = 0
     private var disconnected = 0
 
@@ -62,7 +70,7 @@ class SettingsPagesUiTest {
         SettingsPageRequest.request(page)
         compose.setContent {
             val updates = dev.antigravity.fluidengine.ui.fluid.rememberFluidUpdateController(
-                updater = app.updater, currentVersion = dev.lelonio.square.update.FluidifyUpdates.currentVersion)
+                updater = updater, currentVersion = dev.lelonio.square.update.FluidifyUpdates.currentVersion)
             val ground = rememberGlassBackdrop()
             val modal = rememberFluidGlassModalHostState()
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
@@ -103,6 +111,17 @@ class SettingsPagesUiTest {
         compose.onNodeWithText(word(R.string.history_record)).assertIsDisplayed()
         compose.runOnIdle { assertNull(SettingsPageRequest.pending.value) }
         compose.runOnIdle { WatchPageRequest.request(); assertEquals(SettingsPage.Watch, SettingsPageRequest.pending.value) }
+    }
+
+    /** Two builds of one release are told apart by their code (25/12); the check still compares the bare number. */
+    @Test fun theVersionIsReadWithItsCodeAndComparedWithoutIt() {
+        show(SettingsPage.About)
+        val name = dev.lelonio.square.BuildConfig.VERSION_NAME
+        reach("$name · ${dev.lelonio.square.BuildConfig.VERSION_CODE}")
+        reach(word(R.string.check_for_updates))
+        compose.onNodeWithText(word(R.string.check_for_updates)).performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(listOf(name.removeSuffix("-debug")), asked) }
     }
 
     @Test fun leavingTheAccountAsksFirst() {

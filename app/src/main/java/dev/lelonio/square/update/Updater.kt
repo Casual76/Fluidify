@@ -51,5 +51,8 @@ object FluidifyUpdates {
     /** Preserve release-channel identity; only a trailing debug marker is build-local. */
     val currentVersion: String get() = releaseVersionName(BuildConfig.VERSION_NAME)
 
+    /** [BuildConfig.VERSION_NAME] with its code, which tells two builds of one release apart. To be read, never compared. */
+    val shownVersion: String get() = "${BuildConfig.VERSION_NAME} · ${BuildConfig.VERSION_CODE}"
+
     internal fun releaseVersionName(versionName: String): String = versionName.removeSuffix("-debug")
 }

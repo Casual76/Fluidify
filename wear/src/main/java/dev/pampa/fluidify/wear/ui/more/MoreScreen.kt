@@ -485,7 +485,7 @@ fun MoreScreen(
         item {
             MoreRow(
                 title = stringResource(R.string.about),
-                subtitle = stringResource(R.string.about_versions, BuildConfig.VERSION_NAME, phone ?: "–"),
+                subtitle = stringResource(R.string.about_versions, dev.pampa.fluidify.wear.update.shownWatchVersion, phone ?: "–"),
                 onClick = glassMeter?.takeIf { GlassMeterPrefs.available }?.let { prefs ->
                     {
                         if (prefs.tapVersion()) {

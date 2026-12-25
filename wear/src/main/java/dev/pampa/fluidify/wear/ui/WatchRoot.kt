@@ -78,6 +78,7 @@ import dev.pampa.fluidify.wear.ui.sheets.OutputScreen
 import dev.pampa.fluidify.wear.ui.sheets.QueueScreen
 import dev.pampa.fluidify.wear.ui.sheets.SleepScreen
 import dev.pampa.fluidify.wear.ui.sheets.VolumeScreen
+import dev.pampa.fluidify.wear.update.shownVersion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -115,7 +116,7 @@ fun WatchRoot(
     val vertical = rememberPagerState(initialPage = PAGE_MAIN) { 2 }
     val horizontal = rememberPagerState(initialPage = 0) { 2 }
     val phoneVersion = remember {
-        app.link.phone.map { it?.versionName }.stateIn(scope, SharingStarted.Eagerly, app.link.phone.value?.versionName)
+        app.link.phone.map { it?.shownVersion }.stateIn(scope, SharingStarted.Eagerly, app.link.phone.value?.shownVersion)
     }
     // Whether the player's controls are on screen: hidden by pulling down on it, not by a page.
     val chrome = rememberPlayerChrome()
