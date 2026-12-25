@@ -4,6 +4,11 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## 24 dicembre 2026 · Grande uscita, primo gruppo
 
+**25/12, 20:20 · FLUIDIFY 3.0.0 (41) È PUBBLICATA**, col sì di Alessio: «Sì, pubblica tutto». L'ha pubblicata l'engine, tag `stable-fluidify-v3.0.0` su `fe6cb238`.
+- **Controllo da fuori (20:28): a posto.** APK riscaricato `8eba71e3…`, sorgenti `53cec8db…`, icona `5d911e49`, `stable` e `beta` alla 3.0.0, accenti giusti, `manifest-wear.json` ancora alla 2.0.1, engine raggiungibile. Il codice della 2.0.1 e della beta.7 legge questo manifest e offre la 3.0.0 (letto e confrontato, non visto su un dispositivo).
+- **Da sistemare nella pagina della release:** mancano gli avvisi su Soloist, il «non si torna indietro» e l'inglese. Testo pronto in [uscita/PAGINA-RELEASE-3.0.0-AGGIUNTA.md](uscita/PAGINA-RELEASE-3.0.0-AGGIUNTA.md), mandato all'engine. Piccole: la beta.7 non è nello storico del manifest; la descrizione dice ancora «tema ametista»; il README non parla di Soloist.
+- **Dopo:** orologio 3.0.0 ricompilato col 41 e l'icona nuova, con la prova B, nel giorno che decide Alessio; poi la **3.0.1**: album e playlist lunghe tenuti dal polso, ora dello spegnimento automatico, download in coda dalla 2.0.1.
+
 **Alessio, tramite l'engine (24/12, ricevuto alle 14:1x):** Fluidify esce nel primo gruppo con PampAI, Sounds, Weather, Classeviva, Transit, Store con Account, la galleria e l'engine. Giorno non fissato (dipende dal trailer). **Engine dell'uscita: R39.4**, non ancora pubblicata. **Da ora solo correzioni.** Nessuna pubblicazione né installazione senza il sì scritto di Alessio e il VIA dell'engine.
 
 **Calendario (engine, 24/12 sera):** la serie finale non parte stasera (disco della VM vicino a 150 GB, notte del Browser dalle 23:30). La R39.4 è in prova: quando esce, l'engine scrive e conferma il posto. **Il 25 Alessio non c'è:** le prove con lui si fissano dopo; servono anche il suo orologio e un dispositivo per la 2.0.1 pubblica che non sia il telefono di tutti i giorni.
