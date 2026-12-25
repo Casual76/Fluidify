@@ -237,6 +237,9 @@ class WatchUpdateCoordinator(
     /** A watch has answered this version of the phone app. */
     val greetedByThisVersion: Boolean get() = prefs.getInt(KEY_GREETED_BY, 0) == BuildConfig.VERSION_CODE
 
+    /** The version of the watch heard last, in this process or before it; 0 when none has said hello to this version yet. */
+    val watchVersionCode: Long get() = prefs.getLong(KEY_WATCH_CODE, 0)
+
     /** Whether the watch at [nodeId] said, the last time it spoke, that it is from before the account session. */
     fun predatesAccountSession(nodeId: String): Boolean = prefs.getString(KEY_WATCH_NODE, null) == nodeId &&
         dev.pampa.fluidify.wear.protocol.predatesAccountSession(prefs.getLong(KEY_WATCH_CODE, 0))

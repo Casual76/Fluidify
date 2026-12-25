@@ -2,6 +2,7 @@ package dev.lelonio.square.wear
 
 import com.google.android.gms.wearable.PutDataRequest
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.auth.EngineCredentials
 import dev.lelonio.square.auth.SpotifyOAuth
 import dev.pampa.fluidify.wear.protocol.AccountState
 import dev.pampa.fluidify.wear.protocol.AuthErrors
@@ -20,7 +21,12 @@ import dev.pampa.fluidify.wear.protocol.WearPaths
  * the phone's own engine uses, under the same lock, so a refresh for the watch
  * can never race one for the phone.
  */
-class WearAuthGranter(private val app: SquareApplication, private val link: WearLink) {
+class WearAuthGranter(
+    private val app: SquareApplication,
+    private val link: WearLink,
+    /** The watch is from before the account session (2.0.1), or has not said yet what it is. */
+    private val mayPredateSessions: () -> Boolean,
+) {
 
     suspend fun onRequest(nodeId: String, request: AuthRequest) {
         val access = app.accountLocalData.captureRequest(request.accountSession)
@@ -49,11 +55,14 @@ class WearAuthGranter(private val app: SquareApplication, private val link: Wear
     @Volatile private var lastPublished: Triple<Boolean, String?, String?>? = null
     /** Whether [access] is the account the watch was last told of. */
     fun told(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access): Boolean = lastPublished?.third == access.requestSession
-    suspend fun publishAccount(signedIn: Boolean = app.accountLocalData.capture() != null, force: Boolean = false) {
+    suspend fun publishAccount(signedIn: Boolean = app.accountLocalData.capture() != null, force: Boolean = false, leaving: Boolean = false) {
         publication.lock()
         try {
             val access = app.accountLocalData.capture()
             if (!signedIn && access != null) return // a delayed A logout cannot sign out B
+            // No account for now, and the engine still has its credential: a token refused, or one login after
+            // another. A 2.0.1 told "signed out" deletes its own credential, and this phone cannot give it another.
+            if (access == null && !leaving && mayPredateSessions() && EngineCredentials.exist(app)) return
             val account = AccountState(access != null, access?.account?.id, System.currentTimeMillis(),
                 localDataSession = access?.requestSession, localDataNamespace = access?.namespace)
             if (!link.hasWatch()) return
@@ -68,7 +77,7 @@ class WearAuthGranter(private val app: SquareApplication, private val link: Wear
 
     suspend fun onSignedOut() {
         if (app.accountLocalData.capture() != null) return
-        publishAccount(signedIn = false)
+        publishAccount(signedIn = false, leaving = true)
         if (app.accountLocalData.capture() == null) link.broadcast(WearPaths.AUTH_LOGOUT, ByteArray(0))
     }
 

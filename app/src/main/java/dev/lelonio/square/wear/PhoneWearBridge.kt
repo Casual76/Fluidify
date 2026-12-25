@@ -49,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -131,7 +132,9 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
     val rpc = WearRpcHandler(app, this)
 
     /** Signs the watch's own engine in, and out with the phone; see [WearAuthGranter]. */
-    val auth = WearAuthGranter(app, link)
+    val auth = WearAuthGranter(app, link, mayPredateSessions = {
+        updates.watchVersionCode < dev.pampa.fluidify.wear.protocol.ACCOUNT_SESSION_SINCE
+    })
 
     /** Sends the watch the tracks it keeps; see [WatchFileServer]. */
     val files = WatchFileServer(app)
@@ -140,7 +143,9 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
     val thumbs = WatchThumbServer(app)
 
     /** The watch's downloads as the phone sees them, and the way to ask for more. */
-    val watchDownloads = WatchDownloadsRemote(app, link)
+    val watchDownloads = WatchDownloadsRemote(app, link, sendsReceipts = {
+        !dev.pampa.fluidify.wear.protocol.predatesAccountSession(updates.watchVersionCode)
+    })
 
     private val _isPlaying = MutableStateFlow(false)
 
@@ -1030,7 +1035,11 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             scope.launch { changed(urgent = true) }
         }
         scope.launch {
-            app.accountLocalData.access.collect { access -> auth.publishAccount(access != null) }
+            app.accountLocalData.access.collectLatest { access ->
+                auth.publishAccount(access != null)
+                // Looked at once more: the engine's credential goes a moment after the account, when it does.
+                if (access == null) { delay(CREDENTIAL_GOES_MS); auth.publishAccount(signedIn = false) }
+            }
         }
         scope.launch { greetAfterUpdate() }
     }
@@ -1041,6 +1050,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         private const val TRANSFER_WAIT_MS = 6_000L
         private const val TAG = "PhoneWearBridge"
         const val PHONE_DEVICE_ID = "phone"
+        private const val CREDENTIAL_GOES_MS = 5_000L
         private const val QUEUE_WAIT_MS = 4_000L
         private const val ATTACH_WAIT_MS = 8_000L
 

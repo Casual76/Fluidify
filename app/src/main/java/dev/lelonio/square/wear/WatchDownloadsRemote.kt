@@ -20,11 +20,11 @@ import java.io.IOException
  * watch keeps current ([status]) and asks with a message ([request]). A request
  * made while the watch is out of reach waits here and goes with the next hello.
  */
-class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink) {
+class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink, sendsReceipts: () -> Boolean) {
 
     private val prefs = app.getSharedPreferences("watch_downloads_remote", android.content.Context.MODE_PRIVATE)
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + dev.lelonio.square.loggedFailures("WatchDownloads"))
-    private val receipts = WatchDownloadReceipts { request ->
+    private val receipts = WatchDownloadReceipts(sendsReceipts) { request ->
         app.accountLocalData.captureOnline()?.let {
             it.requestSession == request.accountSession && it.namespace == request.accountNamespace
         } == true

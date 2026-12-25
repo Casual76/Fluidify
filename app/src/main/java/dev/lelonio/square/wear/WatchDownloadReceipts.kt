@@ -7,7 +7,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Transport success is not plan application. Receipts must match id, account and live session. */
-internal class WatchDownloadReceipts(private val current: (DownloadRequest) -> Boolean) {
+internal class WatchDownloadReceipts(
+    /** False for a watch from before the receipts (2.0.1), which never sends one: what it took is delivered. */
+    private val sendsReceipts: () -> Boolean = { true },
+    private val current: (DownloadRequest) -> Boolean,
+) {
     private data class Waiting(val request: DownloadRequest, val receipt: CompletableDeferred<Boolean>)
     private val pending = ConcurrentHashMap<String, Waiting>()
     fun onAck(ack: DownloadPlanAck) {
@@ -20,6 +24,7 @@ internal class WatchDownloadReceipts(private val current: (DownloadRequest) -> B
         val id = request.requestId ?: return false
         repeat(2) {
             if (!current(request)) return false
+            if (!sendsReceipts()) return send()
             val wait = Waiting(request, CompletableDeferred())
             pending[id] = wait
             try {
