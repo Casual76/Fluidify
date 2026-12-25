@@ -603,6 +603,49 @@ class TelefonoNuovoOrologio201Test {
         }
     }
 
+    // --- The sleep timer ----------------------------------------------------------------------------
+
+    private fun clockMoves(minutes: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(minutes))
+
+    /** The hour the music stops, for a watch of each age; it was the time since the phone was turned on, in 2.0.1 too. */
+    @Test fun theSleepTimerSaysTheHour() {
+        val phone = signedIn()
+        phone.bridge.attach(player(song("spotify:track:uno", "Uno")))
+        SleepTimer.inMinutes(20)
+        fun hours(bytes: ByteArray) = listOf(read(bytes).sleep!!.endsAtEpochMs!!,
+            vecchia.beta7.WearCodec.decode(vecchia.beta7.PlaybackSnapshot.serializer(), bytes).sleep!!.endsAtEpochMs!!,
+            WearCodec.decode(PlaybackSnapshot.serializer(), bytes).sleep!!.endsAtEpochMs!!)
+        fun wall() = System.currentTimeMillis()
+        val first = hours(phone.says())
+        first.forEach { assertEquals((wall() + 20 * 60_000L).toDouble(), it.toDouble(), 5_000.0) }
+        Thread.sleep(30)
+        assertEquals("the same hour, not news every time", first, hours(phone.says()))
+        // The phone's clock and the time that passes part by ten minutes: somebody has set it.
+        clockMoves(10)
+        hours(phone.says()).forEach { assertEquals((wall() + 10 * 60_000L).toDouble(), it.toDouble(), 5_000.0) }
+        SleepTimer.atEndOfTrack()
+        read(phone.says()).sleep!!.run { assertTrue(atTrackEnd); assertNull(endsAtEpochMs) }
+        SleepTimer.cancel()
+        assertNull(read(phone.says()).sleep)
+    }
+
+    @Test fun settingThePhonesClockTellsTheWatch() {
+        val phone = signedIn()
+        phone.bridge.attach(player(song("spotify:track:uno", "Uno")))
+        fun settle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        SleepTimer.inMinutes(20)
+        settle()
+        val before = read(phone.items.getValue(WearPaths.STATE)).sleep!!.endsAtEpochMs!!
+        clockMoves(10)
+        context.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_TIME_CHANGED))
+        settle()
+        assertEquals((before - 10 * 60_000L).toDouble(), read(phone.items.getValue(WearPaths.STATE)).sleep!!.endsAtEpochMs!!.toDouble(), 5_000.0)
+        SleepTimer.cancel()
+        settle()
+        assertFalse(org.robolectric.Shadows.shadowOf(context).registeredReceivers.any { it.intentFilter.hasAction(android.content.Intent.ACTION_TIME_CHANGED) &&
+            it.broadcastReceiver.javaClass.name.contains("PhoneWearBridge") })
+    }
+
     /** The start that a long list needs, to a 2.0.1 only: nothing in it for the watch to change, and it goes through its lists. */
     @Test fun anOldWatchIsStartedAgain() = runBlocking {
         runCatching { androidx.work.WorkManager.initialize(context, androidx.work.Configuration.Builder().build()) }

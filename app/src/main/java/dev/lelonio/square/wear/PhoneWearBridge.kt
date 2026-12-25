@@ -349,6 +349,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         }
         if (observing?.isActive == true) return
         observing = scope.launch {
+            launch { followTheClock() }
             combine(
                 combine(
                     app.likedTracks.state,
@@ -583,7 +584,31 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         val endsAt = dev.lelonio.square.playback.SleepTimer.endsAt.value
         val atEnd = dev.lelonio.square.playback.SleepTimer.atTrackEnd.value
         if (endsAt == null && !atEnd) return null
-        return SleepInfo(endsAtEpochMs = endsAt, atTrackEnd = atEnd)
+        return SleepInfo(endsAtEpochMs = endsAt?.let(::hourOf), atTrackEnd = atEnd)
+    }
+
+    /**
+     * The timer counts on the clock since the phone was turned on; the watch shows an hour of the day. The same one for
+     * as long as the day's clock is not changed: worked out afresh each time it moves by a few milliseconds, and every
+     * snapshot would be news to the watch.
+     */
+    private fun hourOf(endsAt: Long): Long {
+        val hour = System.currentTimeMillis() + endsAt - android.os.SystemClock.elapsedRealtime()
+        return sleepHour?.takeIf { it.first == endsAt && kotlin.math.abs(it.second - hour) < CLOCK_MOVED_MS }?.second
+            ?: hour.also { sleepHour = endsAt to it }
+    }
+
+    private var sleepHour: Pair<Long, Long>? = null
+
+    /** Somebody sets the phone's clock with the timer on: the hour the watch shows is another one. */
+    private suspend fun followTheClock() = dev.lelonio.square.playback.SleepTimer.endsAt.collectLatest { endsAt ->
+        if (endsAt == null) return@collectLatest
+        val moved = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: android.content.Intent) = changed(urgent = true)
+        }
+        androidx.core.content.ContextCompat.registerReceiver(app, moved, android.content.IntentFilter(android.content.Intent.ACTION_TIME_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        try { kotlinx.coroutines.awaitCancellation() } finally { app.unregisterReceiver(moved) }
     }
 
     /** The heart for [uri]: known, looked up once, or unknown (null) while the lookup runs. */
@@ -1050,6 +1075,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         private const val TRANSFER_WAIT_MS = 6_000L
         private const val TAG = "PhoneWearBridge"
         const val PHONE_DEVICE_ID = "phone"
+        private const val CLOCK_MOVED_MS = 2_000L
         private const val CREDENTIAL_GOES_MS = 5_000L
         private const val QUEUE_WAIT_MS = 4_000L
         private const val ATTACH_WAIT_MS = 8_000L
