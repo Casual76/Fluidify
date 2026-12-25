@@ -1,0 +1,84 @@
+{
+ "schermata": {
+  "larghezza": 2880,
+  "altezza": 6240,
+  "pixel_per_dp": 7.0,
+  "nota": "x e y dall’angolo in alto a sinistra; raggio in pixel; i vetri sono capsule o cerchi"
+ },
+ "mini_lettore": {
+  "nome": "mini-lettore",
+  "x": 243.0,
+  "y": 5134.0,
+  "larghezza": 2394.0,
+  "altezza": 392.0,
+  "raggio": 196.0
+ },
+ "copertina": {
+  "x": 327.0,
+  "y": 5190.0,
+  "larghezza": 280.0,
+  "altezza": 280.0,
+  "raggio": 63.0
+ },
+ "testi": [
+  {
+   "nome": "titolo",
+   "testo": "Onda corallo",
+   "x": 677.0,
+   "y": 5194.0,
+   "larghezza": 620.0,
+   "altezza": 147.0,
+   "linea_di_base": 5306.0,
+   "corpo_px": 105.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0
+  },
+  {
+   "nome": "artista",
+   "testo": "Alga Meridiana",
+   "x": 677.0,
+   "y": 5341.0,
+   "larghezza": 644.0,
+   "altezza": 126.0,
+   "linea_di_base": 5437.0,
+   "corpo_px": 91.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 0.7
+  }
+ ],
+ "icone": [
+  {
+   "nome": "successivo",
+   "x": 1972.0,
+   "y": 5253.0,
+   "larghezza": 154.0,
+   "altezza": 154.0
+  },
+  {
+   "nome": "pausa o riproduci",
+   "x": 2329.0,
+   "y": 5246.0,
+   "larghezza": 168.0,
+   "altezza": 168.0,
+   "nota": "stesso riquadro nei due stati: ⏸ in mini-segni-suona, ▶ in mini-segni-fermo"
+  }
+ ],
+ "linea_di_avanzamento": {
+  "x_inizio": 439.0,
+  "x_fine": 2441.0,
+  "y_centro": 5519.0,
+  "spessore": 14.0,
+  "estremi": "tondi",
+  "binario": {
+   "colore": "#15161A",
+   "opacita": 0.08
+  },
+  "parte_piena_ora": 0.5,
+  "parte_piena": {
+   "colore": "#4E189D"
+  },
+  "nota": "sta sul bordo basso del vetro; non è nei segni"
+ }
+}
