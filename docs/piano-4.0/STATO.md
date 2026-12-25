@@ -13,7 +13,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 **25/12, 08:2x · R39.4 pubblicata** (`v4.0.0-r39.4`, `8ba111a768f9d6b7e8a6a01b7e440d30fae4619e`): è l'engine dell'uscita. In ordine:
 1. Aggancio, 3.0.0 (40), Account Pampa sotto `accountVisible`, **serie completa unica** con e senza Soloist: ramo `t3/fluidify-r39-4`, thread `mcp:launch:15c25c8f…` (VM), partito il 25/12.
 2. **APK firmati 3.0.0 (40) e impronte sul PC**, build corta dalla coda: **niente build sul PC prima delle 13:00 del 25/12**. Servono per `Fluidify_201`, orario del 26 o 27 fissato dall'engine.
-3. **Immagini per il film** a 2880 × 6240, lettore e playlist, entro il 27: thread `mcp:launch:b79adc37…`, poi copiate in `D:/fluid-engine-archivio/fluid-glass-4/trailer/film/app/fluidify/`.
+3. **Pezzi per il film** a 2880 × 6240, scena scritta da Alessio (il lettore si apre a tutto schermo): thread `mcp:launch:b79adc37…`, ramo `t3/fluidify-schermate-24-12`, cartella `film/` in WebP. **Consegnati** in `D:/fluid-engine-archivio/fluid-glass-4/trailer/film/app/fluidify/` (PNG riletti uguali): lettore, mini lettore, brano dopo, sole, icona. **Mancano** playlist e pagina «Testo»: quando arrivano si convertono allo stesso modo, si guardano e si scrive **direttamente al regista** (`thread:delegated-task:command%3Amcp%3Aec940523-98c8-441f-948f-1be4b675edaf%3Adelegate-task%3Atrailer-film-motion-3d-opus56-2412`), poi una riga all'engine.
 
 **Alessio, il 25/12, tramite l'engine:** sì alla prova col suo account sull'emulatore, 26 o 27 ([copione](uscita/COPIONE-ACCOUNT-EMULATORE.md)); **si esce tutti insieme**, Pampa Store compreso, con tutto pronto «al click»; il film di lancio si rifà e comincia dentro Fluidify. Per pubblicare serve comunque un suo sì quel giorno.
 
