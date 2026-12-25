@@ -1,0 +1,28 @@
+{
+ "schermata": {
+  "larghezza": 2880,
+  "altezza": 6240,
+  "pixel_per_dp": 7.0,
+  "nota": "x e y dall’angolo in alto a sinistra; raggio in pixel; i vetri sono capsule o cerchi"
+ },
+ "centro": {
+  "x": 2027.9,
+  "y": 1058.4
+ },
+ "raggio": 240.8,
+ "alone_fino_a": 780.5,
+ "colore": {
+  "alto": "#FEFEFB",
+  "centro": "#FCF8F7",
+  "basso": "#FAF3EE"
+ },
+ "nota": "sole-senza è playlist-fondo senza il sole; sole-solo è il disco pieno col suo alone: sovrapposti ridanno playlist-fondo, a riposo",
+ "se_si_muove": {
+  "ordine": [
+   "sole-senza",
+   "sole-tondo",
+   "sole-dune"
+  ],
+  "nota": "sole-solo è tagliato dove cominciano le dune. Se il sole si sposta, usare questi tre: il sole intero, con l’alone rotondo, e le dune davanti. A riposo la differenza è di pochi livelli, nell’alone"
+ }
+}
