@@ -208,6 +208,10 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             }
         }
 
+        // Metered, roaming, saving battery, hot (E-309): for the engine's own pieces, which then say that an update can
+        // wait. Downloads of songs and the music do not ask here. Read off this thread, once for the process.
+        dev.antigravity.fluidengine.net.EngineConditions.install(this)
+
         // Not a feature: a line in the log saying whether this install has been
         // compiled ahead of time yet. See reportProfileStatus.
         reportProfileStatus(
@@ -231,6 +235,8 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
         // The diagnostics close the process at an error nobody took. Left there, one in a thread of a test already
         // over closed the whole run, in the middle of another test (code 10).
         if (started) Thread.setDefaultUncaughtExceptionHandler(crashesWentTo)
+        dev.antigravity.fluidengine.net.EngineConditions.uninstall()
+        dev.antigravity.fluidengine.foundation.FluidDeviceConditions.reset()
         super.onTerminate()
     }
 

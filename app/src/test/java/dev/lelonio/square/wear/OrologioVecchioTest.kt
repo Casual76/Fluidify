@@ -163,6 +163,19 @@ class OrologioVecchioTest {
         assertTrue(asked.isEmpty())
     }
 
+    /** The phone's own number is no news for the watch: only what the watch's manifest has is offered, and nothing is while it has nothing. */
+    @Test fun aNewerPhonePromisesNothingThatIsNotOut() = runTest(UnconfinedTestDispatcher()) {
+        for (hello in listOf(helloOf201(), Hello(Role.WATCH, "3.0.0", 41))) {
+            prefs.edit().clear().commit()
+            val asked = mutableListOf<String>()
+            val updates = coordinator(backgroundScope, asked)
+            updates.hears(hello)
+            assertEquals("asked for what is newer than the watch's", listOf(hello.versionName), asked)
+            val state = updates.state.value
+            assertTrue("$state", state is WatchUpdateCoordinator.State.UpToDate && state.version == hello.versionName || state == WatchUpdateCoordinator.State.Idle)
+        }
+    }
+
     @Test fun aWatchOfThisVersionWaitsItsSixHours() = runTest(UnconfinedTestDispatcher()) {
         prefs.edit().putLong("checked_at", System.currentTimeMillis() - 3_600_000L).commit()
         val asked = mutableListOf<String>()
