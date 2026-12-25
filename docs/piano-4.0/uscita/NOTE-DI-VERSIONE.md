@@ -54,7 +54,6 @@ Valgono solo quando i rimedi di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md) son
 
 - Soloist scarica da Spotify il suo programma e lo rinnova circa ogni 90 giorni. Fluidify controlla che arrivi dal server di Spotify, ma non ha un elenco di versioni approvate (scelta di Alessio, 5/12; rischio accettato e da scrivere).
 - Solo telefoni a 64 bit per Soloist. Senza Soloist l'app funziona come prima.
-- La build con Soloist contiene il lettore di codici QR di Google, per la Jam.
 
 ## Che cosa deve accompagnare la release su GitHub
 
