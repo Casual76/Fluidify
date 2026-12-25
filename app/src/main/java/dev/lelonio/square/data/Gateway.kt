@@ -103,6 +103,19 @@ class Gateway(private val keys: PathfinderKeys) {
     }
 
     /**
+     * How many songs the album at [albumUri] has, as its artist's discography says: not from the album's own list, which
+     * says no number. Null when it is not found there (another edition of a record, a record of many artists).
+     */
+    suspend fun albumSize(albumUri: String, artistUri: String): Int? {
+        for (shelf in listOf("Albums", "Singles", "Compilations")) {
+            val answer = artistDiscography(artistUri, shelf, 0, DISCOGRAPHY_PAGE) ?: return null
+            val (albums, _) = ArtistOverview.parseDiscography(answer, shelf.lowercase(java.util.Locale.ROOT)) ?: continue
+            albums.firstOrNull { it.uri == albumUri }?.let { return it.trackCount.takeIf { count -> count > 0 } }
+        }
+        return null
+    }
+
+    /**
      * Puts [uris] in the account's library, or takes them out: albums, artists
      * (which is following them) and songs, as the web player keeps them. True
      * when the gateway took it.
@@ -469,6 +482,9 @@ class Gateway(private val keys: PathfinderKeys) {
          * maximum for the same lists is a hundred, and fifty for the library.
          */
         const val PAGE = 200
+
+        /** The records of a shelf looked through for one album: what the artist page asks at a time. */
+        const val DISCOGRAPHY_PAGE = 50
 
         /** What one page of each kind of search result holds, as the web player asks. */
         const val SEARCH_LIMIT = 10

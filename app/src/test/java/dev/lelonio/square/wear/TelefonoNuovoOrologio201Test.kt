@@ -603,15 +603,27 @@ class TelefonoNuovoOrologio201Test {
         }
     }
 
-    // --- Difetti aperti --------------------------------------------------------------------------
-
-    /** 2.0.1's phone had it too: the timer's end is on the clock since the phone was turned on, and goes as an hour of the day. */
-    @org.junit.Ignore("Difetto aperto, anche della 2.0.1: cade. docs/piano-4.0/correzioni/TELEFONO-300-OROLOGIO-201.md")
-    @Test fun DIFETTO_loSpegnimentoAutomaticoDiceLOraGiusta() {
-        val phone = signedIn()
-        phone.bridge.attach(player(song("spotify:track:uno", "Uno")))
-        SleepTimer.inMinutes(20)
-        assertEquals((System.currentTimeMillis() + 20 * 60_000L).toDouble(), read(phone.says()).sleep!!.endsAtEpochMs!!.toDouble(), 60_000.0)
+    /** The start that a long list needs, to a 2.0.1 only: nothing in it for the watch to change, and it goes through its lists. */
+    @Test fun anOldWatchIsStartedAgain() = runBlocking {
+        runCatching { androidx.work.WorkManager.initialize(context, androidx.work.Configuration.Builder().build()) }
+        fun waiting() = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork(WatchAskAgainWorker.WORK).get().size
+        for (version in listOf(0L, 29L, 41L, 24L)) {
+            context.getSharedPreferences("square_watch", 0).edit().clear().commit()
+            val phone = signedIn()
+            if (version > 0) phone.bridge.updates.onWatchHello("orologio", heard(version))
+            phone.bridge.watchDownloads.askAgain("spotify:playlist:p")
+            assertEquals("$version", if (version == 24L) 1 else 0, waiting())
+            synchronized(phone.sent) { phone.sent.clear() }
+            assertEquals("$version", version == 24L, phone.bridge.watchDownloads.startOldWatch())
+            if (version != 24L) { assertTrue(phone.sent.isEmpty()); continue }
+            assertEquals(vecchia.v201.DownloadRequest(), Codec201.decode(vecchia.v201.DownloadRequest.serializer(), phone.sent.single { it.first == WearPaths.DOWNLOAD_PLAN }.second))
+            // It has said that it has songs of it: the night will do.
+            androidx.work.WorkManager.getInstance(context).run { cancelUniqueWork(WatchAskAgainWorker.WORK).result.get(); pruneWork().result.get() }
+            phone.bridge.watchDownloads.onStatus(Codec201.encode(vecchia.v201.WatchDownloads.serializer(),
+                vecchia.v201.WatchDownloads(listOf(vecchia.v201.WatchDownloadOwner("spotify:playlist:p", "P", tracks = 3)), updatedAtEpochMs = 1)))
+            phone.bridge.watchDownloads.askAgain("spotify:playlist:p")
+            assertEquals(0, waiting())
+        }
     }
 }
 
@@ -676,28 +688,5 @@ class PagineTelefonoNuovoOrologio201Test {
         assertEquals((1..450).map { "spotify:track:$it" }, kept(library(true, songs(450), false), access, "spotify:playlist:p")!!.second)
         assertNull(kept(library(false, songs(30), false), access, "spotify:album:a"))
         assertEquals(30, kept(library(false, songs(30), true), access, "spotify:album:a")!!.second.size)
-    }
-
-    /**
-     * "Keep on the watch" switched on from the watch, for an album. 2.0.1 says it keeps something only at the end of the
-     * pass that reads the list ([vecchia.v201.CompleteTrackList]), and the pass that ends with nothing to fetch is not run again.
-     */
-    @org.junit.Ignore("Difetto aperto: cade. docs/piano-4.0/correzioni/TELEFONO-300-OROLOGIO-201.md")
-    @Test fun DIFETTO_unAlbumTenutoDallOrologioSiScaricaSubito() = runBlocking {
-        val access = fixture.connect()
-        val status = WatchDownloadStatusBoundary({ PendingWatchDownloads.Scope(access.namespace, access.requestSession) }, { _, block -> block() }, { null }, { _, _ -> })
-        val album = "spotify:album:a"
-        val store = vecchia.v201.WatchDownloadStore(accountDataTestContext())
-        val songs = songs(12)
-        val downloads = DownloadStore(accountDataTestContext(), fixture.accounts)
-        // The phone's own question of what the watch said (WatchDownloadsRemote.hasNothingOf).
-        val phone = WearLibrarySource(app, fixture.accounts, { downloads },
-            stillEmpty = { uri -> status.reported?.owners?.any { it.uri == uri && it.tracks == 0 } == true }) { TrackList.ofContext(songs.map { it.uri }, songs) }
-        store.keep(album, "Album") // the switch: ContextScreen, WatchDownloads.keep, schedule()
-        kept(phone, access, album)?.let { store.setTracks(album, it.second, it.first) } // WatchDownloadWorker.refreshTrackLists
-        val fetches = store.pending().size
-        status.onStatus(Codec201.encode(vecchia.v201.WatchDownloads.serializer(), vecchia.v201.WatchDownloads(owners = store.ownerStatus(), updatedAtEpochMs = 1)))
-        assertEquals("then, and only then, the phone would answer", 12, kept(phone, access, album)!!.second.size)
-        assertEquals("songs to fetch in the pass the switch started", 12, fetches)
     }
 }

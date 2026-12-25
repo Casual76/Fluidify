@@ -240,6 +240,9 @@ class WatchUpdateCoordinator(
     /** The version of the watch heard last, in this process or before it; 0 when none has said hello to this version yet. */
     val watchVersionCode: Long get() = prefs.getLong(KEY_WATCH_CODE, 0)
 
+    /** The watch heard last, when it is from before the account session (2.0.1). */
+    val oldWatchNode: String? get() = prefs.getString(KEY_WATCH_NODE, null)?.takeIf(::predatesAccountSession)
+
     /** Whether the watch at [nodeId] said, the last time it spoke, that it is from before the account session. */
     fun predatesAccountSession(nodeId: String): Boolean = prefs.getString(KEY_WATCH_NODE, null) == nodeId &&
         dev.pampa.fluidify.wear.protocol.predatesAccountSession(prefs.getLong(KEY_WATCH_CODE, 0))

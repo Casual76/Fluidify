@@ -145,7 +145,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
     /** The watch's downloads as the phone sees them, and the way to ask for more. */
     val watchDownloads = WatchDownloadsRemote(app, link, sendsReceipts = {
         !dev.pampa.fluidify.wear.protocol.predatesAccountSession(updates.watchVersionCode)
-    })
+    }, oldWatch = updates::oldWatchNode)
 
     private val _isPlaying = MutableStateFlow(false)
 

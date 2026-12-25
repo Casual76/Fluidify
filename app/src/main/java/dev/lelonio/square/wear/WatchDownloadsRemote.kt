@@ -20,7 +20,8 @@ import java.io.IOException
  * watch keeps current ([status]) and asks with a message ([request]). A request
  * made while the watch is out of reach waits here and goes with the next hello.
  */
-class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink, sendsReceipts: () -> Boolean) {
+class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink, sendsReceipts: () -> Boolean,
+    private val oldWatch: () -> String?) {
 
     private val prefs = app.getSharedPreferences("watch_downloads_remote", android.content.Context.MODE_PRIVATE)
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + dev.lelonio.square.loggedFailures("WatchDownloads"))
@@ -116,6 +117,22 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
         inventory.optimistic(PendingWatchDownloads.Scope(access.namespace, access.requestSession), request)
         pending.request(request, PendingWatchDownloads.Scope(access.namespace, access.requestSession))
     }
+
+    /**
+     * A 2.0.1 watch was given a long list that is believed only when it is read twice alike, and would ask again in the
+     * night: it is told to go through its downloads once more, in a while. Not when it has said that it has songs of [uri]:
+     * nothing is in a hurry then, and the night's reading is worth more. The list is not believed any sooner for this.
+     */
+    fun askAgain(uri: String) {
+        if (oldWatch() == null || inventory.reported?.owners?.any { it.uri == uri && it.tracks > 0 } == true) return
+        // A work and not a delay: with no screen on, the process may not be there in a minute.
+        runCatching { WatchAskAgainWorker.schedule(app) }.onFailure { Log.i(TAG, "not asked again: ${it.javaClass.simpleName}") }
+    }
+
+    /** A request with nothing in it: 2.0.1 changes nothing for it, and starts its downloads (its WatchDownloads.onRequest). */
+    internal suspend fun startOldWatch(): Boolean = oldWatch()?.let {
+        link.send(it, WearPaths.DOWNLOAD_PLAN, WearCodec.encode(DownloadRequest.serializer(), DownloadRequest()))
+    } == true
 
     /** What waited for the watch to come back. */
     suspend fun flushPending(nodeId: String) {
