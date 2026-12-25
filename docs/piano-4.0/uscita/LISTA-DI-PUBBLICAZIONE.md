@@ -2,7 +2,15 @@
 
 Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell'engine**. Ogni voce si spunta con chi l'ha fatta, l'ora e la prova.
 
-> **25/12, 19:26: tutto quello che qui dice «codice 40» o `4e864d88…` è superato.** Esce il codice **41**, con l'icona nuova e le correzioni per gli orologi 2.0.1. Le spunte sull'APK e sull'emulatore vanno rifatte sul 41.
+> **25/12, 20:11: esce il codice 41.** Quello che qui sotto dice «codice 40» o `4e864d88…` è superato.
+>
+> - [x] **APK telefono** `D:/pampa-uscita/apk/41/fluidify-3.0.0.apk`, 21 052 738 byte, SHA-256 `8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3`, da `fe6cb238`: firma, 3.0.0 (41), minSdk 26, 16 KB, nessuna voce da orologio, permessi come il 40, 18 librerie identiche al 40.
+> - [x] **Codice:** prima di R8 cambiano solo i 5 file corretti e il codice versione. Prove sul 41: 473 più 163, zero cadute.
+> - [x] **Emulatore:** dalla 2.0.1 e dal 40, da app nuova, icona, notifica del brano, 8 avvii su 8 con la scheda video.
+> - [x] **Alessio sul suo S25:** «Tutto bene», quattro gesti con l'orologio.
+> - [x] **Sorgenti glibc e GCC:** gli stessi, `53cec8db…`. **Icona del catalogo:** `store/icon.png`, già in `manifest.json` con `?v=`.
+> - [ ] **Orologio:** l'APK `ddd227da…` è superato, si ricompila prima della sua uscita.
+> - **Mai provato:** telefono 3.0.0 con un orologio 2.0.1 vero, notifica del download con l'icona nuova.
 
 ## Prima del giorno
 
