@@ -4,6 +4,13 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## 24 dicembre 2026 · Grande uscita, primo gruppo
 
+**25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
+- **Tre correzioni dell'orologio**, ramo `t3/fluidify-301-orologio` (`b561d0e3`), thread `mcp:launch:ebe92ea5…` (VM): 79 classi, 509 prove, 0 cadute. **Revisione dell'orchestratore: approvate tranne un punto.** La ripartenza dopo 90 secondi scatta anche quando il telefono è appena nato e non sa che cosa c'è sull'orologio: rimandata, si accelera solo se l'orologio ha detto di non avere brani. Poi si unisce.
+- **Codice accanto alla versione** in Informazioni, telefono e orologio: ramo `t3/fluidify-301-versione`, thread `mcp:10773c21…` (VM), in lavorazione.
+- **Già nel ramo:** descrizione del catalogo approvata, README, beta.7 nello storico.
+- **Prima dell'uscita, su dispositivi veri:** un album e una playlist oltre i 200 brani tenuti dal polso. Serve un orologio con la 2.0.1, o la prova resta sulla VM.
+- **Dopo:** orologio 3.0 con l'icona nuova e la prova B, nel giorno che decide Alessio.
+
 **25/12, 20:20 · FLUIDIFY 3.0.0 (41) È PUBBLICATA**, col sì di Alessio: «Sì, pubblica tutto». L'ha pubblicata l'engine, tag `stable-fluidify-v3.0.0` su `fe6cb238`.
 - **Controllo da fuori (20:28): a posto.** APK riscaricato `8eba71e3…`, sorgenti `53cec8db…`, icona `5d911e49`, `stable` e `beta` alla 3.0.0, accenti giusti, `manifest-wear.json` ancora alla 2.0.1, engine raggiungibile. Il codice della 2.0.1 e della beta.7 legge questo manifest e offre la 3.0.0 (letto e confrontato, non visto su un dispositivo).
 - **Il 41 provato da Alessio sul suo S25: «Tutto bene»** (segnato alle 21:18). Stavolta è certo: codice 41 letto sul telefono alle 20:55, prima della prova, dall'engine e dallo Store. Cinque passi: icona con le onde, brano non scaricato, download sul telefono con la notifica, due download di fila sull'orologio e uno tolto, pausa e play dal polso. **È successo dopo l'uscita:** fra le 20:20 e quell'ora il 41 era pubblico senza prova su un telefono vero.
