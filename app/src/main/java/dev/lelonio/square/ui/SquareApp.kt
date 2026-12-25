@@ -1770,6 +1770,7 @@ fun SquareApp(
                             SettingsScreen(
                                 onOpenAirPods = { airPodsHost.dismissQuick(); navController.navigate(Routes.AIRPODS) },
                                 onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                                onOldDownloads = { viewModel.askLegacyDownloads(again = true) },
                                 state = state,
                                 signedIn = viewModel.signedIn,
                                 webApi = webApi,
@@ -1997,6 +1998,7 @@ fun SquareApp(
                     notifications = notifications,
                     onReconnect = connectWebApi,
                     onDismiss = viewModel::dismissWebApiExpiry,
+                    reason = remember(webApi) { viewModel.webApiIdentityMessage() },
                 )
 
                 // Outside the recorded layer, and that is structural rather than

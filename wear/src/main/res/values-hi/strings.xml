@@ -177,6 +177,7 @@
     <string name="updated_to">%1$s पर अपडेट हुआ</string>
     <string name="updated_to_tap">नया क्या है देखें</string>
     <string name="update_downloading_wifi">वाई-फ़ाई से डाउनलोड हो रहा है…</string>
+    <string name="watch_downloads_lists_lost">पुरानी सूचियाँ अब पढ़ी नहीं जा सकतीं, पर गाने अभी भी यहीं हैं: उन्हें वापस पाने के लिए प्लेलिस्ट को फिर से रखें</string>
     <string name="watch_downloads_legacy_note">पुराने डाउनलोड का स्वामी ज्ञात नहीं है। आप उन्हें बिना किसी खाते से जोड़े रख सकते हैं या इस घड़ी में लॉग इन किए गए खाते से जोड़ सकते हैं।</string>
     <string name="watch_downloads_legacy_assign">पुराने डाउनलोड को खाते से जोड़ें…</string>
     <string name="watch_downloads_legacy_confirm">पुष्टि करें: %1$s से जोड़ें</string>

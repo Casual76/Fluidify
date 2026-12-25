@@ -8,7 +8,26 @@ Raccolte il 24/12/2026 da tutti i rapporti in `correzioni/` e dalle revisioni in
 |---|---|
 | APK | _da compilare_ |
 | SHA-256 | _da compilare_ |
-| Engine | _R39.3, o R39.2_ |
+| Engine | _R39.4_ |
+
+## Versione corta per la grande uscita (24/12, chiesta da Alessio tramite l'engine)
+
+Alessio usa Fluidify ogni giorno. Sul suo telefono c'è però la versione del 18/12, quindi **non ha ancora visto** niente della revisione del 21–24/12. Resta solo quello che nessun computer può provare e che lui non può aver già visto.
+
+**Alessio, circa 10 minuti, anche in momenti diversi**
+1. Uscire a piedi con la musica accesa, un brano non scaricato e uno scaricato: riparte da sola? (A1, A2; è cambiato tutto il meccanismo)
+2. Una chiamata con le AirPods: dopo riprende una volta sola. (A5)
+3. Soloist, playlist in pausa: aggiungi un brano, Play, lascialo finire: poi deve partire la playlist. (A6)
+4. Altoparlante alto, pausa, cuffie col cavo basse, Play: il volume non deve salire. (A10)
+5. Uno sguardo a lettore, Home e widget. (A13, A14, A16)
+
+**Un agente sul Galaxy S25, circa 20 minuti:** B1, B3, B5, B7, B8, B9, B10. Le pagine (B2, B6) si guardano mentre si passa.
+
+**Un agente sul Tab S9, circa 15 minuti:** C1, C2, C3, C5.
+
+**Un agente su un emulatore, circa 15 minuti, senza account:** installare la 2.0.1 pubblica, aprirla, cambiare tema e impostazioni, aggiornare sopra con la versione nuova firmata, riaprire. Il resto dell'aggiornamento si prova sul PC coi dati creati dal codice vecchio.
+
+L'elenco lungo qui sotto resta per l'uso di tutti i giorni dopo l'uscita.
 
 ## Come si dividono
 

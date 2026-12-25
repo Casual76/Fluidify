@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** One captured intent, awaited at most once. No timeout or null reply authorizes another send. */
 class I12CommandRequest internal constructor(
@@ -43,25 +44,51 @@ internal object I12CommandTimeouts {
     }
 }
 
+/** A phone's refusal of a request whose session is missing or not its current one. */
+internal const val ACCOUNT_CHANGED = "account-changed"
+
 /** Transport-independent part of PhoneLink, so races exercise the production send/ACK path. */
 internal class I12CommandDelivery(
     private val accounts: PhoneAccountSession,
     private val ids: AtomicLong,
     private val resolveNode: suspend () -> String?,
     private val transmit: suspend (String, CommandEnvelope, () -> Boolean) -> Boolean,
+    /** With no account to ask for: looks for the phone, and waits a moment for it to say whose it is. */
+    private val hearAccount: suspend () -> PhoneAccountSession.Scope? = { null },
 ) {
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<CommandAck>>()
 
     fun prepare(command: Command, timeoutMs: Long): I12CommandRequest {
         // Capture before discovery and before PhoneRemote launches its app-scope coroutine.
-        val account = accounts.capture()
-        val envelope = account?.let { CommandEnvelope(ids.incrementAndGet(), command, it.session) }
+        val account = accounts.capture() ?: return unaddressed(command, timeoutMs)
+        val envelope = CommandEnvelope(ids.incrementAndGet(), command, account.session)
         return I12CommandRequest(
             reply = {
-                if (account == null || envelope == null || !accounts.isCurrent(account)) null
+                if (!accounts.isCurrent(account)) null
                 else deliver(envelope, timeoutMs) { accounts.isCurrent(account) }
             },
-            admit = { effect -> account != null && accounts.useIfCurrent(account, effect) },
+            admit = { effect -> accounts.useIfCurrent(account, effect) },
+        )
+    }
+
+    /**
+     * Nothing is sent without an account. No screen was showing one when this was asked, so the one the
+     * phone says in a moment is the one it was for: it goes then, once. Otherwise the reason is given.
+     */
+    private fun unaddressed(command: Command, timeoutMs: Long): I12CommandRequest {
+        val heard = AtomicReference<PhoneAccountSession.Scope?>()
+        return I12CommandRequest(
+            reply = {
+                withTimeoutOrNull(timeoutMs) {
+                    val account = hearAccount()
+                    if (account == null) accounts.absence()?.let { CommandAck(0, ok = false, error = it) }
+                    else {
+                        heard.set(account)
+                        deliver(CommandEnvelope(ids.incrementAndGet(), command, account.session), timeoutMs) { accounts.isCurrent(account) }
+                    }
+                }
+            },
+            admit = { effect -> accounts.useIfCurrent(heard.get(), effect) },
         )
     }
 
@@ -74,7 +101,9 @@ internal class I12CommandDelivery(
                 val node = resolveNode() ?: return@withTimeoutOrNull null
                 currentCoroutineContext().ensureActive()
                 if (!current() || !transmit(node, envelope, current)) return@withTimeoutOrNull null
-                waiter.await().takeIf { current() }
+                val ack = waiter.await()
+                if (envelope.accountSession == null && ack.error == ACCOUNT_CHANGED) accounts.phoneKnowsSessions()
+                ack.takeIf { current() }
             }
         } finally {
             pending.remove(envelope.id, waiter)

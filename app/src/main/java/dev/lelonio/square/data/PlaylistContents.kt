@@ -24,13 +24,13 @@ object PlaylistContents {
             .getJSONObject("content")
 
         val items = content.getJSONArray("items")
-        val read = (0 until items.length()).mapNotNull { index ->
-            val item = items.optJSONObject(index) ?: return@mapNotNull null
+        val read = (0 until items.length()).map { index ->
+            val item = items.optJSONObject(index)
             // Episodes come through here too, wrapped in a different type, and
             // GatewayTracks turns down anything without a track URI anyway.
-            GatewayTracks.track(
-                item.optJSONObject("itemV2")?.optJSONObject("data"),
-                addedAt = item.optJSONObject("addedAt")
+            GatewayTracks.row(
+                item?.optJSONObject("itemV2"),
+                addedAt = item?.optJSONObject("addedAt")
                     ?.optString("isoString")
                     ?.takeIf { it.isNotEmpty() },
             )
@@ -38,17 +38,18 @@ object PlaylistContents {
 
         val paging = content.optJSONObject("pagingInfo")
         val offset = paging?.optInt("offset") ?: 0
-        val total = content.optInt("totalCount", offset + items.length())
+        val total = content.optInt("totalCount", -1).takeIf { it >= 0 }
         val next = offset + items.length()
 
-        GatewayPage(
-            tracks = read,
+        GatewayPage.of(
+            read,
             // Counted rather than announced: this page says where it starts
             // and how long the list is, and nothing about what follows it. An
             // empty page ends the read whatever the total claims, or a playlist
             // whose count is wrong would be read for ever.
-            nextOffset = next.takeIf { items.length() > 0 && it < total },
+            nextOffset = next.takeIf { items.length() > 0 && total != null && it < total },
             total = total,
+            offset = paging?.takeIf { it.has("offset") }?.optInt("offset"),
         )
     }.getOrNull()
 }

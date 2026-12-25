@@ -2,6 +2,7 @@ package dev.lelonio.square.auth
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -13,12 +14,15 @@ import kotlinx.coroutines.flow.asStateFlow
 class WebApiAccount internal constructor(
     private val prefs: SharedPreferences,
     private val authority: LocalSpotifyAuthority,
+    private val whoseIs: suspend (String, SpotifyNetworkPolicy.Permit) -> String = { token, permit ->
+        SpotifyOAuth.candidateAccountId(token, permit)
+    },
     tokenFactory: (() -> String, () -> (() -> Unit)) -> TokenStore,
 ) {
     constructor(context: Context) : this(
         context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE),
         LocalSpotifyAuthority.forContext(context),
-        { client, guard -> TokenStore(context, FILE_NAME_TOKENS, client, guard) },
+        tokenFactory = { client, guard -> TokenStore(context, FILE_NAME_TOKENS, client, guard) },
     )
 
     enum class IdentityProblem { VERIFY_AGAIN, DIFFERENT_ACCOUNT, NATIVE_ACCOUNT_REQUIRED }
@@ -69,6 +73,33 @@ class WebApiAccount internal constructor(
         }
     }
 
+    /**
+     * The key of 2.0 has no owner written beside it, so it is not used ([identityProblem]). Spotify is asked whose it
+     * is, instead of the listener, and the answer is written: the account's that is in, it goes on being used; another
+     * one's, it is as one connected with the wrong account. Null when there was nothing to ask, or something changed
+     * meanwhile. Until the answer is written nothing else can read with it.
+     */
+    internal suspend fun verifyKept(permit: SpotifyNetworkPolicy.Permit): Boolean? {
+        val native = authority.binding() ?: return null
+        if (_clientId.value == null || identityProblem != IdentityProblem.VERIFY_AGAIN) return null
+        val mine = attempt.get()
+        val generation = tokens.generation
+        val owner = whoseIs(tokens.validAccessToken(permit, generation, unverified = true), permit)
+        currentCoroutineContext().ensureActive()
+        return authority.locked {
+            if (owner.isBlank() || authority.binding() != native || attempt.get() != mine || tokens.generation != generation) null
+            else {
+                check(prefs.edit().putString(KEY_ACCOUNT, owner).commit())
+                owner == native.canonical
+            }
+        }
+    }
+
+    /** True the first time only: that nobody could say whose the key of 2.0 is, is said once. */
+    internal fun firstRefusal(): Boolean = !prefs.getBoolean(KEY_REFUSED, false).also {
+        prefs.edit().putBoolean(KEY_REFUSED, true).apply()
+    }
+
     /** Candidate /me is read before saving any credential or publishing connected/personal data.
      * Native lineage, client and attempt are rechecked after both asynchronous answers.
      *
@@ -106,5 +137,6 @@ class WebApiAccount internal constructor(
         const val FILE_NAME_TOKENS = "spot_webapi_tokens"
         const val KEY_CLIENT_ID = "client_id"
         const val KEY_ACCOUNT = "verified_spotify_account"
+        const val KEY_REFUSED = "kept_key_refused"
     }
 }

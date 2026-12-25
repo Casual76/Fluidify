@@ -26,10 +26,66 @@ class LocalSpotifyAuthorityTest {
     private val song = CatalogTrack("spotify:track:owned", "Owned", "Artist", addedAt = "2024-01-01T00:00:00Z")
 
     private class Disk(var state: String? = null, var kept: LocalSpotifyAuthority.KeptIdentity? = null) {
-        fun authority() = LocalSpotifyAuthority({ state }, { state = it }, { kept })
+        fun authority(who: File? = null) = LocalSpotifyAuthority({ state }, { state = it }, { kept }, who)
     }
     private fun offline(authority: LocalSpotifyAuthority) = AccountLocalDataCoordinator(
         { null }, { null }, { error("Offline path must not perform native/provider identity lookup") }, authority, { false })
+
+    /** Before anybody can sign in, and once: a second start, with somebody else in, does not write it again. */
+    @Test fun whoWasThereIsWhoWasInTheFirstTime() {
+        for ((there, expected) in listOf(a to localAccountKey(HistoryAccount("account-a")), null to "")) {
+            val file = File.createTempFile("who", "").also { it.delete() }
+            val disk = Disk(kept = there)
+            val first = disk.authority(file)
+            assertEquals(expected, first.whoWasThere)
+            first.invalidate(); disk.kept = b
+            assertEquals(expected, disk.authority(file).whoWasThere)
+        }
+        assertNull("not looked at", Disk(kept = a).authority().whoWasThere)
+    }
+
+    private class Off : Error()
+
+    /** The first start is cut short at any of its writings: the next one still knows it comes from 2.0, and who was in. */
+    @Test fun aFirstStartCutShortStillKnowsWhoWasThere() {
+        for (written in listOf(false, true)) {
+            val file = File.createTempFile("who", "").also { it.delete() }
+            val disk = Disk(kept = a)
+            assertThrows(Off::class.java) { LocalSpotifyAuthority({ null }, { if (written) disk.state = it; throw Off() }, { a }, file) }
+            repeat(2) { assertEquals("the state was written: $written", localAccountKey(HistoryAccount("account-a")), disk.authority(file).whoWasThere) }
+            // Out, and somebody else in: it is still the first one.
+            disk.authority(file).invalidate(); disk.kept = b
+            assertEquals(localAccountKey(HistoryAccount("account-a")), disk.authority(file).whoWasThere)
+        }
+    }
+
+    /** No room for who was there, and room for the state: it is not known for certain any more, and nobody is taken for them. */
+    @Test fun whatWasNotWrittenIsNotGuessedLater() {
+        val nowhere = File("/proc/nowhere/who")
+        val disk = Disk(kept = a)
+        assertEquals(localAccountKey(HistoryAccount("account-a")), disk.authority(nowhere).whoWasThere)
+        disk.authority().invalidate(); disk.kept = b
+        assertEquals("", disk.authority(File.createTempFile("who", "").also { it.delete() }).whoWasThere)
+    }
+
+    /** The beta had been there: whoever is in now, it does not say whose the downloads of 2.0 are. */
+    @Test fun afterTheBetaNobodyIsCertain() {
+        for (now in listOf(a, b, null)) {
+            val disk = Disk(kept = a)
+            val beta = disk.authority() // As it is in the beta, which writes down nobody.
+            if (now != a) { beta.invalidate(); disk.kept = now }
+            if (now == b) assertNotNull(beta.confirm(beta.verification()!!, "account-b"))
+            val file = File.createTempFile("who", "").also { it.delete() }
+            repeat(2) { assertEquals("", disk.authority(file).whoWasThere) }
+        }
+    }
+
+    /** A phone full of downloads has no room for this either, and starts all the same with who was in. */
+    @Test fun aFullDiskDoesNotStopTheFirstStart() {
+        val authority = LocalSpotifyAuthority({ null }, { throw IOException("no space left") }, { a }, File("/proc/nowhere/who"))
+        assertEquals("account-a", authority.binding()?.canonical)
+        assertEquals(localAccountKey(HistoryAccount("account-a")), authority.whoWasThere)
+    }
 
     @Test fun configuredNativeCacheBootstrapsOnlyLocalAuthorityWithoutUsernameLookup() {
         val disk = Disk(kept = a)

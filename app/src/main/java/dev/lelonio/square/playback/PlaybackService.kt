@@ -3016,8 +3016,7 @@ class PlaybackService : MediaLibraryService() {
                 nativeSourceJob?.cancel()
                 val ownedHandle = nativeHandle
                 nativeSourceJob = scope.launch {
-                    kotlinx.coroutines.flow.combine(container.downloads.files,
-                        container.accountLocalData.access) { _, current -> current }.collect {
+                    sourceOwner.follow(container.accountLocalData.access) {
                         accountLifecycle.runCurrent(ticket) {
                             if (ownedHandle != nativeHandle || !engineUp) return@runCurrent
                             val binding = sourceOwner.binding()

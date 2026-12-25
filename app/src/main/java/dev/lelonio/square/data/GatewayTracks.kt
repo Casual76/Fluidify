@@ -23,6 +23,8 @@ internal object GatewayTracks {
         if (data == null) return null
         val uri = data.optString("uri").takeIf { it.startsWith("spotify:track:") } ?: return null
         if (data.optJSONObject("playability")?.optBoolean("playable", true) == false) return null
+        // Its address and nothing else: a row with no title, and in a download the title it had would go.
+        if (data.optString("name").isBlank()) return null
 
         val artists = data.optJSONObject("artists")?.optJSONArray("items")
         val credited = buildList {
@@ -58,6 +60,26 @@ internal object GatewayTracks {
     }
 
     /**
+     * One entry of a list, [wrapper] being what holds the song: with its address even when there is no song to give, for
+     * one that is not played in this country, or that came with no data. Null for what is no song, a podcast or a local
+     * file. [NAMELESS] when there is no telling what it is.
+     */
+    fun row(wrapper: JSONObject?, addedAt: String?): TrackRow? {
+        val data = wrapper?.optJSONObject("data")
+        val address = listOf(data?.optString("uri"), wrapper?.optString("_uri"), wrapper?.optString("uri"), data?.optString("_uri"))
+            .firstOrNull { !it.isNullOrEmpty() }
+        val kind = wrapper?.optString("__typename").orEmpty() + data?.optString("__typename").orEmpty()
+        return when {
+            address != null -> if (address.startsWith("spotify:track:")) TrackRow(address, track(data, addedAt)) else null
+            OTHER_KINDS.any { it in kind } -> null
+            else -> NAMELESS
+        }
+    }
+
+    val NAMELESS = TrackRow("", null)
+    private val OTHER_KINDS = listOf("Episode", "Chapter", "Local")
+
+    /**
      * The middle cover, or whatever there is.
      *
      * Three sizes come back, in no particular order. A row shows a thumbnail,
@@ -83,14 +105,30 @@ internal object GatewayTracks {
  * A page of a list read from the gateway.
  *
  * @param nextOffset where the next page starts, or null when this was the last.
- * @param total how many the list holds, which is what says whether what is on
- *   screen is all of it.
+ * @param total how many the list says it holds, songs or not; null when it does not say.
+ * @param rows the songs, those that came with no more than an address included.
+ * @param entries how many entries came, songs or not.
+ * @param nameless how many of them came without even an address.
+ * @param offset where the answer says it starts, when it does.
  */
 data class GatewayPage(
     val tracks: List<CatalogTrack>,
     val nextOffset: Int?,
-    val total: Int,
-)
+    val total: Int?,
+    val rows: List<TrackRow> = tracks.map { TrackRow(it.uri, it) },
+    val entries: Int = rows.size,
+    val nameless: Int = 0,
+    val offset: Int? = null,
+) {
+    companion object {
+        /** [read]: each entry of the page as [GatewayTracks.row] gives it. */
+        internal fun of(read: List<TrackRow?>, nextOffset: Int?, total: Int?, offset: Int?): GatewayPage {
+            val rows = read.filter { it != null && it !== GatewayTracks.NAMELESS }.filterNotNull()
+            return GatewayPage(rows.mapNotNull { it.track }, nextOffset, total, rows, read.size,
+                read.count { it === GatewayTracks.NAMELESS }, offset)
+        }
+    }
+}
 
 /**
  * A gateway date as the app writes dates: `"1985"`, `"1985-03"` or

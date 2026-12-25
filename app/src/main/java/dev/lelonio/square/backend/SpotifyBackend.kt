@@ -9,6 +9,7 @@ import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.PlaylistDetailsDto
 import dev.lelonio.square.data.SearchResults
+import dev.lelonio.square.data.TrackList
 import dev.lelonio.square.data.toCatalogTrack
 import dev.lelonio.square.data.toResults
 import dev.lelonio.square.nativecore.NativeBridge
@@ -176,7 +177,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
      * The detail screen does not call this: it publishes each page as it lands
      * and needs the loop itself. This is for callers that just want the list.
      */
-    override suspend fun tracksOf(uri: String): List<CatalogTrack> = when {
+    override suspend fun songsIn(uri: String): TrackList = when {
         uri.startsWith("spotify:artist:") -> artistTopTracks(uri)
 
         // Spotify's own gateway first, for both of the lists it answers for:
@@ -185,11 +186,11 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
         // API, which is metered against an application the listener has to
         // register themselves, is what is left when a query hash is retired.
         uri.startsWith("spotify:playlist:") ->
-            container.gateway.readAll { offset -> container.gateway.playlistTracks(uri, offset) }
+            container.gateway.readAll(addresses = { Catalog.contextTrackUris(uri) }) { offset -> container.gateway.playlistTracks(uri, offset) }
                 ?: if (container.webApi.isReady) {
                     webApiPlaylistTracks(uri.substringAfterLast(':'))
                 } else {
-                    Catalog.tracks(Catalog.contextTrackUris(uri))
+                    contextSongs(uri)
                 }
 
         // Liked Songs is not a context the access point will resolve either:
@@ -203,7 +204,12 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
                 savedTracks()
             }
 
-        else -> Catalog.tracks(Catalog.contextTrackUris(uri))
+        else -> contextSongs(uri)
+    }
+
+    private suspend fun contextSongs(uri: String): TrackList {
+        val songs = Catalog.contextTrackUris(uri)
+        return TrackList.ofContext(songs, Catalog.tracks(songs))
     }
 
     /**
@@ -215,7 +221,7 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
      * they are refused to an application in development mode, which is every
      * listener's own. Square `53e50d63`.
      */
-    private suspend fun artistTopTracks(uri: String): List<CatalogTrack> {
+    private suspend fun artistTopTracks(uri: String): TrackList {
         suspend fun <T> quietly(block: suspend () -> T): T? = runCatching { block() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .onFailure { android.util.Log.i(TAG, "artist songs: ${it.message}") }
@@ -228,40 +234,36 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             // The gateway names a song's record by address and little else;
             // the engine fills in the rest, in the same order.
             val resolved = quietly { Catalog.tracks(top.map { it.uri }) }?.associateBy { it.uri }
-            return if (resolved == null) top else top.map { resolved[it.uri] ?: it }
+            return TrackList.some(if (resolved == null) top else top.map { resolved[it.uri] ?: it })
         }
-        quietly { Catalog.tracks(Catalog.contextTrackUris(uri).take(ARTIST_TOP_TRACKS)) }
-            ?.takeIf { it.isNotEmpty() }
+        quietly { Catalog.contextTrackUris(uri).take(ARTIST_TOP_TRACKS).let { TrackList.ofContext(it, Catalog.tracks(it)) } }
+            ?.takeIf { it.tracks.isNotEmpty() }
             ?.let { return it }
         check(container.webApi.isReady) {
             container.words.getString(dev.lelonio.square.R.string.wf_i10_artist_failed)
         }
-        return container.api.artistTopTracks(uri.substringAfterLast(':')).tracks.map { it.toCatalogTrack() }
+        return TrackList.some(container.api.artistTopTracks(uri.substringAfterLast(':')).tracks.map { it.toCatalogTrack() })
     }
 
     /** Everything the account has saved, newest first, a page at a time. */
-    private suspend fun savedTracks(): List<CatalogTrack> {
+    private suspend fun savedTracks(): TrackList {
         val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
         val access = checkNotNull(container.accountLocalData.captureOnline())
-        return readCompleteLibraryPages(
+        return readTrackPages(
             checkCurrent = { network.check(); container.accountLocalData.requireOnline(access) },
             page = { offset -> container.api.savedTracks(limit = WEB_API_LIBRARY_PAGE, offset = offset) },
-        ).mapNotNull { saved ->
-            saved.track.takeIf { it.isPlayable != false && it.uri.startsWith("spotify:track:") }
-                ?.toCatalogTrack(saved.addedAt)
-        }
+            row = { it.track.row(it.addedAt) },
+        )
     }
 
-    private suspend fun webApiPlaylistTracks(id: String): List<CatalogTrack> {
+    private suspend fun webApiPlaylistTracks(id: String): TrackList {
         val network = dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
         val access = checkNotNull(container.accountLocalData.captureOnline())
-        return readCompleteLibraryPages(
+        return readTrackPages(
             checkCurrent = { network.check(); container.accountLocalData.requireOnline(access) },
             page = { offset -> container.api.playlistTracks(id, limit = WEB_API_PAGE, offset = offset) },
-        ).mapNotNull { item ->
-            item.track?.takeIf { it.isPlayable != false && it.uri.startsWith("spotify:track:") }
-                ?.toCatalogTrack(item.addedAt)
-        }
+            row = { it.track?.row(it.addedAt) },
+        )
     }
 
     /**

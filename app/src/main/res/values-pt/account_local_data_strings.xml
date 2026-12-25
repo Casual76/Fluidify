@@ -1,7 +1,18 @@
 <resources>
-    <string name="legacy_downloads_title">A quem pertencem estes downloads?</string>
-    <string name="legacy_downloads_message">Os downloads salvos antes da separação das contas continuam neste dispositivo. Atribuir os arquivos e as coleções offline existentes à conta Spotify %1$s?\n\nNenhum novo download ou sincronização automática será iniciado. Para escolher outra conta, selecione Mais tarde e entre nessa conta.</string>
-    <string name="legacy_downloads_later">Mais tarde / outra conta</string>
-    <string name="legacy_downloads_assign">Atribuir a esta conta</string>
+    <string name="legacy_downloads_title">De quem são estes downloads?</string>
+    <string name="legacy_downloads_message">Eles já estavam no celular antes da atualização. Adicionar à conta de %1$s?</string>
+    <string name="legacy_downloads_message_unnamed">Eles já estavam no celular antes da atualização. Adicionar à conta em que você entrou?</string>
+    <string name="legacy_downloads_later">Mais tarde</string>
+    <string name="legacy_downloads_assign">Adicionar aqui</string>
     <string name="legacy_downloads_failed">Não foi possível atribuir os downloads. Seus arquivos estão seguros; tente novamente.</string>
+    <string name="old_downloads_row">Downloads de antes da atualização</string>
+    <plurals name="old_downloads_count">
+        <item quantity="one">%1$d música, %2$s</item>
+        <item quantity="other">%1$d músicas, %2$s</item>
+    </plurals>
+    <string name="old_downloads_strays">Downloads antigos não reconhecidos</string>
+    <plurals name="old_downloads_found">
+        <item quantity="one">%1$d música baixada foi recuperada. Está em Músicas baixadas.</item>
+        <item quantity="other">%1$d músicas baixadas foram recuperadas. Estão em Músicas baixadas.</item>
+    </plurals>
 </resources>

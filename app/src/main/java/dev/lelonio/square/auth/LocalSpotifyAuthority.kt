@@ -2,6 +2,8 @@ package dev.lelonio.square.auth
 
 import android.content.Context
 import android.os.FileObserver
+import dev.lelonio.square.data.HistoryAccount
+import dev.lelonio.square.data.localAccountKey
 import dev.lelonio.square.data.writeDownloadIndexAtomically
 import java.io.File
 import java.security.MessageDigest
@@ -18,6 +20,7 @@ class LocalSpotifyAuthority internal constructor(
     private val readState: () -> String?,
     private val writeState: (String) -> Unit,
     private val credentials: () -> KeptIdentity?,
+    who: File? = null,
 ) {
     internal data class KeptIdentity(val canonical: String, val fingerprint: String)
     internal data class Binding(val canonical: String, val lineage: String, val fingerprint: String)
@@ -36,13 +39,30 @@ class LocalSpotifyAuthority internal constructor(
     private val observers = mutableListOf<() -> Unit>()
     private var state: State
 
+    /**
+     * Whose account was in when this version of the app started for the first time, before anybody could sign in: as
+     * [dev.lelonio.square.data.localAccountKey] has it, empty for nobody, null when it was not looked at. What 2.0 left with
+     * no name on it is theirs for certain; anybody who comes later may be somebody else. After the beta it is nobody: who
+     * is in may not be who was in when the beta came, and what 2.0 left had stayed with no name all that time.
+     */
+    internal var whoWasThere: String? = null
+
     init {
         val raw = readState()
+        // Upgrade path: the native reusable cache is written from APWelcome's canonical
+        // identity, not OAuth input or a last-account preference. Import it once, locally.
+        val kept = if (raw == null) credentials() else null
+        // Once, and before the state: with a state and not this, the next start would take 2.0 for the beta.
+        whoWasThere = who?.let { file ->
+            file.takeIf { it.isFile }?.readText() ?: kept?.let { localAccountKey(HistoryAccount(it.canonical)) }.orEmpty().also {
+                try { writeDownloadIndexAtomically(file, it) } catch (full: java.io.IOException) { android.util.Log.w("SpotifyAuthority", "not written", full) }
+            }
+        }
         state = if (raw == null) {
-            // Upgrade path: the native reusable cache is written from APWelcome's canonical
-            // identity, not OAuth input or a last-account preference. Import it once, locally.
-            val kept = credentials()
-            State(canonical = kept?.canonical, fingerprint = kept?.fingerprint).also(::persist)
+            // On a phone with no room it is imported again the next time: no reason for the app not to start.
+            State(canonical = kept?.canonical, fingerprint = kept?.fingerprint).also {
+                try { persist(it) } catch (full: java.io.IOException) { android.util.Log.w("SpotifyAuthority", "not written", full) }
+            }
         } else {
             runCatching {
                 check(Json.parseToJsonElement(raw).jsonObject.keys == setOf("version", "lineage", "canonical", "fingerprint"))
@@ -165,6 +185,7 @@ class LocalSpotifyAuthority internal constructor(
                         { stateFile.takeIf { it.isFile }?.readText() },
                         { text -> stateFile.parentFile!!.mkdirs(); writeDownloadIndexAtomically(stateFile, text) },
                         { readKeptIdentity(EngineCredentials.dir(app).resolve("reusable/credentials.json")) },
+                        File(app.noBackupFilesDir, "spotify-who-was-there"),
                     ).also { it.watch(EngineCredentials.dir(app)) }
                 }
             }

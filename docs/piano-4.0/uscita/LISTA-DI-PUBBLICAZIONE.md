@@ -1,0 +1,43 @@
+# Lista di pubblicazione · Fluidify 3.0.0 (40)
+
+Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell'engine**. Ogni voce si spunta con chi l'ha fatta, l'ora e la prova.
+
+## Prima del giorno
+
+- [ ] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, serie completa verde con e senza Soloist.
+- [x] **Brani scaricati dalla 2.0.1**, codice: visibili dal primo avvio, anche senza rete, senza domande e senza doppioni. Unito il 24/12 dopo tre revisioni.
+- [ ] **Brani scaricati dalla 2.0.1**, dal vivo: i sei passi di [REV-VECCHI-DOWNLOAD.md](REV-VECCHI-DOWNLOAD.md) su un dispositivo che non sia il telefono di tutti i giorni; si devono **sentire**.
+- [x] **Nessun brano scaricato cancellato da una lettura a metà**, telefono e orologio, anche con un orologio ancora alla 2.0.1. Unito il 24/12.
+- [x] I tre ritocchi della terza lettura, uniti il 24/12 ([REV-VECCHI-DOWNLOAD-3.md](REV-VECCHI-DOWNLOAD-3.md), A, B e C).
+- [x] **Orologio dalla 2.0.1**, codice: corretto, rivisto e unito il 24/12.
+- [ ] **Orologio dalla 2.0.1**, dal vivo: i passi 1, 2 e 4 di [REV-OROLOGIO-201.md](REV-OROLOGIO-201.md) con un orologio vero.
+- [x] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale e ricerche recenti. Uniti il 24/12; la chiave è da provare con Spotify vero.
+- [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
+- [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
+- [x] **Aria non si nomina** in note, README, pagina dello Store e trailer di Fluidify: nella PampAI 2.0.0 le azioni sulle playlist non possono funzionare (regole di PampAI sulla privacy) e la lettura non è mai stata provata dal vivo (PampAI, 25/12). Il 25/12 non era nominata da nessuna parte nelle note e nel README: ricontrollare sui testi finali. La prova insieme sull'S25 va a dopo l'uscita.
+- [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
+- [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
+
+## Controlli sugli APK finali
+
+- [ ] Firma di rilascio, la stessa della 2.0.1 e della beta.7 (telefono e orologio).
+- [ ] `aapt2`: pacchetto `dev.pampa.fluidify`, `versionName` **esattamente `3.0.0`** (con «3.0» le versioni vecchie rifiutano l'APK), codice 40, minSdk 26 e 36, non `debuggable`.
+- [ ] Telefono: **nessuna** dichiarazione `android.hardware.type.watch`, `com.pampa.store.WEAR_APK`, `com.google.android.wearable.standalone`, nemmeno a `false` (lo Store le rifiuta). Il 24/12 negli APK del 18 e del 21/12 non c'erano.
+- [ ] `libsquarecore.so` e le 12 `libsq*.so` di Soloist; pagine da 16 KB; R8, `lintVital`, permessi confrontati con la beta.7.
+- [ ] Nessun dato privato nello ZIP: percorsi, account, Client ID, chiavi.
+- [ ] SHA-256 e dimensione di ogni file, scritti qui.
+
+## Il giorno, in quest'ordine
+
+1. [ ] **Sorgenti di glibc e GCC**: `fluidify-soloist-runtime-sources-glibc-2.41-12-deb13u5-gcc-14-14.2.0-19.tar` (117 MB) caricati nella release **prima** dell'APK. SHA-256 riletto dopo il caricamento.
+2. [ ] Codice dell'uscita su `master` e tag `stable-fluidify-v3.0.0`, engine raggiungibile al commit scritto in `engine.commit`.
+3. [ ] APK dell'orologio e del telefono nella release, SHA-256 riletti dopo il caricamento.
+4. [ ] Note di versione in italiano e inglese.
+5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; **anche `beta` va portata a 3.0.0**, se no chi segue il canale Beta non riceve niente (il publisher lo fa da solo: controllare). Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
+6. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
+7. [ ] **`manifest-wear.json` dopo il telefono, non insieme** (quanto dopo: secondo il rapporto dell'orologio). I telefoni con la 2.0.1 mandano da soli la versione nuova all'orologio appena la vedono annunciata.
+
+## Se qualcosa va male
+
+- `manifest.json` torna alla voce di prima: nessun altro riceve l'aggiornamento. Chi l'ha già installato non può tornare indietro senza disinstallare, quindi si corregge in avanti con una 3.0.1.
+- Soloist si spegne a distanza (`experiment.soloist.off`, o il blocco di una singola versione), e l'app torna al lettore di sempre.

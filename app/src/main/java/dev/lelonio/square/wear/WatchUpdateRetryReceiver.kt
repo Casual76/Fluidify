@@ -22,16 +22,28 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the watch is greeted first and waited for. The work is held open with [goAsync], because a
  * receiver that returns ends its process's claim to be running, and a check that needs the
  * network would be cut off in the middle.
+ *
+ * Also the first start of a new version of this app: the watch that goes with it is looked for now,
+ * and not at the next hello that happens to come after six hours. Nothing is asked for by hand there:
+ * the automatic check, with every condition it has.
  */
 class WatchUpdateRetryReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION) return
+        val updated = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (intent.action != ACTION && !updated) return
         val pending = goAsync()
         val bridge = (context.applicationContext as SquareApplication).wearBridge
         scope.launch {
             try {
                 withTimeoutOrNull(BUDGET_MS) {
+                    if (updated) {
+                        if (!bridge.link.hasWatch()) return@withTimeoutOrNull
+                        // Making the bridge greets the watch; see PhoneWearBridge.greetAfterUpdate.
+                        bridge.updates.watch.first { it != null }
+                        bridge.updates.helloWork?.join()
+                        return@withTimeoutOrNull
+                    }
                     if (bridge.updates.watch.value == null) {
                         bridge.refreshWatchLink()
                         bridge.updates.watch.first { it != null }

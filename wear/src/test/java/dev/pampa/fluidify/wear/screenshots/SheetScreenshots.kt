@@ -153,7 +153,7 @@ class SheetScreenshots {
             check(authority.confirm("synthetic-preview", authority.startTicket()))
             val access = authority.capture()!!
             downloads.keep(access, "spotify:playlist:a", "Corsa del mattino")
-            downloads.store.forAccount(access).setTracks("spotify:playlist:a", List(24) { "spotify:track:00000000000000000000%02d".format(it) })
+            downloads.store.forAccount(access).setTracks("spotify:playlist:a", List(24) { "spotify:track:00000000000000000000%02d".format(it) }, whole = true)
             downloads.keep(access, "spotify:album:b", "Riflessi")
             downloads.changed(schedule = false)
             capture("watch_downloads") { dev.pampa.fluidify.wear.ui.browse.WatchDownloadsScreen(downloads, art, onOpen = { _, _ -> }) }

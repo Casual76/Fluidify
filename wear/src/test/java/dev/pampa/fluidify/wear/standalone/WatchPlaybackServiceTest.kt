@@ -227,7 +227,7 @@ class WatchPlaybackServiceTest {
         val access = authority.capture()!!
         app.downloads.keep(access, uri, "Tenuto")
         val files = app.downloads.store.forAccount(access)
-        files.setTracks(uri, listOf(uri))
+        files.setTracks(uri, listOf(uri), whole = true)
         files.partFile(uri)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
         assertTrue(files.adopt(uri, """{"uri":"$uri","format":"OGG_VORBIS_160","name":"Tenuto","artists":[]}"""))
         app.downloads.changed(schedule = false)

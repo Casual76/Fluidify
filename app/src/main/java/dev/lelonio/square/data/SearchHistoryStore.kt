@@ -59,7 +59,10 @@ data class SearchHistorySnapshot(
     val session: String? = null,
 )
 
-/** Search plays and opens are local to the verified Spotify account; unowned legacy history is never read. */
+/**
+ * Search plays and opens are local to the verified Spotify account. The ones of 2.0 had none: they go, once, to the
+ * first account that is in, and stay where they are when somebody already has searches of their own here.
+ */
 class SearchHistoryStore internal constructor(
     context: Context,
     private val accounts: AccountLocalDataCoordinator,
@@ -84,6 +87,7 @@ class SearchHistoryStore internal constructor(
 
     init {
         accounts.observe { access ->
+            if (access != null && accounts.isCurrent(access)) adoptUnowned(access.namespace)
             val restored = access?.let { load(it.namespace) }.orEmpty()
             if (access != null && accounts.isCurrent(access)) {
                 publish(restored, access.binding.lineage)
@@ -135,6 +139,15 @@ class SearchHistoryStore internal constructor(
         mutableTracks.value = next.mapNotNull { it.track }
     }
 
+    /** One write: whoever closes the app here finds them before it, or after it, and never nowhere. */
+    private fun adoptUnowned(namespace: String) {
+        val old = loadRows(UNOWNED, CatalogTrack.serializer()) { it.uri.isNotBlank() } ?: return
+        // Whoever has a list here, an empty one too, has it as they left it: with these back in it, what they cleared would be.
+        if (prefs.all.keys.any { it != UNOWNED }) return
+        prefs.edit().putString(key(namespace), json.encodeToString(serializer, old.map(SearchHistoryEntry::of).take(LIMIT)))
+            .remove(UNOWNED).apply()
+    }
+
     private fun load(namespace: String): List<SearchHistoryEntry> =
         loadCurrent(namespace) ?: loadLegacy(namespace).orEmpty()
 
@@ -162,6 +175,7 @@ class SearchHistoryStore internal constructor(
     private companion object {
         const val FILE_NAME = "square_search_history"
         const val LIMIT = 20
-        // Old "tracks" remains on disk, unassigned. It proves no account ownership.
+        /** Where 2.0 kept them. */
+        const val UNOWNED = "tracks"
     }
 }

@@ -57,7 +57,7 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val label = stringResource(R.string.search)
     val loadingText = stringResource(R.string.loading)
-    val failedText = stringResource(R.string.couldnt_load)
+    val failedText = phoneFailedText()
     val retryText = stringResource(R.string.retry)
     val noResults = stringResource(R.string.no_results)
 

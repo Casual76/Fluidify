@@ -1,7 +1,18 @@
 <resources>
-    <string name="legacy_downloads_title">Bu indirmeler kime ait?</string>
-    <string name="legacy_downloads_message">Hesaplar ayrılmadan önce kaydedilen indirmeler hâlâ bu cihazda. Mevcut dosyalar ve çevrimdışı koleksiyonlar %1$s Spotify hesabına atansın mı?\n\nYeni indirme veya otomatik eşitleme başlatılmaz. Başka bir hesap seçmek için Daha sonra seçeneğini seçip o hesapta oturum aç.</string>
-    <string name="legacy_downloads_later">Daha sonra / başka hesap</string>
-    <string name="legacy_downloads_assign">Bu hesaba ata</string>
+    <string name="legacy_downloads_title">Bu indirilenler kimin?</string>
+    <string name="legacy_downloads_message">Güncellemeden önce de telefondaydılar. %1$s hesabına eklensinler mi?</string>
+    <string name="legacy_downloads_message_unnamed">Güncellemeden önce de telefondaydılar. Giriş yaptığın hesaba eklensinler mi?</string>
+    <string name="legacy_downloads_later">Daha sonra</string>
+    <string name="legacy_downloads_assign">Buraya ekle</string>
     <string name="legacy_downloads_failed">İndirmeler atanamadı. Dosyaların güvende; tekrar dene.</string>
+    <string name="old_downloads_row">Güncellemeden önceki indirilenler</string>
+    <plurals name="old_downloads_count">
+        <item quantity="one">%1$d şarkı, %2$s</item>
+        <item quantity="other">%1$d şarkı, %2$s</item>
+    </plurals>
+    <string name="old_downloads_strays">Tanınmayan eski indirilenler</string>
+    <plurals name="old_downloads_found">
+        <item quantity="one">İndirilen %1$d şarkı yeniden bulundu. İndirilen şarkılar bölümünde.</item>
+        <item quantity="other">İndirilen %1$d şarkı yeniden bulundu. İndirilen şarkılar bölümünde.</item>
+    </plurals>
 </resources>

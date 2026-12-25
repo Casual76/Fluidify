@@ -6,6 +6,7 @@ import android.util.Log
 import dev.pampa.fluidify.wear.protocol.SpotifyIds
 import dev.pampa.fluidify.wear.protocol.WatchDownloadOwner
 import dev.pampa.fluidify.wear.protocol.WearCodec
+import dev.pampa.fluidify.wear.protocol.logic.songsAfterReading
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -100,9 +101,16 @@ class WatchDownloadFiles internal constructor(
         deleteAll(leaving.tracks.filterNot { it in stillWanted })
     }
 
-    /** The owner's tracks as read now; tracks taken out of the playlist go from the disk too. */
-    private fun setTracksImpl(uri: String, tracks: List<String>, title: String? = null) {
+    /** The owner's list as the phone gives it: a song with no more than an address stays if it is on the disk, and is not looked for. */
+    private fun followImpl(uri: String, list: CompleteTrackList.Read) {
+        val here = _owners.value.firstOrNull { it.uri == uri }?.tracks.orEmpty().filter(::hasImpl)
+        setTracksImpl(uri, list.after(here), list.title, list.whole)
+    }
+
+    /** The owner's tracks as read now; tracks taken out of the playlist go from the disk too, on [songsAfterReading]'s word. */
+    private fun setTracksImpl(uri: String, read: List<String>, title: String?, whole: Boolean) {
         val owner = _owners.value.firstOrNull { it.uri == uri } ?: return
+        val tracks = songsAfterReading(owner.tracks, read, whole)
         val removed = owner.tracks.toSet() - tracks.toSet()
         val updated = _owners.value.map { if (it.uri == uri) it.copy(tracks = tracks, title = title ?: it.title) else it }
         val stillWanted = updated.flatMap { it.tracks }.toSet()
@@ -272,7 +280,12 @@ class WatchDownloadFiles internal constructor(
     private fun save(owners: List<KeptOwner>) {
         val tmp = File(ownersFile.path + ".tmp")
         try {
-            tmp.writeText(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()), owners))
+            // On the disk before it takes the old list's place: a watch switched off right after must
+            // not come back to an empty one.
+            java.io.FileOutputStream(tmp).use {
+                it.write(WearCodec.json.encodeToString(ListSerializer(KeptOwner.serializer()), owners).encodeToByteArray())
+                it.fd.sync()
+            }
             check(tmp.renameTo(ownersFile)) { "Kept list not committed" }
             _saveFailed.value = false
             _owners.value = owners
@@ -287,14 +300,18 @@ class WatchDownloadFiles internal constructor(
     internal var onChanged: (() -> Unit)? = null
     internal fun importLegacy(legacy: List<KeptOwner>): Unit = use {
         val existing = _owners.value.map { it.uri }.toSet()
-        save(_owners.value + legacy.filterNot { it.uri in existing })
+        // A list kept again and never read yet knows no songs: the older one does.
+        val known = legacy.associateBy { it.uri }
+        save(_owners.value.map { own -> if (own.tracks.isEmpty()) own.copy(tracks = known[own.uri]?.tracks.orEmpty()) else own } +
+            legacy.filterNot { it.uri in existing })
     }
 
     fun isKept(uri: String): Boolean = use { isKeptImpl(uri) }
     fun isComplete(uri: String): Boolean = use { isCompleteImpl(uri) }
     fun keep(uri: String, title: String, artUrl: String? = null): Unit = use { keepImpl(uri, title, artUrl) }
     fun drop(uri: String): Unit = use { dropImpl(uri) }
-    fun setTracks(uri: String, tracks: List<String>, title: String? = null): Unit = use { setTracksImpl(uri, tracks, title) }
+    fun setTracks(uri: String, tracks: List<String>, title: String? = null, whole: Boolean): Unit = use { setTracksImpl(uri, tracks, title, whole) }
+    fun follow(uri: String, list: CompleteTrackList.Read): Unit = use { followImpl(uri, list) }
     fun pending(): List<String> = use { pendingImpl() }
     fun unavailable(uri: String): Boolean = use { unavailableImpl(uri) }
     fun recordFailure(uri: String): Unit = use { recordFailureImpl(uri) }
