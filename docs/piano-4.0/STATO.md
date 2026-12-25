@@ -5,7 +5,9 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 ## 24 dicembre 2026 · Grande uscita, primo gruppo
 
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
-- **Tre correzioni dell'orologio**, ramo `t3/fluidify-301-orologio` (`b561d0e3`), thread `mcp:launch:ebe92ea5…` (VM): 79 classi, 509 prove, 0 cadute. **Revisione dell'orchestratore: approvate tranne un punto.** La ripartenza dopo 90 secondi scatta anche quando il telefono è appena nato e non sa che cosa c'è sull'orologio: rimandata, si accelera solo se l'orologio ha detto di non avere brani. Poi si unisce.
+- **Tre correzioni dell'orologio: unite** (22:05, `129a5ae6`), con la modifica chiesta in revisione: la ripartenza si decide allo scadere dei 90 secondi, solo se l'orologio ha detto di non avere brani. 79 classi, 514 prove, 0 cadute; [rapporto](correzioni/OROLOGIO-301.md).
+- **E-309, `EngineConditions.install`: entra nella 3.0.1.** Download e musica non passano da lì (hanno `DownloadQueue`); cambia la proposta di aggiornamento su rete a consumo, roaming, risparmio o telefono caldo («Aggiorna comunque», frasi già tradotte). Ramo `t3/fluidify-301-condizioni`, thread `mcp:launch:ebe92ea5…`, insieme al passaggio a **3.0.1 (42)**.
+- **Poi:** serie completa con e senza Soloist e con l'orologio, sulla VM, posto chiesto all'engine per il 26/12.
 - **Codice accanto alla versione: unito** (21:40, `c2c3fb2e`), letto dall'orchestratore. Telefono «3.0.1 · 42», orologio «Orologio … · telefono …», solo da leggere: gli aggiornamenti confrontano il numero pulito. 35 classi, 366 prove, 0 cadute.
 - **Già nel ramo:** descrizione del catalogo approvata, README, beta.7 nello storico.
 - **Prima dell'uscita, su dispositivi veri:** un album e una playlist oltre i 200 brani tenuti dal polso. Serve un orologio con la 2.0.1, o la prova resta sulla VM.
