@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Leyendo el historial guardado…</string>
     <string name="listening_stats_error">Tu mes no está disponible</string>
     <string name="listening_stats_error_detail">Vuelve a cargar tus escuchas guardadas.</string>
+    <string name="listening_stats_set_aside">No se pudo leer tu historial anterior. Se ha apartado en este dispositivo y la cuenta empieza de nuevo desde ahora.</string>
     <string name="listening_stats_empty">Sin escuchas guardadas este mes</string>
     <string name="listening_stats_empty_detail">Elige otro mes o revisa los ajustes del historial. Pueden faltar algunas escuchas.</string>
     <string name="listening_stats_song">Canción del mes</string>

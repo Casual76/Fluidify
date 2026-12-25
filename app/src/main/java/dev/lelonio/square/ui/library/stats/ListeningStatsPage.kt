@@ -184,6 +184,8 @@ internal fun ListeningStatsPage(
     /** Plays one of the songs of the month; null where there is nothing to play it with. */
     onPlay: ((CatalogTrack) -> Unit)? = null,
     songs: SongsNow = SongsNow(),
+    /** The history of before was damaged and is put aside: the numbers begin again, and the page says why. */
+    historySetAside: Boolean = false,
 ) {
     // The selector goes to the month that was asked for at once; the rest of the page when it has been read.
     val asked = state.request.period
@@ -215,6 +217,11 @@ internal fun ListeningStatsPage(
         extraBottomPadding = contentPadding.calculateBottomPadding(),
         modifier = Modifier.fillMaxSize().padding(end = LocalPageEndInset.current).testTag("listening-stats-page"),
     ) {
+        if (historySetAside) item("history-set-aside") {
+            PageNote(stringResource(R.string.listening_stats_set_aside), margin = 0.dp,
+                modifier = Modifier.padding(bottom = CardGap).testTag("listening-stats-set-aside")
+                    .semantics { liveRegion = LiveRegionMode.Polite })
+        }
         item("month") {
             Column {
                 MonthSelector(asked, currentMonth, onPrevious, onNext)

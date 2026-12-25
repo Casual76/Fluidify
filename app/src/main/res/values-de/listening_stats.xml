@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Gespeicherten Verlauf lesen…</string>
     <string name="listening_stats_error">Dein Monat ist nicht verfügbar</string>
     <string name="listening_stats_error_detail">Versuche erneut, deine gespeicherten Wiedergaben zu laden.</string>
+    <string name="listening_stats_set_aside">Dein bisheriger Verlauf ließ sich nicht lesen. Er liegt gesichert auf diesem Gerät, und ab jetzt wird neu gezählt.</string>
     <string name="listening_stats_empty">Keine Musik in diesem Monat gespeichert</string>
     <string name="listening_stats_empty_detail">Wähle einen anderen Monat oder prüfe die Verlaufseinstellungen. Einige Wiedergaben können fehlen.</string>
     <string name="listening_stats_song">Song des Monats</string>

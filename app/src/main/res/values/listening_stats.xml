@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Reading saved history…</string>
     <string name="listening_stats_error">Your month is unavailable</string>
     <string name="listening_stats_error_detail">Try again to load your saved listening.</string>
+    <string name="listening_stats_set_aside">Your earlier listening history couldn’t be read. It was set aside on this device, and counting starts again from here.</string>
     <string name="listening_stats_empty">No music saved this month</string>
     <string name="listening_stats_empty_detail">Choose another month or check your history settings. Music you listened to may be missing.</string>
     <string name="listening_stats_song">Song of the month</string>

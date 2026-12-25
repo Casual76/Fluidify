@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Lettura della cronologia salvata…</string>
     <string name="listening_stats_error">Il tuo mese non è disponibile</string>
     <string name="listening_stats_error_detail">Riprova a caricare i tuoi ascolti salvati.</string>
+    <string name="listening_stats_set_aside">La cronologia di prima non si leggeva. È stata messa da parte su questo dispositivo, e da adesso si riparte.</string>
     <string name="listening_stats_empty">Nessun ascolto salvato questo mese</string>
     <string name="listening_stats_empty_detail">Scegli un altro mese o controlla le impostazioni della cronologia. Alcuni tuoi ascolti potrebbero mancare.</string>
     <string name="listening_stats_song">Brano del mese</string>

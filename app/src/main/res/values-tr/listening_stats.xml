@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Kayıtlı geçmiş okunuyor…</string>
     <string name="listening_stats_error">Bu ay şu anda kullanılamıyor</string>
     <string name="listening_stats_error_detail">Kayıtlı dinlemelerini yeniden yüklemeyi dene.</string>
+    <string name="listening_stats_set_aside">Önceki dinleme geçmişin okunamadı. Bu cihazda ayrı bir yere kaldırıldı, sayım şimdi yeniden başlıyor.</string>
     <string name="listening_stats_empty">Bu ay kayıtlı dinleme yok</string>
     <string name="listening_stats_empty_detail">Başka bir ay seç veya geçmiş ayarlarını kontrol et. Bazı dinlemeler eksik olabilir.</string>
     <string name="listening_stats_song">Ayın şarkısı</string>

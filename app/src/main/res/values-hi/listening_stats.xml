@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">सहेजा इतिहास पढ़ा जा रहा है…</string>
     <string name="listening_stats_error">आपका महीना उपलब्ध नहीं है</string>
     <string name="listening_stats_error_detail">सहेजे गए गाने फिर से लोड करें।</string>
+    <string name="listening_stats_set_aside">आपका पिछला सुनने का इतिहास पढ़ा नहीं जा सका। उसे इसी डिवाइस पर अलग रख दिया गया है, और गिनती अब से फिर शुरू होती है।</string>
     <string name="listening_stats_empty">इस महीने कोई गाना सहेजा नहीं गया</string>
     <string name="listening_stats_empty_detail">कोई और महीना चुनें या इतिहास की सेटिंग देखें। कुछ सुने गए गाने छूट सकते हैं।</string>
     <string name="listening_stats_song">महीने का गाना</string>

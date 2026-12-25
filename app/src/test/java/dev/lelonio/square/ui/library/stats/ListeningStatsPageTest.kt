@@ -258,6 +258,20 @@ class ListeningStatsPageTest {
         }
     }
 
+    /** A damaged history begins again from nothing: the page says why, and says nothing of it the rest of the time. */
+    @Test fun aHistoryPutAsideIsSaidOnThePage() {
+        val said = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                ListeningStatsPage(ListeningStatsFixtures.ready, ListeningStatsFixtures.period.month, {}, {}, {}, {}, {},
+                    historySetAside = said.value)
+            }
+        }
+        compose.onNodeWithTag("listening-stats-set-aside").assertDoesNotExist()
+        compose.runOnIdle { said.value = true }
+        compose.onNodeWithText(context.getString(R.string.listening_stats_set_aside)).assertIsDisplayed()
+    }
+
     @Test fun aSongOfTheMonthPlays() {
         val played = mutableListOf<String>()
         compose.setContent {

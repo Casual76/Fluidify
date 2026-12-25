@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Lecture de l’historique enregistré…</string>
     <string name="listening_stats_error">Votre mois est indisponible</string>
     <string name="listening_stats_error_detail">Réessayez de charger vos écoutes enregistrées.</string>
+    <string name="listening_stats_set_aside">Impossible de lire votre historique précédent. Il a été mis de côté sur cet appareil, et le décompte repart de maintenant.</string>
     <string name="listening_stats_empty">Aucune écoute enregistrée ce mois-ci</string>
     <string name="listening_stats_empty_detail">Choisissez un autre mois ou consultez les réglages de l’historique. Certaines écoutes peuvent manquer.</string>
     <string name="listening_stats_song">Titre du mois</string>

@@ -3,11 +3,11 @@
 package dev.lelonio.square.data
 
 import android.content.Context
-import androidx.room.Room
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,9 +25,16 @@ data class HistoryAggregate(val account: HistoryAccount, val from: Long, val unt
     val durationPrecision: String = "observed_local_intervals_only")
 
 /** Indexed, account-gated repository. Never uses RecentStore as historical evidence. */
-class ListeningRepository(context: Context, private val db: ListeningDatabase = Room.databaseBuilder(
-    context.applicationContext, ListeningDatabase::class.java, "listening-history.db",
-).build()) {
+class ListeningRepository internal constructor(
+    context: Context, private val db: ListeningDatabase, private val keeper: ListeningHistoryKeeper? = null,
+) {
+    internal constructor(context: Context, keeper: ListeningHistoryKeeper = ListeningHistoryKeeper(context)) :
+        this(context, keeper.open(), keeper)
+
+    /** A damaged history was put aside, and the person has not been told yet; see [ListeningHistoryKeeper]. */
+    internal val historySetAside: StateFlow<Boolean> = keeper?.setAside ?: MutableStateFlow(false)
+    internal fun historySetAsideSaid() { keeper?.said() }
+
     private val dao = db.history()
     private val prefs = context.getSharedPreferences("listening-controls", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -103,6 +110,8 @@ class ListeningRepository(context: Context, private val db: ListeningDatabase = 
         lock.withLock { synchronized(this@ListeningRepository) {
             caller.ensureActive()
             check(valid(access)) { "History account disconnected or changed" }
+            // Every new try would hold this lock for half a second, and the playback asks for it.
+            check(keeper?.stuck != true) { "History damaged" }
             block()
         } }
     }

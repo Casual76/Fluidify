@@ -10,6 +10,7 @@
     <string name="listening_stats_loading">Lendo o histórico salvo…</string>
     <string name="listening_stats_error">Seu mês não está disponível</string>
     <string name="listening_stats_error_detail">Tente carregar novamente as suas escutas salvas.</string>
+    <string name="listening_stats_set_aside">Não foi possível ler o seu histórico anterior. Ele foi separado neste dispositivo, e a contagem recomeça agora.</string>
     <string name="listening_stats_empty">Nenhuma escuta salva neste mês</string>
     <string name="listening_stats_empty_detail">Escolha outro mês ou confira as configurações do histórico. Algumas escutas podem estar faltando.</string>
     <string name="listening_stats_song">Música do mês</string>
