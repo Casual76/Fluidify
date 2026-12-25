@@ -8,7 +8,7 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 
 > Fluidify 3.0: tutta nuova, dal vetro alla musica.
 >
-> **Nuovo aspetto.** Il vetro è quello del Fluid Engine 4. Home, Cerca, Libreria, playlist, artisti e Impostazioni hanno le stesse righe, gli stessi titoli e gli stessi colori. Il lettore prende la luce della copertina.
+> **Nuovo aspetto.** Il vetro è quello del Fluid Engine 4. Home, Cerca, Libreria, playlist, artisti e Impostazioni hanno le stesse righe, gli stessi titoli e gli stessi colori. Il lettore è ridisegnato.
 >
 > **Fuori casa.** Se la rete manca, Home, Libreria e playlist già viste restano al loro posto. La musica aspetta e riprende da sola, oppure continua dal brano scaricato. E una rete che cade a metà non fa più sparire i brani scaricati.
 >
@@ -26,7 +26,7 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 
 > Fluidify 3.0: new all over, from the glass to the music.
 >
-> **A new look.** The glass is Fluid Engine 4's. Home, Search, Library, playlists, artists and Settings share the same rows, titles and colours. The player takes its light from the cover.
+> **A new look.** The glass is Fluid Engine 4's. Home, Search, Library, playlists, artists and Settings share the same rows, titles and colours. The player is redrawn.
 >
 > **Away from home.** When the network goes, Home, your Library and the playlists you have already seen stay where they are. Music waits and starts again by itself, or carries on from the downloaded song. And a network that drops half way no longer takes downloaded songs away.
 >
