@@ -278,7 +278,13 @@
    "corpo_px": 119.0,
    "carattere": "Inter",
    "colore": "#15161A",
-   "opacita": 1.0
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
   },
   {
    "nome": "verso",
@@ -330,7 +336,13 @@
    "corpo_px": 91.0,
    "carattere": "Inter",
    "colore": "#15161A",
-   "opacita": 1.0
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
   },
   {
    "nome": "orologio-durata",
@@ -343,7 +355,13 @@
    "corpo_px": 91.0,
    "carattere": "Inter",
    "colore": "#15161A",
-   "opacita": 1.0
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
   }
  ],
  "copertina": {

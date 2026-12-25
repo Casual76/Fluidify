@@ -1,0 +1,346 @@
+{
+ "schermata": {
+  "larghezza": 2880,
+  "altezza": 6240,
+  "pixel_per_dp": 7.0,
+  "nota": "x e y dall’angolo in alto a sinistra; raggio in pixel; i vetri sono capsule o cerchi"
+ },
+ "tasti": [
+  {
+   "nome": "chiudi",
+   "x": 140.0,
+   "y": 295.0,
+   "larghezza": 336.0,
+   "altezza": 336.0,
+   "raggio": 168.0,
+   "icona": {
+    "x": 224.0,
+    "y": 379.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "nome": "dispositivi",
+   "x": 2404.0,
+   "y": 295.0,
+   "larghezza": 336.0,
+   "altezza": 336.0,
+   "raggio": 168.0,
+   "icona": {
+    "x": 2488.0,
+    "y": 379.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "nome": "precedente",
+   "x": 652.0,
+   "y": 4917.0,
+   "larghezza": 434.0,
+   "altezza": 434.0,
+   "raggio": 217.0,
+   "icona": {
+    "x": 764.0,
+    "y": 5029.0,
+    "larghezza": 210.0,
+    "altezza": 210.0
+   }
+  },
+  {
+   "nome": "pausa",
+   "x": 1174.0,
+   "y": 4868.0,
+   "larghezza": 532.0,
+   "altezza": 532.0,
+   "raggio": 266.0,
+   "icona": {
+    "x": 1321.0,
+    "y": 5015.0,
+    "larghezza": 238.0,
+    "altezza": 238.0
+   }
+  },
+  {
+   "nome": "successivo",
+   "x": 1794.0,
+   "y": 4917.0,
+   "larghezza": 434.0,
+   "altezza": 434.0,
+   "raggio": 217.0,
+   "icona": {
+    "x": 1906.0,
+    "y": 5029.0,
+    "larghezza": 210.0,
+    "altezza": 210.0
+   }
+  }
+ ],
+ "tasti_senza_vetro": [
+  {
+   "nome": "casuale",
+   "icona": {
+    "x": 319.0,
+    "y": 5057.0,
+    "larghezza": 154.0,
+    "altezza": 154.0
+   }
+  },
+  {
+   "nome": "ripeti",
+   "icona": {
+    "x": 2407.0,
+    "y": 5057.0,
+    "larghezza": 154.0,
+    "altezza": 154.0
+   }
+  }
+ ],
+ "pillole": [
+  {
+   "nome": "titolo-e-artista",
+   "x": 140.0,
+   "y": 3713.0,
+   "larghezza": 2600.0,
+   "altezza": 532.0,
+   "raggio": 266.0,
+   "dentro": [
+    {
+     "nome": "gruppo-azioni",
+     "x": 1578.0,
+     "y": 3797.0,
+     "larghezza": 1092.0,
+     "altezza": 364.0,
+     "raggio": 182.0,
+     "icone": [
+      {
+       "nome": "radio",
+       "x": 1697.0,
+       "y": 3902.0,
+       "larghezza": 154.0,
+       "altezza": 154.0
+      },
+      {
+       "nome": "coda",
+       "x": 2047.0,
+       "y": 3902.0,
+       "larghezza": 154.0,
+       "altezza": 154.0
+      },
+      {
+       "nome": "cuore",
+       "x": 2397.0,
+       "y": 3902.0,
+       "larghezza": 154.0,
+       "altezza": 154.0
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "barra_di_avanzamento": {
+  "x_inizio": 210.0,
+  "x_fine": 2670.0,
+  "y_centro": 4539.0,
+  "spessore": 42.0,
+  "estremi": "tondi",
+  "binario": {
+   "colore": "#15161A",
+   "opacita": 0.13,
+   "nota": "nero trasparente sopra il fondo"
+  },
+  "pomello": {
+   "larghezza": 280.0,
+   "altezza": 168.0,
+   "raggio": 84.0,
+   "colore": "#FFFFFF",
+   "x_centro": 280.0,
+   "y_centro": 4539.0,
+   "corsa": [
+    280.0,
+    2600.0
+   ],
+   "nota": "il centro segue la parte piena ma si ferma 10 dp dentro ai due estremi"
+  },
+  "inizio": "0:00",
+  "fine": "3:18",
+  "parte_piena_ora": 0.0,
+  "parte_piena": {
+   "colore": "#B04C00",
+   "da": "x_inizio",
+   "a": "x_inizio + (x_fine - x_inizio) * frazione"
+  }
+ },
+ "schede": {
+  "nome": "copertina-testo-info",
+  "x": 292.0,
+  "y": 5596.0,
+  "larghezza": 2296.0,
+  "altezza": 336.0,
+  "raggio": 168.0,
+  "scelta": {
+   "nome": "copertina",
+   "x": 320.0,
+   "y": 5624.0,
+   "larghezza": 900.0,
+   "altezza": 280.0,
+   "raggio": 140.0,
+   "colore": "#FFFFFF"
+  },
+  "voci": [
+   {
+    "nome": "copertina",
+    "testo": "Copertina",
+    "x": 614.0,
+    "y": 5690.0,
+    "larghezza": 494.0,
+    "altezza": 148.0,
+    "linea_di_base": 5802.0,
+    "corpo_px": 105.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 1.0,
+    "icona": {
+     "x": 432.0,
+     "y": 5701.0,
+     "larghezza": 126.0,
+     "altezza": 126.0
+    }
+   },
+   {
+    "nome": "testo",
+    "testo": "Testo",
+    "x": 1542.0,
+    "y": 5690.0,
+    "larghezza": 278.0,
+    "altezza": 148.0,
+    "linea_di_base": 5802.0,
+    "corpo_px": 105.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 0.86,
+    "icona": {
+     "x": 1360.0,
+     "y": 5701.0,
+     "larghezza": 126.0,
+     "altezza": 126.0
+    }
+   },
+   {
+    "nome": "info",
+    "testo": "Info",
+    "x": 2254.0,
+    "y": 5690.0,
+    "larghezza": 194.0,
+    "altezza": 148.0,
+    "linea_di_base": 5802.0,
+    "corpo_px": 105.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 0.86,
+    "icona": {
+     "x": 2072.0,
+     "y": 5701.0,
+     "larghezza": 126.0,
+     "altezza": 126.0
+    }
+   }
+  ]
+ },
+ "testi": [
+  {
+   "nome": "testata",
+   "testo": "Vento caldo",
+   "x": 1108.0,
+   "y": 386.0,
+   "larghezza": 665.0,
+   "altezza": 154.0,
+   "linea_di_base": 506.0,
+   "corpo_px": 119.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
+  },
+  {
+   "nome": "titolo",
+   "testo": "Tram d’agosto",
+   "x": 294.0,
+   "y": 3797.0,
+   "larghezza": 870.0,
+   "altezza": 175.0,
+   "linea_di_base": 3935.0,
+   "corpo_px": 140.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0
+  },
+  {
+   "nome": "artista",
+   "testo": "Telaio Sud",
+   "x": 294.0,
+   "y": 3972.0,
+   "larghezza": 508.0,
+   "altezza": 147.0,
+   "linea_di_base": 4084.0,
+   "corpo_px": 105.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 0.86
+  },
+  {
+   "nome": "orologio-ora",
+   "testo": "0:00",
+   "x": 210.0,
+   "y": 4651.0,
+   "larghezza": 201.0,
+   "altezza": 119.0,
+   "linea_di_base": 4743.0,
+   "corpo_px": 91.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
+  },
+  {
+   "nome": "orologio-durata",
+   "testo": "3:18",
+   "x": 2469.0,
+   "y": 4651.0,
+   "larghezza": 201.0,
+   "altezza": 119.0,
+   "linea_di_base": 4743.0,
+   "corpo_px": 91.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
+  }
+ ],
+ "copertina": {
+  "x": 374.0,
+  "y": 865.0,
+  "larghezza": 2132.0,
+  "altezza": 2132.0,
+  "raggio": 182.0,
+  "nota": "angolo continuo, non un arco di cerchio: la forma esatta è nella trasparenza del pezzo"
+ },
+ "istante": "Tram d’agosto a 0:00 di 3:18, in riproduzione. Il cuore è vuoto (brano non salvato). La pillola del verso non si vede: a 0:00 non si canta ancora"
+}
