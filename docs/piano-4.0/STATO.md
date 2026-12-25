@@ -10,13 +10,20 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Regola dei download (engine, 24/12 sera):** un elenco dalla rete può aggiungere o segnare come vecchio, mai cancellare da solo. Si cancella solo con l'elenco completo e confermato (tutte le pagine, voci uguali al totale dichiarato) o se lo chiede la persona. **Se la 3.0 tarda oltre i primi di gennaio:** valutare una 2.0.2 con solo questa correzione, perché il difetto è anche nella 2.0.1 pubblica (`versionCode` fra 25 e 30, così la beta.7 e la 3.0 restano più nuove). Decide Alessio. Stima dell'autore: circa 9 file e 150-200 righe più le prove, tutto sul telefono, da rifare a mano; l'orologio 2.0.1 si protegge col totale mandato dal telefono.
 
+**25/12, 19:05 · Provata da Alessio sul suo S25: tutto bene. Giudizio dato all'engine: il telefono può uscire appena è verde la prova sulla VM.** APK firmato `4e864d88…`, installato da lui sopra la 2.1.0-beta.7 (31), consegnato col suo Google Drive (dal telefono gli allegati di T3 non si scaricano).
+- **Detto da lui, non visto da noi:** account e brani restano; da internet con Soloist spento; scaricati vecchi e uno nuovo; modalità aereo e ritorno; orologio (comandi, volume, copertina, Libreria, Play con l'app chiusa, musica da solo); Soloist riacceso senza rifare la configurazione; **accesso da zero nell'Area personale**, entra e suona. Niente di brutto o strano.
+- **Tempi:** aereo, Libreria/app chiusa e orologio da solo risposti in 7-11 secondi; ha detto di averli provati durante i passi prima. Accesso da zero in 72 secondi.
+- **Il suo orologio ha la 2.1.0-beta.5** (la beta pubblica attuale per orologio), non la 2.0.1. Fra le due i messaggi cambiano solo per campi facoltativi in più. Per la 2.0.1 decide la prova sulla VM: ramo `t3/fluidify-telefono300-orologio201`, thread `mcp:launch:ebe92ea5…`, partita alle 18:49.
+- **Non provato dal vivo:** aggiornamento dalla 2.0.1 con un account vero, chiamate con le AirPods, da Wi-Fi a rete mobile, ascolto lungo. La prova B resta la condizione per annunciare l'orologio.
+- **Per pubblicare servono ancora** il sì scritto di Alessio alla pubblicazione e il VIA dell'engine.
+
 **25/12, 18:4x · L'engine chiede: si può uscire stasera senza la prova A? Risposta data: stasera no, ma non per la prova A.** La 3.0.0 firmata non ha mai suonato con Spotify vero: l'emulatore era in modalità aereo con un accesso finto, e l'ultima prova dal vivo nei documenti è del 18/12 (`7ed15757`). Da allora 265 file cambiati, 41 nella riproduzione. Serve almeno un ascolto vero.
-- **Senza la A si potrebbe**, se passa una prova in più (circa 45 minuti sulla VM, **non partita, aspetta il sì dell'engine**): stato, conferme, Home, Libreria e account scritti dalla 3.0.0 e riletti dal codice della 2.0.1. Oggi è provato con messaggi veri solo il verso orologio → telefono.
+- **Senza la A si potrebbe**, se passa una prova in più (circa 45 minuti sulla VM, **partita alle 18:49 col sì dell'engine**): stato, conferme, Home, Libreria e account scritti dalla 3.0.0 e riletti dal codice della 2.0.1. Oggi è provato con messaggi veri solo il verso orologio → telefono.
 - **Proposta:** Alessio installa lui l'APK firmato sul suo S25, ovunque sia, e fa insieme ascolto e prova A in 10 minuti. Solo col suo sì, sapendo che non si torna indietro.
 
 **25/12 pomeriggio · 3.0.0 (40) FIRMATA, codice e prove automatiche chiusi.** APK da `db22230c`, impronte e percorsi nella [lista](uscita/LISTA-DI-PUBBLICAZIONE.md). `master` può avanzare a `db22230c` senza forzare, nessun lavoro automatico al push. **Mancano, in ordine:**
 1. ~~Emulatore~~ **Fatto, tutto verde: «PRONTI» scritto all'engine il 25/12 alle 14:3x.**
-2. **Prova A** di Alessio (telefono 3.0 sul suo S25, orologio com'è): condizione per l'uscita, [copione](uscita/COPIONE-OROLOGIO.md). Sulla stessa installazione, [le altre sue prove](uscita/PROVE-ALESSIO.md). Prima della sua installazione: versione letta dal telefono, il suo sì, VIA dell'engine.
+2. **Fatta il 25/12, vedi sopra.** Prova A di Alessio (telefono 3.0 sul suo S25, orologio com'è): condizione per l'uscita, [copione](uscita/COPIONE-OROLOGIO.md). Sulla stessa installazione, [le altre sue prove](uscita/PROVE-ALESSIO.md). Prima della sua installazione: versione letta dal telefono, il suo sì, VIA dell'engine.
 3. **Prova con il suo account** sull'emulatore, 26 o 27, [copione](uscita/COPIONE-ACCOUNT-EMULATORE.md).
 4. **Uscita del telefono** col suo sì scritto quel giorno. **Orologio** qualche giorno dopo, con la prova B.
 
