@@ -12,7 +12,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **25/12, 19:40 · APK 41 firmato, in attesa delle ultime prove.** `8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3`, 21 052 738 byte, da `fe6cb238` (icona, codice 41, difetti 1 e 2; revisione dell'orchestratore fatta). In `D:/pampa-uscita/apk/41/` e in `Documents\Fluidify-prove\uscita-3.0.0-41` con la mappa.
 - Contro il 40: librerie native identiche, permessi uguali, risorse solo icona e segno. Nel dex 587 classi diverse per come R8 raggruppa e rinomina: la prova che cambia solo il codice dei 5 file si fa **prima di R8**, sulla VM (thread `mcp:10773c21…`), in corso.
-- **Mancano:** le classi vicine (thread `mcp:launch:ebe92ea5…`), la prova prima di R8, l'emulatore dopo PampAI, i due minuti di Alessio con l'orologio (li chiede l'engine; l'APK va sul suo Drive solo quando il resto è verde).
+- **Classi vicine verdi** (19:50): 73 classi, 473 prove, 0 cadute; [rapporto](correzioni/TELEFONO-300-OROLOGIO-201.md), prove unite. Per la 3.0.1: album e playlist lunghe tenuti dal polso, ora dello spegnimento automatico sbagliata sull'orologio (già nella 2.0.1), download lasciati in coda dal telefono 2.0.1 da chiedere di nuovo.
+- **Mancano:** la prova prima di R8, l'emulatore dopo PampAI, i due minuti di Alessio con l'orologio (li chiede l'engine; l'APK va sul suo Drive solo quando il resto è verde).
 
 **25/12, 19:26 · `4e864d88…` (40) NON ESCE PIÙ. Si prepara il 41.** Due motivi:
 - **Icona nuova già nella 3.0.0** (Alessio, 19:21): commit `aa01a77a`, solo disegni e codice versione ([icona-nuova/LEGGIMI.md](icona-nuova/LEGGIMI.md)). VIA dell'engine: codice 41, build sulla VM, firma sul PC con `uscita/strumenti/firma.py`, consegna in `D:/pampa-uscita/apk/41/`. Build e confronto col 40: thread `mcp:10773c21-2014-4d56-9a36-265ed0ed61cd` (VM).
