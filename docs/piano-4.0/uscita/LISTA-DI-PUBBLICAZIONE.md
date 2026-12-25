@@ -7,6 +7,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [x] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, senza il lettore QR di Google, DataStore 1.1.7: uniti il 25/12 (`7ba749fa`).
 - [x] Serie completa verde il 25/12 su `a9716a99`: 598 classi e 5.635 prove con Soloist, 544 e 5.144 senza, zero cadute. QR, DataStore e `lint.xml` provati a parte.
 - [x] **APK firmati il 25/12 alle 13:13 da `db22230c`**, 3.0.0 (40), in `Documents\Fluidify-prove\uscita-3.0.0` (con le mappe di R8) e in `D:\pampa-uscita\apk`. Telefono 20 731 946 byte, SHA-256 `4e864d88b806bc7e914cdfa224fa4e5c522ab1f2cd65983512080c623e1f0301`; orologio 25 553 831 byte, `ddd227da610b9d6e687860b2eb183bbb3865e7100bd1375d8858c2ce3f527ff7`.
+- [x] **Confronto con una seconda build, sulla VM, dallo stesso commit:** codice e risorse identici su telefono e orologio; cambiano solo le librerie native compilate dalle due macchine, un a capo di Windows in una licenza, firma e revisione.
 - [x] **Brani scaricati dalla 2.0.1**, codice: visibili dal primo avvio, anche senza rete, senza domande e senza doppioni. Unito il 24/12 dopo tre revisioni.
 - [ ] **Brani scaricati dalla 2.0.1**, dal vivo: i sei passi di [REV-VECCHI-DOWNLOAD.md](REV-VECCHI-DOWNLOAD.md) su un dispositivo che non sia il telefono di tutti i giorni; si devono **sentire**.
 - [x] **Nessun brano scaricato cancellato da una lettura a metà**, telefono e orologio, anche con un orologio ancora alla 2.0.1. Unito il 24/12.
