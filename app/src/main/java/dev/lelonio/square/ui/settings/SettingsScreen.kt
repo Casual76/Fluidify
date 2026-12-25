@@ -42,7 +42,10 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleCollapse
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidTitleSnapFling
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.antigravity.fluidengine.ui.fluid.fluidLicensesSection
 import dev.antigravity.fluidengine.ui.fluid.fluidAppearanceSection
 import dev.antigravity.fluidengine.ui.fluid.lab.FluidExperimentsGroup
@@ -246,6 +249,7 @@ fun SettingsScreen(
     // travelling from one home to the other, which is the engine's own handover
     // rather than an imitation of it.
     val listState = rememberLazyListState()
+    val store = if (open == null) rememberStoreAccount() else null
 
     // The elastic edge every page in the family has; see the engine's
     // FluidOverscroll. Two modifiers on purpose: only the content travels.
@@ -317,15 +321,11 @@ fun SettingsScreen(
             }
         }
 
-        if (open == null) item("pampa-account") {
+        // Not there at all while Pampa Store keeps the account closed and nobody is in (engine R39.4).
+        if (store?.accountVisible == true) item("pampa-account") {
             Section(null) {
-                val availability = rememberStoreAvailability()
-                val account by PampaAccount.state(context).collectAsStateWithLifecycle()
-                LaunchedEffect(availability) {
-                    if (availability == GlassStoreAvailability.Installed) PampaAccount.refresh(context)
-                }
-                StoreAccountRow(availability, account) { action ->
-                    if (availability == GlassStoreAvailability.NoProvider) {
+                StoreAccountRow(store.availability, store.account) { action ->
+                    if (store.availability == GlassStoreAvailability.NoProvider) {
                         // R38 cannot build an account intent without the provider. Open
                         // the installed Store itself, without sending any account data.
                         val locator = StoreLocator(AccountClientConfig(), StoreLocator.isDebuggable(context),
@@ -333,7 +333,7 @@ fun SettingsScreen(
                         val intents = locator.candidates().mapNotNull { context.packageManager.getLaunchIntentForPackage(it) }
                         PampaStoreLinks.open(context, intents)
                     } else openPampaAccountAction(context, action,
-                        downloadPage = PampaStoreLinks.DOWNLOAD_PAGE.takeIf { availability == GlassStoreAvailability.Absent })
+                        downloadPage = PampaStoreLinks.DOWNLOAD_PAGE.takeIf { store.availability == GlassStoreAvailability.Absent })
                 }
             }
         }
@@ -742,6 +742,27 @@ internal fun SettingsExperiments(lab: FluidLab, onOpenSoloist: () -> Unit) {
 internal fun settingsInk(accent: Color): Color {
     val light = accent.luminance() + 0.05f
     return if (light / 0.05f >= 1.05f / light) Color.Black else Color.White
+}
+
+/** Pampa Store and its account as the settings show them, and whether the account is to be shown at all. */
+internal class StoreAccount(val availability: GlassStoreAvailability, val account: AccountState, val accountVisible: Boolean)
+
+/**
+ * Asked of the Store each time the page comes to the front, and by the page rather than by the row: while the account
+ * is closed there is no row, and one that asked for itself would never come back.
+ */
+@Composable
+internal fun rememberStoreAccount(): StoreAccount {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val availability = rememberStoreAvailability()
+    val account by PampaAccount.state(context).collectAsStateWithLifecycle()
+    val visible by PampaAccount.accountVisible(context).collectAsStateWithLifecycle()
+    LaunchedEffect(availability, context, lifecycle) {
+        if (availability != GlassStoreAvailability.Installed) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { PampaAccount.refresh(context) }
+    }
+    return StoreAccount(availability, account, visible)
 }
 
 @Composable
