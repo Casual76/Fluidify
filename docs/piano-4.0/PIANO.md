@@ -125,7 +125,7 @@ Ondata 1 non tocca file di Gradle né l'interfaccia Compose (salvo ritocchi mini
 
 ### Nuova icona (25/12, 19:21)
 
-- Per il **primo aggiornamento dopo la 3.0.0**, non per l'uscita: onde colorate «Tramonto» dal basso, un po' inclinate, e la F col Play **di vetro** («a metà»); versione notte con la parte alta nera. Originali e cose da fare in `icona-nuova/LEGGIMI.md`.
+- Prima per il primo aggiornamento, poi, alle 19:21, **già nella 3.0.0** (codice 41): onde colorate «Tramonto» dal basso, un po' inclinate, e la F col Play **di vetro** («a metà»); versione notte con la parte alta nera. Originali e cose da fare in `icona-nuova/LEGGIMI.md`.
 
 ## Scelte tecniche prese dall'orchestratore
 

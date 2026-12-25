@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The night icon has a black sky: see mipmap-night-*. -->
+    <color name="ic_launcher_background">#000000</color>
+
     <!-- See values/colors.xml: the widget before the renderer has drawn it, by night. -->
     <color name="widget_card">#FF1C1A21</color>
     <color name="widget_card_rim">#33FFFFFF</color>

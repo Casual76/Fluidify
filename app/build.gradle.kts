@@ -91,7 +91,7 @@ android {
         // cpal's Android host is AAudio, which the ndk crate gates at API 26.
         minSdk = 26
         targetSdk = 35
-        versionCode = 40
+        versionCode = 41
         versionName = "3.0.0"
 
         // The shipped set, and only that. AGP takes the **union** of this and

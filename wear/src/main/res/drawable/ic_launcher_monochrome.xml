@@ -1,5 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-  The themed form: one flat colour, so only the wave itself is left.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The themed form: one flat colour, so only the F and its Play are left. A little smaller
+  than on the icon itself: a themed icon wants air around its mark.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -7,10 +9,6 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#00000000"
-        android:pathData="M28,58 L28,40 L54,40 L54,68 L80,68 L80,52"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="miter"
-        android:strokeWidth="9" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.478,70.461L34.478,47.052A14.972,14.972 0 0 1 49.45,32.079L68.724,32.079A5.460,5.460 0 0 1 68.724,42.998L49.45,42.998A4.053,4.053 0 0 0 45.397,47.052L45.397,70.461A5.460,5.460 0 0 1 34.478,70.461ZM50.152,53.8A3.474,3.474 0 0 1 55.357,50.788L65.925,56.861A3.474,3.474 0 0 1 65.925,62.885L55.357,68.959A3.474,3.474 0 0 1 50.152,65.946Z" />
 </vector>
