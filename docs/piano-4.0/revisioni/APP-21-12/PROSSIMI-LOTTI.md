@@ -96,6 +96,10 @@ Trovata disegnando le schermate del trailer (24/12). L'ombra di alcuni vetri fin
 
 In `wear/.../screenshots/PlayerScreenshots`: `ambientLowBitHasNoImage` (riga 112) e `enteringAmbientDimsThePlayerInPlaceAndKeepsTheAppUnderneath` (riga 148) rileggono PNG che una copia pulita non ha, quindi lì cadono senza Roborazzi in registrazione. Devono disegnare da sole quello che confrontano. Trovato il 25/12 dalla prova su Colab.
 
+## Dopo: il nome utente del PC nella libreria Rust
+
+`libsquarecore.so` porta dentro circa 600 percorsi della macchina che la compila (`C:\Users\<nome>\.cargo\…`): niente chiavi né account, e c'è già nella 2.0.1 e nella beta.7 pubbliche. Rimedio: `--remap-path-prefix` nella compilazione Rust (`core/build.gradle.kts`), attento a non sostituire i parametri che ci sono già (pagine da 16 KB). Lasciato per non rifare la firma il 25/12.
+
 ## Dopo: Aria e le playlist
 
 La parte di Fluidify è pronta e resta nel catalogo (conferme vere, `invalid_tracks`, `operationId`). PampAI 2.0.0 non monta creare, rinominare e aggiungere, salvo diversa scelta di Alessio: le sue regole rifiutano le letture che servono prima dell'azione. Quando PampAI le corregge: prova insieme sull'S25 col copione, poi rimettere le azioni nella frase di `routerHint` (`bridge/FluidifyToolHost.kt`).
