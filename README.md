@@ -11,6 +11,9 @@ Fluidify plays music from Spotify Premium through a native [librespot](https://g
 - **Playback and Connect:** play through the app, transfer playback between Spotify Connect devices, and use Android media controls, Bluetooth and Android Auto.
 - **Offline listening:** download tracks and playlists, keep liked songs offline, choose download quality and restrict downloads to Wi-Fi. Offline mode plays downloaded music without requesting Spotify.
 - **Player:** synchronized lyrics, Spotify Canvas, karaoke and crossfade. Listen to local audio files on the phone too.
+- **Lossless with Soloist (experimental, off by default):** Soloist is Spotify's own player. If you turn it on, Fluidify downloads it from Spotify's servers, renews it about every 90 days and checks that it comes from Spotify, but keeps no list of approved versions. Lossless needs a plan that includes it, and a 64-bit phone. With Soloist off, the app plays through librespot.
+- **Your listening:** history and statistics, and a yearly Wrapped.
+- **AirPods:** battery, listening modes, pause when you take one out, and volume that drops while you talk.
 - **Fluid interface:** glass surfaces, animated navigation and haptic feedback, with a home-screen playback widget and optional audio-reactive lighting.
 - **Wear OS:** control phone playback, browse and search the library, play independently on the watch, download playlists and albums, and use the tile and complication. See the [device QA checklist](docs/wear-qa-checklist.md).
 - **Languages:** English, Italian, Spanish, French, German, Portuguese, Turkish and Hindi.
@@ -38,6 +41,8 @@ On Windows use `gradlew.bat` instead of `./gradlew`. The build cross-compiles th
 
 The `debug` and `dev` builds install as `dev.pampa.fluidify.e4` on phone and watch. Build both APKs with the same build type and signing key to pair them. Spotify links are registered by the `release` build.
 
+Published phone builds add `-Pfluidify.soloist=true`, which packages the runtime Soloist needs. Without it the app builds without Soloist. The glibc and GCC sources of that runtime are attached to each [release](https://github.com/Casual76/Fluidify/releases) that carries it.
+
 Release builds use the root `keystore.properties` when present, with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Otherwise they use the debug signing key. Keep the properties file and keystore private. Android requires the same signing key to update an existing installation.
 
 ## Project structure
@@ -45,10 +50,11 @@ Release builds use the root `keystore.properties` when present, with `storeFile`
 - `app/` — phone UI, playback service, downloads, widget and integrations.
 - `core/` — shared native bridge and playback components for phone and watch.
 - `native/` — Rust playback core and vendored librespot components.
+- `soloist/` — optional runtime that runs Soloist.
 - `wear/` — Wear OS app, independent playback and phone integration.
 - `wear-protocol/` — shared phone–watch communication protocol.
 - `engine/` — Fluid Engine modules; the pinned version and module list are in [`engine.properties`](engine.properties).
 
 ## License
 
-Fluidify is licensed under the [GNU General Public License v3.0](LICENSE). Third-party components retain their respective licenses.
+Fluidify is a fork of [Square](https://github.com/Lelonio/Square) by Lelonio. It is licensed under the [GNU General Public License v3.0](LICENSE). Third-party components retain their respective licenses.
