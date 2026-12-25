@@ -1647,6 +1647,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             connected = container.webApi.isReady,
             incomplete = container.webApi.isReady && !grantIsComplete(),
             error = webApiIdentityMessage(),
+            expired = container.webApi.keyLost,
         ),
     )
     val webApi: StateFlow<WebApiState> = _webApi.asStateFlow()
