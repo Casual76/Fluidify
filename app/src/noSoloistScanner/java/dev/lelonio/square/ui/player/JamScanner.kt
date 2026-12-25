@@ -4,8 +4,10 @@ package dev.lelonio.square.ui.player
 import android.content.Context
 
 /**
- * A build without Soloist: no Jam, so no code scanner (and none of Google's
- * libraries for it, S7 review point 1). The real one is in src/soloistScanner.
+ * A build without the code scanner, and none of Google's libraries for it (S7
+ * review point 1): every build but those with `-Pfluidify.jamScanner=true`.
+ * It says nothing about Soloist or the Jam, which are there without it. The
+ * real one is in src/soloistScanner.
  */
 internal object JamScanner {
     const val AVAILABLE = false

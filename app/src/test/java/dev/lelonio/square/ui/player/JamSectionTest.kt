@@ -4,13 +4,16 @@ package dev.lelonio.square.ui.player
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -27,11 +30,14 @@ import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.SpotifyJam
 import dev.lelonio.square.playback.SoloistFront
+import dev.lelonio.square.playback.soloist.SoloistRuntime
 import dev.lelonio.square.testing.SignedInApp
+import dev.lelonio.square.ui.settings.SoloistLicencesSection
 import dev.lelonio.square.ui.theme.SquareTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -77,7 +83,7 @@ class JamSectionTest {
         asked.clear()
     }
 
-    private fun show() {
+    private fun show(content: @Composable () -> Unit = { JamSection() }) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             SquareTheme(darkTheme = true, amoled = false, systemBars = false) {
@@ -85,7 +91,7 @@ class JamSectionTest {
                 CompositionLocalProvider(LocalGlassBackdrop provides rememberGlassBackdrop(),
                     LocalFluidGlassModalHostState provides host, LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
                     Box(Modifier.requiredSize(412.dp, 915.dp)) {
-                        JamSection()
+                        content()
                         FluidGlassModalHost(state = host, backdrop = LocalGlassBackdrop.current)
                     }
                 }
@@ -129,5 +135,58 @@ class JamSectionTest {
         endings().onLast().performClick()
         pass()
         question().assertExists()
+    }
+
+    private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    /** The Jam goes with Soloist, not with Google's scanner: without the scanner it is all there but the button to join. */
+    @Test fun theJamIsWhereSoloistIsWithTheScannerOrWithout() {
+        show()
+        assertEquals("Soloist in the build: ${SoloistRuntime.packaged}, scanner: ${JamScanner.AVAILABLE}",
+            SoloistRuntime.packaged, shown(context.getString(R.string.jam_no_soloist)))
+        assertFalse("a scanner without Soloist", JamScanner.AVAILABLE && !SoloistRuntime.packaged)
+    }
+
+    /** The same said of the source, so that it falls in the builds without Soloist too, where both are false. */
+    @Test fun whetherSoloistIsInTheBuildIsNotAskedOfTheScanner() {
+        val path = "src/main/java/dev/lelonio/square/ui/player/JamSection.kt"
+        val source = listOf(java.io.File(path), java.io.File("app/$path")).first { it.isFile }.readText()
+        assertEquals("SoloistRuntime.packaged",
+            Regex("""soloistInBuild: Boolean = ([\w.]+)""").find(source)?.groupValues?.get(1))
+    }
+
+    @Test fun theButtonToJoinIsThereOnlyWithTheScanner() {
+        SoloistFront.active.value = true
+        show()
+        // The engine writes a section's title in capitals.
+        compose.onNodeWithText(context.getString(R.string.jam_title).uppercase()).assertExists()
+        compose.onNodeWithText(context.getString(R.string.jam_start)).assertExists()
+        assertEquals(JamScanner.AVAILABLE, shown(context.getString(R.string.jam_join)))
+        compose.onAllNodes(hasClickAction()).assertCountEquals(if (JamScanner.AVAILABLE) 2 else 1)
+    }
+
+    @Test fun aJamIsSeenSharedAndLeftWithoutTheScanner() {
+        jam()
+        SoloistFront.active.value = true
+        show()
+        compose.onNodeWithContentDescription(context.getString(R.string.jam_qr)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.jam_share)).assertExists()
+        compose.onNodeWithText("A, B", substring = true).assertExists()
+        jam("s2", mine = false)
+        pass()
+        answer("")
+        compose.onNodeWithText(context.getString(R.string.jam_leave)).performClick()
+        pass()
+        assertEquals(listOf("leave POST"), asked.filter { it.startsWith("leave") })
+        assertNull(SpotifyJam.session.value)
+        compose.onNodeWithText(context.getString(R.string.jam_start)).assertExists()
+    }
+
+    /** The licences name Google's scanner only where it is. */
+    @Test fun theLicencesNameTheScannerOnlyWhereItIs() {
+        show { androidx.compose.foundation.layout.Column { SoloistLicencesSection() } }
+        assertEquals(SoloistRuntime.packaged, shown("Square (Lelonio) — GPL-3.0-or-later"))
+        for (name in listOf("Google Play services code scanner, ML Kit", "Google datatransport"))
+            assertEquals(name, JamScanner.AVAILABLE, shown(name))
     }
 }

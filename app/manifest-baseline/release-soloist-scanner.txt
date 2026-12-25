@@ -1,0 +1,106 @@
+# Components and permissions allowed in the merged release manifest, builds WITH Soloist and the Jam's scanner
+# (-Pfluidify.soloist=true -Pfluidify.jamScanner=true; S7 review, point 1). As release-soloist.txt, plus what
+# Google's code scanner for the Jam brings, reviewed one by one:
+#  - GmsBarcodeScanningDelegateActivity: the scanner's screen (Play services), opened only on «Join a Jam»;
+#  - MlKitComponentDiscoveryService: ML Kit's component list, read by MlKitContext when JamScanner starts it;
+#  - datatransport JobInfoSchedulerService and AlarmManagerSchedulerBroadcastReceiver: ML Kit's telemetry
+#    scheduler, kept so that it cannot crash; its backend discovery (TransportBackendDiscovery) is removed
+#    in the app manifest, so nothing is sent. MlKitInitProvider (start at every launch) is removed too.
+# Since the 4.0 playback work (docs/piano-4.0/correzioni/RIPRODUZIONE.md):
+#  - activity androidx.media3.session.BluetoothValidationActivity: brought by Media3 1.11 (C24). Exported but
+#    only to holders of BLUETOOTH_PRIVILEGED (the system's Bluetooth), no display, no DEFAULT category: it
+#    answers the probe with which Bluetooth on Android 16 and 17 lists media players for AVRCP browsing;
+#  - receiver dev.lelonio.square.playback.ColdMediaButtonReceiver: media buttons with the app closed (C25).
+# Since S8 Muse hardening (D7): includes <application> security attributes plus canonical <intent-filter>
+# and <meta-data> entries for <application> and exported components.
+activity androidx.media3.session.BluetoothValidationActivity exported=true permission=android.permission.BLUETOOTH_PRIVILEGED
+activity com.google.android.gms.common.api.GoogleApiActivity exported=false
+activity com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity exported=false
+activity dev.lelonio.square.ui.MainActivity exported=true
+application <application> allowBackup=false dataExtractionRules=@xml/soloist_data_extraction
+intent-filter activity androidx.media3.session.BluetoothValidationActivity action=android.intent.action.VIEW data(host=media) data(mimeType=audio/*) data(pathPrefix=/internal/audio/media/) data(scheme=content)
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.intent.action.MAIN category=android.intent.category.APP_MUSIC category=android.intent.category.DEFAULT
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.intent.action.MAIN category=android.intent.category.LAUNCHER
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.intent.action.VIEW category=android.intent.category.BROWSABLE category=android.intent.category.DEFAULT data(scheme=spotify)
+intent-filter activity dev.lelonio.square.ui.MainActivity action=android.media.action.MEDIA_PLAY_FROM_SEARCH category=android.intent.category.DEFAULT
+intent-filter activity dev.lelonio.square.ui.MainActivity autoVerify=true action=android.intent.action.VIEW category=android.intent.category.BROWSABLE category=android.intent.category.DEFAULT data(scheme=http,host=open.spotify.com) data(scheme=https,host=link.tospotify.com) data(scheme=https,host=open.spotify.com)
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.BENCHMARK_OPERATION
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.INSTALL_PROFILE
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.SAVE_PROFILE
+intent-filter receiver androidx.profileinstaller.ProfileInstallReceiver action=androidx.profileinstaller.action.SKIP_FILE
+intent-filter receiver androidx.work.impl.diagnostics.DiagnosticsReceiver action=androidx.work.diagnostics.REQUEST_DIAGNOSTICS
+intent-filter receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver action=dev.pampa.account.CHANGED
+intent-filter receiver dev.lelonio.square.airpods.runtime.android.AirPodsConnectionReceiver action=android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED
+intent-filter receiver dev.lelonio.square.playback.ColdMediaButtonReceiver action=android.intent.action.MEDIA_BUTTON
+intent-filter receiver dev.lelonio.square.widget.media.NowPlayingWidget action=android.appwidget.action.APPWIDGET_UPDATE
+intent-filter service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService action=android.companion.CompanionDeviceService
+intent-filter service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile action=android.service.quicksettings.action.QS_TILE
+intent-filter service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener action=android.service.notification.NotificationListenerService
+intent-filter service dev.lelonio.square.playback.ConnectRouteProvider action=android.media.MediaRoute2ProviderService
+intent-filter service dev.lelonio.square.playback.PlaybackService action=android.intent.action.MEDIA_BUTTON
+intent-filter service dev.lelonio.square.playback.PlaybackService action=android.media.browse.MediaBrowserService
+intent-filter service dev.lelonio.square.playback.PlaybackService action=androidx.media3.session.MediaLibraryService
+intent-filter service dev.lelonio.square.wear.PhoneWearListenerService action=com.google.android.gms.wearable.CHANNEL_EVENT action=com.google.android.gms.wearable.DATA_CHANGED action=com.google.android.gms.wearable.MESSAGE_RECEIVED data(scheme=wear,host=*,pathPrefix=/fluidify)
+meta-data activity dev.lelonio.square.ui.MainActivity android.app.shortcuts resource=@xml/shortcuts
+meta-data application <application> com.google.android.gms.car.application resource=@xml/automotive_app_desc
+meta-data application <application> com.google.android.gms.version value=@integer/google_play_services_version
+meta-data provider dev.lelonio.square.bridge.FluidifyToolHost dev.antigravity.fluidengine.ai.TOOL_HOST value=1
+meta-data receiver dev.lelonio.square.widget.media.NowPlayingWidget android.appwidget.provider resource=@xml/now_playing_widget
+permission dev.pampa.fluidify.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION protectionLevel=signature
+provider androidx.startup.InitializationProvider exported=false authorities=dev.pampa.fluidify.androidx-startup
+provider dev.antigravity.fluidengine.ui.fluid.share.FluidShareFileProvider exported=false authorities=dev.pampa.fluidify.fluid.share grantUriPermissions=true
+provider dev.lelonio.square.bridge.FluidifyToolHost exported=true authorities=dev.pampa.fluidify.ai.tools
+receiver androidx.profileinstaller.ProfileInstallReceiver exported=true permission=android.permission.DUMP
+receiver androidx.work.impl.background.systemalarm.RescheduleReceiver exported=false
+receiver androidx.work.impl.diagnostics.DiagnosticsReceiver exported=true permission=android.permission.DUMP
+receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver exported=false
+receiver com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver exported=false
+receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver exported=true
+receiver dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver exported=false
+receiver dev.lelonio.square.airpods.runtime.android.AirPodsBootReceiver exported=false
+receiver dev.lelonio.square.airpods.runtime.android.AirPodsConnectionReceiver exported=true permission=android.permission.BLUETOOTH_PRIVILEGED
+receiver dev.lelonio.square.playback.ColdMediaButtonReceiver exported=true
+receiver dev.lelonio.square.playback.soloist.SoloistRenewalReceiver exported=false
+receiver dev.lelonio.square.wear.WatchUpdateRetryReceiver exported=false
+receiver dev.lelonio.square.widget.media.NowPlayingWidget exported=true
+receiver dev.lelonio.square.widget.media.NowPlayingWidgetActions exported=false
+service androidx.room.MultiInstanceInvalidationService exported=false
+service androidx.work.impl.background.systemjob.SystemJobService exported=true permission=android.permission.BIND_JOB_SERVICE
+service androidx.work.impl.foreground.SystemForegroundService exported=false
+service com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService exported=false permission=android.permission.BIND_JOB_SERVICE
+service com.google.mlkit.common.internal.MlKitComponentDiscoveryService exported=false
+service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService exported=true permission=android.permission.BIND_COMPANION_DEVICE_SERVICE
+service dev.lelonio.square.airpods.runtime.android.AirPodsControlService exported=false
+service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile exported=true permission=android.permission.BIND_QUICK_SETTINGS_TILE
+service dev.lelonio.square.airpods.runtime.media.AirPodsMediaNotificationListener exported=true permission=android.permission.BIND_NOTIFICATION_LISTENER_SERVICE
+service dev.lelonio.square.auth.SpotifyLoginKeepAlive exported=false
+service dev.lelonio.square.download.DownloadService exported=false
+service dev.lelonio.square.playback.ConnectRouteProvider exported=true permission=android.permission.BIND_ROUTE_PROVIDER
+service dev.lelonio.square.playback.PlaybackService exported=true
+service dev.lelonio.square.wear.PhoneWearListenerService exported=true
+service dev.lelonio.square.wear.WatchTransferService exported=false
+uses-permission android.permission.ACCESS_NETWORK_STATE
+uses-permission android.permission.ACCESS_WIFI_STATE
+uses-permission android.permission.ANSWER_PHONE_CALLS
+uses-permission android.permission.BLUETOOTH maxSdkVersion=30
+uses-permission android.permission.BLUETOOTH_ADMIN maxSdkVersion=30
+uses-permission android.permission.BLUETOOTH_CONNECT
+uses-permission android.permission.CHANGE_WIFI_MULTICAST_STATE
+uses-permission android.permission.FOREGROUND_SERVICE
+uses-permission android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+uses-permission android.permission.FOREGROUND_SERVICE_DATA_SYNC
+uses-permission android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+uses-permission android.permission.INTERNET
+uses-permission android.permission.MODIFY_AUDIO_SETTINGS
+uses-permission android.permission.POST_NOTIFICATIONS
+uses-permission android.permission.READ_EXTERNAL_STORAGE maxSdkVersion=32
+uses-permission android.permission.READ_MEDIA_AUDIO
+uses-permission android.permission.READ_PHONE_STATE
+uses-permission android.permission.RECEIVE_BOOT_COMPLETED
+uses-permission android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND
+uses-permission android.permission.REQUEST_INSTALL_PACKAGES
+uses-permission android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE
+uses-permission android.permission.VIBRATE
+uses-permission android.permission.WAKE_LOCK
+uses-permission android.permission.WRITE_EXTERNAL_STORAGE
+uses-permission dev.pampa.fluidify.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

@@ -1,7 +1,13 @@
 import java.util.Properties
 
-/** A build that carries Soloist (`-Pfluidify.soloist=true`): its runtime, and Google's code scanner for the Jam. */
+/** A build that carries Soloist (`-Pfluidify.soloist=true`): its runtime. */
 val soloistBuild = providers.gradleProperty("fluidify.soloist").orNull == "true"
+
+/**
+ * Google's code scanner to join a Jam (`-Pfluidify.jamScanner=true`), only together with Soloist.
+ * Off by default: it is proprietary code, so the published builds do without it and without its button.
+ */
+val jamScannerBuild = soloistBuild && providers.gradleProperty("fluidify.jamScanner").orNull == "true"
 
 plugins {
     alias(libs.plugins.ksp)
@@ -217,9 +223,9 @@ android {
     // Static shortcut intents carry literal package IDs in their resources.
     sourceSets["debug"].res.srcDir("src/engineTest/res")
     sourceSets["dev"].res.srcDir("src/engineTest/res")
-    // The Jam's code scanner (Google Play services, ML Kit) only in the builds that carry
-    // Soloist; the others get a stub with no scanner at all (S7 review, point 1).
-    sourceSets["main"].java.srcDir(if (soloistBuild) "src/soloistScanner/java" else "src/noSoloistScanner/java")
+    // The Jam's code scanner (Google Play services, ML Kit) only in the builds that ask for
+    // it; the others get a stub with no scanner at all (S7 review, point 1).
+    sourceSets["main"].java.srcDir(if (jamScannerBuild) "src/soloistScanner/java" else "src/noSoloistScanner/java")
     // Soloist's test page (explicit component only), in the test builds only.
     for (testBuild in listOf("debug", "dev")) {
         sourceSets[testBuild].java.srcDir("src/soloistProbe/java")
@@ -340,9 +346,9 @@ dependencies {
     // Soloist's Jam (S7): the QR of the invitation (engine-qr, ZXing core), and Google's code
     // scanner to join one, which scans in its own screen: no camera permission (as in Square).
     // The scanner is proprietary and brings ML Kit's start-up provider and telemetry: only in
-    // the builds that carry Soloist, never in the others (S7 review, point 1).
+    // the builds that ask for it, never in the others (S7 review, point 1).
     implementation(project(":engine-qr"))
-    if (soloistBuild) implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    if (jamScannerBuild) implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // The watch companion: what the two apps say to each other, and the Data Layer that carries it.
     implementation(project(":wear-protocol"))
@@ -395,7 +401,8 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
  * (S7 review, point 1): a provider, service, receiver, activity or permission
  * that a dependency brings in by itself fails the build until it is looked at
  * and added to the list on purpose. One list for the builds without Soloist
- * (the same as at 6fbc4cdb), one for those with it.
+ * (the same as at 6fbc4cdb), one for those with it, one for those with the
+ * Jam's scanner too.
  */
 abstract class CheckManifestComponents : DefaultTask() {
     @get:InputFile
@@ -534,7 +541,11 @@ androidComponents {
             group = "verification"
             description = "Checks the merged $name manifest against app/manifest-baseline"
             manifest.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST))
-            baseline.set(layout.projectDirectory.file(if (soloistBuild) "manifest-baseline/release-soloist.txt" else "manifest-baseline/release.txt"))
+            baseline.set(layout.projectDirectory.file(when {
+                jamScannerBuild -> "manifest-baseline/release-soloist-scanner.txt"
+                soloistBuild -> "manifest-baseline/release-soloist.txt"
+                else -> "manifest-baseline/release.txt"
+            }))
             report.set(layout.buildDirectory.file("manifest-components/${variant.name}.txt"))
         }
     }

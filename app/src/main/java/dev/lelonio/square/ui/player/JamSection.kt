@@ -3,7 +3,7 @@
 // (7ae478f6, ui/player/JamSection.kt), redone with the engine 4.0: the QR is
 // engine-qr's, the link goes out through the engine's share sheet, and a Jam
 // is joined by scanning with Google's code scanner (no camera permission, as
-// in Square; only in the builds that carry Soloist, see JamScanner).
+// in Square; only in the builds that ask for it, see JamScanner).
 package dev.lelonio.square.ui.player
 
 import dev.antigravity.fluidengine.ui.theme.FluidTone
@@ -53,6 +53,7 @@ import dev.lelonio.square.playback.SoloistFront
 import dev.lelonio.square.playback.soloist.Jam
 import dev.lelonio.square.playback.soloist.JamStage
 import dev.lelonio.square.playback.soloist.Soloist
+import dev.lelonio.square.playback.soloist.SoloistRuntime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
@@ -70,7 +71,7 @@ enum class JamScanProblem { NOT_A_JAM, FAILED, CANCELLED, INSTALLING }
 @Composable
 internal fun JamSection(
     /** False where the build has no Soloist to ask for: the Jam is not mentioned there. */
-    soloistInBuild: Boolean = JamScanner.AVAILABLE,
+    soloistInBuild: Boolean = SoloistRuntime.packaged,
 ) {
     val front by SoloistFront.active.collectAsStateWithLifecycle()
     val session by SpotifyJam.session.collectAsStateWithLifecycle()
@@ -133,7 +134,7 @@ internal fun JamSection(
                     val id = device() ?: return@JamRow notReady()
                     scope.launch { SpotifyJam.start(accounts, id) }
                 }
-                // Joining takes the scanner, which only the builds with Soloist carry.
+                // Joining takes the scanner, which a build with Soloist can be without.
                 if (JamScanner.AVAILABLE) {
                     JamRow(PhosphorIcons.Regular.QrCode, stringResource(R.string.jam_join), stringResource(R.string.jam_join_note)) {
                         val account = accounts.captureOnline() ?: return@JamRow notReady()

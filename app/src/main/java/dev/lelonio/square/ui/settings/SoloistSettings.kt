@@ -500,7 +500,7 @@ internal fun SoloistLicencesSection() {
             badge = if (openSources != null) ({ LeavesArrow() }) else null,
             disclosure = false,
         )
-        // Google's code scanner for the Jam, only in the builds that carry it (S7 review, point 1).
+        // Google's code scanner for the Jam, only in the builds that carry it (-Pfluidify.jamScanner=true; S7 review, point 1).
         dev.lelonio.square.ui.player.JamScanner.licences.forEach { (name, licence) ->
             FluidListDivider()
             FluidListRow(title = name, subtitle = licence, disclosure = false, subtitleMaxLines = Int.MAX_VALUE)

@@ -101,8 +101,6 @@ Checked on 5 December 2026 for S8 (details in `docs/piano-4.0/soloist/S8-LICENZE
 - The Rust core `libsquarecore.so` (in every build, with or without Soloist) contains Symphonia and
   `priority-queue`, under the Mozilla Public License 2.0: see `LICENSES/Rust-Core-MPL.md`.
 - ZXing (Apache-2.0, QR codes for the Jam) needs only its notice, which the engine's licence list shows.
-- Google's code scanner (ML Kit, `play-services-code-scanner`), only in builds with Soloist, is Google's
-  proprietary code under its own terms.
 
 ## Spotify Soloist
 
