@@ -7,10 +7,10 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 > - [x] **APK telefono** `D:/pampa-uscita/apk/41/fluidify-3.0.0.apk`, 21 052 738 byte, SHA-256 `8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3`, da `fe6cb238`: firma, 3.0.0 (41), minSdk 26, 16 KB, nessuna voce da orologio, permessi come il 40, 18 librerie identiche al 40.
 > - [x] **Codice:** prima di R8 cambiano solo i 5 file corretti e il codice versione. Prove sul 41: 473 più 163, zero cadute.
 > - [x] **Emulatore:** dalla 2.0.1 e dal 40, da app nuova, icona, notifica del brano, 8 avvii su 8 con la scheda video.
-> - [ ] **Alessio sul suo S25, col 41: NON fatto.** Il «Tutto bene» di prima dell'uscita riguardava il 40 (corretto alle 20:49): il 41 è uscito senza essere stato su un telefono vero.
+> - [x] **Alessio sul suo S25, col 41 (codice riletto alle 20:55): «Tutto bene»**, cinque passi. Fatto dopo l'uscita: il «Tutto bene» di prima riguardava il 40.
 > - [x] **Sorgenti glibc e GCC:** gli stessi, `53cec8db…`. **Icona del catalogo:** `store/icon.png`, già in `manifest.json` con `?v=`.
 > - [ ] **Orologio:** l'APK `ddd227da…` è superato, si ricompila prima della sua uscita.
-> - **Mai provato:** telefono 3.0.0 con un orologio 2.0.1 vero, notifica del download con l'icona nuova.
+> - **Mai provato dal vivo sul 41:** orologio 2.0.1 vero, chiamata con le AirPods, da Wi-Fi a rete mobile, Soloist, accesso da zero.
 
 ## Prima del giorno
 
