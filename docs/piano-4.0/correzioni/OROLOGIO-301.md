@@ -1,0 +1,72 @@
+# Orologio, tre correzioni per la 3.0.1: 25/12/2026
+
+Ramo `t3/fluidify-301-orologio`, da `d0b377d0`. Solo il telefono: `wear/`, `wear-protocol/` e `versionCode` non cambiano.
+Sono i difetti 3, 4 e 5 di [TELEFONO-300-OROLOGIO-201.md](TELEFONO-300-OROLOGIO-201.md).
+
+## 1. «Tieni sull'orologio» acceso dal polso
+
+**Riprodotto con album e playlist lunghe:** la prima passata della 2.0.1 non scaricava niente. Un album arriva senza un totale;
+una playlist letta in più pagine si crede solo se la lettura dopo è uguale, cioè la notte seguente.
+
+**Adesso**, senza mai fidarsi dello stato dell'orologio per dire che un elenco è completo:
+- **Album:** il telefono chiede alla discografia dell'artista quanti brani ha l'album. Se il numero è lo stesso, l'elenco è completo
+  e il download parte alla prima passata. Se non risponde entro tre secondi o non torna, resta il `total + 1`.
+- **Playlist lunga:** la regola delle due letture uguali **non cambia**. Alla prima lettura il telefono si segna di far ripartire
+  l'orologio 2.0.1 dopo circa 90 secondi, con una richiesta vuota che non cambia niente. La seconda lettura arriva così in un paio
+  di minuti, non di notte. Succede una volta sola per playlist, e non se l'orologio ha detto di averne già dei brani.
+  Vale anche per i Brani che ti piacciono oltre i 200.
+
+**Provato** con una 2.0.1 che ha già i brani e uno stato che non aiuta: nove elenchi incompleti, vecchi o discordi, su album e playlist.
+Non sparisce niente.
+
+**Strada scartata:** credere subito a una playlist lunga se due servizi di Spotify danno lo stesso elenco. Era più veloce, ma toglieva
+un brano alla prima lettura: due prove già esistenti (`HalfAnswersTest`) sono cadute, e avevano ragione.
+
+**Che cosa resta possibile**
+- Se Spotify dà la stessa copia vecchia di una playlist lunga in due letture di fila, i brani aggiunti dopo quella copia spariscono
+  dall'orologio finché l'elenco non si aggiorna. Era già così; con la ripartenza le prime due letture possono essere più vicine.
+- Un album da cui Spotify toglie davvero un brano lo perde anche sull'orologio.
+
+**Dove resta lento come nella 3.0.0:** album di artisti vari, edizioni che la discografia non mostra, album oltre i primi 50 di ogni
+scaffale dell'artista. Gli orologi con una beta 2.1 non vengono fatti ripartire: per le playlist lunghe aspettano la notte.
+
+## 2. Ora dello spegnimento automatico
+
+Il telefono manda ora attuale più tempo che resta. L'ora resta ferma finché l'orologio del telefono non viene spostato di almeno due
+secondi, così lo stato non viene rimandato di continuo. Se qualcuno cambia l'ora col timer acceso, il telefono lo dice subito
+all'orologio. Il fuso non conta: si manda un istante, e ogni dispositivo lo scrive nel suo.
+
+Provato leggendo lo stesso messaggio con la 2.0.1, la beta.7 e il codice di oggi. La beta.5 legge questo campo con lo stesso codice
+della beta.7 (confrontati i tag).
+
+## 3. Download lasciati in coda dal telefono 2.0.1
+
+Passano nella coda dell'account che era dentro **quando la 2.0.1 è stata sostituita**: la 3.0.0 lo ha già annotato, quindi vale anche
+per chi l'ha installata. Lo spostamento è una scrittura sola.
+- **Chi passa ora dalla 2.0.1:** partono tutte, in ordine, rimozioni e qualità comprese.
+- **Chi ha già la 3.0.0 e lì ha chiesto altro per l'orologio:** partono solo le playlist da tenere, e non quelle su cui aspetta
+  una richiesta più nuova. Rimozioni e impostazioni restano ferme: potrebbero cancellare qualcosa richiesto di nuovo.
+- **Restano dove sono:** se è dentro un altro account, se non si sa chi c'era (anche per chi viene dalla beta), se fra le richieste
+  ci sono i preferiti di un'altra persona, se il testo non si legge.
+
+**Due casi che non si possono distinguere:**
+- due persone sullo stesso telefono già con la 2.0.1, che non cancellava la coda all'uscita: le richieste vanno a chi c'era
+  all'aggiornamento, come avrebbe fatto la 2.0.1;
+- una playlist chiesta di nuovo e poi tolta con la 3.0.0: può tornare sull'orologio.
+
+## Corse, lette dai file XML
+
+| Corsa | Esito |
+|---|---|
+| `fy-301-rosso`: prove nuove col codice della 3.0.0 | 34 prove, 8 cadute, almeno due per ogni difetto |
+| `fy-301-vicine`, codice finale: ponte, download, account, accesso, gateway, aggiornamenti, senza rete | PASS: 79 classi, 509 prove, 0 cadute, 0 saltate |
+
+La corsa rossa ha ancora la prima forma delle prove sulla playlist lunga, prima di scartare l'altra strada; le prove della ripartenza
+sono venute dopo. I tre commit sono stati provati insieme, non uno per uno.
+
+## Non provato
+
+- Spotify vero: se la discografia dà il numero giusto. Se non torna non si perde niente, ma l'album resta lento come nella 3.0.0.
+  **Da provare con un album e una playlist oltre i 200 brani.**
+- Android vero: se la ripartenza parte puntuale con il telefono in tasca. Se tarda, tarda anche il download.
+- Due dispositivi veri, la serie completa, le prove di `:wear` e la versione con Soloist.
