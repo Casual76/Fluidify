@@ -409,6 +409,7 @@
     <string name="watch_sending_channel">Envio ao relógio</string>
     <string name="watch_downloads">No relógio</string>
     <string name="watch_downloads_none">Nada ainda: escolha “Manter no relógio” numa playlist</string>
+    <string name="watch_songs_sign_in_again">Se as músicas não chegarem ao relógio, saia do Spotify nas Configurações e entre de novo.</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d de %2$d faixa · %3$s usados, %4$s livres</item>
         <item quantity="other">%1$d de %2$d faixas · %3$s usados, %4$s livres</item>

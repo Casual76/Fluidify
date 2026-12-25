@@ -409,6 +409,7 @@
     <string name="watch_sending_channel">Envoi à la montre</string>
     <string name="watch_downloads">Sur la montre</string>
     <string name="watch_downloads_none">Rien pour l’instant : choisissez « Garder sur la montre » sur une playlist</string>
+    <string name="watch_songs_sign_in_again">Si les titres n’arrivent pas sur la montre, déconnectez-vous de Spotify dans les Réglages, puis reconnectez-vous.</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d sur %2$d titre · %3$s utilisés, %4$s libres</item>
         <item quantity="other">%1$d sur %2$d titres · %3$s utilisés, %4$s libres</item>
