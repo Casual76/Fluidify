@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.lelonio.square.auth
+
+import android.app.Application
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import androidx.test.core.app.ApplicationProvider
+import dev.lelonio.square.testing.FakeAndroidKeyStore
+import java.io.File
+import java.time.Duration
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+
+/** The real encrypted preferences and the real files; only the phone's Keystore is made up ([FakeAndroidKeyStore]). */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class TokenFileTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+    private val own = "square_tokens"
+    private val web = "spot_webapi_tokens"
+    private fun file(name: String) = File(context.dataDir, "shared_prefs/$name.xml")
+    private fun aside(name: String) = File(context.noBackupFilesDir, "$name.damaged.xml")
+    private fun raw(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+
+    @Before fun begin() {
+        FakeAndroidKeyStore.install()
+        listOf(own, web, "spot_webapi").forEach { raw(it).edit().clear().commit(); file(it).delete(); aside(it).delete() }
+        TokenFile.begunAnew.clear()
+    }
+    @After fun end() = FakeAndroidKeyStore.remove()
+
+    private fun tokens(name: String) = SpotifyOAuth.Tokens(name, "refresh-$name", System.currentTimeMillis() + 3_600_000)
+    private fun store(name: String = own) = TokenStore(context, name)
+    private fun TokenStore.token() = runBlocking { validAccessToken() }
+    /** What the app did until 3.0.0, in the constructor and with nothing around it. */
+    private fun asBefore(name: String) = EncryptedSharedPreferences.create(context, name,
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV, EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+
+    /** The file came with the transfer, and the key stayed in the old phone: the new one makes its own. */
+    @Test fun aFileOfAnotherPhoneIsPutAsideAndTheAppStarts() {
+        store().save(tokens("old"))
+        val old = file(own).readBytes()
+        FakeAndroidKeyStore.keys.clear()
+        assertThrows(Exception::class.java) { asBefore(own) }
+        assertArrayEquals("which is how the app closed at every start", old, file(own).readBytes())
+
+        val store = store()
+        assertFalse(store.isLoggedIn)
+        assertArrayEquals(old, aside(own).readBytes())
+        store.save(tokens("new"))
+        assertEquals("new", store.token())
+        assertEquals("and at the next start", "new", store().token())
+    }
+
+    /** One file is damaged, the other is good, and the key is of both. */
+    @Test fun theOtherFileAndTheKeyAreNotTouched() {
+        store(own).save(tokens("mine"))
+        store(web).save(tokens("web"))
+        val good = file(web).readBytes()
+        val key = FakeAndroidKeyStore.keys.values.single()
+        val keyset = raw(own).all.keys.first { it.startsWith("__androidx_security_crypto") }
+        raw(own).edit().putString(keyset, "00ff00ff").commit()
+
+        assertFalse(store(own).isLoggedIn)
+        assertTrue(aside(own).isFile)
+        assertEquals("web", store(web).token())
+        assertArrayEquals(good, file(web).readBytes())
+        assertFalse(aside(web).exists())
+        assertSame(key, FakeAndroidKeyStore.keys.values.single())
+    }
+
+    /** A value alone is damaged: found at the opening, and not by whoever asks for the token. */
+    @Test fun aDamagedValueIsFoundAtOnce() {
+        store().save(tokens("mine"))
+        val value = raw(own).all.keys.first { !it.startsWith("__androidx_security_crypto") }
+        raw(own).edit().putString(value, "AAAA").commit()
+        assertFalse(store().isLoggedIn)
+        assertTrue(aside(own).isFile)
+    }
+
+    @Test fun aKeystoreThatDoesNotAnswerTouchesNothingAndPutsNobodyOut() {
+        store().save(tokens("mine"))
+        val before = file(own).readBytes()
+        FakeAndroidKeyStore.ill = true
+        assertThrows(Exception::class.java) { asBefore(own) }
+        val store = store()
+        assertTrue("still in", store.isLoggedIn)
+        assertThrows(IllegalStateException::class.java) { store.token() }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertThrows("tried again, and still ill", IllegalStateException::class.java) { store.token() }
+        assertArrayEquals(before, file(own).readBytes())
+        assertFalse(aside(own).exists())
+
+        FakeAndroidKeyStore.ill = false
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertEquals("the same app, a moment later", "mine", store.token())
+        assertArrayEquals(before, file(own).readBytes())
+    }
+
+    /** Nobody was ever in: an ill Keystore does not make somebody up. */
+    @Test fun aNewPhoneWithAnIllKeystoreHasNobodyIn() {
+        FakeAndroidKeyStore.ill = true
+        assertFalse(store().isLoggedIn)
+    }
+
+    @Test fun whoSignsInMeanwhileIsWrittenWhenItCanBe() {
+        store().save(tokens("before"))
+        FakeAndroidKeyStore.ill = true
+        val store = store()
+        store.save(tokens("meanwhile"))
+        assertEquals("meanwhile", store.token())
+        assertFalse("the session of before is gone, as at every sign-in",
+            raw(own).all.keys.any { !it.startsWith("__androidx_security_crypto") })
+        FakeAndroidKeyStore.ill = false
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertEquals("meanwhile", store.token())
+        assertEquals("on the disk too", "meanwhile", store().token())
+    }
+
+    @Test fun whoSignsOutMeanwhileIsOut() {
+        store().save(tokens("mine"))
+        FakeAndroidKeyStore.ill = true
+        val store = store()
+        assertTrue(store.clear())
+        assertFalse(store.isLoggedIn)
+        FakeAndroidKeyStore.ill = false
+        assertFalse("at the next start as well", store().isLoggedIn)
+    }
+
+    @Test fun aGoodFileIsOpenedAsBefore() {
+        store().save(tokens("mine"))
+        val before = file(own).readBytes()
+        assertTrue(TokenFile.open(context, own) is EncryptedSharedPreferences)
+        assertEquals("mine", store().token())
+        assertArrayEquals(before, file(own).readBytes())
+        assertFalse(aside(own).exists())
+    }
+
+    /** The personal key was in the file: Settings says it has expired, and it is connected again with one tap. */
+    @Test fun aLostKeyIsSaidAsOneThatExpired() {
+        raw("spot_webapi").edit().putString("client_id", "synthetic").commit()
+        store(web).save(tokens("web"))
+        assertFalse(WebApiAccount(context).keyLost)
+        FakeAndroidKeyStore.keys.clear()
+        val account = WebApiAccount(context)
+        assertTrue(account.keyLost)
+        assertEquals("synthetic", account.clientId.value)
+        account.tokens.save(tokens("again"))
+        assertFalse(account.keyLost)
+    }
+
+    /** What only this phone's key opens stays on this phone; the rest moves as before. */
+    @Test fun theTwoFilesDoNotMoveToAnotherPhone() {
+        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
+            .first { it.resolve("settings.gradle.kts").isFile && it.resolve("soloist/src/main").isDirectory }
+        val rules = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(root.resolve("soloist/src/main/res/xml/soloist_data_extraction.xml"))
+        for (way in listOf("cloud-backup", "device-transfer")) {
+            val nodes = (rules.getElementsByTagName(way).item(0) as org.w3c.dom.Element).getElementsByTagName("exclude")
+            val out = (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
+                .map { it.getAttribute("domain") to it.getAttribute("path") }
+            assertEquals(way, listOf("file" to "soloist/", "sharedpref" to "$own.xml", "sharedpref" to "$web.xml"), out)
+        }
+    }
+}

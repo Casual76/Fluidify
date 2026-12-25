@@ -2,8 +2,6 @@ package dev.lelonio.square.auth
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -30,12 +28,7 @@ class TokenStore internal constructor(
         clientId: () -> String = { SpotifyOAuth.CLIENT_ID },
         captureAccessGuard: (() -> (() -> Unit))? = null,
     ) : this(
-        EncryptedSharedPreferences.create(
-            context, fileName,
-            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        ),
+        TokenFile.open(context, fileName),
         context.applicationContext.filesDir.absolutePath + "/" + fileName,
         clientId, { token, client -> SpotifyOAuth.refresh(token, client) }, System::currentTimeMillis,
         if (fileName == FILE_NAME) LocalSpotifyAuthority.forContext(context) else null,
