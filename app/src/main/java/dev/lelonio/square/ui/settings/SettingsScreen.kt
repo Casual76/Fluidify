@@ -651,7 +651,8 @@ fun SettingsScreen(
                     licences = dev.antigravity.fluidengine.ui.fluid.FluidEngineLicenses +
                         dev.antigravity.fluidengine.diagnostics.FluidDiagnosticsLicenses +
                         // ZXing (Apache-2.0), with engine-qr for the Jam's QR (S7).
-                        dev.antigravity.fluidengine.qr.FluidQrLicenses,
+                        dev.antigravity.fluidengine.qr.FluidQrLicenses +
+                        ProtobufLicence,
                     glass = true,
                 )
             }
@@ -1428,4 +1429,14 @@ private fun sayFailed(context: android.content.Context) = dev.lelonio.square.ui.
     context,
     context.getString(R.string.action_failed_retry),
     dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning,
+)
+
+/** Inside DataStore, which writes the settings: datastore-preferences-external-protobuf (LICENSES/Protobuf.md). */
+private val ProtobufLicence = dev.antigravity.fluidengine.ui.fluid.FluidLicense(
+    name = "Protocol Buffers (lite)",
+    author = "Google Inc.",
+    licence = "BSD-3-Clause",
+    url = "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
+    role = "The format of the settings files, inside AndroidX DataStore.",
+    maven = "androidx.datastore:datastore-preferences-external-protobuf",
 )

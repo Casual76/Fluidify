@@ -281,6 +281,14 @@ composeCompiler {
 }
 
 dependencies {
+    // DataStore comes with the engine, at 1.1.1, which can crash the very first launch: a read
+    // begun while the first write makes the file throws FileNotFoundException. 1.1.7 reads again.
+    constraints {
+        for (module in listOf("datastore", "datastore-core", "datastore-core-okio", "datastore-preferences", "datastore-preferences-core")) {
+            implementation("androidx.datastore:$module:${libs.versions.datastore.get()}")
+        }
+    }
+
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.work.runtime)
