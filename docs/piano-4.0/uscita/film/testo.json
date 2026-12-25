@@ -1,0 +1,463 @@
+{
+ "schermata": {
+  "larghezza": 2880,
+  "altezza": 6240,
+  "pixel_per_dp": 7.0,
+  "nota": "x e y dall’angolo in alto a sinistra; raggio in pixel; i vetri sono capsule o cerchi"
+ },
+ "tasti": [
+  {
+   "nome": "chiudi",
+   "x": 140.0,
+   "y": 295.0,
+   "larghezza": 336.0,
+   "altezza": 336.0,
+   "raggio": 168.0,
+   "icona": {
+    "x": 224.0,
+    "y": 379.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "nome": "dispositivi",
+   "x": 2404.0,
+   "y": 295.0,
+   "larghezza": 336.0,
+   "altezza": 336.0,
+   "raggio": 168.0,
+   "icona": {
+    "x": 2488.0,
+    "y": 379.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "nome": "traduci",
+   "x": 2390.0,
+   "y": 2873.0,
+   "larghezza": 308.0,
+   "altezza": 308.0,
+   "raggio": 154.0,
+   "icona": {
+    "x": 2474.0,
+    "y": 2957.0,
+    "larghezza": 140.0,
+    "altezza": 140.0
+   }
+  },
+  {
+   "nome": "microfono",
+   "x": 2390.0,
+   "y": 3223.0,
+   "larghezza": 308.0,
+   "altezza": 308.0,
+   "raggio": 154.0,
+   "icona": {
+    "x": 2474.0,
+    "y": 3307.0,
+    "larghezza": 140.0,
+    "altezza": 140.0
+   }
+  },
+  {
+   "nome": "precedente",
+   "x": 652.0,
+   "y": 4917.0,
+   "larghezza": 434.0,
+   "altezza": 434.0,
+   "raggio": 217.0,
+   "icona": {
+    "x": 764.0,
+    "y": 5029.0,
+    "larghezza": 210.0,
+    "altezza": 210.0
+   }
+  },
+  {
+   "nome": "pausa",
+   "x": 1174.0,
+   "y": 4868.0,
+   "larghezza": 532.0,
+   "altezza": 532.0,
+   "raggio": 266.0,
+   "icona": {
+    "x": 1321.0,
+    "y": 5015.0,
+    "larghezza": 238.0,
+    "altezza": 238.0
+   }
+  },
+  {
+   "nome": "successivo",
+   "x": 1794.0,
+   "y": 4917.0,
+   "larghezza": 434.0,
+   "altezza": 434.0,
+   "raggio": 217.0,
+   "icona": {
+    "x": 1906.0,
+    "y": 5029.0,
+    "larghezza": 210.0,
+    "altezza": 210.0
+   }
+  }
+ ],
+ "tasti_senza_vetro": [
+  {
+   "nome": "casuale",
+   "icona": {
+    "x": 319.0,
+    "y": 5057.0,
+    "larghezza": 154.0,
+    "altezza": 154.0
+   }
+  },
+  {
+   "nome": "ripeti",
+   "icona": {
+    "x": 2407.0,
+    "y": 5057.0,
+    "larghezza": 154.0,
+    "altezza": 154.0
+   }
+  }
+ ],
+ "pillole": [
+  {
+   "nome": "titolo-e-artista",
+   "x": 140.0,
+   "y": 3713.0,
+   "larghezza": 2600.0,
+   "altezza": 532.0,
+   "raggio": 266.0,
+   "dentro": [
+    {
+     "nome": "gruppo-azioni",
+     "x": 1578.0,
+     "y": 3797.0,
+     "larghezza": 1092.0,
+     "altezza": 364.0,
+     "raggio": 182.0,
+     "icone": [
+      {
+       "nome": "radio",
+       "x": 1697.0,
+       "y": 3902.0,
+       "larghezza": 154.0,
+       "altezza": 154.0
+      },
+      {
+       "nome": "coda",
+       "x": 2047.0,
+       "y": 3902.0,
+       "larghezza": 154.0,
+       "altezza": 154.0
+      },
+      {
+       "nome": "cuore",
+       "x": 2397.0,
+       "y": 3902.0,
+       "larghezza": 154.0,
+       "altezza": 154.0
+      }
+     ],
+     "cuore_acceso": {
+      "x": 2306.0,
+      "y": 3826.4,
+      "larghezza": 336.0,
+      "altezza": 305.2,
+      "raggio": 152.6,
+      "colore_visto": "#D9C9E8",
+      "colore_icona": "#5018A0"
+     }
+    }
+   ]
+  }
+ ],
+ "barra_di_avanzamento": {
+  "x_inizio": 210.0,
+  "x_fine": 2670.0,
+  "y_centro": 4539.0,
+  "spessore": 42.0,
+  "estremi": "tondi",
+  "binario": {
+   "colore": "#15161A",
+   "opacita": 0.13,
+   "nota": "nero trasparente sopra il fondo"
+  },
+  "pomello": {
+   "larghezza": 280.0,
+   "altezza": 168.0,
+   "raggio": 84.0,
+   "colore": "#FFFFFF",
+   "x_centro": 1440.0,
+   "y_centro": 4539.0,
+   "corsa": [
+    280.0,
+    2600.0
+   ],
+   "nota": "il centro segue la parte piena ma si ferma 10 dp dentro ai due estremi"
+  },
+  "inizio": "1:42",
+  "fine": "3:24",
+  "parte_piena_ora": 0.5,
+  "parte_piena": {
+   "colore": "#5018A0",
+   "da": "x_inizio",
+   "a": "x_inizio + (x_fine - x_inizio) * frazione"
+  }
+ },
+ "schede": {
+  "nome": "copertina-testo-info",
+  "x": 292.0,
+  "y": 5596.0,
+  "larghezza": 2296.0,
+  "altezza": 336.0,
+  "raggio": 168.0,
+  "scelta": {
+   "nome": "testo",
+   "x": 1248.0,
+   "y": 5624.0,
+   "larghezza": 684.0,
+   "altezza": 280.0,
+   "raggio": 140.0,
+   "colore": "#FFFFFF"
+  },
+  "voci": [
+   {
+    "nome": "copertina",
+    "testo": "Copertina",
+    "x": 614.0,
+    "y": 5690.0,
+    "larghezza": 494.0,
+    "altezza": 148.0,
+    "linea_di_base": 5802.0,
+    "corpo_px": 105.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 0.86,
+    "icona": {
+     "x": 432.0,
+     "y": 5701.0,
+     "larghezza": 126.0,
+     "altezza": 126.0
+    }
+   },
+   {
+    "nome": "testo",
+    "testo": "Testo",
+    "x": 1542.0,
+    "y": 5690.0,
+    "larghezza": 278.0,
+    "altezza": 148.0,
+    "linea_di_base": 5802.0,
+    "corpo_px": 105.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 1.0,
+    "icona": {
+     "x": 1360.0,
+     "y": 5701.0,
+     "larghezza": 126.0,
+     "altezza": 126.0
+    }
+   },
+   {
+    "nome": "info",
+    "testo": "Info",
+    "x": 2254.0,
+    "y": 5690.0,
+    "larghezza": 194.0,
+    "altezza": 148.0,
+    "linea_di_base": 5802.0,
+    "corpo_px": 105.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 0.86,
+    "icona": {
+     "x": 2072.0,
+     "y": 5701.0,
+     "larghezza": 126.0,
+     "altezza": 126.0
+    }
+   }
+  ]
+ },
+ "testi": [
+  {
+   "nome": "testata",
+   "testo": "Testo",
+   "x": 1284.0,
+   "y": 386.0,
+   "larghezza": 312.0,
+   "altezza": 154.0,
+   "linea_di_base": 506.0,
+   "corpo_px": 119.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
+  },
+  {
+   "nome": "titolo",
+   "testo": "Onda corallo",
+   "x": 294.0,
+   "y": 3797.0,
+   "larghezza": 776.0,
+   "altezza": 175.0,
+   "linea_di_base": 3935.0,
+   "corpo_px": 140.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0
+  },
+  {
+   "nome": "artista",
+   "testo": "Alga Meridiana",
+   "x": 294.0,
+   "y": 3972.0,
+   "larghezza": 729.0,
+   "altezza": 147.0,
+   "linea_di_base": 4084.0,
+   "corpo_px": 105.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 0.86
+  },
+  {
+   "nome": "orologio-ora",
+   "testo": "1:42",
+   "x": 210.0,
+   "y": 4651.0,
+   "larghezza": 201.0,
+   "altezza": 119.0,
+   "linea_di_base": 4743.0,
+   "corpo_px": 91.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
+  },
+  {
+   "nome": "orologio-durata",
+   "testo": "3:24",
+   "x": 2469.0,
+   "y": 4651.0,
+   "larghezza": 201.0,
+   "altezza": 119.0,
+   "linea_di_base": 4743.0,
+   "corpo_px": 91.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0,
+   "alone_nell_app": {
+    "colore": "#FFFFFF",
+    "opacita": 0.35,
+    "sfocatura": 70.0,
+    "nota": "tolto dal pezzo"
+   }
+  }
+ ],
+ "righe": [
+  {
+   "numero": 1,
+   "testo": "Il mare conta le onde",
+   "x": 294.0,
+   "y": 1016.0,
+   "larghezza": 1752.0,
+   "altezza": 231.0,
+   "linea_di_base": 1200.0,
+   "da_secondi": 70
+  },
+  {
+   "numero": 2,
+   "testo": "Tu conti le mie dita",
+   "x": 294.0,
+   "y": 1373.0,
+   "larghezza": 1580.0,
+   "altezza": 231.0,
+   "linea_di_base": 1557.0,
+   "da_secondi": 80
+  },
+  {
+   "numero": 3,
+   "testo": "E la notte si fa corallo",
+   "x": 294.0,
+   "y": 1730.0,
+   "larghezza": 1778.0,
+   "altezza": 231.0,
+   "linea_di_base": 1914.0,
+   "da_secondi": 90
+  },
+  {
+   "numero": 4,
+   "testo": "Resta un’altra marea",
+   "x": 294.0,
+   "y": 2087.0,
+   "larghezza": 1732.0,
+   "altezza": 231.0,
+   "linea_di_base": 2271.0,
+   "da_secondi": 100
+  },
+  {
+   "numero": 5,
+   "testo": "Poi si torna a piedi",
+   "x": 294.0,
+   "y": 2444.0,
+   "larghezza": 1527.0,
+   "altezza": 231.0,
+   "linea_di_base": 2628.0,
+   "da_secondi": 110
+  },
+  {
+   "numero": 6,
+   "testo": "Col sale sulle spalle",
+   "x": 294.0,
+   "y": 2801.0,
+   "larghezza": 1644.0,
+   "altezza": 231.0,
+   "linea_di_base": 2985.0,
+   "da_secondi": 120
+  }
+ ],
+ "come_si_accendono": {
+  "accesa": {
+   "scala": "1, dal bordo sinistro a metà altezza; poi 1,02 dal centro della riga",
+   "opacita": 1.0,
+   "sale": 28.0,
+   "sfocatura": 0,
+   "alone": {
+    "colore": "#15161A",
+    "opacita": 0.4,
+    "sfocatura": 16,
+    "nota": "tolto dal pezzo"
+   }
+  },
+  "spenta": {
+   "scala": 0.9,
+   "opacita": "0,62 − 0,12 × distanza dalla riga accesa, mai sotto 0,22",
+   "sfocatura": "0 a distanza 1; poi (distanza − 1) × 7.7, al massimo 31.5"
+  },
+  "molla": "smorzamento 0,75, rigidità 200: rimbalza appena",
+  "nota": "nel pezzo tutte e sei le righe sono piene, a scala 1, dello stesso colore"
+ },
+ "velo": {
+  "colore": "#FFFFFF",
+  "opacita": 0.13,
+  "nota": "testo-fondo è lettore-fondo con questo velo bianco sopra: se la pagina si apre nel film, basta farlo salire"
+ },
+ "istante": "Onda corallo a 1:42 di 3:24: nell’intera la riga accesa è la quarta"
+}
