@@ -1,6 +1,6 @@
 # Orologio, tre correzioni per la 3.0.1: 25/12/2026
 
-Ramo `t3/fluidify-301-orologio`, da `d0b377d0`. Solo il telefono: `wear/`, `wear-protocol/` e `versionCode` non cambiano.
+Ramo `t3/fluidify-301-orologio`, sopra `t3/fluidify-4`. Solo il telefono: `wear/`, `wear-protocol/` e `versionCode` non cambiano.
 Sono i difetti 3, 4 e 5 di [TELEFONO-300-OROLOGIO-201.md](TELEFONO-300-OROLOGIO-201.md).
 
 ## 1. «Tieni sull'orologio» acceso dal polso
@@ -13,8 +13,12 @@ una playlist letta in più pagine si crede solo se la lettura dopo è uguale, ci
   e il download parte alla prima passata. Se non risponde entro tre secondi o non torna, resta il `total + 1`.
 - **Playlist lunga:** la regola delle due letture uguali **non cambia**. Alla prima lettura il telefono si segna di far ripartire
   l'orologio 2.0.1 dopo circa 90 secondi, con una richiesta vuota che non cambia niente. La seconda lettura arriva così in un paio
-  di minuti, non di notte. Succede una volta sola per playlist, e non se l'orologio ha detto di averne già dei brani.
-  Vale anche per i Brani che ti piacciono oltre i 200.
+  di minuti, non di notte. Succede una volta sola per playlist. Vale anche per i Brani che ti piacciono
+  oltre i 200.
+- **Quando la ripartenza non parte:** si decide allo scadere dei 90 secondi, sull'ultima parola dell'orologio. Un telefono appena
+  svegliato, come di notte, non ha ancora sentito niente: prima legge quello che l'orologio ha lasciato nel Data Layer. Se lì la
+  playlist ha già dei brani, oppure non c'è scritto niente o non si riesce a leggere, si aspetta la notte. Quindi anche il primo
+  download in assoluto di un orologio può aspettare la notte, se il suo stato non è ancora arrivato.
 
 **Provato** con una 2.0.1 che ha già i brani e uno stato che non aiuta: nove elenchi incompleti, vecchi o discordi, su album e playlist.
 Non sparisce niente.
@@ -59,10 +63,12 @@ per chi l'ha installata. Lo spostamento è una scrittura sola.
 | Corsa | Esito |
 |---|---|
 | `fy-301-rosso`: prove nuove col codice della 3.0.0 | 34 prove, 8 cadute, almeno due per ogni difetto |
-| `fy-301-vicine`, codice finale: ponte, download, account, accesso, gateway, aggiornamenti, senza rete | PASS: 79 classi, 509 prove, 0 cadute, 0 saltate |
+| `fy-301-vicine`, prima della revisione: ponte, download, account, accesso, gateway, aggiornamenti, senza rete | PASS: 79 classi, 509 prove, 0 cadute, 0 saltate |
+| `fy-301b-rosso`: processo appena nato, con la regola di prima della revisione | 35 prove, 3 cadute, come devono |
+| `fy-301b-vicine`, codice finale: le stesse classi vicine | PASS: 79 classi, 514 prove, 0 cadute, 0 saltate |
 
 La corsa rossa ha ancora la prima forma delle prove sulla playlist lunga, prima di scartare l'altra strada; le prove della ripartenza
-sono venute dopo. I tre commit sono stati provati insieme, non uno per uno.
+sono venute dopo. I commit sono stati provati insieme, non uno per uno.
 
 ## Non provato
 

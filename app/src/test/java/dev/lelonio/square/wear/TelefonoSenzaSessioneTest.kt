@@ -27,6 +27,8 @@ internal class TelefonoVero(context: Context, val account: AccountLocalDataFixtu
     /** Path and bytes, in the order they left. */
     val sent = mutableListOf<Pair<String, ByteArray>>()
     val put = mutableListOf<String>()
+    /** What a watch has left in the Data Layer, by path; null: it cannot be read. */
+    @Volatile var fromTheWatch: Map<String, ByteArray>? = null
     /** What was left in the Data Layer, by path: the last of each. */
     val items = mutableMapOf<String, ByteArray>()
     /** What the watch does as a message reaches it. */
@@ -38,7 +40,7 @@ internal class TelefonoVero(context: Context, val account: AccountLocalDataFixtu
         val app = SquareApplication()
         ReflectionHelpers.callInstanceMethod<Unit>(app, "attachBaseContext", ReflectionHelpers.ClassParameter.from(Context::class.java, context))
         ReflectionHelpers.setField(app, "accountLocalData\$delegate", lazyOf(account.accounts))
-        val link = WearLink(app, connectedNodes = { emptyList() },
+        val link = WearLink(app, connectedNodes = { emptyList() }, readItem = { checkNotNull(fromTheWatch)[it] },
             sendMessage = { _, path, bytes -> synchronized(sent) { sent += path to bytes }; arrives(path, bytes) },
             putItem = { check(reaches); synchronized(put) { put += it.uri.path.orEmpty(); it.data?.let { bytes -> items[it.uri.path.orEmpty()] = bytes } } })
         link.noteWatchSeen()

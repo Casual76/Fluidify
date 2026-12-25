@@ -1,7 +1,6 @@
 package dev.lelonio.square.wear
 
 import android.util.Log
-import com.google.android.gms.wearable.Wearable
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.pampa.fluidify.wear.protocol.DownloadRequest
@@ -9,7 +8,6 @@ import dev.pampa.fluidify.wear.protocol.WatchDownloads
 import dev.pampa.fluidify.wear.protocol.WearCodec
 import dev.pampa.fluidify.wear.protocol.WearPaths
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -105,12 +103,7 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
         // No watch with the companion: nothing to read, and no Data Layer call made.
         if (!link.hasWatch()) return
         catchingNonCancel {
-            val items = Wearable.getDataClient(app).dataItems.await()
-            try {
-                items.firstOrNull { it.uri.path == WearPaths.DOWNLOAD_STATUS }?.data?.let(::onStatus)
-            } finally {
-                items.release()
-            }
+            link.read(WearPaths.DOWNLOAD_STATUS)?.let(::onStatus)
         }.onFailure { Log.i(TAG, "watch downloads not read: ${it.message}") }
     }
 
@@ -137,19 +130,30 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
 
     /**
      * A 2.0.1 watch was given a long list that is believed only when it is read twice alike, and would ask again in the
-     * night: it is told to go through its downloads once more, in a while. Not when it has said that it has songs of [uri]:
-     * nothing is in a hurry then, and the night's reading is worth more. The list is not believed any sooner for this.
+     * night: in a while it may be told to go through its downloads once more ([startOldWatch] decides, then). The list is
+     * not believed any sooner for this.
      */
     fun askAgain(uri: String) {
-        if (oldWatch() == null || inventory.reported?.owners?.any { it.uri == uri && it.tracks > 0 } == true) return
+        if (oldWatch() == null) return
         // A work and not a delay: with no screen on, the process may not be there in a minute.
-        runCatching { WatchAskAgainWorker.schedule(app) }.onFailure { Log.i(TAG, "not asked again: ${it.javaClass.simpleName}") }
+        runCatching { WatchAskAgainWorker.schedule(app, uri) }.onFailure { Log.i(TAG, "not asked again: ${it.javaClass.simpleName}") }
     }
 
-    /** A request with nothing in it: 2.0.1 changes nothing for it, and starts its downloads (its WatchDownloads.onRequest). */
-    internal suspend fun startOldWatch(): Boolean = oldWatch()?.let {
-        link.send(it, WearPaths.DOWNLOAD_PLAN, WearCodec.encode(DownloadRequest.serializer(), DownloadRequest()))
-    } == true
+    /**
+     * The start, for [uri]: a request with nothing in it, for which 2.0.1 changes nothing and goes through its downloads
+     * (its WatchDownloads.onRequest).
+     *
+     * Only on the watch's word that it has no song of it: with songs to lose, the night's reading is worth more than this
+     * one. A process the watch has just woken has heard nothing yet, so the Data Layer is read first; and when that has
+     * nothing to say either, there is no hurry.
+     */
+    internal suspend fun startOldWatch(uri: String): Boolean {
+        val node = oldWatch() ?: return false
+        refresh()
+        val said = inventory.reported ?: return false
+        if (said.owners.any { it.uri == uri && it.tracks > 0 }) return false
+        return link.send(node, WearPaths.DOWNLOAD_PLAN, WearCodec.encode(DownloadRequest.serializer(), DownloadRequest()))
+    }
 
     /** What waited for the watch to come back. */
     suspend fun flushPending(nodeId: String) {

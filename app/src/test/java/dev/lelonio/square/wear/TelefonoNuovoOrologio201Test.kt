@@ -646,26 +646,59 @@ class TelefonoNuovoOrologio201Test {
             it.broadcastReceiver.javaClass.name.contains("PhoneWearBridge") })
     }
 
-    /** The start that a long list needs, to a 2.0.1 only: nothing in it for the watch to change, and it goes through its lists. */
-    @Test fun anOldWatchIsStartedAgain() = runBlocking {
+    // --- The second reading of a long list -----------------------------------------------------------
+
+    private val long = "spotify:playlist:lunga"
+    /** What 2.0.1 says of its downloads, as it leaves it in the Data Layer: [long] with so many songs, or not at all. */
+    private fun says(songs: Int?, at: Long = 1) = Codec201.encode(vecchia.v201.WatchDownloads.serializer(), vecchia.v201.WatchDownloads(
+        listOfNotNull(vecchia.v201.WatchDownloadOwner("spotify:album:altro", "Altro", tracks = 9), songs?.let { vecchia.v201.WatchDownloadOwner(long, "Lunga", tracks = it) }), updatedAtEpochMs = at))
+    /** A process just born, of a phone that knows its watch is of [version], with this in the Data Layer (null: mute). */
+    private fun justBorn(item: ByteArray?, version: Long = 24, silent: Boolean = false): TelefonoVero {
+        signedIn().bridge.updates.onWatchHello("orologio", heard(version))
+        return signedIn().also { phone -> if (!silent) phone.fromTheWatch = item?.let { mapOf(WearPaths.DOWNLOAD_STATUS to it) } ?: emptyMap() }
+    }
+    private fun TelefonoVero.starts(): Boolean {
+        synchronized(sent) { sent.clear() }
+        val started = runBlocking { bridge.watchDownloads.startOldWatch(long) }
+        val asked = sent.filter { it.first == WearPaths.DOWNLOAD_PLAN }
+        assertEquals(if (started) 1 else 0, asked.size)
+        // Nothing in it for the watch to change.
+        asked.forEach { assertEquals(vecchia.v201.DownloadRequest(), Codec201.decode(vecchia.v201.DownloadRequest.serializer(), it.second)) }
+        return started
+    }
+
+    /** At night it is the watch that wakes the phone: what it has is in the Data Layer, and not in memory. */
+    @Test fun aWatchWithTheSongsIsLeftToTheNightByAProcessJustBorn() = assertFalse(justBorn(says(300)).starts())
+
+    @Test fun aPlaylistJustKeptIsReadAgainSoonByAProcessJustBorn() {
+        assertTrue("its first pass is over", justBorn(says(0)).starts())
+        assertTrue("its last word is from before", justBorn(says(null)).starts())
+    }
+
+    @Test fun withNoWordOfTheWatchThereIsNoHurry() {
+        assertFalse("mute", justBorn(null, silent = true).starts())
+        assertFalse("it has never said", justBorn(null).starts())
+    }
+
+    @Test fun theLastWordCounts() {
+        val phone = justBorn(says(300, at = 5))
+        phone.bridge.watchDownloads.onStatus(says(0, at = 2))
+        assertFalse("newer in the Data Layer", phone.starts())
+        val heard = justBorn(null, silent = true)
+        heard.bridge.watchDownloads.onStatus(says(0))
+        assertTrue("heard, and the Data Layer mute", heard.starts())
+    }
+
+    @Test fun onlyA201IsStartedAgainAndNotAtOnce() {
         runCatching { androidx.work.WorkManager.initialize(context, androidx.work.Configuration.Builder().build()) }
-        fun waiting() = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork(WatchAskAgainWorker.WORK).get().size
-        for (version in listOf(0L, 29L, 41L, 24L)) {
-            context.getSharedPreferences("square_watch", 0).edit().clear().commit()
-            val phone = signedIn()
-            if (version > 0) phone.bridge.updates.onWatchHello("orologio", heard(version))
-            phone.bridge.watchDownloads.askAgain("spotify:playlist:p")
-            assertEquals("$version", if (version == 24L) 1 else 0, waiting())
-            synchronized(phone.sent) { phone.sent.clear() }
-            assertEquals("$version", version == 24L, phone.bridge.watchDownloads.startOldWatch())
-            if (version != 24L) { assertTrue(phone.sent.isEmpty()); continue }
-            assertEquals(vecchia.v201.DownloadRequest(), Codec201.decode(vecchia.v201.DownloadRequest.serializer(), phone.sent.single { it.first == WearPaths.DOWNLOAD_PLAN }.second))
-            // It has said that it has songs of it: the night will do.
-            androidx.work.WorkManager.getInstance(context).run { cancelUniqueWork(WatchAskAgainWorker.WORK).result.get(); pruneWork().result.get() }
-            phone.bridge.watchDownloads.onStatus(Codec201.encode(vecchia.v201.WatchDownloads.serializer(),
-                vecchia.v201.WatchDownloads(listOf(vecchia.v201.WatchDownloadOwner("spotify:playlist:p", "P", tracks = 3)), updatedAtEpochMs = 1)))
-            phone.bridge.watchDownloads.askAgain("spotify:playlist:p")
-            assertEquals(0, waiting())
+        for (version in listOf(24L, 29L, 41L)) {
+            val uri = "$long$version"
+            val phone = justBorn(says(0), version)
+            phone.bridge.watchDownloads.askAgain(uri)
+            val work = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork("${WatchAskAgainWorker.WORK}/$uri").get()
+            assertEquals("$version", if (version == 24L) 1 else 0, work.size)
+            assertEquals("$version", version == 24L, phone.starts())
+            assertTrue(work.all { it.initialDelayMillis == 90_000L })
         }
     }
 

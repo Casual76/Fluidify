@@ -29,6 +29,10 @@ class WearLink(
         Wearable.getMessageClient(context).sendMessage(node, path, bytes).await()
     },
     private val putItem: suspend (PutDataRequest) -> Unit = { Wearable.getDataClient(context).putDataItem(it).await() },
+    private val readItem: suspend (String) -> ByteArray? = { path ->
+        val items = Wearable.getDataClient(context).dataItems.await()
+        try { items.firstOrNull { it.uri.path == path }?.data } finally { items.release() }
+    },
     private val connectedNodes: suspend () -> List<Node> = { Wearable.getNodeClient(context).connectedNodes.await() },
 ) {
 
@@ -96,6 +100,9 @@ class WearLink(
         for (node in watchNodes(reachableOnly = true)) if (send(node.id, path, bytes)) any = true
         return any
     }
+
+    /** What the Data Layer holds at [path], from whichever device; it throws when that cannot be asked. */
+    suspend fun read(path: String): ByteArray? = readItem(path)
 
     suspend fun put(request: PutDataRequest): Boolean = catchingNonCancel {
         putItem(request)
