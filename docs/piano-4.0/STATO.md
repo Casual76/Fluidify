@@ -10,6 +10,13 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **Regola dei download (engine, 24/12 sera):** un elenco dalla rete può aggiungere o segnare come vecchio, mai cancellare da solo. Si cancella solo con l'elenco completo e confermato (tutte le pagine, voci uguali al totale dichiarato) o se lo chiede la persona. **Se la 3.0 tarda oltre i primi di gennaio:** valutare una 2.0.2 con solo questa correzione, perché il difetto è anche nella 2.0.1 pubblica (`versionCode` fra 25 e 30, così la beta.7 e la 3.0 restano più nuove). Decide Alessio. Stima dell'autore: circa 9 file e 150-200 righe più le prove, tutto sul telefono, da rifare a mano; l'orologio 2.0.1 si protegge col totale mandato dal telefono.
 
+**25/12, 08:2x · R39.4 pubblicata** (`v4.0.0-r39.4`, `8ba111a768f9d6b7e8a6a01b7e440d30fae4619e`): è l'engine dell'uscita. In ordine:
+1. Aggancio, 3.0.0 (40), Account Pampa sotto `accountVisible`, **serie completa unica** con e senza Soloist: ramo `t3/fluidify-r39-4`, thread `mcp:launch:15c25c8f…` (VM), partito il 25/12.
+2. **APK firmati 3.0.0 (40) e impronte sul PC**, build corta dalla coda: **niente build sul PC prima delle 13:00 del 25/12**. Servono per `Fluidify_201`, orario del 26 o 27 fissato dall'engine.
+3. **Immagini per il film** a 2880 × 6240, lettore e playlist, entro il 27: thread `mcp:launch:b79adc37…`, poi copiate in `D:/fluid-engine-archivio/fluid-glass-4/trailer/film/app/fluidify/`.
+
+La pubblicazione resta un sì scritto di Alessio.
+
 **Prova dalla 2.0.1 su emulatore (deciso con l'engine il 24/12 notte):** AVD nostro `Fluidify_201` (telefono, Android 35 `google_apis`, traduce arm64), **creato e mai avviato**, porta 5580. APK pubblici della 2.0.1 in `Documents\Fluidify-prove\aggiornamento-201`. Dati e script **pronti** sulla VM (`verifiche-private/…/prova-201-emulatore/`, thread `mcp:launch:94549a1d…`; provati solo a secco); **già sul PC**, scompattati in `Documents\Fluidify-prove\aggiornamento-201\kit` (ramo `t3/fluidify-prova-201`, `808a0805`, non si unisce; SHA-256 verificato, script letto). Primo avvio: `./prova.sh ../fluidify-2.0.1.apk --solo-vecchia --casi normale --seriale emulator-5580`. L'accesso finto basta senza rete; token e chiave personale no, sono cifrati dal telefono.
 - **Primo avvio** il 26 o il 27, 10 minuti, **solo col VIA dell'engine**: la 2.0.1 parte sotto traduzione ARM? `emulator -avd Fluidify_201 -port 5580 -no-snapshot`.
 - **Passi 2, 4 e 5** (modalità aereo, elenco sparito, chiusura forzata), 15 minuti, con la 3.0.0 (40) firmata.
