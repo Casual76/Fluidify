@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The engine's own words (`fluid_…`) are in Italian and English in engine-ui, and the app adds the
+  six languages the engine does not have. Lint looks at the app's files alone and takes them for
+  translations of nothing. Only those names are let through, by the message and not by the file:
+  for the app's own texts both checks still stop a release.
+-->
+<lint>
+    <issue id="ExtraTranslation">
+        <ignore regexp="[&quot;'`]fluid_[a-z0-9_]+[&quot;'`]" />
+    </issue>
+    <issue id="MissingDefaultResource">
+        <ignore regexp="[&quot;'`]fluid_[a-z0-9_]+[&quot;'`]" />
+    </issue>
+</lint>
