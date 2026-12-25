@@ -1,0 +1,508 @@
+{
+ "schermata": {
+  "larghezza": 2880,
+  "altezza": 6240,
+  "pixel_per_dp": 7.0,
+  "nota": "x e y dall’angolo in alto a sinistra; raggio in pixel; i vetri sono capsule o cerchi"
+ },
+ "tasti_in_alto": "in playlist-intera sono di vetro chiaro coi segni scuri; nella schermata già approvata (1080 × 2340) sono di vetro scuro, circa #425876, coi segni bianchi. L’app ha tutti e due i lati. Per quello scuro usare playlist-segni-bianchi, che cambia solo questi tre segni",
+ "nota": "mini lettore: riquadri in mini.json. Titolo, riga sotto, «Brani» e righe stanno nel fondo",
+ "tasti": [
+  {
+   "nome": "indietro",
+   "x": 112.0,
+   "y": 253.0,
+   "larghezza": 322.0,
+   "altezza": 322.0,
+   "raggio": 161.0,
+   "icona": {
+    "x": 186.0,
+    "y": 327.0,
+    "larghezza": 175.0,
+    "altezza": 175.0
+   }
+  },
+  {
+   "nome": "condividi-e-altro",
+   "x": 2124.0,
+   "y": 253.0,
+   "larghezza": 644.0,
+   "altezza": 322.0,
+   "raggio": 161.0,
+   "icone": [
+    {
+     "nome": "condividi",
+     "x": 2187.0,
+     "y": 316.0,
+     "larghezza": 196.0,
+     "altezza": 196.0
+    },
+    {
+     "nome": "altro",
+     "x": 2509.0,
+     "y": 316.0,
+     "larghezza": 196.0,
+     "altezza": 196.0
+    }
+   ]
+  },
+  {
+   "nome": "casuale",
+   "x": 379.0,
+   "y": 2450.0,
+   "larghezza": 364.0,
+   "altezza": 364.0,
+   "raggio": 182.0,
+   "icona": {
+    "x": 481.0,
+    "y": 2552.0,
+    "larghezza": 160.0,
+    "altezza": 160.0
+   }
+  },
+  {
+   "nome": "pausa",
+   "x": 813.0,
+   "y": 2464.0,
+   "larghezza": 820.0,
+   "altezza": 336.0,
+   "raggio": 168.0,
+   "icona": {
+    "x": 953.0,
+    "y": 2562.0,
+    "larghezza": 140.0,
+    "altezza": 140.0
+   },
+   "scritta": {
+    "nome": "pausa",
+    "testo": "Pausa",
+    "x": 1149.0,
+    "y": 2551.0,
+    "larghezza": 344.0,
+    "altezza": 161.0,
+    "linea_di_base": 2674.0,
+    "corpo_px": 119.0,
+    "carattere": "Inter",
+    "colore": "#121214",
+    "opacita": 1.0
+   },
+   "colore_visto": "#EFA582"
+  },
+  {
+   "nome": "salvata",
+   "x": 1703.0,
+   "y": 2450.0,
+   "larghezza": 364.0,
+   "altezza": 364.0,
+   "raggio": 182.0,
+   "icona": {
+    "x": 1805.0,
+    "y": 2552.0,
+    "larghezza": 160.0,
+    "altezza": 160.0
+   }
+  },
+  {
+   "nome": "scarica",
+   "x": 2137.0,
+   "y": 2450.0,
+   "larghezza": 364.0,
+   "altezza": 364.0,
+   "raggio": 182.0,
+   "icona": {
+    "x": 2239.0,
+    "y": 2552.0,
+    "larghezza": 160.0,
+    "altezza": 160.0
+   }
+  },
+  {
+   "nome": "ordina",
+   "x": 2425.0,
+   "y": 2996.0,
+   "larghezza": 322.0,
+   "altezza": 322.0,
+   "raggio": 161.0,
+   "icona": {
+    "x": 2488.0,
+    "y": 3059.0,
+    "larghezza": 196.0,
+    "altezza": 196.0
+   }
+  }
+ ],
+ "mini_lettore": {
+  "nome": "mini-lettore",
+  "x": 243.0,
+  "y": 5134.0,
+  "larghezza": 2394.0,
+  "altezza": 392.0,
+  "raggio": 196.0
+ },
+ "barra": {
+  "nome": "barra",
+  "x": 243.0,
+  "y": 5582.0,
+  "larghezza": 1904.0,
+  "altezza": 434.0,
+  "raggio": 217.0,
+  "scelta": {
+   "nome": "libreria",
+   "x": 1195.0,
+   "y": 5610.0,
+   "larghezza": 924.0,
+   "altezza": 378.0,
+   "raggio": 189.0
+  },
+  "colore_acceso": "#5F2FB4",
+  "voci": [
+   {
+    "nome": "home",
+    "testo": "Home",
+    "x": 625.0,
+    "y": 5848.0,
+    "larghezza": 217.0,
+    "altezza": 98.0,
+    "linea_di_base": 5925.0,
+    "corpo_px": 77.0,
+    "carattere": "Inter",
+    "colore": "#15161A",
+    "opacita": 1.0,
+    "icona": {
+     "x": 628.0,
+     "y": 5652.0,
+     "larghezza": 210.0,
+     "altezza": 210.0
+    }
+   },
+   {
+    "nome": "libreria",
+    "testo": "Libreria",
+    "x": 1518.0,
+    "y": 5848.0,
+    "larghezza": 279.0,
+    "altezza": 98.0,
+    "linea_di_base": 5925.0,
+    "corpo_px": 77.0,
+    "carattere": "Inter",
+    "colore": "#5F2FB4",
+    "opacita": 1.0,
+    "icona": {
+     "x": 1552.0,
+     "y": 5652.0,
+     "larghezza": 210.0,
+     "altezza": 210.0
+    }
+   }
+  ]
+ },
+ "cerca": {
+  "nome": "cerca",
+  "x": 2203.0,
+  "y": 5582.0,
+  "larghezza": 434.0,
+  "altezza": 434.0,
+  "raggio": 217.0,
+  "icona": {
+   "x": 2329.0,
+   "y": 5708.0,
+   "larghezza": 182.0,
+   "altezza": 182.0
+  }
+ },
+ "testi_nel_fondo": [
+  {
+   "nome": "titolo",
+   "testo": "Vento caldo",
+   "x": 959.0,
+   "y": 1967.0,
+   "larghezza": 963.0,
+   "altezza": 224.0,
+   "linea_di_base": 2145.0,
+   "corpo_px": 182.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0
+  },
+  {
+   "nome": "riga sotto il titolo",
+   "testo": "Playlist · 10 brani · 34min",
+   "x": 900.0,
+   "y": 2219.0,
+   "larghezza": 1080.0,
+   "altezza": 119.0,
+   "linea_di_base": 2311.0,
+   "corpo_px": 91.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 0.72
+  },
+  {
+   "nome": "sezione",
+   "testo": "Brani",
+   "x": 140.0,
+   "y": 3080.0,
+   "larghezza": 2278.0,
+   "altezza": 154.0,
+   "linea_di_base": 3200.0,
+   "corpo_px": 119.0,
+   "carattere": "Inter",
+   "colore": "#15161A",
+   "opacita": 1.0
+  }
+ ],
+ "righe_nel_fondo": [
+  {
+   "copertina": {
+    "x": 140.0,
+    "y": 3381.0,
+    "larghezza": 322.0,
+    "altezza": 322.0
+   },
+   "testi": [
+    {
+     "nome": "titolo",
+     "testo": "Dune in salita",
+     "x": 560.0,
+     "y": 3395.0,
+     "larghezza": 750.0,
+     "altezza": 154.0,
+     "linea_di_base": 3515.0,
+     "corpo_px": 119.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 1.0
+    },
+    {
+     "nome": "artista e durata",
+     "testo": "Nevi di Rame · 3:51",
+     "x": 560.0,
+     "y": 3563.0,
+     "larghezza": 817.0,
+     "altezza": 126.0,
+     "linea_di_base": 3659.0,
+     "corpo_px": 91.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 0.66
+    }
+   ],
+   "altro": {
+    "x": 2572.0,
+    "y": 3458.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "copertina": {
+    "x": 140.0,
+    "y": 3885.0,
+    "larghezza": 322.0,
+    "altezza": 322.0
+   },
+   "testi": [
+    {
+     "nome": "titolo",
+     "testo": "Onda corallo",
+     "x": 560.0,
+     "y": 3899.0,
+     "larghezza": 716.0,
+     "altezza": 154.0,
+     "linea_di_base": 4019.0,
+     "corpo_px": 119.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 1.0
+    },
+    {
+     "nome": "artista e durata",
+     "testo": "Alga Meridiana · 3:24",
+     "x": 560.0,
+     "y": 4067.0,
+     "larghezza": 918.0,
+     "altezza": 126.0,
+     "linea_di_base": 4163.0,
+     "corpo_px": 91.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 0.8
+    }
+   ],
+   "altro": {
+    "x": 2572.0,
+    "y": 3962.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "copertina": {
+    "x": 140.0,
+    "y": 4389.0,
+    "larghezza": 322.0,
+    "altezza": 322.0
+   },
+   "testi": [
+    {
+     "nome": "titolo",
+     "testo": "Tram d’agosto",
+     "x": 560.0,
+     "y": 4403.0,
+     "larghezza": 798.0,
+     "altezza": 154.0,
+     "linea_di_base": 4523.0,
+     "corpo_px": 119.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 1.0
+    },
+    {
+     "nome": "artista e durata",
+     "testo": "Telaio Sud · 3:18",
+     "x": 560.0,
+     "y": 4571.0,
+     "larghezza": 702.0,
+     "altezza": 126.0,
+     "linea_di_base": 4667.0,
+     "corpo_px": 91.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 0.66
+    }
+   ],
+   "altro": {
+    "x": 2572.0,
+    "y": 4466.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "copertina": {
+    "x": 140.0,
+    "y": 4893.0,
+    "larghezza": 322.0,
+    "altezza": 322.0
+   },
+   "testi": [
+    {
+     "nome": "titolo",
+     "testo": "Ruggine e miele",
+     "x": 560.0,
+     "y": 4907.0,
+     "larghezza": 889.0,
+     "altezza": 154.0,
+     "linea_di_base": 5027.0,
+     "corpo_px": 119.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 1.0
+    },
+    {
+     "nome": "artista e durata",
+     "testo": "Marmo Leggero · 2:49",
+     "x": 560.0,
+     "y": 5075.0,
+     "larghezza": 961.0,
+     "altezza": 126.0,
+     "linea_di_base": 5171.0,
+     "corpo_px": 91.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 0.66
+    }
+   ],
+   "altro": {
+    "x": 2572.0,
+    "y": 4970.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "copertina": {
+    "x": 140.0,
+    "y": 5397.0,
+    "larghezza": 322.0,
+    "altezza": 322.0
+   },
+   "testi": [
+    {
+     "nome": "titolo",
+     "testo": "Pioggia di rame",
+     "x": 560.0,
+     "y": 5411.0,
+     "larghezza": 860.0,
+     "altezza": 154.0,
+     "linea_di_base": 5531.0,
+     "corpo_px": 119.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 1.0
+    },
+    {
+     "nome": "artista e durata",
+     "testo": "Nevi di Rame · 4:01",
+     "x": 560.0,
+     "y": 5579.0,
+     "larghezza": 823.0,
+     "altezza": 126.0,
+     "linea_di_base": 5675.0,
+     "corpo_px": 91.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 0.66
+    }
+   ],
+   "altro": {
+    "x": 2572.0,
+    "y": 5474.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  },
+  {
+   "copertina": {
+    "x": 140.0,
+    "y": 5901.0,
+    "larghezza": 322.0,
+    "altezza": 322.0
+   },
+   "testi": [
+    {
+     "nome": "titolo",
+     "testo": "Lune al quarzo",
+     "x": 560.0,
+     "y": 5915.0,
+     "larghezza": 820.0,
+     "altezza": 154.0,
+     "linea_di_base": 6035.0,
+     "corpo_px": 119.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 1.0
+    },
+    {
+     "nome": "artista e durata",
+     "testo": "Quarzo Lento · 4:14",
+     "x": 560.0,
+     "y": 6083.0,
+     "larghezza": 840.0,
+     "altezza": 126.0,
+     "linea_di_base": 6179.0,
+     "corpo_px": 91.0,
+     "carattere": "Inter",
+     "colore": "#15161A",
+     "opacita": 0.66
+    }
+   ],
+   "altro": {
+    "x": 2572.0,
+    "y": 5978.0,
+    "larghezza": 168.0,
+    "altezza": 168.0
+   }
+  }
+ ]
+}

@@ -23,6 +23,6 @@
    "sole-tondo",
    "sole-dune"
   ],
-  "nota": "sole-solo è tagliato dove cominciano le dune. Se il sole si sposta, usare questi tre: il sole intero, con l’alone rotondo, e le dune davanti. A riposo la differenza è di pochi livelli, nell’alone"
+  "nota": "sole-solo è tagliato dove cominciano le dune. Se il sole si sposta, usare questi tre: il sole intero, con l’alone rotondo, e le dune davanti. A riposo si scostano dal disegno in media di 4 livelli su 255, fino a una ventina nell’alone accanto al disco"
  }
 }
