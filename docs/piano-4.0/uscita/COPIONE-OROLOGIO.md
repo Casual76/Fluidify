@@ -4,17 +4,26 @@ L'orologio è quello di Alessio, quindi serve lui: in tutto circa 15 minuti suoi
 
 **L'ordine conta, perché non si torna indietro:** rimettere la 2.0.1 vuol dire disinstallare e perdere i brani scaricati.
 
-## Prova A · Telefono 3.0, orologio ancora alla 2.0.1
+## Prova A · Telefono 3.0, orologio com'è adesso
 
-**È quella che vivranno tutti dal primo giorno, quindi va fatta prima che esca il telefono**, quando la 3.0 è sul suo S25. L'orologio non si tocca.
+**Condizione per l'uscita del telefono** (deciso con l'engine il 25/12): è quella che vivranno tutti dal primo giorno. Cinque minuti, a casa. L'orologio non si aggiorna e non si tocca prima.
 
-| # | Alessio | Deve succedere |
-|---|---|---|
-| 1 | Sull'orologio guarda la versione (Impostazioni, in fondo) e ce la dice | 2.0.1. Se è un'altra, ci fermiamo e riscriviamo il copione |
-| 2 | Fa partire la musica dal telefono, poi dall'orologio: Pausa, Play, Avanti, cuore | Il telefono obbedisce subito |
-| 3 | Sull'orologio apre Home, Libreria e una playlist, e la fa partire | Si aprono, niente «Telefono non raggiungibile» |
-| 4 | Chiude Fluidify sul telefono, aspetta un minuto, tocca Play dall'orologio | Parte, al massimo al secondo tocco |
-| 5 | Telefono in modalità aereo: dall'orologio fa partire una playlist scaricata lì | Suona dall'orologio |
+**Che cosa succede al suo S25.** Sulla sua app vera, per quanto risulta dai nostri documenti, c'è una nostra build privata firmata, 2.1.0-beta.7 (31), `7ed15757` del 18/12. Da confermare leggendo la versione prima di installare.
+- La 3.0.0 (40) **ci sale sopra**: stesso nome, stessa firma, numero più alto. Account, brani scaricati, statistiche, AirPods e Soloist restano.
+- **Non si torna indietro** senza disinstallare, e disinstallando si perdono brani scaricati, statistiche e impostazioni. La musica su Spotify non si tocca.
+- I Brani che ti piacciono scaricati ai tempi della 2.0.1 possono finire in una raccolta a parte: non è un difetto.
+- La copia di prova («Fluidify E4 Prova») è un'altra app e resta com'è.
+
+**I passi di Alessio**
+
+1. Sull'orologio, Fluidify, Impostazioni, in fondo: che versione c'è scritta?
+2. Fai partire un brano dal telefono. Dall'orologio: **Pausa, Play, Avanti, cuore**.
+3. Sull'orologio apri **Libreria**, poi una playlist, e falla partire.
+4. Chiudi Fluidify sul telefono, aspetta un minuto, tocca **Play** dall'orologio.
+5. Se sull'orologio hai musica scaricata: telefono in modalità aereo, e falla partire da lì.
+
+**Dice «sì» se:** a ogni tocco il telefono risponde entro un paio di secondi (nel passo 4 va bene anche al secondo tocco), la Libreria si apre con le sue cose, la musica scaricata si sente, e non compare mai «Telefono non raggiungibile».
+**Ferma l'uscita** se cadono i passi 2, 3 o 5. Se l'orologio non ha la 2.0.1 ma una beta, la prova vale lo stesso e lo scriviamo: per la 2.0.1 resta la prova al computer.
 
 ## Prova B · La musica resta dopo l'aggiornamento dell'orologio
 
@@ -39,4 +48,4 @@ Prima di annunciare la versione per l'orologio.
 
 ## Se qualcosa va male
 
-Ci fermiamo, non riproviamo. La A blocca l'uscita del telefono solo se cadono i passi 2 o 3. La B blocca l'orologio, non il telefono.
+Ci fermiamo, non riproviamo. La A blocca l'uscita del telefono se cadono i passi 2, 3 o 5. La B blocca l'orologio, non il telefono.
