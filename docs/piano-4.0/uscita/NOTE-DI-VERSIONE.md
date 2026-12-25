@@ -18,7 +18,7 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 >
 > **Lossless, sperimentale.** Con Soloist, il lettore di Spotify, puoi ascoltare in lossless se il tuo piano lo comprende, e usare Jam, DJ e Smart Shuffle. È spento: si accende nelle Funzioni sperimentali.
 >
-> **Orologio.** Lettore, coda e download rivisti, e l'app funziona meglio anche lontano dal telefono.
+> **Orologio.** L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono.
 >
 > Serve Spotify Premium. Fluidify non è un'app di Spotify. Nasce da Square di Lelonio: grazie.
 
@@ -36,7 +36,7 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 >
 > **Lossless, experimental.** With Soloist, Spotify's own player, you can listen in lossless if your plan includes it, and use Jam, DJ and Smart Shuffle. It is off: turn it on in Experimental features.
 >
-> **Watch.** Player, queue and downloads reworked, and the app does better away from the phone.
+> **Watch.** The watch app is updated later, and goes on controlling the phone meanwhile.
 >
 > Spotify Premium is required. Fluidify is not a Spotify app. It comes from Lelonio's Square: thank you.
 
@@ -44,11 +44,17 @@ Da rileggere prima dell'uscita, dopo le prove dal vivo. Le funzioni citate sono 
 
 Valgono solo quando i rimedi di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md) sono dentro e provati su un dispositivo.
 
-> **Se hai la 2.0.1.** Aggiorna dall'app o da Pampa Store. Resti dentro con il tuo account e ritrovi la musica scaricata, anche senza rete, insieme alla coda, al punto del brano, alle playlist fissate e alle tue impostazioni. La guida iniziale non ricompare. Cambiano poche cose: gli ascolti recenti ripartono da zero, l'ordine dei brani ora si sceglie playlist per playlist, e del vetro resta solo quanto lo volevi trasparente. Se usi le AirPods, le colleghi quando vuoi da Impostazioni; se non le hai, non vedi niente di nuovo. Se hai l'orologio, aggiorna prima il telefono; gli aggiornamenti automatici dell'orologio ora si scelgono lì, in Impostazioni.
+> **Se hai la 2.0.1.** Aggiorna dall'app o da Pampa Store. Resti dentro con il tuo account e ritrovi la musica scaricata, anche senza rete, insieme alla coda, al punto del brano, alle playlist fissate e alle tue impostazioni. La guida iniziale non ricompare. Cambiano poche cose: gli ascolti recenti ripartono da zero, l'ordine dei brani ora si sceglie playlist per playlist, e del vetro resta solo quanto lo volevi trasparente. Se usi le AirPods, le colleghi quando vuoi da Impostazioni; se non le hai, non vedi niente di nuovo. L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono; i suoi aggiornamenti automatici ora si scelgono dal telefono, in Impostazioni.
 
 > **Se hai la beta.** La 3.0 ti arriva come una beta qualunque, anche se segui il canale Beta. Resti dentro e ritrovi musica, cronologia, ricerche, coda e AirPods. Se la beta ti aveva creato due copie della stessa playlist scaricata, tornano una sola. Se non avevi mai risposto alla domanda sui vecchi download, i Brani che ti piacciono scaricati con la 2.0.1 li trovi in una raccolta a parte. L'ordine dei brani va scelto di nuovo, playlist per playlist. Se hai le AirPods, all'apertura può comparire un avviso: «Controlla le AirPods da una sola app alla volta». Tocca Continua.
 
 **Da dire anche:** per tornare alla 2.0.1 bisogna disinstallare, e si perdono i brani scaricati e le impostazioni.
+
+## Per l'orologio, il giorno in cui esce
+
+> Lettore, coda e download rivisti, e l'app funziona meglio anche lontano dal telefono. La musica che avevi scaricato sull'orologio resta al suo posto.
+
+> Player, queue and downloads reworked, and the app does better away from the phone. The music you had downloaded on the watch stays where it is.
 
 ## Da dire in chiaro, nella pagina della release
 

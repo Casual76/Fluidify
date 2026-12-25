@@ -12,7 +12,8 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [x] **Nessun brano scaricato cancellato da una lettura a metà**, telefono e orologio, anche con un orologio ancora alla 2.0.1. Unito il 24/12.
 - [x] I tre ritocchi della terza lettura, uniti il 24/12 ([REV-VECCHI-DOWNLOAD-3.md](REV-VECCHI-DOWNLOAD-3.md), A, B e C).
 - [x] **Orologio dalla 2.0.1**, codice: corretto, rivisto e unito il 24/12.
-- [ ] **Orologio dalla 2.0.1**, dal vivo: i passi 1, 2 e 4 di [REV-OROLOGIO-201.md](REV-OROLOGIO-201.md) con un orologio vero.
+- [ ] **Orologio, prova A** di [COPIONE-OROLOGIO.md](COPIONE-OROLOGIO.md): telefono 3.0 con orologio ancora alla 2.0.1. **Prima dell'uscita del telefono**, insieme alle prove sull'S25.
+- [ ] **Orologio, prova B**: la musica scaricata resta e suona. Prima di annunciare l'orologio, che esce dopo il telefono. La prova C resta non provata dal vivo.
 - [x] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale e ricerche recenti. Uniti il 24/12; la chiave è da provare con Spotify vero.
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
