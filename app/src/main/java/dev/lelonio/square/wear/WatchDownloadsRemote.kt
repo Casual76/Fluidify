@@ -47,7 +47,10 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
     val status: StateFlow<WatchDownloads?> = inventory.status
 
     private val pending = PendingWatchDownloads(
-        read = { namespace -> prefs.getString("$KEY_PENDING/$namespace", null) },
+        read = { namespace ->
+            takeOldRequests(namespace)
+            prefs.getString("$KEY_PENDING/$namespace", null)
+        },
         write = { namespace, encoded ->
             if (!prefs.edit().putString("$KEY_PENDING/$namespace", encoded).commit()) {
                 throw IOException("watch download requests could not be persisted")
@@ -119,6 +122,20 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
     }
 
     /**
+     * The requests 2.0.1 left waiting for the watch, under no name: put before those of [namespace], if they are its own
+     * (see [OldWatchRequests]). Under the queue's own lock, and in one write: they are in one place or in the other.
+     */
+    private fun takeOldRequests(namespace: String) {
+        val old = prefs.getString(KEY_PENDING, null)?.takeIf { !prefs.getBoolean(KEY_OLD_TAKEN, false) } ?: return
+        val access = capture()?.takeIf { it.namespace == namespace && app.accountLocalData.wasThere(it) == true } ?: return
+        val key = "$KEY_PENDING/$namespace"
+        val taken = OldWatchRequests.take(old, prefs.getString(key, null), access.account.id) ?: return
+        val written = prefs.edit().putString(key, taken.queue).putBoolean(KEY_OLD_TAKEN, true)
+            .run { taken.left?.let { putString(KEY_PENDING, it) } ?: remove(KEY_PENDING) }.commit()
+        if (!written) Log.w(TAG, "the requests of before stay where they are")
+    }
+
+    /**
      * A 2.0.1 watch was given a long list that is believed only when it is read twice alike, and would ask again in the
      * night: it is told to go through its downloads once more, in a while. Not when it has said that it has songs of [uri]:
      * nothing is in a hurry then, and the night's reading is worth more. The list is not believed any sooner for this.
@@ -142,5 +159,6 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
     private companion object {
         const val TAG = "WatchDownloadsRemote"
         const val KEY_PENDING = "pending"
+        const val KEY_OLD_TAKEN = "pending_taken"
     }
 }

@@ -668,6 +668,89 @@ class TelefonoNuovoOrologio201Test {
             assertEquals(0, waiting())
         }
     }
+
+    // --- What 2.0.1 left in the queue ---------------------------------------------------------------
+
+    private val left get() = context.getSharedPreferences("watch_downloads_remote", 0)
+    private val old = listOf(vecchia.v201.DownloadRequest("spotify:playlist:prima", "Prima"), vecchia.v201.DownloadRequest("spotify:playlist:seconda", "Seconda"),
+        vecchia.v201.DownloadRequest("spotify:playlist:prima", keep = false), vecchia.v201.DownloadRequest(qualityKbps = 320))
+    private fun from201(requests: List<vecchia.v201.DownloadRequest>) =
+        Codec201.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(vecchia.v201.DownloadRequest.serializer()), requests)
+
+    /** A phone on which 2.0.1 left [requests], with [who] in when it was replaced; null: nobody. */
+    private fun after201(requests: List<vecchia.v201.DownloadRequest>, who: String? = "alba"): AccountLocalDataFixture {
+        left.edit().clear().putString("pending", from201(requests)).commit()
+        context.getSharedPreferences("square_watch", 0).edit().clear().commit()
+        return AccountLocalDataFixture(kept = who?.let { dev.lelonio.square.auth.LocalSpotifyAuthority.KeptIdentity(it, "di 2.0.1") },
+            who = java.io.File.createTempFile("chi", "").apply { delete() })
+    }
+    /** The phone at the hello of a watch of [version], and what it asked it: whether to keep, and of what (a setting: null). */
+    private fun hello(account: AccountLocalDataFixture, version: Long): List<Pair<String?, Boolean>> {
+        val asked = mutableListOf<Pair<String?, Boolean>>()
+        val phone = TelefonoVero(context, account)
+        phone.arrives = { path, bytes -> if (path == WearPaths.DOWNLOAD_PLAN) {
+            val request = WearCodec.decode(DownloadRequest.serializer(), bytes)
+            asked += request.owner to request.keep
+            if (version >= 26) phone.bridge.watchDownloads.onPlanAck(WearCodec.encode(DownloadPlanAck.serializer(),
+                DownloadPlanAck(request.requestId!!, request.accountSession, request.accountNamespace, true)))
+        } }
+        runBlocking { phone.bridge.onHello("orologio", heard(version)) }
+        return asked
+    }
+
+    @Test fun whatThe201PhoneLeftWaitingGoes() = runBlocking {
+        for (version in listOf(24L, 29L, 41L)) {
+            val account = after201(old)
+            account.connect("alba")
+            assertEquals("$version", old.map { it.owner to it.keep }, hello(account, version))
+            assertEquals("$version: once", emptyList<Any>(), hello(account, version))
+            assertFalse(left.contains("pending"))
+        }
+    }
+
+    /** 3.0.0 has been there: what it asked since is newer, and an old removal could take away what was asked again. */
+    @Test fun afterThreeZeroZeroTheNewerWordWins() = runBlocking {
+        val more = old + vecchia.v201.DownloadRequest("spotify:playlist:terza", "Terza")
+        val account = after201(more)
+        val namespace = account.connect("alba").namespace
+        left.edit().putString("pending/$namespace", """[{"owner":"spotify:playlist:terza","keep":false,"requestId":"a"},{"owner":"spotify:playlist:quarta","requestId":"b"}]""").commit()
+        assertEquals(listOf("spotify:playlist:seconda" to true, "spotify:playlist:terza" to false, "spotify:playlist:quarta" to true), hello(account, 41))
+        assertEquals("and the old word does not come back when the newer has gone", emptyList<Any>(), hello(account, 41))
+        // Everything 3.0.0 asked has gone already: an empty queue says that something was asked.
+        val gone = after201(more)
+        left.edit().putString("pending/${gone.connect("alba").namespace}", "[]").commit()
+        assertEquals(listOf("spotify:playlist:seconda" to true, "spotify:playlist:terza" to true), hello(gone, 24))
+        assertTrue("the removals stay where they were", "spotify:playlist:prima" in left.getString("pending", "")!!)
+    }
+
+    @Test fun inDoubtTheyStayWhereTheyAre() = runBlocking {
+        fun untouched() = assertEquals(from201(old), left.getString("pending", null))
+        // Another person is in now; and when who was there comes back, they are there.
+        val account = after201(old)
+        account.connect("bruno")
+        assertEquals(emptyList<Any>(), hello(account, 24)); untouched()
+        account.connect("alba")
+        assertEquals(old.size, hello(account, 24).size)
+        // Nobody was in, or nobody looked.
+        val nobody = after201(old, who = null)
+        nobody.connect("alba")
+        assertEquals(emptyList<Any>(), hello(nobody, 24)); untouched()
+        after201(old)
+        val notLooked = AccountLocalDataFixture().apply { connect("alba") }
+        assertEquals(emptyList<Any>(), hello(notLooked, 24)); untouched()
+        // Somebody else's Liked Songs among them.
+        val two = after201(old + vecchia.v201.DownloadRequest("spotify:user:bruno:collection", "Preferiti"))
+        two.connect("alba")
+        assertEquals(emptyList<Any>(), hello(two, 24))
+        val own = after201(old + vecchia.v201.DownloadRequest("spotify:user:alba:collection", "Preferiti"))
+        own.connect("alba")
+        assertEquals(old.size + 1, hello(own, 24).size)
+        // Unreadable.
+        val broken = after201(old).apply { connect("alba") }
+        left.edit().putString("pending", "[{").commit()
+        assertEquals(emptyList<Any>(), hello(broken, 24))
+        assertEquals("[{", left.getString("pending", null))
+    }
 }
 
 /** The pages, from the phone's real source of them, to 2.0.1's screens and downloads. */
