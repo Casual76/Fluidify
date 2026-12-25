@@ -174,6 +174,14 @@ android {
 }
 
 dependencies {
+    // As in :app: DataStore 1.1.1, the engine's, can crash the very first launch. Nothing brings it
+    // to the watch today, and a constraint does not either: it holds if something ever does.
+    constraints {
+        for (module in listOf("datastore", "datastore-core", "datastore-core-okio", "datastore-preferences", "datastore-preferences-core")) {
+            implementation("androidx.datastore:$module:${libs.versions.datastore.get()}")
+        }
+    }
+
     implementation(project(":wear-protocol"))
     // The phone's engine and player, for playing on the watch itself.
     implementation(project(":core"))

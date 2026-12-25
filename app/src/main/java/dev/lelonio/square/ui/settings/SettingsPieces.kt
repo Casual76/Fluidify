@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
@@ -56,6 +57,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.rememberTextMeasurer
 import dev.antigravity.fluidengine.ui.fluid.FluidSwitch
 import dev.antigravity.fluidengine.ui.fluid.FluidToggleRow
 import dev.antigravity.fluidengine.ui.fluid.FluidIcon
@@ -164,12 +166,32 @@ internal fun LeavesArrow() {
 internal fun valueGoesUnder(value: String): Boolean = LocalDensity.current.fontScale >= 1.3f || value.length > 24
 
 /**
+ * Whether the longest word of [label] is whole beside [value]. The engine gives the value its width first, and on a
+ * phone 360 dp wide «Speicher» was cut into «Speiche» and «r» by what stood next to it.
+ */
+@Composable
+private fun wordFitsBeside(label: String, value: String): Boolean {
+    val measurer = rememberTextMeasurer(2)
+    val type = MaterialTheme.typography
+    val density = LocalDensity.current
+    val window = LocalConfiguration.current.screenWidthDp
+    return remember(label, value, type, density, window) {
+        val word = label.split(' ').maxOf { measurer.measure(it, type.titleMedium, maxLines = 1).size.width }
+        val beside = measurer.measure(value, type.bodyLarge, maxLines = 1).size.width
+        word + beside <= with(density) { (window.dp - RowMargins).toPx() }
+    }
+}
+
+/** The page's margins, the row's own, and the gap between a label and its value, with a little to spare. */
+private val RowMargins = 100.dp
+
+/**
  * A label and its value on the engine's row. Short values stay in [FluidRowValue] on the trailing
  * edge; long values or large font scales move into the subtitle so neither side clips or wraps badly.
  */
 @Composable
 internal fun InfoRow(label: String, value: String) {
-    val under = valueGoesUnder(value)
+    val under = valueGoesUnder(value) || !wordFitsBeside(label, value)
     FluidListRow(
         title = label,
         subtitle = if (under) value else "",

@@ -1,11 +1,6 @@
 # Components and permissions allowed in the merged release manifest, builds WITH Soloist
-# (-Pfluidify.soloist=true; S7 review, point 1). As release.txt, plus what Google's code scanner for
-# the Jam brings, reviewed one by one:
-#  - GmsBarcodeScanningDelegateActivity: the scanner's screen (Play services), opened only on «Join a Jam»;
-#  - MlKitComponentDiscoveryService: ML Kit's component list, read by MlKitContext when JamScanner starts it;
-#  - datatransport JobInfoSchedulerService and AlarmManagerSchedulerBroadcastReceiver: ML Kit's telemetry
-#    scheduler, kept so that it cannot crash; its backend discovery (TransportBackendDiscovery) is removed
-#    in the app manifest, so nothing is sent. MlKitInitProvider (start at every launch) is removed too.
+# (-Pfluidify.soloist=true; S7 review, point 1). The same as release.txt: nothing of Google's code scanner
+# (ML Kit, datatransport), which only -Pfluidify.jamScanner=true adds (release-soloist-scanner.txt).
 # Since the 4.0 playback work (docs/piano-4.0/correzioni/RIPRODUZIONE.md):
 #  - activity androidx.media3.session.BluetoothValidationActivity: brought by Media3 1.11 (C24). Exported but
 #    only to holders of BLUETOOTH_PRIVILEGED (the system's Bluetooth), no display, no DEFAULT category: it
@@ -15,7 +10,6 @@
 # and <meta-data> entries for <application> and exported components.
 activity androidx.media3.session.BluetoothValidationActivity exported=true permission=android.permission.BLUETOOTH_PRIVILEGED
 activity com.google.android.gms.common.api.GoogleApiActivity exported=false
-activity com.google.mlkit.vision.codescanner.internal.GmsBarcodeScanningDelegateActivity exported=false
 activity dev.lelonio.square.ui.MainActivity exported=true
 application <application> allowBackup=false dataExtractionRules=@xml/soloist_data_extraction
 intent-filter activity androidx.media3.session.BluetoothValidationActivity action=android.intent.action.VIEW data(host=media) data(mimeType=audio/*) data(pathPrefix=/internal/audio/media/) data(scheme=content)
@@ -54,7 +48,6 @@ receiver androidx.profileinstaller.ProfileInstallReceiver exported=true permissi
 receiver androidx.work.impl.background.systemalarm.RescheduleReceiver exported=false
 receiver androidx.work.impl.diagnostics.DiagnosticsReceiver exported=true permission=android.permission.DUMP
 receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver exported=false
-receiver com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver exported=false
 receiver dev.antigravity.fluidengine.account.PampaAccountChangedReceiver exported=true
 receiver dev.antigravity.fluidengine.update.AppUpdateInstallResultReceiver exported=false
 receiver dev.lelonio.square.airpods.runtime.android.AirPodsBootReceiver exported=false
@@ -67,8 +60,6 @@ receiver dev.lelonio.square.widget.media.NowPlayingWidgetActions exported=false
 service androidx.room.MultiInstanceInvalidationService exported=false
 service androidx.work.impl.background.systemjob.SystemJobService exported=true permission=android.permission.BIND_JOB_SERVICE
 service androidx.work.impl.foreground.SystemForegroundService exported=false
-service com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService exported=false permission=android.permission.BIND_JOB_SERVICE
-service com.google.mlkit.common.internal.MlKitComponentDiscoveryService exported=false
 service dev.lelonio.square.airpods.runtime.android.AirPodsCompanionService exported=true permission=android.permission.BIND_COMPANION_DEVICE_SERVICE
 service dev.lelonio.square.airpods.runtime.android.AirPodsControlService exported=false
 service dev.lelonio.square.airpods.runtime.android.AirPodsQuickSettingsTile exported=true permission=android.permission.BIND_QUICK_SETTINGS_TILE

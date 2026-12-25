@@ -159,6 +159,12 @@ class SettingsLookTest {
         assertEquals("$rows", rows.sorted(), rows)
     }
 
+    /** DataStore 1.1.7 carries Google's Protocol Buffers, whose licence asks to be named. */
+    @Test fun aboutNamesProtocolBuffers() {
+        settings(SettingsPage.About)
+        compose.onNodeWithText("Protocol Buffers (lite)", useUnmergedTree = true).assertExists()
+    }
+
     /** G3-06: the two groups about updates touched each other, 0 dp. */
     @Test fun theTwoGroupsAboutUpdatesHaveRoomBetweenThem() {
         settings(SettingsPage.About)

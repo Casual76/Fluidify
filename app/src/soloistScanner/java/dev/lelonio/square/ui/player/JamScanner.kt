@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Only in the builds that carry Soloist (-Pfluidify.soloist=true): Google's
-// code scanner for joining a Jam, as Square does it (7ae478f6). The builds
-// without Soloist have a stub (src/noSoloistScanner) and none of this code.
+// Only in the builds with -Pfluidify.soloist=true -Pfluidify.jamScanner=true:
+// Google's code scanner for joining a Jam, as Square does it (7ae478f6). The
+// others have a stub (src/noSoloistScanner) and none of this code.
 package dev.lelonio.square.ui.player
 
 import android.content.Context

@@ -230,4 +230,79 @@ class PlaylistSearchUiTest {
         input().performTextInput("caffe")
         compose.onNodeWithText("Caffè").assertIsDisplayed()
     }
+
+    /**
+     * Engine R39.4 (M-215): a page that is covered lets go of the keyboard and does not take it back by itself. What was
+     * written and what it had found are still there, and the field takes letters again at a tap.
+     */
+    @Test fun aSearchCoveredByAPageIsThereWhenItComesBack() {
+        val stack = mutableStateOf(listOf("playlist"))
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                val modal = rememberFluidGlassModalHostState()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides modal,
+                    LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                    dev.lelonio.square.ui.navigation.FluidifyPageHost(stack.value, onBack = { stack.value = stack.value.dropLast(1) }) { page ->
+                        if (page == "playlist") PlaylistScreen(
+                            state = detail.value, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
+                            onBack = {}, onPlay = { list, _, _ -> played = list }, onEnqueue = {},
+                            shuffleOn = shuffled, onPlayPrimary = { list, _ -> played = list }, onToggleShuffle = {}, onAddToPlaylist = {},
+                            storedSort = TrackSort.ORIGINAL.name, storedSortDescending = false, onSortDescendingChange = {},
+                        ) else androidx.compose.material3.Text("Another page")
+                    }
+                }
+            }
+        }
+        openFromDeepScroll()
+        input().performTextInput("caffe")
+        compose.runOnIdle { stack.value = listOf("playlist", "artist") }
+        compose.waitForIdle()
+        compose.onNodeWithText("Another page").assertIsDisplayed()
+        compose.runOnIdle { stack.value = listOf("playlist") }
+        compose.waitForIdle()
+        input().assertIsNotFocused().assert(hasText("caffe"))
+        compose.onNodeWithText("Caffè").assertIsDisplayed()
+        input().performClick()
+        compose.waitForIdle()
+        input().assertIsFocused()
+        input().performTextClearance()
+        input().performTextInput("track 9")
+        compose.onNodeWithText("Track 90").assertExists()
+        compose.onNodeWithText("Caffè").assertDoesNotExist()
+        // And the way out of the search is still one tap.
+        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("playlist-track-search").assertDoesNotExist()
+    }
+
+    /** The library's own, which stays on the page. */
+    @Test fun theLibrarysSearchTakesLettersAgainAfterAPageOverIt() {
+        val stack = mutableStateOf(listOf("library"))
+        val query = mutableStateOf("")
+        compose.setContent {
+            SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                val backdrop = rememberGlassBackdrop()
+                CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                    dev.lelonio.square.ui.navigation.FluidifyPageHost(stack.value, onBack = {}) { page ->
+                        if (page == "library") I09CollectionSearch(query.value, { query.value = it }, matches = 3, matchesLabel = "3 playlists")
+                        else androidx.compose.material3.Text("Another page")
+                    }
+                }
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick(); field.performTextInput("jazz")
+        field.assertIsFocused()
+        for (next in listOf(listOf("library", "playlist"), listOf("library"))) {
+            compose.runOnIdle { stack.value = next }
+            compose.waitForIdle()
+        }
+        field.assertIsNotFocused().assert(hasText("jazz"))
+        compose.onNodeWithText("3 playlists").assertExists()
+        field.performClick()
+        field.performTextInput("y")
+        field.assertIsFocused()
+        compose.runOnIdle { assertEquals("jazzy", query.value) }
+    }
 }

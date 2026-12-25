@@ -33,6 +33,10 @@ The Kotlin code is always built. The native runtime is packaged only with
 The app extracts native libraries at install (`useLegacyPackaging`) and keeps
 `libsq*.so` unstripped when the property is set (`app/build.gradle.kts`).
 
+Joining a Jam by its QR takes Google's code scanner (proprietary, ML Kit): it is
+off, button included, unless `-Pfluidify.jamScanner=true` goes with the property
+above. The rest of the Jam does not need it.
+
 ## Runtime layout
 
     libsqlaunch.so    c/launch.c, an Android executable (bionic)
