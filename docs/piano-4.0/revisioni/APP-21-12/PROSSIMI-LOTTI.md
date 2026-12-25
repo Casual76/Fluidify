@@ -92,6 +92,10 @@ Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standa
 
 Trovata disegnando le schermate del trailer (24/12). L'ombra di alcuni vetri finisce con un taglio dritto: sotto i tasti della playlist (`PlaylistScreen.kt`, la testata taglia a `:1732`, la dissolvenza a `:1294`) e attorno a «Copertina · Testo · Info» nel lettore, causa non cercata. In Scuro non si vede, in Chiaro appena.
 
+## Dopo: due prove dell'orologio che dipendono da una corsa precedente
+
+In `wear/.../screenshots/PlayerScreenshots`: `ambientLowBitHasNoImage` (riga 112) e `enteringAmbientDimsThePlayerInPlaceAndKeepsTheAppUnderneath` (riga 148) rileggono PNG che una copia pulita non ha, quindi lì cadono senza Roborazzi in registrazione. Devono disegnare da sole quello che confrontano. Trovato il 25/12 dalla prova su Colab.
+
 ## Dopo: Aria e le playlist
 
 La parte di Fluidify è pronta e resta nel catalogo (conferme vere, `invalid_tracks`, `operationId`). PampAI 2.0.0 non monta creare, rinominare e aggiungere, salvo diversa scelta di Alessio: le sue regole rifiutano le letture che servono prima dell'azione. Quando PampAI le corregge: prova insieme sull'S25 col copione, poi rimettere le azioni nella frase di `routerHint` (`bridge/FluidifyToolHost.kt`).
