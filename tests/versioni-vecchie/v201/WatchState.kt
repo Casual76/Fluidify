@@ -1,0 +1,97 @@
+package vecchia.v201
+
+import android.content.Context
+import vecchia.v201.PlaybackSnapshot
+import vecchia.v201.WearCodec
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import java.io.File
+import kotlin.math.abs
+
+/** A snapshot from the phone and the moment it arrived, on this watch's clock. */
+@Serializable
+data class ReceivedSnapshot(
+    val snapshot: PlaybackSnapshot,
+    val receivedAtMs: Long,
+    /** How far ahead the watch's clock was of the phone's when this arrived; see [ClockOffset]. */
+    val clockOffsetMs: Long? = null,
+)
+
+/**
+ * The last thing the phone said about what is playing.
+ *
+ * Kept on disk as well as in memory, because the watch app is opened cold far
+ * more often than it is left open: the first frame should show the song that
+ * was playing, not a spinner waiting for Bluetooth. A snapshot older than the
+ * one held is ignored ([PlaybackSnapshot.seq] only grows), which is what makes a
+ * late delivery of a stale DataItem harmless.
+ */
+class WatchState(private val file: File) {
+
+    constructor(context: Context) : this(File(context.filesDir, "last-snapshot.json"))
+
+    private val _current = MutableStateFlow(load())
+
+    val current: StateFlow<ReceivedSnapshot?> = _current.asStateFlow()
+
+    /** Told of every snapshot accepted, for the surfaces outside the app. */
+    @Volatile
+    var onAccepted: ((ReceivedSnapshot) -> Unit)? = null
+
+    private val offset = vecchia.v201.ClockOffset()
+    @Volatile private var clockOffsetMs: Long? = null
+
+    /**
+     * Learns the phone's clock from a message. The estimate is kept exactly, but the state is only
+     * re-emitted when it moved by [CLOCK_STEP_MS] or more from the one the screens hold: every hello
+     * and ack lands here, and a few milliseconds of drift in the estimate are no news worth a
+     * recomposition of everything that shows what is playing (the position is extrapolated from
+     * this offset, and 50 ms of it is below what a progress ring can show).
+     */
+    @Synchronized fun observeClock(sentAtRemoteMs: Long, receivedAtMs: Long = System.currentTimeMillis()) {
+        if (sentAtRemoteMs <= 0) return
+        val estimate = offset.observe(sentAtRemoteMs, receivedAtMs)
+        clockOffsetMs = estimate
+        _current.update { held ->
+            val shown = held?.clockOffsetMs
+            if (held == null || (shown != null && abs(estimate - shown) < CLOCK_STEP_MS)) held else held.copy(clockOffsetMs = estimate)
+        }
+    }
+
+    /**
+     * Takes [snapshot] if it is newer than the one held. Synchronized: the listener's thread and
+     * the main thread's catch-up both deliver, and a check-then-set between them could put an
+     * older snapshot over a newer one.
+     */
+    @Synchronized
+    fun accept(snapshot: PlaybackSnapshot, receivedAtMs: Long = System.currentTimeMillis()): Boolean {
+        val held = _current.value
+        // A phone whose clock went backwards restarts its counter lower; a snapshot sent well
+        // after the held one is still news.
+        val newer = held == null || snapshot.seq > held.snapshot.seq ||
+            snapshot.sentAtEpochMs > held.snapshot.sentAtEpochMs + RESTART_GRACE_MS
+        if (!newer) return false
+        val received = ReceivedSnapshot(snapshot, receivedAtMs, clockOffsetMs ?: held?.clockOffsetMs ?: 0L)
+        _current.value = received
+        runCatching {
+            file.writeBytes(WearCodec.encode(ReceivedSnapshot.serializer(), received))
+        }
+        onAccepted?.invoke(received)
+        return true
+    }
+
+    private fun load(): ReceivedSnapshot? = runCatching {
+        if (!file.isFile) return null
+        WearCodec.decodeOrNull(ReceivedSnapshot.serializer(), file.readBytes())
+    }.getOrNull()
+
+    private companion object {
+        const val RESTART_GRACE_MS = 60_000L
+
+        /** The least change of the clock estimate worth telling the screens about. */
+        const val CLOCK_STEP_MS = 50L
+    }
+}

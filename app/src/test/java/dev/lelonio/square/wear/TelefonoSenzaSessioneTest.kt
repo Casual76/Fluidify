@@ -27,6 +27,10 @@ internal class TelefonoVero(context: Context, val account: AccountLocalDataFixtu
     /** Path and bytes, in the order they left. */
     val sent = mutableListOf<Pair<String, ByteArray>>()
     val put = mutableListOf<String>()
+    /** What was left in the Data Layer, by path: the last of each. */
+    val items = mutableMapOf<String, ByteArray>()
+    /** What the watch does as a message reaches it. */
+    @Volatile var arrives: (String, ByteArray) -> Unit = { _, _ -> }
     val bridge: PhoneWearBridge
     init {
         // No manifest is asked for, and no setting is waiting to go.
@@ -35,8 +39,8 @@ internal class TelefonoVero(context: Context, val account: AccountLocalDataFixtu
         ReflectionHelpers.callInstanceMethod<Unit>(app, "attachBaseContext", ReflectionHelpers.ClassParameter.from(Context::class.java, context))
         ReflectionHelpers.setField(app, "accountLocalData\$delegate", lazyOf(account.accounts))
         val link = WearLink(app, connectedNodes = { emptyList() },
-            sendMessage = { _, path, bytes -> synchronized(sent) { sent += path to bytes } },
-            putItem = { check(reaches); synchronized(put) { put += it.uri.path.orEmpty() } })
+            sendMessage = { _, path, bytes -> synchronized(sent) { sent += path to bytes }; arrives(path, bytes) },
+            putItem = { check(reaches); synchronized(put) { put += it.uri.path.orEmpty(); it.data?.let { bytes -> items[it.uri.path.orEmpty()] = bytes } } })
         link.noteWatchSeen()
         bridge = PhoneWearBridge(app, link)
     }
