@@ -5,7 +5,7 @@
   "pixel_per_dp": 7.0,
   "nota": "x e y dall’angolo in alto a sinistra; raggio in pixel; i vetri sono capsule o cerchi"
  },
- "tasti_in_alto": "in playlist-intera sono di vetro chiaro coi segni scuri; nella schermata già approvata (1080 × 2340) sono di vetro scuro, circa #425876, coi segni bianchi. L’app ha tutti e due i lati. Per quello scuro usare playlist-segni-bianchi, che cambia solo questi tre segni",
+ "tasti_in_alto": "In playlist-intera sono di vetro chiaro coi segni scuri, nella schermata già approvata (1080 × 2340) di vetro scuro, circa #425876, coi segni bianchi. Sono veri tutti e due: il blu delle dune sta fra le due soglie dell’app, e lì il vetro resta com’era prima. Per quello scuro usare playlist-segni-bianchi, che cambia solo questi tre segni",
  "nota": "mini lettore: riquadri in mini.json. Titolo, riga sotto, «Brani» e righe stanno nel fondo",
  "tasti": [
   {
