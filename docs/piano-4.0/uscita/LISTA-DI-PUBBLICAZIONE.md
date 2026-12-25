@@ -4,7 +4,8 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 
 ## Prima del giorno
 
-- [ ] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, serie completa verde con e senza Soloist.
+- [x] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, senza il lettore QR di Google, DataStore 1.1.7: uniti il 25/12 (`7ba749fa`).
+- [ ] Serie completa verde con e senza Soloist (in corso il 25/12 su `a9716a99`; QR e DataStore provati a parte).
 - [x] **Brani scaricati dalla 2.0.1**, codice: visibili dal primo avvio, anche senza rete, senza domande e senza doppioni. Unito il 24/12 dopo tre revisioni.
 - [ ] **Brani scaricati dalla 2.0.1**, dal vivo: i sei passi di [REV-VECCHI-DOWNLOAD.md](REV-VECCHI-DOWNLOAD.md) su un dispositivo che non sia il telefono di tutti i giorni; si devono **sentire**.
 - [x] **Nessun brano scaricato cancellato da una lettura a metà**, telefono e orologio, anche con un orologio ancora alla 2.0.1. Unito il 24/12.
@@ -15,7 +16,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
 - [x] **Aria non si nomina** in note, README, pagina dello Store e trailer di Fluidify: nella PampAI 2.0.0 le azioni sulle playlist non possono funzionare (regole di PampAI sulla privacy) e la lettura non è mai stata provata dal vivo (PampAI, 25/12). Il 25/12 non era nominata da nessuna parte nelle note e nel README: ricontrollare sui testi finali. La prova insieme sull'S25 va a dopo l'uscita.
-- [ ] **Archivio dei sorgenti di glibc e GCC rifatto** dopo l'unione finale, con l'etichetta `stable-fluidify-v3.0.0`: quello in `Documents\Fluidify-sorgenti-soloist` è dichiarato «di prova» e contiene la vecchia `LICENSES/Square-Soloist.md`. Poi `--verify-archive` e SHA-256 nuovo.
+- [x] **Archivio dei sorgenti di glibc e GCC rifatto** il 25/12 con l'etichetta `stable-fluidify-v3.0.0`, controllato con `--verify-archive`: `Documents\Fluidify-sorgenti-soloist\3.0.0\`, 117 985 280 byte, SHA-256 `53cec8db326c8bec3ada5dca28b2ca62a205da46290993b0729b00187c2be175`. È **questo** da caricare, non quello di prova nella cartella sopra. Da rifare se cambia `LICENSES/Square-Soloist.md`.
 - [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
 - [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
 
