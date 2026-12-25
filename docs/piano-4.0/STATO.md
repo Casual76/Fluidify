@@ -6,7 +6,9 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
 - **Tre correzioni dell'orologio: unite** (22:05, `129a5ae6`), con la modifica chiesta in revisione: la ripartenza si decide allo scadere dei 90 secondi, solo se l'orologio ha detto di non avere brani. 79 classi, 514 prove, 0 cadute; [rapporto](correzioni/OROLOGIO-301.md).
-- **E-309, `EngineConditions.install`: entra nella 3.0.1.** Download e musica non passano da lì (hanno `DownloadQueue`); cambia la proposta di aggiornamento su rete a consumo, roaming, risparmio o telefono caldo («Aggiorna comunque», frasi già tradotte). Ramo `t3/fluidify-301-condizioni`, thread `mcp:launch:ebe92ea5…`, insieme al passaggio a **3.0.1 (42)**.
+- **E-309 e versione 3.0.1 (42): uniti** (25/12 23:04, `da94fcb1`), letti dall'orchestratore. 68 classi, 722 prove, 0 cadute; [rapporto](correzioni/CONDIZIONI-301.md). Da guardare su un telefono vero: la proposta di aggiornamento coi dati mobili e col risparmio energetico.
+- **Cronologia di ascolto:** un database rovinato oggi verrebbe cancellato da Android in silenzio. Si mette da parte e si avvisa. Ramo `t3/fluidify-301-cronologia`, thread `mcp:10773c21…`, dopo la notte di Fluid Browser. **È l'ultimo pezzo prima della serie completa**; se esce grande va nella 3.0.2. Stesso thread, solo lettura: che cosa vede la persona se l'indice dei download è illeggibile.
+- **L'orologio prende i numeri dalla stessa riga:** la sua prossima build è **3.0.1 (42)**, non 3.0.0.
 - **26/12, in quest'ordine (engine, 25/12 22:06):**
   1. **Serie completa sulla VM**, tre posti, con e senza Soloist e con l'orologio. Si mette in coda **solo dopo** la notte di Fluid Browser e la prova di MyCloud Gallery 1.1.2 delle 7:00. **Prima guardare lo spazio: sotto 150 GB non si parte e si scrive all'engine.**
   2. **Build firmata sul PC**, in coda dietro Classeviva 8.0.1.

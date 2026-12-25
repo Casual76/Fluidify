@@ -7,14 +7,14 @@ Da rileggere quando la serie è verde: ogni riga deve essere ancora vera.
 Correzioni, soprattutto per chi usa l'orologio.
 Se tieni un album sull'orologio dal polso, di solito si scarica subito. Le playlist lunghe arrivano in genere in pochi minuti, senza aspettare la notte.
 L'orologio mostra l'ora giusta dello spegnimento automatico, e i download chiesti con la 2.0.1 e mai arrivati ripartono.
-Su rete mobile, in roaming o col risparmio energetico, la proposta di aggiornamento dice perché conviene aspettare. In Informazioni la versione si legge col suo numero.
+Su rete mobile, in roaming, col risparmio energetico o col telefono caldo, la proposta di aggiornamento dice perché conviene aspettare. In Informazioni la versione si legge col suo numero.
 
 ## English
 
 Fixes, mostly for watch users.
 An album you keep on the watch from your wrist usually downloads right away. Long playlists normally arrive within minutes instead of overnight.
 The watch shows the right time for the sleep timer, and downloads you asked for in 2.0.1 that never reached it start again.
-On mobile data, while roaming or with Battery Saver on, the update prompt says why it is worth waiting. About now shows the version with its number.
+On mobile data, while roaming, with Battery Saver on or when the phone is hot, the update prompt says why it is worth waiting. About now shows the version with its number.
 
 ## Che cosa resta, da dire nella pagina della release
 
