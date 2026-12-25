@@ -2,6 +2,8 @@
 
 Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell'engine**. Ogni voce si spunta con chi l'ha fatta, l'ora e la prova.
 
+> **25/12, 19:26: tutto quello che qui dice «codice 40» o `4e864d88…` è superato.** Esce il codice **41**, con l'icona nuova e le correzioni per gli orologi 2.0.1. Le spunte sull'APK e sull'emulatore vanno rifatte sul 41.
+
 ## Prima del giorno
 
 - [x] Aggancio della **R39.4**, `versionName` `3.0.0` e `versionCode` `40`, senza il lettore QR di Google, DataStore 1.1.7: uniti il 25/12 (`7ba749fa`).
