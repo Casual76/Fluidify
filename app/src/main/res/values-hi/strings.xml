@@ -415,6 +415,7 @@
     <string name="watch_sending_channel">घड़ी पर भेजना</string>
     <string name="watch_downloads">घड़ी पर</string>
     <string name="watch_downloads_none">अभी कुछ नहीं: किसी प्लेलिस्ट पर “घड़ी पर रखें” चुनें</string>
+    <string name="watch_songs_sign_in_again">अगर गाने घड़ी तक न पहुँचें, तो सेटिंग में Spotify से लॉग आउट करके फिर से लॉग इन करें।</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%2$d में से %1$d गाने · %3$s इस्तेमाल, %4$s खाली</item>
         <item quantity="other">%2$d में से %1$d गाने · %3$s इस्तेमाल, %4$s खाली</item>

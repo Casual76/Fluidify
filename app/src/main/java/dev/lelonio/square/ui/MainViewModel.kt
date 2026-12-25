@@ -3993,6 +3993,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _downloadRemoval.value = DownloadRemoval(access, uri, page.name, fromWatch = true)
             return
         }
+        // Without its own token this phone cannot let the watch in, nor prepare the songs for it; one that is in already
+        // may still fetch them by itself, so it is asked all the same.
+        if (keep && !container.tokenStore.isLoggedIn) say(R.string.watch_songs_sign_in_again, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
         viewModelScope.launch { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
     }
 
