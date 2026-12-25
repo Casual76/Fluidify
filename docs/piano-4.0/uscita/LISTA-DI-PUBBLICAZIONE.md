@@ -36,6 +36,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 3. [ ] APK dell'orologio e del telefono nella release, SHA-256 riletti dopo il caricamento.
 4. [ ] Note di versione in italiano e inglese.
 5. [ ] `manifest.json`: `stable` 3.0.0 con SHA-256 e dimensione; **anche `beta` va portata a 3.0.0**, se no chi segue il canale Beta non riceve niente (il publisher lo fa da solo: controllare). Niente `app.wear` nel catalogo dello Store il primo giorno; la consegna verso l'orologio resta quella di adesso.
+   - [ ] Nello stesso commit, **accenti veri nelle note vecchie** (le legge lo Store nuovo): `python -I docs/piano-4.0/uscita/strumenti/accenti.py manifest.json`, poi con `--scrivi`. Provato il 25/12 su una copia del manifest pubblico: 88 accenti in 12 campi, letti tutti, nient'altro cambia. **Prima del giorno non si tocca**: quel file è il canale degli aggiornamenti.
 6. [ ] Da un telefono con la 2.0.1 e da uno con la beta.7: l'aggiornamento viene offerto, scaricato, accettato, e l'app si apre.
 7. [ ] **`manifest-wear.json` dopo il telefono, non insieme** (quanto dopo: secondo il rapporto dell'orologio). I telefoni con la 2.0.1 mandano da soli la versione nuova all'orologio appena la vedono annunciata.
 
