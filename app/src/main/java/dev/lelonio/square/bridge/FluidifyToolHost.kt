@@ -17,7 +17,8 @@ class FluidifyToolHost : AiToolHostProvider<FluidifyBridgeContext>() {
     override fun registry() = tools
     override fun domain() = "fluidify"
     override fun appLabel() = "Fluidify"
-    override fun routerHint() = "Storia locale Spotify con copertura limitata; lettura playlist, creazione privata, rinomina e aggiunta brani confermate. Playback via MediaSession."
+    /** PampAI shows it to the person as it is, among the connected apps: what Aria can do with Fluidify, and no more. */
+    override fun routerHint() = "Legge la tua cronologia di ascolto e le tue playlist di Spotify, e controlla la musica in Fluidify."
     override suspend fun context(call: RemoteCall) = FluidifyBridgeContext(app, call, pager, operations, fragments)
 }
 

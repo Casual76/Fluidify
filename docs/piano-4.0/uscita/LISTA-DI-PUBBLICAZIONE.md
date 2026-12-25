@@ -14,7 +14,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [x] Gli altri difetti di [AGGIORNAMENTO-201.md](AGGIORNAMENTO-201.md): chiave personale e ricerche recenti. Uniti il 24/12; la chiave è da provare con Spotify vero.
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
-- [ ] Aria e Fluidify insieme sull'S25, copione di PampAI (`D:\pampai-build\uscita-2.0.0\passi-fluidify-s25.md`), dopo le conferme corrette. Se non passa, le playlist restano fuori da note e trailer.
+- [x] **Aria non si nomina** in note, README, pagina dello Store e trailer di Fluidify: nella PampAI 2.0.0 le azioni sulle playlist non possono funzionare (regole di PampAI sulla privacy) e la lettura non è mai stata provata dal vivo (PampAI, 25/12). Il 25/12 non era nominata da nessuna parte nelle note e nel README: ricontrollare sui testi finali. La prova insieme sull'S25 va a dopo l'uscita.
 - [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
 - [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
 

@@ -92,6 +92,10 @@ Alla coerenza, nel costruttore che sta cambiando: `networkPresent = { app.standa
 
 Trovata disegnando le schermate del trailer (24/12). L'ombra di alcuni vetri finisce con un taglio dritto: sotto i tasti della playlist (`PlaylistScreen.kt`, la testata taglia a `:1732`, la dissolvenza a `:1294`) e attorno a «Copertina · Testo · Info» nel lettore, causa non cercata. In Scuro non si vede, in Chiaro appena.
 
+## Dopo: Aria e le playlist
+
+La parte di Fluidify è pronta e resta nel catalogo (conferme vere, `invalid_tracks`, `operationId`). PampAI 2.0.0 non monta creare, rinominare e aggiungere, salvo diversa scelta di Alessio: le sue regole rifiutano le letture che servono prima dell'azione. Quando PampAI le corregge: prova insieme sull'S25 col copione, poi rimettere le azioni nella frase di `routerHint` (`bridge/FluidifyToolHost.kt`).
+
 ## Dopo: playlist lunghe che cambiano ogni giorno
 
 Una playlist scaricata di più di 200 brani, che cambia ogni giorno, letta una volta al giorno e mai aperta, non legge mai due volte lo stesso elenco: i brani tolti restano sul telefono (nella prova 850 invece di 250 in 60 giorni). Non si perde niente, si occupa spazio. Rimedio dell'autore, non provato: ricordare quali brani mancavano all'ultima lettura intera e togliere solo quelli che mancano anche a questa. Poche righe sul telefono; per il polso il conto va fatto sull'orologio.
