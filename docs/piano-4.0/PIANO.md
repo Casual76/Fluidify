@@ -123,6 +123,10 @@ Scelte tecniche dell'orchestratore (stesso momento):
 
 Ondata 1 non tocca file di Gradle né l'interfaccia Compose (salvo ritocchi minimi annotati), per non scontrarsi con A.
 
+### Nuova icona (25/12, 19:21)
+
+- Per il **primo aggiornamento dopo la 3.0.0**, non per l'uscita: onde colorate «Tramonto» dal basso, un po' inclinate, e la F col Play **di vetro** («a metà»); versione notte con la parte alta nera. Originali e cose da fare in `icona-nuova/LEGGIMI.md`.
+
 ## Scelte tecniche prese dall'orchestratore
 
 - 3/12: ramo dell'orchestratore `t3/fluidify-4`; il lavoro sull'engine in un worktree a parte, ramo `t3/fluidify-engine-4`.
