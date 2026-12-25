@@ -99,6 +99,7 @@ internal object MadeUpSpotify {
     /** Entries that are no songs, at the end of these lists: podcasts and local files. */
     @Volatile var others: Map<String, Int> = emptyMap()
     /** The engine takes a download off the phone. */
+    @Volatile var records: Map<String, Int> = emptyMap()
     @Volatile var removed: (String) -> Unit = {}
     /** Called as each question reaches Spotify, on its own thread. */
     @Volatile var asked: (String) -> Unit = {}
@@ -193,7 +194,7 @@ internal class EnginePages {
     @Implementation fun tracksMetadata(urisJson: String): String {
         val uris = kotlinx.serialization.json.Json.parseToJsonElement(urisJson) as JsonArray
         return buildJsonArray { uris.mapNotNull { MadeUpSpotify.songNamed((it as JsonPrimitive).content) }.take(MadeUpSpotify.names).forEach { song ->
-            addJsonObject { put("uri", song.uri); put("name", song.name); put("artist", song.artist); put("artworkUrl", song.artworkUrl) }
+            addJsonObject { put("uri", song.uri); put("name", song.name); put("artist", song.artist); put("artworkUrl", song.artworkUrl); song.artistUri?.let { put("artistUri", it) } }
         } }.toString()
     }
     @Implementation fun playlistCover(uri: String): String {
@@ -264,6 +265,11 @@ internal class GatewayPages {
     }
     @Implementation suspend fun browsePage(uri: String): String? = null
     @Implementation suspend fun recents(limit: Int): String? = null
+    /** The records of [MadeUpSpotify.records], each with how many songs it says it has. */
+    @Implementation suspend fun artistDiscography(artistUri: String, shelf: String, offset: Int, limit: Int): String? = ask("discography") {
+        """{"data":{"artistUnion":{"__typename":"Artist","discography":{"${shelf.lowercase()}":{"totalCount":1,"items":[${
+            if (shelf != "Singles") "" else MadeUpSpotify.records.entries.joinToString(",") { (uri, songs) -> """{"releases":{"items":[{"uri":"$uri","name":"Record","tracks":{"totalCount":$songs}}]}}""" }}]}}}}}"""
+    }
     @Implementation suspend fun artistOverview(artistUri: String): String? = null
     @Implementation suspend fun topContent(timeRange: String, artists: Int, tracks: Int): String? = ask("top:$timeRange") { account ->
         """{"data":{"me":{"profile":{"topArtists":{"items":[{"data":{"__typename":"Artist","uri":"spotify:artist:${account.id}-top",

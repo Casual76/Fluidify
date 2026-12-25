@@ -603,15 +603,186 @@ class TelefonoNuovoOrologio201Test {
         }
     }
 
-    // --- Difetti aperti --------------------------------------------------------------------------
+    // --- The sleep timer ----------------------------------------------------------------------------
 
-    /** 2.0.1's phone had it too: the timer's end is on the clock since the phone was turned on, and goes as an hour of the day. */
-    @org.junit.Ignore("Difetto aperto, anche della 2.0.1: cade. docs/piano-4.0/correzioni/TELEFONO-300-OROLOGIO-201.md")
-    @Test fun DIFETTO_loSpegnimentoAutomaticoDiceLOraGiusta() {
+    private fun clockMoves(minutes: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(minutes))
+
+    /** The hour the music stops, for a watch of each age; it was the time since the phone was turned on, in 2.0.1 too. */
+    @Test fun theSleepTimerSaysTheHour() {
         val phone = signedIn()
         phone.bridge.attach(player(song("spotify:track:uno", "Uno")))
         SleepTimer.inMinutes(20)
-        assertEquals((System.currentTimeMillis() + 20 * 60_000L).toDouble(), read(phone.says()).sleep!!.endsAtEpochMs!!.toDouble(), 60_000.0)
+        fun hours(bytes: ByteArray) = listOf(read(bytes).sleep!!.endsAtEpochMs!!,
+            vecchia.beta7.WearCodec.decode(vecchia.beta7.PlaybackSnapshot.serializer(), bytes).sleep!!.endsAtEpochMs!!,
+            WearCodec.decode(PlaybackSnapshot.serializer(), bytes).sleep!!.endsAtEpochMs!!)
+        fun wall() = System.currentTimeMillis()
+        val first = hours(phone.says())
+        first.forEach { assertEquals((wall() + 20 * 60_000L).toDouble(), it.toDouble(), 5_000.0) }
+        Thread.sleep(30)
+        assertEquals("the same hour, not news every time", first, hours(phone.says()))
+        // The phone's clock and the time that passes part by ten minutes: somebody has set it.
+        clockMoves(10)
+        hours(phone.says()).forEach { assertEquals((wall() + 10 * 60_000L).toDouble(), it.toDouble(), 5_000.0) }
+        SleepTimer.atEndOfTrack()
+        read(phone.says()).sleep!!.run { assertTrue(atTrackEnd); assertNull(endsAtEpochMs) }
+        SleepTimer.cancel()
+        assertNull(read(phone.says()).sleep)
+    }
+
+    @Test fun settingThePhonesClockTellsTheWatch() {
+        val phone = signedIn()
+        phone.bridge.attach(player(song("spotify:track:uno", "Uno")))
+        fun settle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        SleepTimer.inMinutes(20)
+        settle()
+        val before = read(phone.items.getValue(WearPaths.STATE)).sleep!!.endsAtEpochMs!!
+        clockMoves(10)
+        context.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_TIME_CHANGED))
+        settle()
+        assertEquals((before - 10 * 60_000L).toDouble(), read(phone.items.getValue(WearPaths.STATE)).sleep!!.endsAtEpochMs!!.toDouble(), 5_000.0)
+        SleepTimer.cancel()
+        settle()
+        assertFalse(org.robolectric.Shadows.shadowOf(context).registeredReceivers.any { it.intentFilter.hasAction(android.content.Intent.ACTION_TIME_CHANGED) &&
+            it.broadcastReceiver.javaClass.name.contains("PhoneWearBridge") })
+    }
+
+    // --- The second reading of a long list -----------------------------------------------------------
+
+    private val long = "spotify:playlist:lunga"
+    /** What 2.0.1 says of its downloads, as it leaves it in the Data Layer: [long] with so many songs, or not at all. */
+    private fun says(songs: Int?, at: Long = 1) = Codec201.encode(vecchia.v201.WatchDownloads.serializer(), vecchia.v201.WatchDownloads(
+        listOfNotNull(vecchia.v201.WatchDownloadOwner("spotify:album:altro", "Altro", tracks = 9), songs?.let { vecchia.v201.WatchDownloadOwner(long, "Lunga", tracks = it) }), updatedAtEpochMs = at))
+    /** A process just born, of a phone that knows its watch is of [version], with this in the Data Layer (null: mute). */
+    private fun justBorn(item: ByteArray?, version: Long = 24, silent: Boolean = false): TelefonoVero {
+        signedIn().bridge.updates.onWatchHello("orologio", heard(version))
+        return signedIn().also { phone -> if (!silent) phone.fromTheWatch = item?.let { mapOf(WearPaths.DOWNLOAD_STATUS to it) } ?: emptyMap() }
+    }
+    private fun TelefonoVero.starts(): Boolean {
+        synchronized(sent) { sent.clear() }
+        val started = runBlocking { bridge.watchDownloads.startOldWatch(long) }
+        val asked = sent.filter { it.first == WearPaths.DOWNLOAD_PLAN }
+        assertEquals(if (started) 1 else 0, asked.size)
+        // Nothing in it for the watch to change.
+        asked.forEach { assertEquals(vecchia.v201.DownloadRequest(), Codec201.decode(vecchia.v201.DownloadRequest.serializer(), it.second)) }
+        return started
+    }
+
+    /** At night it is the watch that wakes the phone: what it has is in the Data Layer, and not in memory. */
+    @Test fun aWatchWithTheSongsIsLeftToTheNightByAProcessJustBorn() = assertFalse(justBorn(says(300)).starts())
+
+    @Test fun aPlaylistJustKeptIsReadAgainSoonByAProcessJustBorn() {
+        assertTrue("its first pass is over", justBorn(says(0)).starts())
+        assertTrue("its last word is from before", justBorn(says(null)).starts())
+    }
+
+    @Test fun withNoWordOfTheWatchThereIsNoHurry() {
+        assertFalse("mute", justBorn(null, silent = true).starts())
+        assertFalse("it has never said", justBorn(null).starts())
+    }
+
+    @Test fun theLastWordCounts() {
+        val phone = justBorn(says(300, at = 5))
+        phone.bridge.watchDownloads.onStatus(says(0, at = 2))
+        assertFalse("newer in the Data Layer", phone.starts())
+        val heard = justBorn(null, silent = true)
+        heard.bridge.watchDownloads.onStatus(says(0))
+        assertTrue("heard, and the Data Layer mute", heard.starts())
+    }
+
+    @Test fun onlyA201IsStartedAgainAndNotAtOnce() {
+        runCatching { androidx.work.WorkManager.initialize(context, androidx.work.Configuration.Builder().build()) }
+        for (version in listOf(24L, 29L, 41L)) {
+            val uri = "$long$version"
+            val phone = justBorn(says(0), version)
+            phone.bridge.watchDownloads.askAgain(uri)
+            val work = androidx.work.WorkManager.getInstance(context).getWorkInfosForUniqueWork("${WatchAskAgainWorker.WORK}/$uri").get()
+            assertEquals("$version", if (version == 24L) 1 else 0, work.size)
+            assertEquals("$version", version == 24L, phone.starts())
+            assertTrue(work.all { it.initialDelayMillis == 90_000L })
+        }
+    }
+
+    // --- What 2.0.1 left in the queue ---------------------------------------------------------------
+
+    private val left get() = context.getSharedPreferences("watch_downloads_remote", 0)
+    private val old = listOf(vecchia.v201.DownloadRequest("spotify:playlist:prima", "Prima"), vecchia.v201.DownloadRequest("spotify:playlist:seconda", "Seconda"),
+        vecchia.v201.DownloadRequest("spotify:playlist:prima", keep = false), vecchia.v201.DownloadRequest(qualityKbps = 320))
+    private fun from201(requests: List<vecchia.v201.DownloadRequest>) =
+        Codec201.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(vecchia.v201.DownloadRequest.serializer()), requests)
+
+    /** A phone on which 2.0.1 left [requests], with [who] in when it was replaced; null: nobody. */
+    private fun after201(requests: List<vecchia.v201.DownloadRequest>, who: String? = "alba"): AccountLocalDataFixture {
+        left.edit().clear().putString("pending", from201(requests)).commit()
+        context.getSharedPreferences("square_watch", 0).edit().clear().commit()
+        return AccountLocalDataFixture(kept = who?.let { dev.lelonio.square.auth.LocalSpotifyAuthority.KeptIdentity(it, "di 2.0.1") },
+            who = java.io.File.createTempFile("chi", "").apply { delete() })
+    }
+    /** The phone at the hello of a watch of [version], and what it asked it: whether to keep, and of what (a setting: null). */
+    private fun hello(account: AccountLocalDataFixture, version: Long): List<Pair<String?, Boolean>> {
+        val asked = mutableListOf<Pair<String?, Boolean>>()
+        val phone = TelefonoVero(context, account)
+        phone.arrives = { path, bytes -> if (path == WearPaths.DOWNLOAD_PLAN) {
+            val request = WearCodec.decode(DownloadRequest.serializer(), bytes)
+            asked += request.owner to request.keep
+            if (version >= 26) phone.bridge.watchDownloads.onPlanAck(WearCodec.encode(DownloadPlanAck.serializer(),
+                DownloadPlanAck(request.requestId!!, request.accountSession, request.accountNamespace, true)))
+        } }
+        runBlocking { phone.bridge.onHello("orologio", heard(version)) }
+        return asked
+    }
+
+    @Test fun whatThe201PhoneLeftWaitingGoes() = runBlocking {
+        for (version in listOf(24L, 29L, 41L)) {
+            val account = after201(old)
+            account.connect("alba")
+            assertEquals("$version", old.map { it.owner to it.keep }, hello(account, version))
+            assertEquals("$version: once", emptyList<Any>(), hello(account, version))
+            assertFalse(left.contains("pending"))
+        }
+    }
+
+    /** 3.0.0 has been there: what it asked since is newer, and an old removal could take away what was asked again. */
+    @Test fun afterThreeZeroZeroTheNewerWordWins() = runBlocking {
+        val more = old + vecchia.v201.DownloadRequest("spotify:playlist:terza", "Terza")
+        val account = after201(more)
+        val namespace = account.connect("alba").namespace
+        left.edit().putString("pending/$namespace", """[{"owner":"spotify:playlist:terza","keep":false,"requestId":"a"},{"owner":"spotify:playlist:quarta","requestId":"b"}]""").commit()
+        assertEquals(listOf("spotify:playlist:seconda" to true, "spotify:playlist:terza" to false, "spotify:playlist:quarta" to true), hello(account, 41))
+        assertEquals("and the old word does not come back when the newer has gone", emptyList<Any>(), hello(account, 41))
+        // Everything 3.0.0 asked has gone already: an empty queue says that something was asked.
+        val gone = after201(more)
+        left.edit().putString("pending/${gone.connect("alba").namespace}", "[]").commit()
+        assertEquals(listOf("spotify:playlist:seconda" to true, "spotify:playlist:terza" to true), hello(gone, 24))
+        assertTrue("the removals stay where they were", "spotify:playlist:prima" in left.getString("pending", "")!!)
+    }
+
+    @Test fun inDoubtTheyStayWhereTheyAre() = runBlocking {
+        fun untouched() = assertEquals(from201(old), left.getString("pending", null))
+        // Another person is in now; and when who was there comes back, they are there.
+        val account = after201(old)
+        account.connect("bruno")
+        assertEquals(emptyList<Any>(), hello(account, 24)); untouched()
+        account.connect("alba")
+        assertEquals(old.size, hello(account, 24).size)
+        // Nobody was in, or nobody looked.
+        val nobody = after201(old, who = null)
+        nobody.connect("alba")
+        assertEquals(emptyList<Any>(), hello(nobody, 24)); untouched()
+        after201(old)
+        val notLooked = AccountLocalDataFixture().apply { connect("alba") }
+        assertEquals(emptyList<Any>(), hello(notLooked, 24)); untouched()
+        // Somebody else's Liked Songs among them.
+        val two = after201(old + vecchia.v201.DownloadRequest("spotify:user:bruno:collection", "Preferiti"))
+        two.connect("alba")
+        assertEquals(emptyList<Any>(), hello(two, 24))
+        val own = after201(old + vecchia.v201.DownloadRequest("spotify:user:alba:collection", "Preferiti"))
+        own.connect("alba")
+        assertEquals(old.size + 1, hello(own, 24).size)
+        // Unreadable.
+        val broken = after201(old).apply { connect("alba") }
+        left.edit().putString("pending", "[{").commit()
+        assertEquals(emptyList<Any>(), hello(broken, 24))
+        assertEquals("[{", left.getString("pending", null))
     }
 }
 
@@ -676,28 +847,5 @@ class PagineTelefonoNuovoOrologio201Test {
         assertEquals((1..450).map { "spotify:track:$it" }, kept(library(true, songs(450), false), access, "spotify:playlist:p")!!.second)
         assertNull(kept(library(false, songs(30), false), access, "spotify:album:a"))
         assertEquals(30, kept(library(false, songs(30), true), access, "spotify:album:a")!!.second.size)
-    }
-
-    /**
-     * "Keep on the watch" switched on from the watch, for an album. 2.0.1 says it keeps something only at the end of the
-     * pass that reads the list ([vecchia.v201.CompleteTrackList]), and the pass that ends with nothing to fetch is not run again.
-     */
-    @org.junit.Ignore("Difetto aperto: cade. docs/piano-4.0/correzioni/TELEFONO-300-OROLOGIO-201.md")
-    @Test fun DIFETTO_unAlbumTenutoDallOrologioSiScaricaSubito() = runBlocking {
-        val access = fixture.connect()
-        val status = WatchDownloadStatusBoundary({ PendingWatchDownloads.Scope(access.namespace, access.requestSession) }, { _, block -> block() }, { null }, { _, _ -> })
-        val album = "spotify:album:a"
-        val store = vecchia.v201.WatchDownloadStore(accountDataTestContext())
-        val songs = songs(12)
-        val downloads = DownloadStore(accountDataTestContext(), fixture.accounts)
-        // The phone's own question of what the watch said (WatchDownloadsRemote.hasNothingOf).
-        val phone = WearLibrarySource(app, fixture.accounts, { downloads },
-            stillEmpty = { uri -> status.reported?.owners?.any { it.uri == uri && it.tracks == 0 } == true }) { TrackList.ofContext(songs.map { it.uri }, songs) }
-        store.keep(album, "Album") // the switch: ContextScreen, WatchDownloads.keep, schedule()
-        kept(phone, access, album)?.let { store.setTracks(album, it.second, it.first) } // WatchDownloadWorker.refreshTrackLists
-        val fetches = store.pending().size
-        status.onStatus(Codec201.encode(vecchia.v201.WatchDownloads.serializer(), vecchia.v201.WatchDownloads(owners = store.ownerStatus(), updatedAtEpochMs = 1)))
-        assertEquals("then, and only then, the phone would answer", 12, kept(phone, access, album)!!.second.size)
-        assertEquals("songs to fetch in the pass the switch started", 12, fetches)
     }
 }

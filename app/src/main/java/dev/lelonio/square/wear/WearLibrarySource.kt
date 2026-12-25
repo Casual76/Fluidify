@@ -21,6 +21,7 @@ import dev.pampa.fluidify.wear.protocol.LibrarySection
 import dev.pampa.fluidify.wear.protocol.LibraryShelf
 import dev.pampa.fluidify.wear.protocol.artKeyOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,6 +50,10 @@ class WearLibrarySource internal constructor(
     private val artistsOf: suspend () -> List<dev.lelonio.square.data.SearchItem>? = { app.gateway.followedArtists(SECTION_ROWS, ::halfRead) },
     /** The watch says it keeps this one and has nothing of it yet. */
     private val stillEmpty: suspend (uri: String) -> Boolean = { app.wearBridge.watchDownloads.hasNothingOf(it) },
+    /** How many songs Spotify says an album has, from a page that is not the one its songs are read from; null when it does not say. */
+    private val albumSize: suspend (uri: String, artistUri: String) -> Int? = { uri, artist -> app.gateway.albumSize(uri, artist) },
+    /** This list was read whole for the first time, in more than one answer: the watch is to ask for it once more. */
+    private val askAgain: (uri: String) -> Unit = { app.wearBridge.watchDownloads.askAgain(it) },
     private val songsIn: suspend (uri: String) -> TrackList = { app.spotifyBackend.songsIn(it) },
 ) {
     constructor(app: SquareApplication) : this(app, app.accountLocalData)
@@ -325,7 +330,11 @@ class WearLibrarySource internal constructor(
             if (offset == 0) contexts.remove(access, key)
             contexts.get(access, key)?.takeIf { now - it.first <= 120_000L }?.second ?: run {
                 val read = here ?: songsIn(uri)
-                TrackList(read.rows, whole = offset == 0 && (if (here != null) here.whole else keeping && isSure(access, uri, read)))
+                val first = keeping && here == null && prints(access).getString(uri, null) == null
+                val sure = keeping && here == null && offset == 0 &&
+                    (isSure(access, uri, read) || isAllTheAlbum(uri, read, android.os.SystemClock.elapsedRealtime() - now))
+                if (first && !sure && offset == 0 && read.whole && !read.atOnce) askAgain(uri)
+                TrackList(read.rows, whole = if (here != null) offset == 0 && here.whole else sure)
                     .also { contexts.put(access, key, now to it) }
             }
         }.also { if (here == null) accounts.requireOnline(access) }
@@ -333,12 +342,31 @@ class WearLibrarySource internal constructor(
 
     /** As [TrackList.sure], against the reading before for the watch; and with every song under the one address it is listed at. */
     private fun isSure(access: Access, uri: String, read: TrackList): Boolean = accounts.use(access) {
-        val prints = app.getSharedPreferences("$READ_LISTS_PREFS:${access.namespace}", android.content.Context.MODE_PRIVATE)
+        val prints = prints(access)
         val sure = read.sure(prints.getString(uri, null)) && read.rows.none { it.also != null }
         // Two in a row: after one that is not whole, or that came at once, the next is the first again.
         prints.edit().run { if (read.whole && !read.atOnce) putString(uri, read.print) else remove(uri) }.apply()
         sure
     }
+
+    private fun prints(access: Access) =
+        app.getSharedPreferences("$READ_LISTS_PREFS:${access.namespace}", android.content.Context.MODE_PRIVATE)
+
+    /**
+     * An album comes with no count, and [isSure] never believes it: whether Spotify, asked on another page, says that it has
+     * as many songs as [read]. Never on the watch's word: what that says may be old.
+     *
+     * No answer in time is no. The question is asked aside, because the engine's cannot be taken back.
+     */
+    private suspend fun isAllTheAlbum(uri: String, read: TrackList, tookMs: Long): Boolean {
+        val songs = read.rows.map { it.uri }
+        if (!uri.startsWith("spotify:album:") || songs.distinct().size != songs.size || read.rows.any { it.also != null }) return false
+        val artist = read.tracks.firstNotNullOfOrNull { it.artistUri } ?: return false
+        val asked = aside.async { catchingNonCancel { albumSize(uri, artist) }.getOrNull() }
+        return withTimeoutOrNull((LIST_BUDGET_MS - tookMs).coerceIn(0, CONFIRM_MS)) { asked.await() } == songs.size
+    }
+
+    private val aside = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /**
      * [list] on [page]. A watch opening a collection is given what can be read in it. One that keeps it ([DOWNLOADS_FROM])
@@ -406,6 +434,9 @@ class WearLibrarySource internal constructor(
         private const val SHELF_ITEMS = 10
         private const val MAX_COVER_LOOKUPS = 12
         private const val ENGINE_WAIT_MS = 6_000L
+        /** Of the ten seconds an answer has: a list read slowly is given as it is. */
+        private const val LIST_BUDGET_MS = 8_000L
+        private const val CONFIRM_MS = 3_000L
         /** Four requests: more would push the answer past the watch's patience. */
         private const val SECTION_ROWS = 200
         /** What a watch asks at a time for its downloads, from 2.0 on; a screen asks for a hundred. */

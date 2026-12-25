@@ -1,7 +1,6 @@
 package dev.lelonio.square.wear
 
 import android.util.Log
-import com.google.android.gms.wearable.Wearable
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.pampa.fluidify.wear.protocol.DownloadRequest
@@ -9,7 +8,6 @@ import dev.pampa.fluidify.wear.protocol.WatchDownloads
 import dev.pampa.fluidify.wear.protocol.WearCodec
 import dev.pampa.fluidify.wear.protocol.WearPaths
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -20,7 +18,8 @@ import java.io.IOException
  * watch keeps current ([status]) and asks with a message ([request]). A request
  * made while the watch is out of reach waits here and goes with the next hello.
  */
-class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink, sendsReceipts: () -> Boolean) {
+class WatchDownloadsRemote(private val app: SquareApplication, private val link: WearLink, sendsReceipts: () -> Boolean,
+    private val oldWatch: () -> String?) {
 
     private val prefs = app.getSharedPreferences("watch_downloads_remote", android.content.Context.MODE_PRIVATE)
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + dev.lelonio.square.loggedFailures("WatchDownloads"))
@@ -46,7 +45,10 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
     val status: StateFlow<WatchDownloads?> = inventory.status
 
     private val pending = PendingWatchDownloads(
-        read = { namespace -> prefs.getString("$KEY_PENDING/$namespace", null) },
+        read = { namespace ->
+            takeOldRequests(namespace)
+            prefs.getString("$KEY_PENDING/$namespace", null)
+        },
         write = { namespace, encoded ->
             if (!prefs.edit().putString("$KEY_PENDING/$namespace", encoded).commit()) {
                 throw IOException("watch download requests could not be persisted")
@@ -101,12 +103,7 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
         // No watch with the companion: nothing to read, and no Data Layer call made.
         if (!link.hasWatch()) return
         catchingNonCancel {
-            val items = Wearable.getDataClient(app).dataItems.await()
-            try {
-                items.firstOrNull { it.uri.path == WearPaths.DOWNLOAD_STATUS }?.data?.let(::onStatus)
-            } finally {
-                items.release()
-            }
+            link.read(WearPaths.DOWNLOAD_STATUS)?.let(::onStatus)
         }.onFailure { Log.i(TAG, "watch downloads not read: ${it.message}") }
     }
 
@@ -117,6 +114,47 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
         pending.request(request, PendingWatchDownloads.Scope(access.namespace, access.requestSession))
     }
 
+    /**
+     * The requests 2.0.1 left waiting for the watch, under no name: put before those of [namespace], if they are its own
+     * (see [OldWatchRequests]). Under the queue's own lock, and in one write: they are in one place or in the other.
+     */
+    private fun takeOldRequests(namespace: String) {
+        val old = prefs.getString(KEY_PENDING, null)?.takeIf { !prefs.getBoolean(KEY_OLD_TAKEN, false) } ?: return
+        val access = capture()?.takeIf { it.namespace == namespace && app.accountLocalData.wasThere(it) == true } ?: return
+        val key = "$KEY_PENDING/$namespace"
+        val taken = OldWatchRequests.take(old, prefs.getString(key, null), access.account.id) ?: return
+        val written = prefs.edit().putString(key, taken.queue).putBoolean(KEY_OLD_TAKEN, true)
+            .run { taken.left?.let { putString(KEY_PENDING, it) } ?: remove(KEY_PENDING) }.commit()
+        if (!written) Log.w(TAG, "the requests of before stay where they are")
+    }
+
+    /**
+     * A 2.0.1 watch was given a long list that is believed only when it is read twice alike, and would ask again in the
+     * night: in a while it may be told to go through its downloads once more ([startOldWatch] decides, then). The list is
+     * not believed any sooner for this.
+     */
+    fun askAgain(uri: String) {
+        if (oldWatch() == null) return
+        // A work and not a delay: with no screen on, the process may not be there in a minute.
+        runCatching { WatchAskAgainWorker.schedule(app, uri) }.onFailure { Log.i(TAG, "not asked again: ${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * The start, for [uri]: a request with nothing in it, for which 2.0.1 changes nothing and goes through its downloads
+     * (its WatchDownloads.onRequest).
+     *
+     * Only on the watch's word that it has no song of it: with songs to lose, the night's reading is worth more than this
+     * one. A process the watch has just woken has heard nothing yet, so the Data Layer is read first; and when that has
+     * nothing to say either, there is no hurry.
+     */
+    internal suspend fun startOldWatch(uri: String): Boolean {
+        val node = oldWatch() ?: return false
+        refresh()
+        val said = inventory.reported ?: return false
+        if (said.owners.any { it.uri == uri && it.tracks > 0 }) return false
+        return link.send(node, WearPaths.DOWNLOAD_PLAN, WearCodec.encode(DownloadRequest.serializer(), DownloadRequest()))
+    }
+
     /** What waited for the watch to come back. */
     suspend fun flushPending(nodeId: String) {
         pending.flush(nodeId)
@@ -125,5 +163,6 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
     private companion object {
         const val TAG = "WatchDownloadsRemote"
         const val KEY_PENDING = "pending"
+        const val KEY_OLD_TAKEN = "pending_taken"
     }
 }
