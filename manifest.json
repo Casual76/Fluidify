@@ -15,21 +15,22 @@
       "ref": "master"
     },
     "stable": {
-      "version": "2.0.1",
-      "releaseDate": "2026-11-05",
-      "changelog": "Corretto il problema che lasciava vuoti i pulsanti della barra durante il cambio pagina: le icone ora scompaiono e ricompaiono con la dissolvenza prevista.",
-      "releaseTag": "stable-fluidify-v2.0.1",
-      "apkAsset": "fluidify-2.0.1.apk",
-      "sizeBytes": 19849925
+      "version": "3.0.0",
+      "releaseDate": "2026-12-25",
+      "changelog": "Un vetro nuovo in ogni pagina, il lettore ridisegnato e un'icona nuova.\nArrivano le statistiche di ascolto, i controlli delle AirPods e, fra le funzioni sperimentali, il lossless con Soloist.\nSenza rete Home e Libreria restano al loro posto, e i brani scaricati non spariscono più se la connessione cade a metà.\nDalla 2.0.1 ritrovi account, musica scaricata e impostazioni. L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono.\n\nProblema noto: con l'app dell'orologio 2.0.1, se attivi «Tieni sull'orologio» per un album o una playlist lunga direttamente dal polso, la musica può arrivare solo di notte, in carica. Per averla subito spegni e riaccendi l'interruttore.",
+      "releaseTag": "stable-fluidify-v3.0.0",
+      "apkAsset": "fluidify-3.0.0.apk",
+      "sizeBytes": 21052738,
+      "sha256": "8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3"
     },
     "beta": {
-      "version": "2.1.0-beta.7",
-      "releaseDate": "2026-11-21",
-      "changelog": "- Rilevamento conversazione riunisce pausa e riduzione del volume. Puoi usarle insieme o separatamente e conservare le tue preferenze quando disattivi il rilevamento.\n- Rilevamento conversazione e volume personalizzato mantengono la scelta inviata anche quando le AirPods la comunicano solo alla connessione successiva.\n- Le modalità di ascolto gestiscono meglio le risposte in ritardo. Se hai arrestato i controlli AirPods, ora puoi riattivarli dalla schermata principale delle cuffie.",
-      "releaseTag": "beta-fluidify-v2.1.0-beta.7",
-      "apkAsset": "fluidify-2.1.0-beta.7.apk",
-      "sizeBytes": 23474096,
-      "sha256": "a265e06520fdce95721d685aba085ce4cd1feea86214e84522914a52a96f5999"
+      "version": "3.0.0",
+      "releaseDate": "2026-12-25",
+      "changelog": "Un vetro nuovo in ogni pagina, il lettore ridisegnato e un'icona nuova.\nArrivano le statistiche di ascolto, i controlli delle AirPods e, fra le funzioni sperimentali, il lossless con Soloist.\nSenza rete Home e Libreria restano al loro posto, e i brani scaricati non spariscono più se la connessione cade a metà.\nDalla 2.0.1 ritrovi account, musica scaricata e impostazioni. L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono.\n\nProblema noto: con l'app dell'orologio 2.0.1, se attivi «Tieni sull'orologio» per un album o una playlist lunga direttamente dal polso, la musica può arrivare solo di notte, in carica. Per averla subito spegni e riaccendi l'interruttore.",
+      "releaseTag": "stable-fluidify-v3.0.0",
+      "apkAsset": "fluidify-3.0.0.apk",
+      "sizeBytes": 21052738,
+      "sha256": "8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3"
     },
     "history": [
       {
