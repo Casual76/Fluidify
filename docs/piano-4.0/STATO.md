@@ -15,7 +15,10 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 - **Classi vicine verdi** (19:50): 73 classi, 473 prove, 0 cadute; [rapporto](correzioni/TELEFONO-300-OROLOGIO-201.md), prove unite. Per la 3.0.1: album e playlist lunghe tenuti dal polso, ora dello spegnimento automatico sbagliata sull'orologio (già nella 2.0.1), download lasciati in coda dal telefono 2.0.1 da chiedere di nuovo.
 - **Prova prima di R8 VERDE** (19:52), `db22230c` contro `fe6cb238`: 72.674 classi, 72.560 uguali, 114 diverse, nessuna tolta o nuova. 112 dai 5 file corretti (102 solo numeri di riga), `BuildConfig`, e `AirPodsIngressResolverKt` che contiene il codice versione in una stringa. Regole e versione di R8 uguali (8.13.19), classi `R` identiche. Strumenti sulla VM in `/home/builder/strumenti-apk/`.
 - **In coda sulla VM:** notifiche, Home, introduzione, segno e numero di versione su `fe6cb238`; servono prima del «può uscire», non per il Drive.
-- **Mancano:** l'emulatore dopo PampAI, i due minuti di Alessio con l'orologio (li chiede l'engine; l'APK va sul suo Drive solo quando il resto è verde).
+- **Emulatore (19:57):** 2.0.1 → 41 diretta 50 controlli su 50; 2.0.1 → 40 → 41 dati identici; icona chiara, scura, a tema, avvio e notifica del brano giuste. La notifica del download non si vede senza account.
+- **Blocchi all'avvio sull'emulatore senza scheda video: è l'emulatore.** 18 tracce lette (`D:/fluidweather-qa/finestra-firmati/dati/fluidify/anr41/`): 17 ferme sul disegno, sia nel 40 sia nel 41; la diciottesima (41, 19:47:39) colta appena ripartita, 0,36 s di processore contro 6 del disegno. Sei avvii a freddo: 4 blocchi il 41, 6 il 40. Si ripete con la scheda video, 8 e 8.
+- **Sul Drive di Alessio dalle 19:53**, `fluidify-3.0.0-41.apk`: glielo dice l'engine, quattro gesti.
+- **Mancano per il «può uscire»:** le risposte di Alessio, gli avvii con la scheda video, le prove in coda sulla VM.
 
 **25/12, 19:26 · `4e864d88…` (40) NON ESCE PIÙ. Si prepara il 41.** Due motivi:
 - **Icona nuova già nella 3.0.0** (Alessio, 19:21): commit `aa01a77a`, solo disegni e codice versione ([icona-nuova/LEGGIMI.md](icona-nuova/LEGGIMI.md)). VIA dell'engine: codice 41, build sulla VM, firma sul PC con `uscita/strumenti/firma.py`, consegna in `D:/pampa-uscita/apk/41/`. Build e confronto col 40: thread `mcp:10773c21-2014-4d56-9a36-265ed0ed61cd` (VM).
