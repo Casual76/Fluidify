@@ -44,6 +44,23 @@ internal class ListeningHistoryKeeper(context: Context) : SupportSQLiteOpenHelpe
         unsaid.value = false
     }
 
+    /** Something damaged is still on this device: a copy, or the file itself. */
+    val hasDamaged: Boolean get() = stuck || copies().isNotEmpty()
+
+    /**
+     * The person asked for the history to be deleted: the copies go too, and the damaged file when it is still in its
+     * place, so that the next one opened is new. False when something would not go.
+     */
+    @Synchronized fun discard(): Boolean {
+        val own = if (stuck) PARTS.map { NAME + it } else emptyList()
+        val left = main.parentFile?.listFiles().orEmpty().filter { it.name.startsWith(COPY) || it.name in own }.filterNot { it.delete() }
+        if (left.isNotEmpty()) return false
+        stuck = false
+        prefs.edit().remove(SAID).apply()
+        unsaid.value = false
+        return true
+    }
+
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
         // An empty file with a log beside it is not a new one: SQLite would throw the log away, and say nothing.
         if (main.isFile && main.length() == 0L && File(main.path + "-wal").length() > 0L) putAside(main)
@@ -69,7 +86,7 @@ internal class ListeningHistoryKeeper(context: Context) : SupportSQLiteOpenHelpe
         }
     }
 
-    /** Never throws, and never deletes: what cannot be moved stays where it is. */
+    /** Never throws, and never deletes, which is for [discard] alone: what cannot be moved stays where it is. */
     @Synchronized private fun putAside(damaged: File) {
         if (!damaged.isFile) return
         val stamp = COPY + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())

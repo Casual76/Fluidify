@@ -501,6 +501,7 @@
     <string name="history_import_partial">Se han importado algunas escuchas recientes.</string>
     <string name="history_delete">Eliminar el historial de esta cuenta</string>
     <string name="history_delete_confirm">¿Eliminar todas las escuchas de %1$s guardadas en este dispositivo? No se puede deshacer.</string>
+    <string name="history_delete_set_aside">También se elimina el historial apartado porque no se podía leer: puede contener escuchas de otras cuentas.</string>
     <string name="go_to_album">Ir al álbum</string>
     <string name="go_to_artist">Ir al artista</string>
     <string name="go_to_named_artist">Ir a %1$s</string>

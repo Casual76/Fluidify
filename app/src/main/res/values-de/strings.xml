@@ -490,6 +490,7 @@
     <string name="history_import_partial">Einige zuletzt gehörte Titel importiert.</string>
     <string name="history_delete">Verlauf dieses Kontos löschen</string>
     <string name="history_delete_confirm">Alle auf diesem Gerät gespeicherten Wiedergaben von %1$s löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="history_delete_set_aside">Auch der beiseitegelegte, nicht lesbare Verlauf wird gelöscht. Er kann Wiedergaben anderer Konten enthalten.</string>
     <string name="go_to_album">Zum Album</string>
     <string name="go_to_artist">Zum Künstler</string>
     <string name="go_to_named_artist">Zu %1$s</string>

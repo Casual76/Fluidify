@@ -77,6 +77,50 @@ class ListeningRecorderTest {
         } finally { recorder.stop(); runCurrent(); recorder.awaitCheckpoints(); db.close() }
     }
 
+    /** A damaged history that cannot even be put aside: the song goes on, and once it is deleted it is written again. */
+    @Test fun aDamagedHistoryNeverStopsTheMusic() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("listening-controls", 0).edit().clear().commit()
+        val file = context.getDatabasePath(ListeningHistoryKeeper.NAME)
+        file.parentFile!!.deleteRecursively()
+        file.parentFile!!.mkdirs()
+        file.writeBytes(ByteArray(8192) { 0x5A })
+        repeat(ListeningHistoryKeeper.MAX_COPIES) { java.io.File("${file.path}.damaged-2026010$it-000000").writeText("old") }
+        val keeper = ListeningHistoryKeeper(context)
+        val db = keeper.open()
+        val history = ListeningRepository(context, db, keeper)
+        history.connect(HistoryAccount("recorder"))
+        val item = MediaItem.Builder().setMediaId("spotify:track:one")
+            .setMediaMetadata(MediaMetadata.Builder().setTitle("One").setArtist("One").build()).build()
+        var asked = 0
+        val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getCurrentMediaItem" -> item
+                "getCurrentMediaItemIndex" -> 0
+                "getDuration" -> 100_000L
+                "getCurrentPosition" -> testScheduler.currentTime
+                "isPlaying" -> true.also { asked++ }
+                "getPlaybackState" -> Player.STATE_READY
+                "addListener", "removeListener" -> null
+                // A pause or a stop would end here.
+                else -> error("Unexpected player call ${method.name}")
+            }
+        } as Player
+        val recorder = ListeningRecorder(history, this, { player }, { testScheduler.currentTime + 1_000 },
+            { testScheduler.currentTime }, { false }, { null })
+        try {
+            runCurrent()
+            advanceTimeBy(6_001); runCurrent(); recorder.awaitCheckpoints()
+            assertTrue("the damage was met", keeper.stuck)
+            val before = asked
+            advanceTimeBy(6_001); runCurrent(); recorder.awaitCheckpoints()
+            assertTrue("the recorder is still following", asked > before)
+            history.deleteAccount(history.session.value.access!!)
+            advanceTimeBy(12_001); runCurrent(); recorder.awaitCheckpoints()
+            assertEquals(1, history.records(history.session.value.access!!, 0, 100_000).records.size)
+        } finally { recorder.stop(); runCurrent(); recorder.awaitCheckpoints(); db.close() }
+    }
+
     /** R-15 (21/12): a song begun on one player and ended on another is one listen, long enough to count. */
     @Test fun aSongThatChangesPlayerHalfwayIsOneListen() = handover(samePlace = true)
 

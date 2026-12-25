@@ -501,6 +501,7 @@
     <string name="history_import_partial">Certaines écoutes récentes ont été importées.</string>
     <string name="history_delete">Supprimer l’historique de ce compte</string>
     <string name="history_delete_confirm">Supprimer toutes les écoutes de %1$s enregistrées sur cet appareil ? Cette action est irréversible.</string>
+    <string name="history_delete_set_aside">L’historique mis de côté car illisible est supprimé aussi : il peut contenir des écoutes d’autres comptes.</string>
     <string name="go_to_album">Aller à l\'album</string>
     <string name="go_to_artist">Aller à l\'artiste</string>
     <string name="go_to_named_artist">Aller à %1$s</string>

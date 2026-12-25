@@ -494,6 +494,7 @@
     <string name="history_import_partial">Alcuni ascolti recenti importati.</string>
     <string name="history_delete">Elimina la cronologia di questo account</string>
     <string name="history_delete_confirm">Eliminare tutti gli ascolti di %1$s salvati su questo dispositivo? Non si può annullare.</string>
+    <string name="history_delete_set_aside">Si elimina anche la cronologia messa da parte perché non si leggeva: può contenere ascolti di altri account.</string>
     <string name="go_to_album">Vai all’album</string>
     <string name="go_to_artist">Vai all’artista</string>
     <string name="go_to_named_artist">Vai a %1$s</string>

@@ -1397,7 +1397,12 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
     }
     val deleteTitle = stringResource(R.string.history_delete)
     val cancelLabel = stringResource(R.string.cancel)
-    val deleteItem = confirming?.let { it to stringResource(R.string.history_delete_confirm, it.account.id) }
+    // Looked for when it is asked, and only then.
+    val alsoDamaged = remember(confirming) { confirming != null && history.keepsDamagedHistory }
+    val deleteItem = confirming?.let {
+        val question = stringResource(R.string.history_delete_confirm, it.account.id)
+        it to if (alsoDamaged) question + " " + stringResource(R.string.history_delete_set_aside) else question
+    }
     FluidAlert(
         item = deleteItem,
         onDismissRequest = { confirming = null },
@@ -1411,7 +1416,7 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
                     {
                         confirming = null
                         scope.launch {
-                            try { history.deleteAccount(deleting) }
+                            try { history.deleteAccount(deleting, alsoDamaged) }
                             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (_: Exception) { sayFailed(context) }
                         }

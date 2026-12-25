@@ -501,6 +501,7 @@
     <string name="history_import_partial">Algumas reproduções recentes foram importadas.</string>
     <string name="history_delete">Excluir o histórico desta conta</string>
     <string name="history_delete_confirm">Excluir todas as reproduções de %1$s salvas neste dispositivo? Não dá para desfazer.</string>
+    <string name="history_delete_set_aside">O histórico separado por não poder ser lido também será excluído. Ele pode ter reproduções de outras contas.</string>
     <string name="go_to_album">Ir para o álbum</string>
     <string name="go_to_artist">Ir para o artista</string>
     <string name="go_to_named_artist">Ir para %1$s</string>

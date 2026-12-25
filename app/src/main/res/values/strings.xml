@@ -503,6 +503,7 @@
     <string name="history_import_partial">Some recent plays imported.</string>
     <string name="history_delete">Delete this account history</string>
     <string name="history_delete_confirm">Delete all plays saved for %1$s on this device? You can’t undo this.</string>
+    <string name="history_delete_set_aside">The history set aside because it couldn’t be read is deleted too, and it may hold plays from other accounts.</string>
     <string name="go_to_album">Go to album</string>
     <string name="go_to_artist">Go to artist</string>
     <string name="go_to_named_artist">Go to %1$s</string>

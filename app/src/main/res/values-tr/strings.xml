@@ -505,6 +505,7 @@
     <string name="history_import_partial">Son dinlemelerin bir kısmı içe aktarıldı.</string>
     <string name="history_delete">Bu hesabın geçmişini sil</string>
     <string name="history_delete_confirm">Bu cihazda %1$s için kayıtlı tüm dinlemeler silinsin mi? Bu işlem geri alınamaz.</string>
+    <string name="history_delete_set_aside">Okunamadığı için ayrılan geçmiş de silinir. İçinde başka hesapların dinlemeleri olabilir.</string>
     <string name="go_to_album">Albüme git</string>
     <string name="go_to_artist">Sanatçıya git</string>
     <string name="go_to_named_artist">%1$s sayfasına git</string>

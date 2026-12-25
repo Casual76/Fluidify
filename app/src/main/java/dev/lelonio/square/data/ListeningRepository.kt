@@ -34,6 +34,8 @@ class ListeningRepository internal constructor(
     /** A damaged history was put aside, and the person has not been told yet; see [ListeningHistoryKeeper]. */
     internal val historySetAside: StateFlow<Boolean> = keeper?.setAside ?: MutableStateFlow(false)
     internal fun historySetAsideSaid() { keeper?.said() }
+    /** Whether [deleteAccount] also deletes a history that cannot be read, and that may be of other accounts too. */
+    internal val keepsDamagedHistory: Boolean get() = keeper?.hasDamaged == true
 
     private val dao = db.history()
     private val prefs = context.getSharedPreferences("listening-controls", Context.MODE_PRIVATE)
@@ -105,13 +107,13 @@ class ListeningRepository internal constructor(
         publishSession(HistorySession(HistoryAccess(account, ++generation), enabled))
     }
     private fun valid(access: HistoryAccess) = session.value.access == access
-    private suspend fun <T> read(access: HistoryAccess, block: () -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> read(access: HistoryAccess, evenDamaged: Boolean = false, block: () -> T): T = withContext(Dispatchers.IO) {
         val caller = currentCoroutineContext()
         lock.withLock { synchronized(this@ListeningRepository) {
             caller.ensureActive()
             check(valid(access)) { "History account disconnected or changed" }
             // Every new try would hold this lock for half a second, and the playback asks for it.
-            check(keeper?.stuck != true) { "History damaged" }
+            check(evenDamaged || keeper?.stuck != true) { "History damaged" }
             block()
         } }
     }
@@ -208,12 +210,20 @@ class ListeningRepository internal constructor(
                 coverage = dao.coveragePage(a.service, a.id, 20, 0))
         }
     }
-    suspend fun deleteAccount(access: HistoryAccess) = read(access) {
+    /**
+     * All of it, a damaged history included when the person was told of it ([alsoDamaged]): it may be of other accounts
+     * too. Throws when something is left, one found damaged only now as well: it is asked again, with the right words.
+     */
+    suspend fun deleteAccount(access: HistoryAccess, alsoDamaged: Boolean = keepsDamagedHistory) = read(access, evenDamaged = true) {
         val a = access.account
         rotateContinuity()
-        db.runInTransaction { dao.deleteEvents(a.service, a.id); dao.deleteIntervals(a.service, a.id); dao.deleteCoverage(a.service, a.id) }
+        if (keeper?.stuck != true) db.runInTransaction {
+            dao.deleteEvents(a.service, a.id); dao.deleteIntervals(a.service, a.id); dao.deleteCoverage(a.service, a.id)
+        }
+        val gone = keeper == null || if (alsoDamaged) keeper.discard() else !keeper.hasDamaged
         changes.value += 1
         publishSession(session.value.copy(access = HistoryAccess(a, ++generation)))
+        check(gone) { "A damaged history could not be deleted" }
     }
     /**
      * Searches decoded title/artist fields over ALL retained rows, including imports and short plays.

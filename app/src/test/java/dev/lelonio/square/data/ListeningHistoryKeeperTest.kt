@@ -149,6 +149,61 @@ class ListeningHistoryKeeperTest {
         assertEquals("not opened again, with its half second of waiting", "History damaged", again.message)
     }
 
+    /** Asked for by the person: the copies too, and the damaged file, with nothing to wait for. */
+    @Test fun deletingTheHistoryLeavesNothingBehindEvenWhenItCannotBeRead() {
+        repeat(3) {
+            written(20)
+            damage(0, 100)
+            runCatching { history().plays() }
+            closeAll()
+        }
+        File(copies().first().path + "-wal").writeText("its log goes with it")
+        val history = history()
+        assertThrows(Exception::class.java) { history.plays() }
+        assertTrue(history.keepsDamagedHistory)
+        runBlocking { history.deleteAccount(history.access()) }
+        assertEquals(emptyList<String>(), file.parentFile!!.list().orEmpty().filter { ".damaged-" in it })
+        assertFalse(history.keepsDamagedHistory)
+        assertFalse(history.historySetAside.value)
+        assertEquals("and it begins again at once", 0, history.plays())
+        history.listen(1..3)
+        assertEquals(3, history.plays())
+    }
+
+    @Test fun deletingAGoodHistoryTakesTheOldCopyAwayToo() {
+        written(20)
+        damage(0, 100)
+        val history = history()
+        history.listen(1..3)
+        assertEquals(1, copies().size)
+        runBlocking { history.deleteAccount(history.access()) }
+        assertEquals(0, history.plays())
+        assertEquals(emptyList<File>(), copies())
+    }
+
+    /** Found damaged by the deletion itself: nobody has been told that other accounts' plays go too. */
+    @Test fun aDamageFoundWhileDeletingIsAskedAboutFirst() {
+        written(20)
+        damage(0, 100)
+        val history = history()
+        assertFalse(history.keepsDamagedHistory)
+        assertThrows(IllegalStateException::class.java) { runBlocking { history.deleteAccount(history.access()) } }
+        assertEquals("still there to be asked about", 1, copies().size)
+        runBlocking { history.deleteAccount(history.access()) }
+        assertEquals(emptyList<File>(), copies())
+    }
+
+    /** A copy that will not go: here a folder with something in it, which no delete takes away. */
+    @Test fun whatWouldNotGoIsSaid() {
+        written(20)
+        val stubborn = File(file.path + ".damaged-20260101-000000/inside").apply { parentFile!!.mkdirs(); writeText("x") }
+        val history = history()
+        assertThrows(IllegalStateException::class.java) { runBlocking { history.deleteAccount(history.access()) } }
+        assertTrue(stubborn.isFile)
+        assertTrue("it is asked again with the same words", history.keepsDamagedHistory)
+        assertEquals("what could go is gone", 0, history.plays())
+    }
+
     /** What is not damage is an error, and the file stays: a history of a later version, and one that cannot be opened. */
     @Test fun whatIsNotDamageMovesNothing() {
         written(20)

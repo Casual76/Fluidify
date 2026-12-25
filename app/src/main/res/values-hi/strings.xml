@@ -505,6 +505,7 @@
     <string name="history_import_partial">हाल में सुने गए कुछ गाने आयात हो गए।</string>
     <string name="history_delete">इस खाते का इतिहास मिटाएँ</string>
     <string name="history_delete_confirm">इस डिवाइस पर %1$s के सहेजे गए सभी सुनने के रिकॉर्ड मिटाएँ? इसे वापस नहीं किया जा सकता।</string>
+    <string name="history_delete_set_aside">पढ़ा न जा सकने के कारण अलग रखा गया इतिहास भी मिट जाएगा। उसमें दूसरे खातों के सुनने के रिकॉर्ड भी हो सकते हैं।</string>
     <string name="go_to_album">एल्बम पर जाएँ</string>
     <string name="go_to_artist">कलाकार पर जाएँ</string>
     <string name="go_to_named_artist">%1$s पर जाएँ</string>
