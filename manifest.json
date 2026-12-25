@@ -2,7 +2,7 @@
   "app": {
     "id": "fluidify",
     "name": "Fluidify",
-    "description": "Musica in vetro fluido. Un client Spotify con il design system Fluid: vetro che si trasforma con la fisica dei fluidi, tema ametista, download offline e copertine calcolate. Fork di Square di Lelonio, con tutti i crediti del caso.",
+    "description": "Un lettore non ufficiale per Spotify, fatto di vetro fluido. Libreria, testi, Connect, musica scaricata e statistiche di ascolto, con i controlli delle AirPods e l'app per l'orologio. I colori seguono la copertina che ascolti. Serve Spotify Premium. Non è un'app di Spotify: nasce da Square di Lelonio, con tutti i crediti del caso.",
     "packageName": "dev.pampa.fluidify",
     "iconUrl": "https://raw.githubusercontent.com/Casual76/Fluidify/master/store/icon.png?v=5d911e49",
     "category": "Musica",
