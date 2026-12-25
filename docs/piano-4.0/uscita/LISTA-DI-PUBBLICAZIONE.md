@@ -15,6 +15,7 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 - [ ] Emulatore: 2.0.1 pubblica installata, usata, aggiornata sopra con la build firmata.
 - [ ] Prove dal vivo: Alessio, Galaxy S25, Tab S9, sulla build che esce.
 - [x] **Aria non si nomina** in note, README, pagina dello Store e trailer di Fluidify: nella PampAI 2.0.0 le azioni sulle playlist non possono funzionare (regole di PampAI sulla privacy) e la lettura non è mai stata provata dal vivo (PampAI, 25/12). Il 25/12 non era nominata da nessuna parte nelle note e nel README: ricontrollare sui testi finali. La prova insieme sull'S25 va a dopo l'uscita.
+- [ ] **Archivio dei sorgenti di glibc e GCC rifatto** dopo l'unione finale, con l'etichetta `stable-fluidify-v3.0.0`: quello in `Documents\Fluidify-sorgenti-soloist` è dichiarato «di prova» e contiene la vecchia `LICENSES/Square-Soloist.md`. Poi `--verify-archive` e SHA-256 nuovo.
 - [ ] Parte «Se aggiorni» delle note, scritta dopo le prove.
 - [ ] README: versione, Soloist, screenshot. `master` si aggiorna col sì di Alessio.
 
