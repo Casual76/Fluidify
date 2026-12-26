@@ -69,6 +69,8 @@ class ManualOfflineOAuthTransportTest {
             runCatching { SpotifyOAuth.candidateAccountId("synthetic", SpotifyNetworkPolicy.capture(), peer.url) }
         }
         assertEquals("alba", ask("200 OK", """{"id":"alba"}""").getOrThrow())
+        for (invalid in listOf("null", "42", "{}", "\"\""))
+            assertTrue(ask("200 OK", """{"id":$invalid}""").isFailure)
         for (status in listOf("400 Bad Request", "401 Unauthorized", "403 Forbidden", "404 Not Found"))
             assertTrue(status, ask(status).exceptionOrNull() is SpotifyOAuth.IdentityRefused)
         for (status in listOf("408 Request Timeout", "429 Too Many Requests", "500 Internal Server Error", "503 Service Unavailable"))

@@ -565,14 +565,16 @@ class TelefonoNuovoOrologio201Test {
             val prefs = context.getSharedPreferences("token-di-prova", 0).apply { edit().putString("refresh_token", "sintetico").commit() }
             val tokens = dev.lelonio.square.auth.TokenStore(prefs, "token-di-prova", { "client" },
                 { _, _ -> throw dev.lelonio.square.auth.SpotifyOAuth.SessionExpired("invalid_grant") }, System::currentTimeMillis, phone.account.authority)
+            val before = checkNotNull(phone.account.accounts.capture())
             assertTrue(runBlocking { runCatching { tokens.validAccessToken() } }.exceptionOrNull() is dev.lelonio.square.auth.SpotifyOAuth.SessionExpired)
-            assertNull(phone.account.accounts.capture())
+            assertFalse(tokens.isLoggedIn)
+            assertSame(before, phone.account.accounts.capture())
         }
     }
 
     /** The phone's token refused while its engine is in: 2.0.1's phone went on saying "signed in", and the watch must not go. */
-    @Test fun aRefusedTokenDoesNotSignAnOldWatchOut() = runBlocking {
-        for (version in listOf(0L, 24L)) Both(version).run {
+    @Test fun aRefusedTokenDoesNotSignTheWatchOut() = runBlocking {
+        for (version in listOf(0L, 24L, 29L, 40L)) Both(version).run {
             tokenRefused()
             hears(10_000)
             phone.bridge.auth.publishAccount(force = true) // a hello meanwhile
@@ -582,11 +584,6 @@ class TelefonoNuovoOrologio201Test {
             hears()
             assertTrue("$version", watch.hasCredential)
             assertTrue("and it is answered again", phone.bridge.auth.told(phone.account.accounts.capture()!!))
-        }
-        for (version in listOf(29L, 40L)) Both(version).run {
-            tokenRefused()
-            hears()
-            assertFalse("$version: as before", Codec201.decode(vecchia.v201.AccountState.serializer(), phone.items.getValue(WearPaths.ACCOUNT)).signedIn)
         }
     }
 

@@ -239,7 +239,7 @@ class TokenStoreTest {
 }
 
 /** SharedPreferences seam only: no Android runtime, keystore, network or crypto. */
-private fun memoryPreferences(): SharedPreferences {
+internal fun memoryPreferences(): SharedPreferences {
     val values = mutableMapOf<String, Any?>()
     lateinit var prefs: SharedPreferences
     prefs = Proxy.newProxyInstance(SharedPreferences::class.java.classLoader,
