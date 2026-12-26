@@ -527,6 +527,28 @@ class WatchPlaybackServiceTest {
         assertEquals(null, none.getCompleted())
     }
 
+    /** Gone between the choice and the moment they are looked for: the list still has them, and Android would play from the speaker. */
+    @Test fun headphonesGoneBeforeTheyAreFoundLetNothingOut() {
+        val router = app.standalone.router
+        outputsAre(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        router.refresh()
+        playTheList(at = "b")
+        val sound = ReflectionHelpers.getField<WearAudioOutput>(services.last().get(), "output")
+        assertTrue(sound.allowed)
+        outputsAre()
+        router.choose(router.best)
+        main.idle()
+        assertEquals("the list knows already: the test says nothing", LocalOutput.Kind.HEADPHONES, router.best?.kind)
+        assertEquals(null, sound.preferredDevice)
+        assertFalse("the engine still hands over its sound", sound.allowed)
+        // The list hears of it, and there is the speaker, which is allowed.
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        router.refresh()
+        main.idle()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, sound.preferredDevice?.type)
+        assertTrue("the music does not come back", sound.allowed)
+    }
+
     /** «Ascolta qui» is about the music there was at the tap: a pause while the headphones come, or another choice, and it is over. */
     @Test fun whatIsChosenWhileTheHeadphonesComeTakesThePlaceOfTheQuestion() {
         val audio = shadowOf(app.getSystemService(AudioManager::class.java))

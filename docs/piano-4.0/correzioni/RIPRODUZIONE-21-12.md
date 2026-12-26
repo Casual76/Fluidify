@@ -707,6 +707,8 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
   - Se Android nega l'audio alla musica mandata dal PC (app in secondo piano), la musica suona e si ferma solo togliendo le cuffie: non per una chiamata né per un'altra app.
   - Dopo una telefonata oltre i 10 minuti la ripresa non è sicura: Media3 toglie il servizio dal primo piano e Android può fermare l'app.
   - Un salto chiesto dal PC vale solo per i brani che l'account mostra, 80 al massimo. Per gli altri è rifiutato e la musica continua.
+  - Con Ripeti tutto, un brano tolto dalla coda può tornare fra quelli che il PC può scegliere: la lista da cui il motore Rust riempie la coda non si riallinea dopo una modifica (`tracks.rs`, `fill_up_next_tracks`; `engine.rs`, `slide_queue_window`, che fino a 91 brani non fa niente). C'era già prima.
+  - Timer a fine brano senza rete: è l'app a passare al brano dopo, e il timer se ne accorge entro 200 ms. Se il brano finisce prima della sfumatura si può sentire un attimo di quello dopo.
 - **Musica passata qui in pausa proprio mentre cade la rete** può partire da sola quando la rete torna: è l'unica strada rimasta contro la regola «una pausa voluta non riparte». Rara. Il rimedio è pronto da fare: [La parola che manca dal motore](#la-parola-che-manca-dal-motore).
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
 - **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).

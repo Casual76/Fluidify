@@ -74,11 +74,25 @@ class WatchPlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * The output is told where the listener lets the music out, and opened only once that has been found: the
+     * headphones can be gone since the list was read, and with no device named the system would play from the
+     * speaker. The list hears of it a moment later, and this is done again.
+     */
+    private fun nameTheOutput() {
+        val router = app.standalone.router
+        val device = router.deviceFor(router.best)
+        // Closed first, and opened last: nothing sounds in between.
+        if (device == null) output.allowed = false
+        output.preferredDevice = device
+        if (device != null) output.allowed = true
+    }
+
     override fun onCreate() {
         super.onCreate()
         app.standalone.router.acquire()
         output = WearAudioOutput()
-        output.allowed = app.standalone.router.best != null
+        nameTheOutput()
         player = LibrespotPlayer(
             this,
             Looper.getMainLooper(),
@@ -125,15 +139,11 @@ class WatchPlaybackService : MediaSessionService() {
             val router = app.standalone.router
             kotlinx.coroutines.flow.combine(router.chosen, router.outputs, router.speakerAllowed) { _, _, _ -> }
                 .collect {
-                    val best = router.best
-                    // Closed before the pause, and opened only with the device named: nothing sounds in between.
-                    if (best == null) output.allowed = false
+                    nameTheOutput()
                     // The headphones went and there is nowhere the listener allows instead (the
                     // speaker is off in the settings): pause, rather than let the system's default
                     // — the speaker — carry on out loud.
-                    if (best == null && player.isPlaying) player.pause()
-                    output.preferredDevice = router.deviceFor(best)
-                    if (best != null) output.allowed = true
+                    if (router.best == null && player.isPlaying) player.pause()
                 }
         }
         // Before the session is up, so that whoever binds finds the queue already there.
