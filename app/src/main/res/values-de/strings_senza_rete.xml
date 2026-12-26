@@ -6,6 +6,7 @@
     <string name="senza_rete_prima_volta">Kein Netz. Start und Bibliothek laden, sobald es wieder da ist.</string>
     <string name="senza_rete_accesso">Zum Anmelden brauchst du ein Netz.</string>
     <string name="senza_rete_azione">Dafür brauchst du ein Netz.</string>
+    <string name="senza_rete_testi">Zum Suchen von Songtexten brauchst du ein Netz.</string>
     <string name="senza_rete_torna_online">Online gehen</string>
     <string name="senza_rete_incompleto">Unvollständige Liste</string>
     <string name="senza_rete_modifica">Änderung nicht bestätigt. Wird geprüft, sobald du wieder online bist.</string>

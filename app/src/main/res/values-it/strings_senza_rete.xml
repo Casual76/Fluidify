@@ -11,6 +11,8 @@
     <string name="senza_rete_accesso">Per accedere serve la rete.</string>
     <!-- aggiungere, rinominare, seguire, scaricare -->
     <string name="senza_rete_azione">Per farlo serve la rete.</string>
+    <!-- lettore, al posto di «Nessun testo per questo brano» quando non si è potuto chiedere -->
+    <string name="senza_rete_testi">Per cercare i testi serve la rete.</string>
     <!-- spegne la modalità offline scelta a mano -->
     <string name="senza_rete_torna_online">Torna online</string>
     <!-- playlist interrotta a metà: si completa da sola quando si può -->

@@ -6,6 +6,7 @@
     <string name="senza_rete_prima_volta">Ağ yok. Geri geldiğinde Ana sayfa ve Kitaplık yüklenecek.</string>
     <string name="senza_rete_accesso">Giriş yapmak için ağ gerekiyor.</string>
     <string name="senza_rete_azione">Bunun için ağ gerekiyor.</string>
+    <string name="senza_rete_testi">Şarkı sözlerini aramak için ağ gerekiyor.</string>
     <string name="senza_rete_torna_online">Çevrimiçi ol</string>
     <string name="senza_rete_incompleto">Liste eksik</string>
     <string name="senza_rete_modifica">Değişiklik doğrulanmadı. Bağlantı gelince yeniden bakılacak.</string>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +89,7 @@ class PlayerLyricsTrackTest {
         }
     }
 
-    /** A tunnel: nobody could be asked, and «no lyrics» stayed until the next song. */
+    /** A tunnel: nobody could be asked, and «no lyrics» was said of the song, and stayed until the next one. */
     @Test fun aSongLookedForWithNoNetworkIsLookedForAgainWhenItIsBack() {
         val app = RuntimeEnvironment.getApplication()
         val online = mutableStateOf(false)
@@ -101,11 +102,14 @@ class PlayerLyricsTrackTest {
                     asked += online.value
                     answers[online.value]
                 }
-                LyricsStage(result.lyrics, result.loading, remember { mutableLongStateOf(0L) },
-                    isPlaying = false, onSeek = {}, expandSignal = 0)
+                CompositionLocalProvider(LocalLyricsUnheard provides result.unheard) {
+                    LyricsStage(result.lyrics, result.loading, remember { mutableLongStateOf(0L) },
+                        isPlaying = false, onSeek = {}, expandSignal = 0)
+                }
             }
         }
-        compose.onNodeWithText(app.getString(R.string.no_lyrics)).assertExists()
+        compose.onNodeWithText(app.getString(R.string.senza_rete_testi)).assertExists()
+        compose.onNodeWithText(app.getString(R.string.no_lyrics)).assertDoesNotExist()
         compose.runOnIdle { online.value = true }
         compose.onNodeWithText("Out of the tunnel").assertExists()
         compose.runOnIdle { assertEquals(listOf(false, true), asked) }
@@ -118,6 +122,7 @@ class PlayerLyricsTrackTest {
         compose.runOnIdle { track.value = track.value.copy(uri = "spotify:track:none") }
         compose.onNodeWithText(app.getString(R.string.no_lyrics)).assertExists()
         compose.runOnIdle { online.value = false }
+        compose.onNodeWithText(app.getString(R.string.no_lyrics)).assertExists()
         compose.runOnIdle { online.value = true }
         compose.runOnIdle { assertEquals(listOf(false, true, true), asked) }
     }

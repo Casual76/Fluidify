@@ -6,6 +6,7 @@
     <string name="senza_rete_prima_volta">Sem rede. Início e Biblioteca serão carregados quando ela voltar.</string>
     <string name="senza_rete_accesso">Para entrar é preciso ter rede.</string>
     <string name="senza_rete_azione">Para isso é preciso ter rede.</string>
+    <string name="senza_rete_testi">Para buscar a letra é preciso ter rede.</string>
     <string name="senza_rete_torna_online">Voltar a ficar online</string>
     <string name="senza_rete_incompleto">Lista incompleta</string>
     <string name="senza_rete_modifica">Alteração não confirmada. Vamos conferir quando a conexão voltar.</string>

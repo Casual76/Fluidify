@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,7 +24,11 @@ internal fun MediaItem.lyricsTrack() = LyricsTrack(
     durationMs = mediaMetadata.durationMs ?: 0L,
 )
 
-internal data class PlayerLyrics(val lyrics: Lyrics?, val loading: Boolean)
+/** @param unheard there are none because nobody could be asked: with a network they are looked for again. */
+internal data class PlayerLyrics(val lyrics: Lyrics?, val loading: Boolean, val unheard: Boolean = false)
+
+/** [PlayerLyrics.unheard] of the song playing. Told by the app, for the words said where the lyrics would be. */
+internal val LocalLyricsUnheard = compositionLocalOf { false }
 
 @Composable
 internal fun rememberPlayerLyrics(
@@ -36,12 +41,10 @@ internal fun rememberPlayerLyrics(
     // Reset at composition time so every consumer loses the old words in the first
     // frame of the new track. A second visit to the same track starts fresh too.
     var result by remember(track) { mutableStateOf(PlayerLyrics(null, loading = track != null)) }
-    // Looked for where nobody could be asked: once there is a network, the same song is looked for again.
-    var unheard by remember(track) { mutableStateOf(false) }
     LaunchedEffect(track, online) {
         if (track == null) return@LaunchedEffect
         if (!result.loading) {
-            if (!online || !unheard) return@LaunchedEffect
+            if (!online || !result.unheard) return@LaunchedEffect
             result = PlayerLyrics(null, loading = true)
         }
         awaitAudio(track.uri)
@@ -53,8 +56,7 @@ internal fun rememberPlayerLyrics(
             null
         }
         coroutineContext.ensureActive()
-        unheard = lyrics == null && !online
-        result = PlayerLyrics(lyrics, loading = false)
+        result = PlayerLyrics(lyrics, loading = false, unheard = lyrics == null && !online)
     }
     return result
 }

@@ -3045,9 +3045,10 @@ internal fun LyricsStage(
             loading -> FluidSpinner(size = 36.dp, color = GlassInkDim)
 
             lyrics == null -> Text(
-                stringResource(R.string.no_lyrics),
+                stringResource(if (LocalLyricsUnheard.current) R.string.senza_rete_testi else R.string.no_lyrics),
                 style = MaterialTheme.typography.bodyMedium,
                 color = GlassInkDim,
+                textAlign = TextAlign.Center,
             )
 
             else -> LyricsView(
