@@ -3720,6 +3720,8 @@ class PlaybackService : MediaLibraryService() {
             accountLifecycle.invalidate()
             // The song it was about goes with the account.
             NetworkWait.set(NetworkWait.missing.value)
+            // And so does the hour it was to stop at: it stopped the music of the next one.
+            SleepTimer.cancel()
             activeService?.localDataNativeVerified = false
             activeService?.container?.accountLocalData?.revoke()
             activeService?.container?.downloadQueue?.stop()

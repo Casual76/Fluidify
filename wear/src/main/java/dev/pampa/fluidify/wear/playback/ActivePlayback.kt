@@ -270,6 +270,8 @@ class ActivePlayback(
      */
     suspend fun signedOut(forgetCredentials: suspend () -> Unit = { standalone().auth.signOut() }) {
         val parts = standalone()
+        // Set by who is going: it would stop the music of whoever comes after.
+        local.sleep(cancel = true)
         if (_mode.value == PlaybackMode.WATCH || local.isConnected) {
             moveRevision++
             moveJob?.cancel()

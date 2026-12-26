@@ -1882,6 +1882,16 @@ class PlaybackServiceReviewTest {
         } finally { PlaybackService.authenticatedAccount() }
     }
 
+    /** Set by who has gone: it stopped the music of who came after. */
+    @Test fun theSleepTimerGoesWithTheAccount() {
+        SleepTimer.inMinutes(20)
+        try {
+            PlaybackService.disconnectAccount()
+            assertNull(SleepTimer.endsAt.value)
+            main.idle()
+        } finally { PlaybackService.authenticatedAccount(); SleepTimer.cancel() }
+    }
+
     /** Ten minutes awake, then a sleep in which the wait should have ended: the timers of a phone stand still meanwhile. */
     private fun sleepThroughTheEnd() {
         main.idleFor(Duration.ofMinutes(10).plusSeconds(1))
