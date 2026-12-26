@@ -4,6 +4,8 @@ package dev.lelonio.square.auth
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -12,6 +14,7 @@ import java.security.Key
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -25,6 +28,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal object TokenFile {
     private const val TAG = "TokenFile"
     private const val ALGORITHM = "AES/GCM/NoPadding"
+    private const val PROBE = "fluidify_keystore_probe"
 
     /** The files begun anew since the app started. */
     val begunAnew: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -54,7 +58,11 @@ internal object TokenFile {
     private fun decrypt(context: Context, name: String): SharedPreferences? = try {
         // Asked for first, and it throws when the Keystore is ill. MasterKey only asks whether the name is there, and to
         // that an ill one answers no: a new key would take the place of the good one, and no file would open any more.
-        masterKey()
+        if (masterKey() == null && context.getSharedPreferences(name, Context.MODE_PRIVATE).all.isNotEmpty()) {
+            // No key, under a file that one has closed: before believing it, the Keystore shows that it keeps keys.
+            tryTheKeystore()
+            masterKey()
+        }
         EncryptedSharedPreferences.create(
             context, name,
             MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
@@ -67,9 +75,19 @@ internal object TokenFile {
         null
     }
 
+    private fun keystore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
     /** Null when there is none. Up to Android 11 also when the Keystore does not answer: it throws only from 12. */
-    private fun masterKey(): Key? = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        .getKey(MasterKey.DEFAULT_MASTER_KEY_ALIAS, null)
+    private fun masterKey(): Key? = keystore().getKey(MasterKey.DEFAULT_MASTER_KEY_ALIAS, null)
+
+    /** Makes a key under another name, and throws unless it is there afterwards. One left behind is used again. */
+    @Synchronized private fun tryTheKeystore() {
+        val made = KeyGenParameterSpec.Builder(PROBE, KeyProperties.PURPOSE_ENCRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
+        KeyGenerator.getInstance("AES", "AndroidKeyStore").apply { init(made) }.generateKey()
+        checkNotNull(keystore().getKey(PROBE, null)) { "The Keystore does not keep keys" }
+        runCatching { keystore().deleteEntry(PROBE) }
+    }
 
     /** Whether the master key closes and opens something now: if it does, a file it does not open is not its own. */
     private fun keystoreAnswers(): Boolean = runCatching {

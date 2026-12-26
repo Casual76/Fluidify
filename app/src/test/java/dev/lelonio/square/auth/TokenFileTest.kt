@@ -137,6 +137,38 @@ class TokenFileTest {
         assertNotSame(key, FakeAndroidKeyStore.keys.values.single())
     }
 
+    /** Up to Android 11 an ill Keystore has no key to give and says nothing else: only making one shows that it is ill. */
+    @Test fun aKeystoreThatHasNothingToGiveIsNotBelievedAtOnce() {
+        store().save(tokens("mine"))
+        val before = file(own).readBytes()
+        val key = FakeAndroidKeyStore.keys.values.single()
+        FakeAndroidKeyStore.silent = true
+        val store = store()
+        assertTrue("still in", store.isLoggedIn)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertThrows(IllegalStateException::class.java) { store.token() }
+        assertSame(key, FakeAndroidKeyStore.keys.values.single())
+        assertArrayEquals(before, file(own).readBytes())
+        assertFalse(aside(own).exists())
+        FakeAndroidKeyStore.silent = false
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertEquals("back by itself", "mine", store.token())
+        assertSame(key, FakeAndroidKeyStore.keys.values.single())
+    }
+
+    /** The new phone, with nothing made there yet: the key is really missing, and the app does not wait for it. */
+    @Test fun aKeyThatIsReallyMissingIsNotWaitedFor() {
+        store().save(tokens("old"))
+        val old = file(own).readBytes()
+        FakeAndroidKeyStore.keys.clear()
+        val store = store()
+        assertFalse(store.isLoggedIn)
+        assertArrayEquals(old, aside(own).readBytes())
+        assertEquals("the one tried with is gone", listOf(MasterKey.DEFAULT_MASTER_KEY_ALIAS), FakeAndroidKeyStore.keys.keys.toList())
+        store.save(tokens("new"))
+        assertEquals("new", store().token())
+    }
+
     /** Nobody was ever in: an ill Keystore does not make somebody up. */
     @Test fun aNewPhoneWithAnIllKeystoreHasNobodyIn() {
         FakeAndroidKeyStore.ill = true

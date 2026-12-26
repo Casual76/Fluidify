@@ -29,11 +29,14 @@ object FakeAndroidKeyStore {
     @Volatile var ill = false
     /** Android 12 and later, for a moment: the key cannot be had, its name is said not to be there, and a new one is made gladly. */
     @Volatile var forgetful = false
+    /** The same up to Android 11: no key and no name, without a word, and none can be made. */
+    @Volatile var silent = false
 
     fun install() {
         keys.clear()
         ill = false
         forgetful = false
+        silent = false
         Security.removeProvider(NAME)
         Security.addProvider(Fake())
     }
@@ -53,9 +56,9 @@ object FakeAndroidKeyStore {
         override fun engineGetKey(alias: String, password: CharArray?): Key? {
             if (ill) throw ProviderException("the Keystore does not answer")
             if (forgetful) throw java.security.UnrecoverableKeyException("Failed to obtain information about key")
-            return keys[alias]
+            return if (silent) null else keys[alias]
         }
-        override fun engineContainsAlias(alias: String) = !forgetful && alias in keys
+        override fun engineContainsAlias(alias: String) = !forgetful && !silent && alias in keys
         override fun engineIsKeyEntry(alias: String) = alias in keys
         override fun engineDeleteEntry(alias: String) { keys.remove(alias) }
         override fun engineAliases(): Enumeration<String> = Collections.enumeration(keys.keys)
@@ -78,7 +81,7 @@ object FakeAndroidKeyStore {
         override fun engineInit(random: SecureRandom?) = throw UnsupportedOperationException()
         override fun engineInit(size: Int, random: SecureRandom?) = throw UnsupportedOperationException()
         override fun engineGenerateKey(): SecretKey {
-            if (ill) throw ProviderException("the Keystore does not answer")
+            if (ill || silent) throw ProviderException("the Keystore does not answer")
             // Not from this provider: that would be this very generator.
             val from = Security.getProviders("KeyGenerator.AES").first { it.name != NAME }
             return KeyGenerator.getInstance("AES", from).apply { init(256) }.generateKey().also { keys[alias] = it }
