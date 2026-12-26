@@ -234,6 +234,11 @@ impl EventService {
         if !self.allowed() { return false; }
         #[cfg(test)] if let Some(hook) = &self.before_post { hook(); }
         let body = event.body;
+        // A session a test gave a name to has nobody at the other end: written down, and taken for sent.
+        #[cfg(test)] if !self.session.username().is_empty() {
+            SENT.lock().unwrap().push((self.session.username(), String::from_utf8(body).unwrap()));
+            return true;
+        }
         let fields = vec![
             ("Accept-Language".to_string(), b"en".to_vec()),
             (
@@ -273,12 +278,76 @@ impl EventService {
     }
 }
 
+/// What tests find in place of Spotify: whose session an event left with, and its body.
+#[cfg(test)]
+pub(crate) static SENT: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
 /// The event's numeric kind, which is all that may be logged; see [EventService::post].
 fn kind_of(body: &[u8]) -> String {
     body.split(|byte| *byte == SEP)
         .next()
         .map(|id| String::from_utf8_lossy(id).to_string())
         .unwrap_or_default()
+}
+
+/// Where the listens still to be sent wait: a directory for each account.
+///
+/// A listen leaves through whatever session is up, and a session is somebody's.
+/// Kept in one place for everybody, what one account heard with no network, or
+/// was hearing when it signed out, went to the history of the next one to sign
+/// in. So the account is in the path, and nothing reads a directory but a
+/// session of the account it belongs to. Signing out takes nothing away: the
+/// listens go when the same account is back.
+///
+/// Beside the credential, and neither in the cache nor with the credential
+/// itself. The cache is emptied by the listener and by Android; the
+/// credential's directory is deleted whole at every sign-out, and the watch
+/// reads it again whenever something in it changes.
+pub mod waiting {
+    use super::{now_ms, outbox, pending};
+    use sha2::{Digest, Sha256};
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    pub fn root(credentials_dir: &str) -> PathBuf {
+        Path::new(credentials_dir).with_file_name("listens")
+    }
+
+    /// `account` is the canonical username. The name the downloads give the
+    /// same account (`localAccountKey` on the phone, `namespace` on the watch,
+    /// whose night work looks in here), so no username is written on the disk.
+    pub fn directory(root: &Path, account: &str) -> String {
+        let key = Sha256::digest(format!("spotify\0{account}").as_bytes());
+        let key: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+        root.join(key).to_string_lossy().into_owned()
+    }
+
+    /// Takes in what versions before 3.0.2 left in the cache, with no name on it.
+    ///
+    /// The credential is written again at every login and deleted at every
+    /// sign-out, so a listen that began after its last writing was heard by
+    /// the account it belongs to. Of an older one nobody can say whose it is,
+    /// and it is thrown away rather than sent to somebody.
+    pub fn adopt_unnamed(cache_dir: &str, credential: &Path, dir: &str) {
+        let Some(since) = std::fs::metadata(credential).and_then(|meta| meta.modified()).ok()
+            .and_then(|at| at.duration_since(UNIX_EPOCH).ok()) else { return };
+        pending::to_outbox(cache_dir);
+        outbox::adopt(cache_dir, dir, since.as_millis());
+    }
+
+    /// Drops the accounts whose listens are all too old to be sent.
+    pub fn sweep(root: &Path) {
+        let Ok(accounts) = std::fs::read_dir(root) else { return };
+        for account in accounts.flatten() {
+            let newest = std::fs::read_dir(account.path()).into_iter().flatten().flatten()
+                .filter_map(|file| file.metadata().and_then(|meta| meta.modified()).ok())
+                .max()
+                .and_then(|at: SystemTime| at.duration_since(UNIX_EPOCH).ok());
+            if newest.is_some_and(|at| now_ms().saturating_sub(at.as_millis()) > outbox::MAX_AGE_MS) {
+                let _ = std::fs::remove_dir_all(account.path());
+            }
+        }
+    }
 }
 
 /// A listen interrupted by the process going away.
@@ -291,7 +360,7 @@ fn kind_of(body: &[u8]) -> String {
 /// Reported on the next start, with the position it had reached and its
 /// original timestamp. Late, but true — the alternative was silence.
 pub mod pending {
-    use super::{EndReason, EventService, Listen};
+    use super::{EndReason, Listen};
     use std::path::{Path, PathBuf};
 
     const FILE_NAME: &str = "pending-listen";
@@ -324,10 +393,11 @@ pub mod pending {
         );
         // Through a temporary file and a rename: this runs once a second, and a
         // process killed halfway through a plain write left a truncated line
-        // that `flush` then threw away as malformed — the very listen this
+        // that `to_outbox` then threw away as malformed — the very listen this
         // file exists to save.
         let target = path(dir);
         let temporary = target.with_extension("tmp");
+        let _ = std::fs::create_dir_all(dir);
         if std::fs::write(&temporary, line).is_ok() {
             let _ = std::fs::rename(&temporary, &target);
         }
@@ -337,26 +407,9 @@ pub mod pending {
         let _ = std::fs::remove_file(path(dir));
     }
 
-    /// Sends whatever the last run was in the middle of, and forgets it.
-    ///
-    /// Only with a session that can carry it: the first session the pump sees
-    /// is the placeholder that has never connected, and a post on it fails with
-    /// "not connected" after the file is already gone. Without one, the listen
-    /// goes into the outbox with everything else heard offline; see
-    /// [`to_outbox`].
-    pub fn flush(dir: &str, events: &EventService) {
-        take(dir, |listen| {
-            log::info!("reporting a listen the last run did not finish");
-            if !events.track_transition(listen) { super::outbox::append(dir, listen); }
-        });
-    }
-
-    /// Moves the interrupted listen into the outbox, to go with the next session.
+    /// Moves the interrupted listen into the outbox, to go with the next
+    /// session of the account it belongs to.
     pub fn to_outbox(dir: &str) {
-        take(dir, |listen| super::outbox::append(dir, listen));
-    }
-
-    fn take(dir: &str, deliver: impl FnOnce(&Listen)) {
         let Ok(raw) = std::fs::read_to_string(path(dir)) else {
             return;
         };
@@ -373,7 +426,7 @@ pub mod pending {
             return;
         }
 
-        deliver(&Listen {
+        super::outbox::append(dir, &Listen {
             track_hex: parts[0],
             playback_id: parts[1],
             context_uri: parts[2],
@@ -392,7 +445,8 @@ pub mod pending {
 /// A watch playing its downloads on a run has no session to report through,
 /// and a listen that cannot be sent at the moment it ends used to be a listen
 /// that never happened. Here it waits instead: one line per finished track, in
-/// the engine's state directory, sent the next time a session comes up.
+/// its account's directory (see [`waiting`]), sent the next time a session of
+/// that account comes up.
 ///
 /// Bounded both ways. At most [MAX_ENTRIES] are kept (the oldest go first), and
 /// anything older than [MAX_AGE_MS] is dropped when the queue is sent rather
@@ -411,6 +465,13 @@ pub mod outbox {
         Path::new(dir).join(FILE_NAME)
     }
 
+    /// Whole or not at all: a process killed halfway leaves the file of before.
+    fn replace(file: &Path, lines: &[&str]) -> bool {
+        let temporary = file.with_extension("pending.tmp");
+        std::fs::write(&temporary, lines.join("\n") + "\n").is_ok()
+            && std::fs::rename(&temporary, file).is_ok()
+    }
+
     /// Adds one listen. Tab-separated, like the pending listen beside it.
     pub fn append(dir: &str, listen: &Listen) {
         let line = format!(
@@ -425,13 +486,14 @@ pub mod outbox {
             listen.reason_end.as_str(),
             listen.started_at,
         );
+        let _ = std::fs::create_dir_all(dir);
         let file = path(dir);
         let existing = std::fs::read_to_string(&file).unwrap_or_default();
         let count = existing.lines().count();
         if count >= MAX_ENTRIES {
             // Keep the newest: drop from the front, then add.
-            let kept: Vec<&str> = existing.lines().skip(count + 1 - MAX_ENTRIES).collect();
-            let _ = std::fs::write(&file, kept.join("\n") + "\n" + &line);
+            let kept: Vec<&str> = existing.lines().skip(count + 1 - MAX_ENTRIES).chain(line.lines()).collect();
+            replace(&file, &kept);
             return;
         }
         if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
@@ -440,7 +502,29 @@ pub mod outbox {
         log::info!("listen kept for later ({} waiting)", count + 1);
     }
 
+    /// Moves the listens of `from` that began at `since` or later into the
+    /// queue of `dir`, and drops the others.
+    pub fn adopt(from: &str, dir: &str, since: u128) {
+        let unnamed = path(from);
+        let Ok(raw) = std::fs::read_to_string(&unnamed) else { return };
+        let _ = std::fs::create_dir_all(dir);
+        let file = path(dir);
+        let existing = std::fs::read_to_string(&file).unwrap_or_default();
+        let began = |line: &str| line.rsplit('\t').next().and_then(|at| at.parse::<u128>().ok());
+        let proven: Vec<&str> = raw.lines()
+            .filter(|line| began(line).is_some_and(|at| at >= since))
+            // Already here if the last run was killed between the two files.
+            .filter(|line| !existing.lines().any(|kept| kept == *line))
+            .collect();
+        let lines: Vec<&str> = existing.lines().chain(proven.iter().copied()).collect();
+        if proven.is_empty() || replace(&file, &lines) {
+            let _ = std::fs::remove_file(&unnamed);
+        }
+    }
+
     /// Sends everything waiting through [events], oldest first, and empties the queue.
+    ///
+    /// `dir` must be the one of the account the session of [events] is logged in as.
     pub fn flush(dir: &str, events: &EventService) {
         let file = path(dir);
         let Ok(raw) = std::fs::read_to_string(&file) else {
@@ -477,9 +561,7 @@ pub mod outbox {
         }
         // Keep unadmitted rows atomically. Admitted posts have uncertain server delivery;
         // this is deliberately not an exactly-once delivery claim.
-        let remaining = if retained.is_empty() { String::new() } else { retained.join("\n") + "\n" };
-        let temporary = file.with_extension("pending.tmp");
-        if std::fs::write(&temporary, remaining).is_ok() { let _ = std::fs::rename(&temporary, &file); }
+        if retained.is_empty() { let _ = std::fs::remove_file(&file); } else { replace(&file, &retained); }
         if sent > 0 {
             log::info!("reported {sent} listens heard offline");
         }
@@ -526,7 +608,8 @@ const FEATURE_VERSION: &str = "harmony:4.21.0";
 
 #[cfg(test)]
 mod tests {
-    use super::{outbox, EndReason, Listen};
+    use super::{outbox, pending, waiting, EndReason, Listen};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn listen(started_at: u128) -> Listen<'static> {
         Listen {
@@ -580,6 +663,81 @@ mod tests {
         assert!(lines.last().unwrap().ends_with(&format!("\t{}", outbox::MAX_ENTRIES + 7)));
     }
 
+    fn rows(dir: &str) -> Vec<u128> {
+        lines(dir).iter().map(|line| line.rsplit('\t').next().unwrap().parse().unwrap()).collect()
+    }
+
+    /// Listens of before, in the cache and of nobody: one before and one after
+    /// `since`, and one the app was closed on.
+    fn unnamed(cache: &str, since: u128) {
+        outbox::append(cache, &listen(since - 60_000));
+        outbox::append(cache, &listen(since + 60_000));
+        pending::write(cache, &pending::Pending {
+            track_hex: "00ff".into(), playback_id: "q".into(), context_uri: "spotify:playlist:x".into(),
+            start_ms: 0, position_ms: 40_000, duration_ms: 200_000, started_at: since + 120_000,
+        });
+    }
+
+    /// The last login decides: only what began after it is known to be of whoever is in.
+    #[test]
+    fn listens_with_no_name_go_to_nobody_unless_the_credential_proves_whose_they_are() {
+        let root = scratch("unnamed");
+        let cache = format!("{root}/cache");
+        let credential = std::path::Path::new(&root).join("credentials.json");
+        let dir = waiting::directory(std::path::Path::new(&root), "whoever is in");
+
+        // Nobody in: nothing is given to anyone.
+        unnamed(&cache, 1_000_000);
+        waiting::adopt_unnamed(&cache, &credential, &dir);
+        assert!(!std::path::Path::new(&dir).exists());
+
+        // Somebody who came later than all of them.
+        std::fs::write(&credential, "synthetic").unwrap();
+        waiting::adopt_unnamed(&cache, &credential, &dir);
+        assert!(rows(&dir).is_empty());
+        assert!(rows(&cache).is_empty(), "and nobody finds them later");
+
+        // Somebody who was in before the last two.
+        let since = std::fs::metadata(&credential).unwrap().modified().unwrap()
+            .duration_since(UNIX_EPOCH).unwrap().as_millis();
+        unnamed(&cache, since);
+        let left = std::fs::read(format!("{cache}/listen-outbox")).unwrap();
+        waiting::adopt_unnamed(&cache, &credential, &dir);
+        assert_eq!(rows(&dir), [since + 60_000, since + 120_000]);
+        assert!(!std::path::Path::new(&cache).join("listen-outbox").exists());
+
+        // Killed between the two files: the same ones are still there, and are not taken twice.
+        std::fs::write(format!("{cache}/listen-outbox"), left).unwrap();
+        waiting::adopt_unnamed(&cache, &credential, &dir);
+        assert_eq!(rows(&dir), [since + 60_000, since + 120_000]);
+    }
+
+    #[test]
+    fn every_account_has_a_directory_beside_the_credential_that_does_not_say_its_name() {
+        let root = waiting::root("/data/files/librespot");
+        assert_eq!(root, std::path::Path::new("/data/files/listens"));
+        let alice = waiting::directory(&root, "alice");
+        // The watch works the same name out in NightlySyncWorker: WaitingListensTest has it too.
+        assert!(alice.ends_with(ALICE), "{alice}");
+        assert_ne!(alice, waiting::directory(&root, "bob"));
+    }
+
+    const ALICE: &str = "52c7feed328ff537ed759c7819b35600e2bb95c1c041387b5aad1c223716c87c";
+
+    #[test]
+    fn an_account_that_never_came_back_is_forgotten_with_its_last_listen() {
+        let root = scratch("sweep");
+        let root = std::path::Path::new(&root);
+        let (gone, recent) = (waiting::directory(root, "gone"), waiting::directory(root, "recent"));
+        outbox::append(&gone, &listen(1));
+        outbox::append(&recent, &listen(1));
+        let old = SystemTime::now() - std::time::Duration::from_millis(outbox::MAX_AGE_MS as u64 + 60_000);
+        std::fs::File::options().write(true).open(format!("{gone}/listen-outbox")).unwrap().set_modified(old).unwrap();
+        waiting::sweep(root);
+        assert!(!std::path::Path::new(&gone).exists());
+        assert_eq!(rows(&recent), [1]);
+    }
+
     #[test]
     fn end_reasons_round_trip() {
         for reason in [EndReason::TrackDone, EndReason::Forward, EndReason::Backward, EndReason::EndPlay] {
@@ -619,7 +777,7 @@ mod manual_offline_reporting_tests {
         assert_eq!(admissions.load(Ordering::SeqCst),0);
         pending::write(dir,&pending::Pending { track_hex:listen.track_hex.into(),playback_id:listen.playback_id.into(),
             context_uri:listen.context_uri.into(),start_ms:0,position_ms:40_000,duration_ms:80_000,started_at:listen.started_at });
-        pending::flush(dir,&events);
+        pending::to_outbox(dir); outbox::flush(dir,&events);
         assert_eq!(std::fs::read_to_string(directory.join("listen-outbox")).unwrap().lines().count(),3);
         assert_eq!(admissions.load(Ordering::SeqCst),0);
         std::fs::remove_dir_all(directory).unwrap();
