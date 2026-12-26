@@ -295,6 +295,9 @@ object NativeBridge {
      */
     fun setBitrate(bitrateKbps: Int) = nativeSetBitrate(bitrateKbps)
 
+    /** Changes the crossfade alone, from the next transition on; the quality in use stays as it is. */
+    fun setCrossfade(crossfadeMs: Int) = nativeSetCrossfade(crossfadeMs)
+
     /**
      * Asks for a session and a Connect device, when there is none.
      *
@@ -851,6 +854,7 @@ object NativeBridge {
     private external fun nativeSetQuality(bitrateKbps: Int, crossfadeMs: Int)
 
     private external fun nativeSetBitrate(bitrateKbps: Int)
+    private external fun nativeSetCrossfade(crossfadeMs: Int)
     private external fun nativeReconnect(force: Boolean)
     private external fun nativeIsConnecting(): Boolean
     private external fun nativeIsAdopted(): Boolean

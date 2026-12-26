@@ -4073,6 +4073,80 @@ class PlaybackServiceReviewTest {
         assertEquals(1f, soloist.outputGain)
     }
 
+    /**
+     * «At the end of the song» on the integrated player with [seconds] of crossfade, six as it comes, the song [left]
+     * from its end a second before the test begins. What the engine is told of the crossfade is written down.
+     */
+    private fun asleepAtTheEnd(left: Long, seconds: Int = 6, repeat: Int = Player.REPEAT_MODE_OFF, test: (List<Int>) -> Unit) {
+        val told = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val tell: (Int) -> Unit = { told += it }
+        ReflectionHelpers.setField(service, "tellCrossfade", tell)
+        ReflectionHelpers.setField(service, "crossfade", dev.lelonio.square.data.CrossfadeStore(context).also { it.set(seconds) })
+        bindCallbacks()
+        local.setMediaItems(tracks.map { it.copy(durationMs = 180_000).toQueueItem() }, 1, 0L)
+        local.repeatMode = repeat
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 180_000L - left)
+        main.idle()
+        pauses = 0
+        try {
+            inTheService("followTheEndOfTrackTimer")
+            SleepTimer.atEndOfTrack()
+            pass(1)
+            test(told)
+        } finally {
+            SleepTimer.cancel()
+            pass(1)
+        }
+    }
+
+    /** The engine went on to the next song six seconds early, and the timer went on with it. */
+    @Test fun theEndOfTrackTimerHasTheSongToItselfToTheEnd() = asleepAtTheEnd(left = 6_600) { told ->
+        assertEquals("the next song comes in under this one", listOf(0), told)
+        assertEquals("it goes down, and is not cut", 0, pauses)
+        pass(20)
+        assertEquals(1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+        assertEquals("the crossfade is not put back", listOf(0, 6_000), told)
+    }
+
+    /** And should the song be over before the fade is, however far from its end the clock was: that is the end. */
+    @Test fun aSongThatEndsByItselfIsTheEndForTheTimer() = asleepAtTheEnd(left = 6_600) {
+        local.onEvent("end_of_track", tracks[1].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(2, local.currentMediaItemIndex)
+        pass(2)
+        assertEquals("the music goes on all night", 1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+        assertEquals(1f, local.level.fade)
+    }
+
+    /** Shorter than its name says, and on «repeat one»: only the engine's word tells one round from the next. */
+    @Test fun aSongThatStartsOverIsTheEndForTheTimer() = asleepAtTheEnd(left = 2_000, seconds = 0, repeat = Player.REPEAT_MODE_ONE) {
+        assertEquals(0, pauses)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[1].uri, 0L)
+        pass(2)
+        assertEquals(1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+    }
+
+    /** A song left by hand is not the end of anything, there too. */
+    @Test fun aSkipInTheLastSecondsTakesTheTimerAlong() = asleepAtTheEnd(left = 6_600) {
+        local.seekToNextMediaItem()
+        main.idle()
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        pass(2)
+        assertEquals(0, pauses)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertTrue(SleepTimer.atTrackEnd.value)
+    }
+
     /** R-21: said a crossfade early, the end of the last song is not its end yet. */
     @Test fun theLastSongIsOverOnlyWhenItIsOver() {
         val queue = PlayQueue()

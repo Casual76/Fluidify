@@ -119,6 +119,31 @@ fn a_song_followed_by_another_ends_early_for_the_crossfade() {
     assert_eq!(ends_heard(&[URI, OTHER], false, false), (vec![true], OTHER.to_string()));
 }
 
+/// The timer «at the end of the song» takes the crossfade away while a song plays: it plays to its real end.
+#[test]
+fn a_song_whose_crossfade_is_taken_away_plays_to_its_end() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(3_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut device = device(&rt);
+    engine::set_quality(160, 1_000).unwrap();
+    engine::load_queue(vec![URI.into(), OTHER.into()], 0, true, 0, String::new(), false).unwrap();
+    rt.block_on(device.drain());
+    r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+    engine::set_crossfade(0).unwrap();
+    let mut ends = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while device.current_uri() == URI {
+        assert!(Instant::now() < deadline, "not over: {ends:?}");
+        for event in device.listen() {
+            if let PlayerEvent::EndOfTrack { early, .. } = event { ends.push(early); }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    r.settled();
+    assert_eq!(ends, [false]);
+}
+
 /// R-16: the queue goes past a song the account cannot play, and stays on one that only did not load.
 #[test]
 fn only_a_song_that_cannot_be_played_is_passed() {
