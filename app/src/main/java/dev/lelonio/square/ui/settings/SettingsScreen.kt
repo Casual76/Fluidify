@@ -376,7 +376,11 @@ fun SettingsScreen(
                     FluidListDivider()
                     ActionRow(
                         label = stringResource(if (renewingSpotify) R.string.wf_i10_cancel_wait else R.string.web_api_expired_action),
-                        subtitle = stringResource(R.string.watch_songs_sign_in_again),
+                        subtitle = stringResource(when {
+                            renewingSpotify -> R.string.spotify_login_in_progress
+                            app.wearBridge.updates.watchVersionCode > 0 -> R.string.watch_songs_sign_in_again
+                            else -> R.string.spotify_renewal_same_account
+                        }),
                         leaves = !renewingSpotify,
                         onClick = if (renewingSpotify) onCancelRenewal else onSignInAgain,
                     )

@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Entrando no Spotify</string>
     <string name="spotify_login_port_busy">A porta de login está ocupada. Cancele qualquer outro login no Fluidify e tente novamente.</string>
     <string name="spotify_login_no_browser">Instale ou ative um navegador para entrar no Spotify.</string>
+    <string name="spotify_renewal_stale">Este login não é mais válido. Tente de novo com a mesma conta do Spotify.</string>
+    <string name="spotify_renewal_waiting">Já há um login no Spotify em andamento. Se você fechou o navegador, cancele o login e tente de novo.</string>
+    <string name="spotify_renewal_same_account">Use a mesma conta do Spotify para manter as playlists fixadas e as últimas reproduções.</string>
 </resources>

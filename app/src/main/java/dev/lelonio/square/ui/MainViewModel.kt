@@ -2253,15 +2253,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         available, account -> !available && account != null
     }.distinctUntilChanged()
     private var renewalJob: Job? = null
+    private var renewalNotice: Job? = null
+    private val _retrySpotifyRenewal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal val retrySpotifyRenewal = _retrySpotifyRenewal.asSharedFlow()
     internal class OtherAccount(val binding: dev.lelonio.square.auth.LocalSpotifyAuthority.Binding, val generation: Long)
     private val _otherAccount = MutableStateFlow<OtherAccount?>(null)
     internal val otherAccount = _otherAccount.asStateFlow()
 
     internal fun cancelRenewal() {
+        renewalNotice?.cancel()
+        renewalNotice = null
         renewalJob?.cancel()
         renewalJob = null
         _renewingSpotify.value = false
         _otherAccount.value = null
+    }
+
+    /**
+     * A credential rewrite can leave a gap before the service confirms the account again.
+     * Its name is enough to address a notice, never to accept the old grant. A retry opens
+     * a new browser from the current activity and is tied to the newly confirmed binding.
+     */
+    private fun offerRenewalRetry(canonical: String) {
+        renewalNotice?.cancel()
+        renewalNotice = viewModelScope.launch {
+            val accounts = container.accountLocalData
+            val binding = accounts.access.first { it != null }?.binding ?: return@launch
+            if (binding.canonical != canonical) return@launch
+            val tokens = container.tokenStore
+            val generation = tokens.generation
+            val notice = currentCoroutineContext()[Job]
+            fun current() = accounts.capture()?.binding == binding && tokens.generation == generation && !tokens.isLoggedIn
+            AppNotices.awaitReturn()
+            if (!current()) return@launch
+            AppNotices.say(container, string(R.string.spotify_renewal_stale), FluidNotificationTone.Warning) {
+                if (renewalNotice === notice && current()) _retrySpotifyRenewal.tryEmit(Unit)
+            }
+        }
     }
 
     /** The rejected grant is gone. Changing accounts still starts with the usual explicit sign-out. */
@@ -2288,6 +2316,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (presence.value == NetworkPresence.NONE || SpotifyNetworkPolicy.manual.value) {
             return say(R.string.senza_rete_accesso, FluidNotificationTone.Info)
         }
+        renewalNotice?.cancel()
+        renewalNotice = null
         val generation = tokens.generation
         _renewingSpotify.value = true
         renewalJob = viewModelScope.launch {
@@ -2298,13 +2328,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         AppNotices.sayOnReturn(container, string(R.string.onboarding_login_done), FluidNotificationTone.Success)
                     }
                     TokenStore.Renewal.DIFFERENT_ACCOUNT -> _otherAccount.value = OtherAccount(binding, generation)
-                    TokenStore.Renewal.STALE -> Unit
+                    TokenStore.Renewal.STALE -> offerRenewalRetry(binding.canonical)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (container.accountLocalData.capture()?.binding != binding) return@launch
+                if (container.accountLocalData.capture()?.binding != binding) {
+                    offerRenewalRetry(binding.canonical)
+                    return@launch
+                }
                 val message = when (error) {
                     is SpotifyOAuth.AuthorizationDenied -> R.string.wf_i10_login_denied
                     is SpotifyOAuth.BrowserDismissed -> R.string.wf_i10_login_cancelled
@@ -4086,7 +4119,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val binding = container.accountLocalData.capture()?.binding ?: return
         val tokens = container.tokenStore
         val generation = tokens.generation
-        if (tokens.isLoggedIn || _renewingSpotify.value) return
+        if (tokens.isLoggedIn) return
+        if (_renewingSpotify.value) {
+            val waiting = renewalJob
+            AppNotices.say(container, string(R.string.spotify_renewal_waiting),
+                retryLabel = string(R.string.wf_i10_cancel_wait)) {
+                if (_renewingSpotify.value && renewalJob === waiting) cancelRenewal()
+            }
+            return
+        }
         AppNotices.say(container, string(R.string.watch_songs_sign_in_again),
             retryLabel = string(R.string.web_api_expired_action)) {
             if (container.accountLocalData.capture()?.binding == binding &&

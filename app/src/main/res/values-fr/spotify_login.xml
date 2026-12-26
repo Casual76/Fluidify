@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Connexion à Spotify en cours</string>
     <string name="spotify_login_port_busy">Le port de connexion est occupé. Annulez toute autre connexion à Fluidify, puis réessayez.</string>
     <string name="spotify_login_no_browser">Installez ou activez un navigateur pour vous connecter à Spotify.</string>
+    <string name="spotify_renewal_stale">Cette connexion n’est plus valide. Réessayez avec le même compte Spotify.</string>
+    <string name="spotify_renewal_waiting">Une connexion à Spotify est déjà en cours. Si vous avez fermé le navigateur, annulez la connexion et réessayez.</string>
+    <string name="spotify_renewal_same_account">Utilisez le même compte Spotify pour conserver vos playlists épinglées et vos dernières écoutes.</string>
 </resources>

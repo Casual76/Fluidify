@@ -314,6 +314,9 @@ fun SquareApp(
     val signInAgain: () -> Unit = { viewModel.signInAgain(openSpotifyLogin) }
     val currentSignInAgain by rememberUpdatedState(signInAgain)
     LaunchedEffect(viewModel) {
+        viewModel.retrySpotifyRenewal.collect { currentSignInAgain() }
+    }
+    LaunchedEffect(viewModel) {
         viewModel.playbackSessionLost.collect { viewModel.offerWatchSignIn { currentSignInAgain() } }
     }
     val connectWebApi: () -> Unit = { viewModel.connectWebApi(openSpotifyLogin) }

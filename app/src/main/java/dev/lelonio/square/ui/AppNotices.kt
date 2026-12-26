@@ -80,8 +80,13 @@ internal object AppNotices {
         tone: FluidNotificationTone = FluidNotificationTone.Info,
         group: String = text,
     ) {
-        withTimeoutOrNull(ReturnMillis) { messages.subscriptionCount.first { it > 0 } }
+        awaitReturn()
         say(context, text, tone, group)
+    }
+
+    /** A caller offering an account action must recheck its owner after this wait. */
+    internal suspend fun awaitReturn() {
+        withTimeoutOrNull(ReturnMillis) { messages.subscriptionCount.first { it > 0 } }
     }
 
     /** How long a result from another activity waits for the app to be in front before it is a toast. */

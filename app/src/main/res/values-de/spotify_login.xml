@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Anmeldung bei Spotify läuft</string>
     <string name="spotify_login_port_busy">Der Anmeldeport ist belegt. Brich eine andere Fluidify-Anmeldung ab und versuche es erneut.</string>
     <string name="spotify_login_no_browser">Installiere oder aktiviere einen Browser, um dich bei Spotify anzumelden.</string>
+    <string name="spotify_renewal_stale">Diese Anmeldung ist nicht mehr gültig. Versuche es mit demselben Spotify-Konto erneut.</string>
+    <string name="spotify_renewal_waiting">Eine Anmeldung bei Spotify läuft bereits. Wenn du den Browser geschlossen hast, brich die Anmeldung ab und versuche es erneut.</string>
+    <string name="spotify_renewal_same_account">Verwende dasselbe Spotify-Konto, damit deine angehefteten Playlists und zuletzt gehörten Titel erhalten bleiben.</string>
 </resources>

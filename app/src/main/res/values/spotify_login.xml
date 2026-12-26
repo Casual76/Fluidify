@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Signing in to Spotify</string>
     <string name="spotify_login_port_busy">The sign-in port is busy. Cancel any other Fluidify sign-in, then try again.</string>
     <string name="spotify_login_no_browser">Install or enable a browser to sign in to Spotify.</string>
+    <string name="spotify_renewal_stale">This sign-in is no longer valid. Try again with the same Spotify account.</string>
+    <string name="spotify_renewal_waiting">A Spotify sign-in is already in progress. If you closed the browser, cancel this sign-in and try again.</string>
+    <string name="spotify_renewal_same_account">Use the same Spotify account to keep your pinned playlists and recent plays.</string>
 </resources>

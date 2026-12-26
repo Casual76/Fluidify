@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Accesso a Spotify in corso</string>
     <string name="spotify_login_port_busy">La porta di accesso è occupata. Annulla eventuali accessi in corso nell’altra copia di Fluidify e riprova.</string>
     <string name="spotify_login_no_browser">Installa o attiva un browser per accedere a Spotify.</string>
+    <string name="spotify_renewal_stale">Questo accesso non è più valido. Riprova con lo stesso account Spotify.</string>
+    <string name="spotify_renewal_waiting">È già in corso un accesso a Spotify. Se hai chiuso il browser, annulla l’accesso e riprova.</string>
+    <string name="spotify_renewal_same_account">Usa lo stesso account Spotify per conservare le playlist fissate e gli ultimi ascolti.</string>
 </resources>

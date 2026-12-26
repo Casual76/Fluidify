@@ -71,6 +71,8 @@ class WatchSongsNoticeTest {
     private val said = CopyOnWriteArrayList<String>()
     private val page = MainViewModel.PlaylistState(uri = "spotify:playlist:corsa", name = "Corsa")
     private val notice get() = app.getString(R.string.watch_songs_sign_in_again)
+    private val stale get() = app.getString(R.string.spotify_renewal_stale)
+    private val waiting get() = app.getString(R.string.spotify_renewal_waiting)
     private var action: AppNotices.Notice? = null
     private var opened = 0
     private val answer = SpotifyOAuth.Tokens("synthetic-access", "synthetic-refresh", 3_600_000L)
@@ -89,7 +91,7 @@ class WatchSongsNoticeTest {
             { _, _ -> error("no network in this test") }, { 0L }, account.authority)
         ReflectionHelpers.setField(Shadow.extract<SignedInApp>(app), "playback\$delegate", lazyOf(tokens))
         model = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory(app))[MainViewModel::class.java]
-        scope.launch { AppNotices.stream.collect { said += it.text; if (it.text == notice) action = it } }
+        scope.launch { AppNotices.stream.collect { said += it.text; if (it.retry != null) action = it } }
         settle()
         @Suppress("UNCHECKED_CAST")
         (MainViewModel::class.java.getDeclaredMethod("get_playlist").apply { isAccessible = true }.invoke(model)
@@ -139,6 +141,64 @@ class WatchSongsNoticeTest {
             owner
         }, authorize = { opened++; browser() })
         settle()
+    }
+
+    @Test fun whileTheBrowserIsStillWaitingKeepOffersToCancelOnlyThatAttempt() {
+        val first = CompletableDeferred<SpotifyOAuth.Tokens>()
+        renew("account-a") { first.await() }
+        toggle(expected = true)
+        assertEquals(waiting, action?.text)
+        assertEquals(app.getString(R.string.wf_i10_cancel_wait), action?.retryLabel)
+        val cancel = checkNotNull(action?.retry)
+        cancel()
+        first.complete(answer)
+        settle()
+        assertFalse(model.renewingSpotify.value)
+        assertFalse(app.tokenStore.isLoggedIn)
+        val second = CompletableDeferred<SpotifyOAuth.Tokens>()
+        renew("account-a") { second.await() }
+        cancel()
+        assertTrue(model.renewingSpotify.value)
+        assertEquals(2, opened)
+        model.cancelRenewal()
+    }
+
+    @Test fun aLateAnswerCanOnlyOfferANewAttemptOnceTheSameAccountIsConfirmed() {
+        var retries = 0
+        scope.launch { model.retrySpotifyRenewal.collect { retries++ } }
+        renew("account-a") {
+            account.kept = checkNotNull(account.kept).copy(fingerprint = "replacement")
+            answer
+        }
+        assertFalse(model.renewingSpotify.value)
+        assertFalse(app.tokenStore.isLoggedIn)
+        assertFalse(stale in said)
+        assertTrue(runBlocking { account.accounts.verifyNativeAccount() })
+        settle()
+        assertEquals(stale, action?.text)
+        val retry = checkNotNull(action?.retry)
+        retry()
+        assertEquals(1, retries)
+        runBlocking { account.connect("account-b") }
+        retry()
+        assertEquals(1, retries)
+        assertFalse(app.tokenStore.isLoggedIn)
+    }
+
+    @Test fun aFailedAnswerAfterRebindingSpeaksOnlyToTheSameAccount() {
+        renew("account-a") {
+            account.connect()
+            throw SpotifyOAuth.BrowserDismissed()
+        }
+        assertEquals(stale, action?.text)
+        said.clear()
+        renew("account-a") {
+            account.connect("account-b")
+            throw SpotifyOAuth.BrowserDismissed()
+        }
+        assertFalse(stale in said)
+        assertFalse(app.tokenStore.isLoggedIn)
+        assertNull(model.otherAccount.value)
     }
 
     @Test fun anotherAccountIsAQuestionAndACancelledOrStaleQuestionCannotSignOut() {
@@ -197,6 +257,7 @@ class WatchSongsNoticeTest {
         assertNull(account.accounts.capture())
         assertFalse(app.tokenStore.isLoggedIn)
         assertNull(model.otherAccount.value)
+        assertFalse(stale in said)
     }
 
     @Test fun signingInAgainWhilePlayingKeepsTheQueueAndHomeAndAnswersTheWatch() {
