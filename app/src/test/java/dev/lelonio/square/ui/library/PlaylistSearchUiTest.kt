@@ -93,9 +93,12 @@ class PlaylistSearchUiTest {
         input().performTextInput("caffe")
         compose.onNodeWithText(context.resources.getQuantityString(R.plurals.playlist_search_loaded_count, 100, 1, 100)).assertIsDisplayed()
         compose.onNodeWithText("Caffè").assertIsDisplayed()
-        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        // Open, the same button is the one that closes, and says so.
+        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("playlist-track-search").assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
         input().assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.EditableText,
@@ -225,7 +228,7 @@ class PlaylistSearchUiTest {
         input().performTextInput("mare")
         compose.waitForIdle()
         plays("Mare blu", listOf("Mare blu", "Mare mosso"))
-        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).performClick()
         compose.onNodeWithTag("playlist-track-list").performScrollToNode(hasText("Costa"))
         plays("Costa", sorted(songs))
     }
@@ -288,7 +291,7 @@ class PlaylistSearchUiTest {
         compose.onNodeWithText("Track 90").assertExists()
         compose.onNodeWithText("Caffè").assertDoesNotExist()
         // And the way out of the search is still one tap.
-        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("playlist-track-search").assertDoesNotExist()
     }

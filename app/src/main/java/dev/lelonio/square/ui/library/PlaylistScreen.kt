@@ -1137,7 +1137,8 @@ private fun RecordBar(
 ) {
     val shareLabel = stringResource(R.string.action_share)
     val moreLabel = stringResource(R.string.more)
-    val searchLabel = stringResource(R.string.search_in_tracks)
+    // The cross closes the search and empties it, and TalkBack went on calling it the lens.
+    val searchLabel = stringResource(if (searching) R.string.wf_i09_close else R.string.search_in_tracks)
     val shuffleLabel = stringResource(R.string.shuffle)
     val playLabel = stringResource(if (playing) R.string.pause else R.string.play)
     val busy = downloadState is OwnerState.Running
