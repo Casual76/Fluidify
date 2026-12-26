@@ -53,7 +53,7 @@ La regola della voce, chi riceve un Play e i suoi limiti sono in [VOCE-302.md](V
 
 Due revisori hanno letto l'unione alla punta `b2b371b6`. I loro rapporti sono `unione-orologio-rust.md` e `unione-telefono.md`. Qui ci sono i casi dell'orologio, del motore e l'8 del telefono, tutti confermati rileggendo il codice. Gli altri casi del telefono li chiude `voce`, unito dopo: sono in [VOCE-302.md](VOCE-302.md).
 
-- **Orologio 1 e 1 bis** (`e98be0da`): una lista ancora da leggere, o la musica che sta passando dal telefono, cade appena la persona decide altro. La regola è una sola, `WatchDecisions`. Contano la pausa da qualunque parte, le cuffie tolte, il timer scaduto, un'altra scelta e un altro dispositivo. Contano quando il gesto arriva. Una telefonata, Play, Avanti e Indietro non contano.
+- **Orologio 1 e 1 bis** (`e98be0da`): una lista ancora da leggere, o la musica che sta passando dal telefono, cade appena la persona decide altro. La regola è una sola, `WatchDecisions`. Contano la pausa da qualunque parte, il timer scaduto, un'altra scelta e un altro dispositivo. Contano quando il gesto arriva. Una telefonata, Play, Avanti e Indietro non contano. Le cuffie hanno una regola loro, qui sotto.
   - Se il passaggio cade per una pausa e sull'orologio non c'è ancora niente, il lettore torna a mostrare il telefono e la pausa va al telefono.
   - Se cade per un'altra scelta, suona quella. Quando ha cominciato, il telefono si ferma.
 - **Orologio 2** (`7effbc77`): il rifiuto dell'account si segna prima di chiudere la vecchia sessione. L'orologio non riparte più con l'account di prima.
@@ -66,26 +66,40 @@ Due revisori hanno letto l'unione alla punta `b2b371b6`. I loro rapporti sono `u
 
 - **Corretto unendo `voce`:** dopo uno spostamento un comando dal polso aspetta la conferma solo se la musica lascia una cassa. Se lascia il telefono la Pausa vale subito: con `WatchDecisions` l'orologio la manda proprio quando lascia perdere il passaggio, e quella conferma può non arrivare mai. Prova in `WatchSelectionTest.kt:383`.
 
+### Dopo la terza lettura
+
+Un revisore ha letto le correzioni qui sopra. Restavano sei casi, tutti veri. Anche queste correzioni non sono mai state compilate.
+
+- **Cuffie** (`ab96627e`): l'uscita si ricorda al tocco, in `WatchDecisions`. Se erano cuffie e quando la musica è pronta non ci sono più, la musica resta in pausa e si legge «Collega le cuffie». Vale anche se il lettore dell'orologio era spento al tocco, e per un Play a lettore spento. Serve guardarle in quel momento: Android avvisa delle cuffie tolte solo se qualcosa suona o tiene l'audio. Chi sceglie l'altoparlante, prima o durante l'attesa, sente la musica da lì. Un Play dopo l'avviso vale per l'uscita che c'è.
+- **Cuffie perse durante il passaggio dal telefono** (`ab96627e`): il passaggio cade, con lo stesso avviso, e il telefono continua a suonare. Prima si fermava anche lui. Lo fermano solo una pausa voluta e il timer.
+- **Pausa sul telefono durante il passaggio** (`ab96627e`): l'orologio non recupera più la musica da solo. Si guarda l'ultima parola del telefono in tre momenti: prima di chiedergli la musica, prima che l'orologio la chieda a Spotify, e prima e durante l'avvio dello stesso brano sull'orologio. Non si guarda appena arriva, perché un telefono che sta cedendo la musica può dirsi in pausa un attimo prima di dire che suona l'orologio. Un telefono solo lontano non conta come in pausa.
+- **Brano portato da un'altra raccolta** (`c0aadf40`): si cerca il suo file anche quando della lista toccata non c'è nessuna riga sull'orologio.
+- **Coda aperta fra due copie uguali** (`a758661a`): bastava guardare anche la riga che suona, e il lettore dell'orologio la sa (`NowPlaying.queueIndex`). Per la coda del telefono non cambia niente.
+- **Download fermo prima del file** (`8834b32f`): i dati del brano e l'indirizzo del file non avevano un limite. Ora 30 secondi per ciascuna domanda, e togliere il brano o uscire interrompe l'attesa entro 200 ms.
+  - La chiave un limite ce l'ha già, e resta com'era: tre tentativi da 1,5 secondi, con pause di 3 e 6. Sono circa 14 secondi. Se Spotify sta già rifiutando le chiavi le pause arrivano a 30 secondi ciascuna, e in tutto è circa un minuto e mezzo.
+  - **Trovato qui:** la risposta ferma a metà, aggiunta con `34f885b3`, aveva un nome che la coda del telefono non conosce. Contava come un difetto del brano, che dopo qualche prova non si scaricava più. Ora ha quello degli altri guasti di rete.
+
 ### Limiti che restano
 
 - **Passaggio già accettato dal telefono:** se la richiesta è partita e intanto si sceglie altro sull'orologio, la musica del telefono può ancora arrivare sopra la scelta. Non c'è modo di richiamarla. Lo stesso vale per la richiesta che l'orologio sta facendo a Spotify in quell'istante.
-- **Cuffie tolte:** si sentono da quando il lettore dell'orologio è acceso. Nel primo istante dopo il tocco, a lettore ancora spento, no.
+- **Chiave di un brano in attesa:** togliere il brano o uscire dall'account aspetta la sua fine, fino a un minuto e mezzo nel caso peggiore.
+- **Chiamata sul telefono durante il passaggio:** per l'orologio è uguale a una pausa, e la musica non si recupera.
+- **Quarto d'ora di una chiamata:** riparte da capo se durante la chiamata si cambia la ripetizione, o si tocca altro nel lettore.
 - **Pausa data da un altro dispositivo** con Spotify Connect: ferma la musica, ma non fa cadere una lista ancora da leggere.
-- **Orologio 4, seconda parte:** con due copie uguali di fila, la coda aperta sul polso può indicare ancora la prima.
+- **Orologio 4, seconda parte:** con due copie uguali di fila, la coda del telefono aperta sul polso può indicare ancora la prima. Quella dell'orologio no.
 - **Orologio 7:** il lavoro notturno di un account che esce può spegnere la musica di quello che entra. È raro e c'era già nella 3.0.1.
 
 ## Controlli fatti
 
-Ripetuti dopo queste correzioni. Dopo l'unione di `voce` sono stati rifatti solo sui file cambiati dai due rami: segni di conflitto, import doppi, parentesi, righe perse, nomi tolti. I numeri di riga della tabella in fondo sono stati riportati.
-
+Ripetuti dopo queste correzioni. Dopo l'unione di `voce` sono stati rifatti solo sui file cambiati dai due rami: segni di conflitto, import doppi, parentesi, righe perse, nomi tolti. I numeri di riga della tabella in fondo sono stati riportati. Dopo la terza lettura sono stati ripetuti tutti sul codice nuovo.
 
 - Nessun segno di conflitto rimasto, nessun import doppio o ambiguo, nessuna risorsa `R.*` che manca.
 - Testi nelle 8 lingue: nessuno mancante, nessuno doppio, segnaposto uguali.
 - Ogni riga aggiunta da ciascun ramo c'è ancora, tranne quelle fuse nei conflitti e quelle sostituite dalle correzioni dopo le due letture.
 - 97 funzioni in `NativeBridge.kt` e 97 in Rust, con gli stessi nomi e parametri.
 - `Cargo.lock` ha un solo `sha2`, 0.10.9: la riga scritta a mano è giusta.
-- Chiamate alle 311 firme cambiate: 17 sospette, rilette, tutte a posto.
-- Nessun nome tolto ancora usato, parentesi in pari in 226 file.
+- Chiamate alle 324 firme cambiate: 18 sospette, rilette, tutte a posto.
+- Nessun nome tolto ancora usato, parentesi in pari in 228 file.
 
 Il compilatore può comunque trovare errori di tipo che questi controlli non vedono.
 
@@ -118,7 +132,7 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | Indice | L'indice dei download illeggibile si ricostruisce dalle schede | c'è | `DownloadStore.kt:361` | `DownloadIndexRecoveryTest.kt:118` |
 | Indice | I brani senza account si contano, si dicono e si tolgono solo su conferma | c'è | `DownloadStore.kt:1297` | `OldDownloadsUiTest.kt:184` |
 | Indice | L'avviso va a ciascun account interessato, una volta | c'è | `DownloadStore.kt:428` | `DownloadIndexRecoveryTest.kt:353` |
-| Indice | La scheda deve essere di quel brano prima di suonarlo o mandarlo | c'è | `downloads.rs:314` | `DownloadIndexRecoveryTest.kt:212` |
+| Indice | La scheda deve essere di quel brano prima di suonarlo o mandarlo | c'è | `downloads.rs:320` | `DownloadIndexRecoveryTest.kt:212` |
 | Rilettura 1 | Le copertine della cronologia, delle pagine salvate e del lettore restano | c'è | `DownloadCoverReferences.kt:23` | `DownloadExtrasCleanupTest.kt:62` |
 | Rilettura 2 | Un file fuori posto non ferma la pulizia per sempre | c'è | `DownloadStore.kt:1292` | `DownloadExtrasCleanupTest.kt:192` |
 | Rilettura 3 | Niente «0 B» mentre si conta | c'è | `SettingsScreen.kt:1135` | `DownloadExtrasCleanupTest.kt:229` |
@@ -163,27 +177,27 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | Segui | «Segui», dischi salvati e libreria partono con la sessione di chi li ha chiesti | c'è | `AccountWriteApi.kt:14` | `ChangesOfWhoAskedTest.kt:138` |
 | Coda | «Riprova» della coda vale per chi aveva scelto quei brani | c'è | `QueueAdditions.kt:13` | `QueueAdditionsTest.kt:56` |
 | Amico | «Aggiungi amico» torna libero dopo una riconnessione | c'è | `MainViewModel.kt:1931` | `ChangesOfWhoAskedTest.kt:114` |
-| Orologio | Cuori e playlist dal polso partono solo per chi li ha chiesti | c'è | `LocalControls.kt:461` | `LocalQueueTest.kt:645` |
-| Orologio | Un brano in coda non passa alla coda di chi è entrato dopo | c'è | `PhoneRemote.kt:238` | `I12ActivePlaybackRegressionTest.kt:109` |
+| Orologio | Cuori e playlist dal polso partono solo per chi li ha chiesti | c'è | `LocalControls.kt:471` | `LocalQueueTest.kt:663` |
+| Orologio | Un brano in coda non passa alla coda di chi è entrato dopo | c'è | `PhoneRemote.kt:240` | `I12ActivePlaybackRegressionTest.kt:109` |
 | Orologio | «Continua sull'orologio» non parte con l'account di prima | c'è | `WatchAuth.kt:147` | `WatchAuthTest.kt:99` |
-| Orologio | Il cuore dell'ultimo brano non resta a chi entra dopo | c'è | `LocalControls.kt:350` | `LocalQueueTest.kt:690` |
+| Orologio | Il cuore dell'ultimo brano non resta a chi entra dopo | c'è | `LocalControls.kt:350` | `LocalQueueTest.kt:708` |
 
 ### `riproduzione`
 
 | Difetto | Che cosa chiude | C'è | Dove | Prova |
 |---|---|---|---|---|
 | 1 | Cuffie tolte: pausa anche per la prima musica mandata da un PC | c'è | `AudioFocusController.kt:97` | `I04PlaybackIntentRegressionTest.kt:396` |
-| 2 | «Ascolta qui» senza cuffie non parte dall'altoparlante | c'è | `ActivePlayback.kt:156` | `WatchPlaybackServiceTest.kt:817` |
-| 2 bis | L'altoparlante spento in Altro vale sempre e subito | c'è | `OutputRouter.kt:55` | `WatchPlaybackServiceTest.kt:621` |
+| 2 | «Ascolta qui» senza cuffie non parte dall'altoparlante | c'è | `ActivePlayback.kt:197` | `WatchPlaybackServiceTest.kt:904` |
+| 2 bis | L'altoparlante spento in Altro vale sempre e subito | c'è | `OutputRouter.kt:55` | `WatchPlaybackServiceTest.kt:662` |
 | 3 | Un salto dal PC a un brano tolto non blocca più Connect | c'è | `tracks.rs:173` | `device_tests.rs:233` |
 | 4 telefono | Timer «A fine brano» anche con la dissolvenza e senza collegamento | c'è | `PlaybackService.kt:479` | `PlaybackServiceReviewTest.kt:4158` |
 | 4 telefono | La dissolvenza torna se il timer si annulla subito | c'è | `PlaybackService.kt:453` | `PlaybackServiceReviewTest.kt:4182` |
-| 4 orologio | Timer «A fine brano» qualunque cosa venga dopo | c'è | `LocalControls.kt:669` | `WatchPlaybackServiceTest.kt:534` |
+| 4 orologio | Timer «A fine brano» qualunque cosa venga dopo | c'è | `LocalControls.kt:682` | `WatchPlaybackServiceTest.kt:575` |
 | 5 | Avanti fra due copie dello stesso brano: la seconda si sente | c'è | `LibrespotPlayer.kt:2031` | `I04PlaybackIntentRegressionTest.kt:61` |
 | 6 telefono | Telefonata lunga: la musica riprende | c'è | `PlaybackIdleShutdown.kt:16` | `PlaybackServiceReviewTest.kt:488` |
 | 6 orologio | Telefonata lunga: la musica riprende, per un quarto d'ora al massimo | c'è | `LocalControls.kt:305` | `WatchPlaybackServiceTest.kt:431` |
-| 7 | Dopo un quarto d'ora di attesa la musica non riparte da sola | c'è | `WatchPlaybackService.kt:234` | `WatchPlaybackServiceTest.kt:382` |
-| Rilettura | Le cuffie collegate da fermo si vedono subito | c'è | `OutputRouter.kt:78` | `WatchPlaybackServiceTest.kt:799` |
+| 7 | Dopo un quarto d'ora di attesa la musica non riparte da sola | c'è | `WatchPlaybackService.kt:233` | `WatchPlaybackServiceTest.kt:382` |
+| Rilettura | Le cuffie collegate da fermo si vedono subito | c'è | `OutputRouter.kt:78` | `WatchPlaybackServiceTest.kt:886` |
 | Rilettura | Con l'altoparlante vietato non esce nemmeno l'inizio del brano | c'è | `WatchPlaybackService.kt:118` | `WearAudioOutputTest.kt:34` |
 
 ### `playlist-giuste`
@@ -229,8 +243,8 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 
 | Difetto | Che cosa chiude | C'è | Dove | Prova |
 |---|---|---|---|---|
-| 1 | Sul polso parte il brano scelto, mai un altro al suo posto | c'è | `LocalControls.kt:524` | `LocalQueueTest.kt:435` |
-| 1 bis | Di due copie suona quella toccata; di due scelte vale l'ultima; Pausa annulla | c'è | `LocalControls.kt:501` | `LocalQueueTest.kt:489` |
+| 1 | Sul polso parte il brano scelto, mai un altro al suo posto | c'è | `LocalControls.kt:536` | `LocalQueueTest.kt:435` |
+| 1 bis | Di due copie suona quella toccata; di due scelte vale l'ultima; Pausa annulla | c'è | `LocalControls.kt:511` | `LocalQueueTest.kt:507` |
 | 1 bis | «Non è ancora sull'orologio», non per i brani a cui ha rinunciato | c'è | `LocalControls.kt:78` | `LocalQueueTest.kt:439` |
 | 2 | L'importazione degli ascolti continua uscendo da Account | c'è | `HistoryImportRun.kt:14` | `HistoryImportRunTest.kt:77` |
 | 3 | Un link o una notifica già aperti non si riaprono da soli | c'è | `MainActivity.kt:479` | `OldRequestsTest.kt:51` |
@@ -241,7 +255,7 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | 8 | Con una ricerca senza risultati Pausa resta attiva | c'è | `PlaylistScreen.kt:545` | `PlaylistSearchUiTest.kt:110` |
 | 9 | La risposta alla ricerca di prima non finisce sotto le parole nuove | c'è | `SearchScreen.kt:72` | `OrologioSearchTwiceTest.kt:103` |
 | 10 | Cerca dice se la pagina dopo non arriva, con Riprova | c'è | `SearchScreen.kt:450` | `L10SearchPagingUiTest.kt:81` |
-| 12 | La coda aperta sul polso segue il brano | c'è | `QueueScreen.kt:33` | `OrologioQueueFollowsTest.kt:140` |
+| 12 | La coda aperta sul polso segue il brano | c'è | `QueueScreen.kt:33` | `OrologioQueueFollowsTest.kt:158` |
 | 13 | La X della ricerca ha il suo nome per TalkBack | c'è | `PlaylistScreen.kt:1146` | `PlaylistSearchUiTest.kt:98` |
 
 ### `fuori-schermata`
@@ -261,7 +275,7 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | 12 | TalkBack legge brano, artista e attesa | c'è | `MediaWidgetUpdater.kt:110` | `Lettore2112WidgetTest.kt:386` |
 | 13 | Avvisi dell'orologio nella lingua dell'app prima di Android 13 | c'è | `WatchUpdateNotifications.kt:54` | `DownloadNotificationLanguageTest.kt:47` |
 | Rilettura | Ogni elenco dell'auto risponde entro otto secondi | c'è | `SharedReadings.kt:16` | `SharedReadingsTest.kt:23` |
-| Rilettura | Quel che si decide dopo vince sulla ricerca a voce | c'è | `SpokenRequest.kt:60` | `SpokenRequestTest.kt:225` |
+| Rilettura | Quel che si decide dopo vince sulla ricerca a voce | c'è | `SpokenRequest.kt:41` | `SpokenRequestTest.kt:420` |
 | Rilettura | Una ricerca fallita non è «Nessun risultato» | c'è | `MediaBrowseTree.kt:1333` | `SpokenRequestTest.kt:138` |
 | Rilettura | «Aggiungi alla playlist» spento quando Spotify non si raggiunge | c'è | `MainViewModel.kt:2621` | `SharedTrackCardTest.kt:120` |
 | Commit 06afb2d7 | Una pausa durante la ricerca a voce ferma anche il Play arrivato con le parole | rifatto in `voce` | `SpokenRequest.kt:60` | `SpokenRequestTest.kt:359` |
@@ -283,19 +297,30 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 
 | Difetto | Che cosa chiude | C'è | Dove | Prova |
 |---|---|---|---|---|
-| Orologio 1 | Una lista ancora da leggere cade con qualunque pausa: controlli di sistema, tasto delle cuffie, cuffie tolte, timer | c'è | `WatchDecisions.kt:12` | `WatchPlaybackServiceTest.kt:452` |
-| Orologio 1 | Una telefonata non fa cadere niente | c'è | `WatchPlaybackService.kt:77` | `WatchPlaybackServiceTest.kt:484` |
-| Orologio 1 bis | Il passaggio della musica dal telefono cade con un'altra scelta | c'è | `ActivePlayback.kt:123` | `WatchPlaybackServiceTest.kt:749` |
-| Orologio 1 bis | Con una pausa cade, e si ferma il telefono | c'è | `ActivePlayback.kt:129` | `WatchPlaybackServiceTest.kt:765` |
+| Orologio 1 | Una lista ancora da leggere cade con qualunque pausa: controlli di sistema, tasto delle cuffie, timer | c'è | `WatchDecisions.kt:13` | `WatchPlaybackServiceTest.kt:452` |
+| Orologio 1 | Una telefonata non fa cadere niente | c'è | `WatchPlaybackService.kt:77` | `WatchPlaybackServiceTest.kt:483` |
+| Orologio 1 bis | Il passaggio della musica dal telefono cade con un'altra scelta | c'è | `ActivePlayback.kt:136` | `WatchPlaybackServiceTest.kt:796` |
+| Orologio 1 bis | Con una pausa cade, e si ferma il telefono | c'è | `ActivePlayback.kt:139` | `WatchPlaybackServiceTest.kt:812` |
 | Orologio 2 | Il rifiuto dell'account si ricorda anche se con lui finisce la vecchia sessione | c'è | `I12CommandDelivery.kt:116` | `OrologioNuovoTelefonoVecchioTest.kt:183` |
-| Orologio 3 | Un download fermo a metà di un blocco si lascia dopo 30 secondi di silenzio | c'è | `downloads.rs:586` | `downloads.rs:1033` |
-| Orologio 3 | Un download fermato smette subito, anche in attesa della rete | c'è | `downloads.rs:501` | `downloads.rs:1053` |
+| Orologio 3 | Un download fermo a metà di un blocco si lascia dopo 30 secondi di silenzio | c'è | `downloads.rs:605` | `downloads.rs:1044` |
+| Orologio 3 | Un download fermato smette subito, anche in attesa della rete | c'è | `downloads.rs:507` | `downloads.rs:1074` |
 | Orologio 4 | Di due copie di fila ognuna è un ascolto | c'è | `engine.rs:2434` | `engine.rs:4255` |
-| Orologio 5 | Un brano portato da un'altra raccolta suona anche senza rete | c'è | `LocalControls.kt:528` | `LocalQueueTest.kt:443` |
-| Orologio 6 | Passato un quarto d'ora di chiamata la musica non torna da sola | c'è | `LocalControls.kt:305` | `WatchPlaybackServiceTest.kt:513` |
+| Orologio 5 | Un brano portato da un'altra raccolta suona anche senza rete | c'è | `LocalControls.kt:540` | `LocalQueueTest.kt:443` |
+| Orologio 6 | Passato un quarto d'ora di chiamata la musica non torna da sola | c'è | `LocalControls.kt:305` | `WatchPlaybackServiceTest.kt:554` |
 | Ascolti | La coda degli ascolti si segna un byte per riga, senza aspettare il disco | c'è | `events.rs:483` | `events.rs:916` |
 | Telefono 8 | Una riga presa dal telefono non è fra quelle che mancano | c'è | `TrackList.kt:34` | `TrackListTest.kt:62` |
 | Telefono 8 | Una riga in più sulla pagina la fa rileggere | c'è | `PlaylistEdits.kt:324` | `PlaylistEditsTest.kt:309` |
+
+### Dopo la terza lettura
+
+| Difetto | Che cosa chiude | C'è | Dove | Prova |
+|---|---|---|---|---|
+| Terza 1 | Una pausa sul telefono durante il passaggio ferma il recupero | c'è | `ActivePlayback.kt:173` | `WatchPlaybackServiceTest.kt:847` |
+| Terza 2 | La musica chiesta con le cuffie non parte dall'altoparlante, neanche a lettore spento | c'è | `WatchDecisions.kt:49` | `WatchPlaybackServiceTest.kt:512` |
+| Terza 3 | Le cuffie perse durante il passaggio non fermano il telefono | c'è | `ActivePlayback.kt:153` | `WatchPlaybackServiceTest.kt:823` |
+| Terza 4 | Un brano di un'altra raccolta suona anche se della sua lista non c'è niente | c'è | `LocalControls.kt:528` | `LocalQueueTest.kt:457` |
+| Terza 5 | I dati del brano e l'indirizzo del file si aspettano per 30 secondi | c'è | `downloads.rs:526` | `downloads.rs:1065` |
+| Terza 6 | La coda aperta segue la seconda di due copie uguali | c'è | `QueueScreen.kt:58` | `OrologioQueueFollowsTest.kt:107` |
 
 ### `voce`
 
