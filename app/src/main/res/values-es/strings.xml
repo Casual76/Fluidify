@@ -409,7 +409,8 @@
     <string name="watch_sending_channel">Envío al reloj</string>
     <string name="watch_downloads">En el reloj</string>
     <string name="watch_downloads_none">Nada aún: elige «Guardar en el reloj» en una playlist</string>
-    <string name="watch_songs_sign_in_again">Si las canciones no llegan al reloj, sal de Spotify en Ajustes y vuelve a entrar.</string>
+    <string name="watch_songs_sign_in_again">Vuelve a iniciar sesión con la misma cuenta de Spotify para enviar canciones al reloj.</string>
+    <string name="spotify_other_account_question">Has elegido otra cuenta de Spotify. ¿Quieres cerrar sesión para cambiar de cuenta?</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d de %2$d canción · %3$s usados, %4$s libres</item>
         <item quantity="other">%1$d de %2$d canciones · %3$s usados, %4$s libres</item>

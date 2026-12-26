@@ -402,7 +402,8 @@
     <string name="watch_sending_channel">Invio all’orologio</string>
     <string name="watch_downloads">Sull’orologio</string>
     <string name="watch_downloads_none">Ancora niente: scegli «Tieni sull’orologio» su una playlist</string>
-    <string name="watch_songs_sign_in_again">Se i brani non arrivano sull’orologio, esci da Spotify nelle Impostazioni e rientra.</string>
+    <string name="watch_songs_sign_in_again">Accedi di nuovo con lo stesso account Spotify per inviare i brani all’orologio.</string>
+    <string name="spotify_other_account_question">Hai scelto un altro account Spotify. Vuoi uscire per cambiare account?</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d di %2$d brano · %3$s usati, %4$s liberi</item>
         <item quantity="other">%1$d di %2$d brani · %3$s usati, %4$s liberi</item>

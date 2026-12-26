@@ -7,6 +7,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.antigravity.fluidengine.ui.fluid.FluidAlert
+import dev.antigravity.fluidengine.ui.fluid.FluidAlertAction
 import dev.antigravity.fluidengine.ui.fluid.FluidNotification
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationAction
 import dev.antigravity.fluidengine.ui.fluid.FluidNotificationDelivery
@@ -19,6 +22,26 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+
+/** Shared by the watch notice and Account settings. Only an explicit sign-out leaves this account. */
+@Composable
+internal fun OtherSpotifyAccountAlert(viewModel: MainViewModel) {
+    val asked by viewModel.otherAccount.collectAsStateWithLifecycle()
+    val question = stringResource(R.string.spotify_other_account_question)
+    val what = stringResource(R.string.log_out_keeps)
+    val cancel = stringResource(R.string.cancel)
+    val leave = stringResource(R.string.log_out)
+    FluidAlert(
+        item = asked,
+        onDismissRequest = viewModel::cancelRenewal,
+        title = { question },
+        message = { what },
+        actions = { item -> listOf(
+            FluidAlertAction(cancel, viewModel::cancelRenewal),
+            FluidAlertAction(leave, { viewModel.confirmSignOut(item) }, FluidAlertAction.Emphasis.Destructive),
+        ) },
+    )
+}
 
 /**
  * The one thing an expired Web API session should cost the listener: a tap.

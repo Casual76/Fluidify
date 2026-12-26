@@ -400,7 +400,8 @@
     <string name="watch_sending_channel">Senden an die Uhr</string>
     <string name="watch_downloads">Auf der Uhr</string>
     <string name="watch_downloads_none">Noch nichts: wähle „Auf der Uhr behalten“ bei einer Playlist</string>
-    <string name="watch_songs_sign_in_again">Wenn die Titel nicht auf der Uhr ankommen, melde dich in den Einstellungen von Spotify ab und wieder an.</string>
+    <string name="watch_songs_sign_in_again">Melde dich erneut mit demselben Spotify-Konto an, um Titel an deine Uhr zu senden.</string>
+    <string name="spotify_other_account_question">Du hast ein anderes Spotify-Konto gewählt. Möchtest du dich abmelden, um das Konto zu wechseln?</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d von %2$d Titel · %3$s belegt, %4$s frei</item>
         <item quantity="other">%1$d von %2$d Titeln · %3$s belegt, %4$s frei</item>

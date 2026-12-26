@@ -40,7 +40,8 @@ internal object AppNotices {
     private val toasts = ConcurrentHashMap<String, Toast>()
 
     /** With [retry], «Try again» is on it. */
-    internal class Notice(val text: String, val tone: FluidNotificationTone, val group: String, val retry: (() -> Unit)? = null)
+    internal class Notice(val text: String, val tone: FluidNotificationTone, val group: String,
+        val retry: (() -> Unit)? = null, val retryLabel: String? = null)
 
     internal val stream get() = messages.asSharedFlow()
 
@@ -57,10 +58,11 @@ internal object AppNotices {
         tone: FluidNotificationTone = FluidNotificationTone.Info,
         group: String = text,
         toastLength: Int = Toast.LENGTH_SHORT,
+        retryLabel: String? = null,
         /** What «Try again» does, for something half done. A toast has no button: it says how far it got. */
         retry: (() -> Unit)? = null,
     ) {
-        if (messages.subscriptionCount.value > 0 && messages.tryEmit(Notice(text, tone, group, retry))) return
+        if (messages.subscriptionCount.value > 0 && messages.tryEmit(Notice(text, tone, group, retry, retryLabel))) return
         val toast = Toast.makeText(context.applicationContext, text, toastLength)
         toasts.put(group, toast)?.cancel()
         toast.show()
@@ -142,7 +144,9 @@ internal fun NoticeRelay(notifications: FluidNotificationHostState) {
                     handing.launch {
                         val group = "app-notice:" + notice.group
                         if (notice.retry == null) notifications.show(AppNotices.notification(notice.text, notice.tone, group))
-                        else if (notifications.offerRetry(context, notice.text, group)) notice.retry()
+                        else if (notice.retryLabel != null) {
+                            if (notifications.offer(notice.text, notice.retryLabel, notice.tone, group)) notice.retry()
+                        } else if (notifications.offerRetry(context, notice.text, group)) notice.retry()
                     }
                 }
             }

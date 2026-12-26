@@ -6,7 +6,10 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.auth.SpotifyLoginOpener
 import dev.lelonio.square.auth.SpotifyOAuth
+import dev.lelonio.square.auth.TokenStore
+import dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone
 import dev.lelonio.square.backend.SearchLabels
 import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.data.findDownloadedTracks
@@ -2243,7 +2246,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var accountCleanup: Job? = null
     private var accountGeneration = 0L
 
+    // A browser opened for the watch owns neither the player nor the library's login job.
+    private val _renewingSpotify = MutableStateFlow(false)
+    internal val renewingSpotify = _renewingSpotify.asStateFlow()
+    internal val needsSpotifyRenewal = combine(container.tokenStore.availability, container.accountLocalData.access) {
+        available, account -> !available && account != null
+    }.distinctUntilChanged()
+    private var renewalJob: Job? = null
+    internal class OtherAccount(val binding: dev.lelonio.square.auth.LocalSpotifyAuthority.Binding, val generation: Long)
+    private val _otherAccount = MutableStateFlow<OtherAccount?>(null)
+    internal val otherAccount = _otherAccount.asStateFlow()
+
+    internal fun cancelRenewal() {
+        renewalJob?.cancel()
+        renewalJob = null
+        _renewingSpotify.value = false
+        _otherAccount.value = null
+    }
+
+    /** The rejected grant is gone. Changing accounts still starts with the usual explicit sign-out. */
+    internal fun confirmSignOut(asked: OtherAccount) {
+        if (!_otherAccount.compareAndSet(asked, null)) return
+        if (container.accountLocalData.capture()?.binding == asked.binding &&
+            container.tokenStore.generation == asked.generation) logOut()
+    }
+
+    internal fun signInAgain(
+        openBrowser: SpotifyLoginOpener,
+        identify: suspend (String, SpotifyNetworkPolicy.Permit) -> String = { token, permit ->
+            SpotifyOAuth.candidateAccountId(token, permit)
+        },
+        authorize: suspend (SpotifyNetworkPolicy.Permit) -> SpotifyOAuth.Tokens = { permit ->
+            SpotifyOAuth.authorize(getApplication(), openBrowser, networkPermit = permit)
+        },
+    ) {
+        val tokens = container.tokenStore
+        val binding = container.accountLocalData.capture()?.binding ?: return
+        if (tokens.isLoggedIn || _renewingSpotify.value || _otherAccount.value != null || _loginWaiting.value) return
+        if (webApiJob?.isActive == true) return say(R.string.spotify_login_port_busy, FluidNotificationTone.Info)
+        if (presence.value == NetworkPresence.NONE || SpotifyNetworkPolicy.manual.value) {
+            return say(R.string.senza_rete_accesso, FluidNotificationTone.Info)
+        }
+        val generation = tokens.generation
+        _renewingSpotify.value = true
+        renewalJob = viewModelScope.launch {
+            try {
+                when (tokens.renewForPlayback(binding, generation, SpotifyNetworkPolicy.capture(), identify, authorize)) {
+                    TokenStore.Renewal.SAVED -> {
+                        container.wearBridge.refreshWatchAccount()
+                        AppNotices.sayOnReturn(container, string(R.string.onboarding_login_done), FluidNotificationTone.Success)
+                    }
+                    TokenStore.Renewal.DIFFERENT_ACCOUNT -> _otherAccount.value = OtherAccount(binding, generation)
+                    TokenStore.Renewal.STALE -> Unit
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (container.accountLocalData.capture()?.binding != binding || tokens.generation != generation) return@launch
+                val message = when (error) {
+                    is SpotifyOAuth.AuthorizationDenied -> R.string.wf_i10_login_denied
+                    is SpotifyOAuth.BrowserDismissed -> R.string.wf_i10_login_cancelled
+                    is java.net.SocketTimeoutException -> R.string.wf_i10_login_timeout
+                    is java.net.BindException -> R.string.spotify_login_port_busy
+                    is android.content.ActivityNotFoundException -> R.string.spotify_login_no_browser
+                    is SpotifyNetworkPolicy.Offline -> R.string.senza_rete_accesso
+                    else -> if (network.value) R.string.wf_i10_login_failed else R.string.senza_rete_accesso
+                }
+                AppNotices.sayOnReturn(container, string(message), FluidNotificationTone.Warning)
+            } finally {
+                if (currentCoroutineContext()[Job]?.isCancelled != true) _renewingSpotify.value = false
+            }
+        }
+    }
+
     fun logIn(openBrowser: dev.lelonio.square.auth.SpotifyLoginOpener): Job {
+        cancelRenewal()
         cancelWebApiAuthorization()
         invalidateWebPersonalData()
         container.webApi.disconnect()
@@ -2308,6 +2385,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logOut() {
+        cancelRenewal()
         _loginWaiting.value = false
         invalidateWebPersonalData()
         invalidateDiscoveryRequests()
@@ -3982,7 +4060,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Keeps [page] on the watch, or stops keeping it. The watch does the fetching. */
-    fun toggleWatchDownload(page: PlaylistState) {
+    fun toggleWatchDownload(page: PlaylistState, onSignInAgain: () -> Unit) {
         val uri = page.uri ?: return
         if (_playlist.value !== page) return
         val remote = container.wearBridge.watchDownloads
@@ -3995,8 +4073,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Without its own token this phone cannot let the watch in, nor prepare the songs for it; one that is in already
         // may still fetch them by itself, so it is asked all the same.
-        if (keep && !container.tokenStore.isLoggedIn) say(R.string.watch_songs_sign_in_again, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
+        if (keep) offerWatchSignIn(onSignInAgain)
         viewModelScope.launch { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
+    }
+
+    /** A refresh can be refused only after the watch has received the plan and asked for its token. */
+    internal val playbackSessionLost get() = container.tokenStore.sessionLost
+
+    internal fun offerWatchSignIn(onSignInAgain: () -> Unit) {
+        val binding = container.accountLocalData.capture()?.binding ?: return
+        val tokens = container.tokenStore
+        val generation = tokens.generation
+        if (tokens.isLoggedIn || _renewingSpotify.value) return
+        AppNotices.say(container, string(R.string.watch_songs_sign_in_again),
+            retryLabel = string(R.string.web_api_expired_action)) {
+            if (container.accountLocalData.capture()?.binding == binding &&
+                tokens.generation == generation && !tokens.isLoggedIn) onSignInAgain()
+        }
     }
 
     private suspend fun requestOnWatch(
@@ -5456,6 +5549,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The network going makes a new access of the same account, and so does its coming back: what is on
         // screen is still that account's, and stays (B-02). Only what was being read is over.
         val same = pagesOf.still(observed)
+        if (!same) _otherAccount.value = null
         _addToPlaylist.update { shown -> dev.lelonio.square.ui.library.revokeCollectionPicker(
             shown, observed?.requestSession, string(R.string.wf_root_collection_unconfirmed)) }
         // L5: a batch belongs to the account it was started for.

@@ -413,7 +413,8 @@
     <string name="watch_sending_channel">Sending to the watch</string>
     <string name="watch_downloads">On the watch</string>
     <string name="watch_downloads_none">Nothing yet: choose “Keep on watch” on a playlist</string>
-    <string name="watch_songs_sign_in_again">If the songs don’t reach your watch, sign out of Spotify in Settings and sign in again.</string>
+    <string name="watch_songs_sign_in_again">Sign in again with the same Spotify account so your phone can send songs to your watch.</string>
+    <string name="spotify_other_account_question">You chose a different Spotify account. Sign out to switch accounts?</string>
     <plurals name="watch_downloads_summary">
         <item quantity="one">%1$d of %2$d song · %3$s used, %4$s free</item>
         <item quantity="other">%1$d of %2$d songs · %3$s used, %4$s free</item>

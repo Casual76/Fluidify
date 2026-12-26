@@ -311,6 +311,11 @@ fun SquareApp(
     viewModel: MainViewModel = viewModel(),
 ) {
     val logIn: () -> Unit = { viewModel.logIn(openSpotifyLogin) }
+    val signInAgain: () -> Unit = { viewModel.signInAgain(openSpotifyLogin) }
+    val currentSignInAgain by rememberUpdatedState(signInAgain)
+    LaunchedEffect(viewModel) {
+        viewModel.playbackSessionLost.collect { viewModel.offerWatchSignIn { currentSignInAgain() } }
+    }
     val connectWebApi: () -> Unit = { viewModel.connectWebApi(openSpotifyLogin) }
     // P0: one count per run of this body. The tests hold it at one while a menu opens.
     RecompositionMark(RootRecompositionName)
@@ -1767,6 +1772,8 @@ fun SquareApp(
                         }
 
                         fluidifyComposable(Routes.SETTINGS, transition = FluidPageTransition.Expand) {
+                            val needsRenewal by viewModel.needsSpotifyRenewal.collectAsStateWithLifecycle(initialValue = false)
+                            val renewing by viewModel.renewingSpotify.collectAsStateWithLifecycle()
                             SettingsScreen(
                                 onOpenAirPods = { airPodsHost.dismissQuick(); navController.navigate(Routes.AIRPODS) },
                                 onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
@@ -1782,6 +1789,9 @@ fun SquareApp(
                                 onCancelWebApi = viewModel::cancelWebApiSetup,
                                 onDisconnectWebApi = viewModel::disconnectWebApi,
                                 onLogOut = viewModel::logOut,
+                                onSignInAgain = signInAgain.takeIf { needsRenewal },
+                                renewingSpotify = renewing,
+                                onCancelRenewal = viewModel::cancelRenewal,
                                 onShowTutorial = { showTutorial = true },
                                 language = language,
                                 onLanguage = setLanguage,
@@ -1918,7 +1928,7 @@ fun SquareApp(
                                     } else {
                                         null
                                     },
-                                    onToggleWatch = { viewModel.toggleWatchDownload(playlist) },
+                                    onToggleWatch = { viewModel.toggleWatchDownload(playlist, signInAgain) },
                                     // Everything Spotify serves, and nothing
                                     // else. The local files shelf is already on
                                     // the phone, and an empty page has nothing
@@ -1989,6 +1999,8 @@ fun SquareApp(
                 }
 
                 }
+
+                OtherSpotifyAccountAlert(viewModel)
 
                 // The expired Web API session, said by the app's one notice host
                 // (COMPONENTI.md: it was a hand-made pane of glass of its own).
