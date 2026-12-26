@@ -18,7 +18,10 @@ import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.playback.PhoneRemote
 import dev.pampa.fluidify.wear.playback.PlaybackMode
+import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
+import dev.pampa.fluidify.wear.protocol.PlaybackSource
 import dev.pampa.fluidify.wear.protocol.RepeatMode
+import dev.pampa.fluidify.wear.protocol.TrackInfo
 import dev.pampa.fluidify.wear.testing.NativeBridgeShadow
 import dev.pampa.fluidify.wear.testing.QuietFileObserverShadow
 import dev.pampa.fluidify.wear.ui.common.ErrorMessages
@@ -61,6 +64,7 @@ class WatchPlaybackServiceTest {
     private val local = LocalControls(app, scope, app.art,
         offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri.startsWith("spotify:track:")) listOf(track(uri.substringAfterLast(':'))) else emptyList() },
         fullyKept = { it == "spotify:playlist:p" },
+        prefs = app.standalone.prefs,
         bind = { context ->
             val service = Robolectric.buildService(WatchPlaybackService::class.java).create()
             services += service
@@ -521,6 +525,70 @@ class WatchPlaybackServiceTest {
         main.idleFor(Duration.ofSeconds(4))
         assertTrue(none.isCompleted)
         assertEquals(null, none.getCompleted())
+    }
+
+    /** «Ascolta qui» is about the music there was at the tap: a pause while the headphones come, or another choice, and it is over. */
+    @Test fun whatIsChosenWhileTheHeadphonesComeTakesThePlaceOfTheQuestion() {
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        val router = app.standalone.router
+        class Wrist(plays: Boolean) {
+            private val phone = WatchState(File.createTempFile("asked-", ".json").apply { delete() })
+            private var seq = 0L
+            val said = mutableListOf<String>()
+
+            fun phoneSays(plays: Boolean) {
+                val now = System.currentTimeMillis()
+                phone.accept(PlaybackSnapshot(++seq, now, source = PlaybackSource.PHONE, sampledAtEpochMs = now,
+                    track = TrackInfo("spotify:track:z", "Z", durationMs = 3_600_000), isPlaying = plays, playWhenReady = plays))
+                main.idle()
+            }
+
+            init { phoneSays(plays) }
+            val active = ActivePlayback(scope, PhoneRemote(scope, phone, I12CommandHarness()), { local }, { app.standalone })
+            init { scope.launch { active.errors.collect { said += it } } }
+
+            fun answers(meanwhile: Wrist.() -> Unit) {
+                main.idle()
+                active.listenHere { router.headphonesWithin(3_000) }
+                main.idleFor(Duration.ofSeconds(1))
+                meanwhile()
+                audio.addOutputDevice(output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), true)
+            }
+        }
+        app.standalone.prefs.lastContext = "spotify:playlist:p"
+        fun nothingMovesAfter(what: String, plays: Boolean, choice: Wrist.() -> Unit) {
+            val wrist = Wrist(plays)
+            wrist.answers(choice)
+            repeat(2) { settle() }
+            assertEquals(what, PlaybackMode.PHONE, wrist.active.mode.value)
+            assertFalse("$what, and the watch's last list starts", local.isConnected)
+            assertFalse(what, ActivePlayback.NO_OUTPUT in wrist.said)
+            outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            router.refresh()
+        }
+        nothingMovesAfter("a pause on the phone", plays = true) { phoneSays(plays = false) }
+        nothingMovesAfter("a pause and Play again on the phone", plays = true) { phoneSays(plays = false); phoneSays(plays = true) }
+        nothingMovesAfter("a pause here", plays = true) { active.setPlaying(false) }
+        nothingMovesAfter("music begun on the phone", plays = false) { phoneSays(plays = true) }
+        nothingMovesAfter("another list", plays = false) { active.playContext("spotify:playlist:q") }
+        nothingMovesAfter("another device", plays = false) { active.transfer("synthetic-pc") }
+        // Left alone, it is answered as it was asked.
+        val moved = Wrist(plays = true)
+        moved.answers {}
+        settle { moved.active.mode.value == PlaybackMode.WATCH }
+        assertEquals(LocalOutput.Kind.HEADPHONES, router.chosen.value?.kind)
+    }
+
+    /** With no music on the phone, and nothing touched meanwhile, the last list played here starts when the headphones come. */
+    @Test fun theLastListStartsWhenTheHeadphonesCome() {
+        app.standalone.prefs.lastContext = "spotify:playlist:p"
+        val active = withThePhoneAway()
+        active.listenHere { app.standalone.router.headphonesWithin(3_000) }
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(local.isConnected)
+        shadowOf(app.getSystemService(AudioManager::class.java)).addOutputDevice(output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), true)
+        settle { shown?.isPlaying == true && song() == "a" }
+        assertEquals(PlaybackMode.WATCH, active.mode.value)
     }
 
     /** The watch's own controls, the phone out of reach and every list kept here. */

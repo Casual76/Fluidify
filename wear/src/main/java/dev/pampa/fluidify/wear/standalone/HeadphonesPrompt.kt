@@ -17,7 +17,6 @@ import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.playback.PlaybackMode
 import dev.pampa.fluidify.wear.system.PlayerIntents
-import kotlinx.coroutines.launch
 
 /**
  * "Headphones connected: listen here?"
@@ -127,17 +126,9 @@ object HeadphonesPrompt {
         return true
     }
 
-    /** What the prompt's button does: the music moves to the headphones. Main thread; see MainActivity. */
+    /** What the prompt's button does: see [dev.pampa.fluidify.wear.playback.ActivePlayback.listenHere]. Main thread; see MainActivity. */
     fun listen(app: WearApp) {
         dismiss(app)
-        app.scope.launch {
-            val headphones = app.standalone.router.headphonesWithin(OUTPUT_WAIT_MS)
-            val phonePlaying = app.remote.nowPlaying.value.snapshot?.let { it.isPlaying || it.playWhenReady } == true
-            // The phone's music follows if there is some; if not, the last thing the watch
-            // played starts, with no handoff to pull anything over it. Nothing starts when the headphones
-            // have gone since the question was put: it was about them, and never about the speaker.
-            val moved = app.playback.moveToWatch(headphones, fromPhone = true, handoff = phonePlaying)
-            if (moved && !phonePlaying) app.local.resumeLast()
-        }
+        app.playback.listenHere { app.standalone.router.headphonesWithin(OUTPUT_WAIT_MS) }
     }
 }

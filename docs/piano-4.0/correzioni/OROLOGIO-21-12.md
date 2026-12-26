@@ -239,7 +239,8 @@ vecchio ignora il dato nuovo; con un telefono vecchio l'orologio torna alle sue 
 ## Cose da sapere
 
 - **Dalle correzioni del 26/12 per la 3.0.2**, scritte ma mai compilate né provate: «Ascolta qui» aspetta le cuffie tre secondi, poi
-  dice «Collega le cuffie». Una telefonata tiene pronto il lettore per un quarto d'ora al massimo.
+  dice «Collega le cuffie»; una pausa o un'altra scelta fatta intanto, anche sul telefono, annulla il tocco senza avviso.
+  Una telefonata tiene pronto il lettore per un quarto d'ora al massimo.
 - Chi aveva spento gli aggiornamenti automatici **solo sull'orologio** e li ha accesi sul telefono, da ora li riceve: vale la
   scelta del telefono.
 - Al 200 % su 192 dp qualche parola lunga va ancora a capo a metà. Al 130 % i nomi no; può capitare nelle spiegazioni lunghe
