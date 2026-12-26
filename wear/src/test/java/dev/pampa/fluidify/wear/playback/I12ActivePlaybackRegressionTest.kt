@@ -119,6 +119,20 @@ class I12ActivePlaybackRegressionTest {
         assertTrue(answer.getCompleted())
     }
 
+    /** A refusal of the account is told from any other: after it nothing else is tried with the watch's own. */
+    @Test fun onlyARefusalOfTheAccountIsTakenForOne() = runTest {
+        val h = I12CommandHarness()
+        for ((error, refused) in listOf("account-changed" to true, "transfer" to false)) {
+            val request = h.prepare(Command.Transfer("watch"), 11_000)
+            val answer = backgroundScope.async { request.await() }
+            runCurrent()
+            h.delivery.onAck(CommandAck(h.sent.last().id, false, error = error))
+            runCurrent()
+            assertTrue(answer.isCompleted)
+            assertEquals(refused, request.accountRefused)
+        }
+    }
+
     @Test fun emissionAndBufferingCannotStopWatchBeforePositiveConsumerConfirmation() = runTest {
         val f = Fixture(this)
         f.active.moveToPhone("phone")

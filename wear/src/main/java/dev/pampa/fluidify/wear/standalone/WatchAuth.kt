@@ -10,6 +10,7 @@ import dev.pampa.fluidify.wear.protocol.AuthReason
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import java.io.File
 
 /** Where the watch stands with Spotify on its own. */
@@ -110,6 +111,32 @@ class WatchAuth(
         }
     }
 
+    /** The account of the watch's own credential, named as the phone names its own. */
+    private fun own(): String? = dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority.readCredential(
+        credentialsDir.resolve("reusable").resolve("credentials.json"),
+    )?.first?.let(dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority::namespace)
+
+    /**
+     * The phone has said that it is of another account than the watch's credential, or of nobody: the credential is
+     * about to go, and the phone's music is not for it to play. False when either has nothing to say.
+     */
+    val phoneIsAnothers: Boolean get() {
+        val own = own() ?: return false
+        val phone = link.accountSessions.capture() ?: return link.accountSessions.signedOut
+        return phone.known && phone.namespace != own
+    }
+
+    /**
+     * The phone has just refused the account the watch took it for ([refused]), and is about to say whose it is: true
+     * when it is the watch's own after all, as after a start of the phone's app, which begins another session.
+     */
+    suspend fun phoneIsStillOurs(refused: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope?): Boolean {
+        val now = kotlinx.coroutines.withTimeoutOrNull(ACCOUNT_SAID_MS) {
+            link.accountSessions.scope.first { it != null && it != refused }
+        }
+        return now != null && now.known && now.namespace == own()
+    }
+
     /** Forgets the credential. Downloads stay; they play again only for the same account. */
     fun signOut() {
         dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority.forContext(context).revoke()
@@ -132,5 +159,8 @@ class WatchAuth(
 
     private companion object {
         const val TAG = "WatchAuth"
+
+        /** The phone says whose it is right after refusing: longer than this, and it is not coming. */
+        const val ACCOUNT_SAID_MS = 3_000L
     }
 }

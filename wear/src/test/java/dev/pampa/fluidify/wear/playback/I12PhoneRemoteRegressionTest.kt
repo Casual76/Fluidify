@@ -168,7 +168,7 @@ class I12PhoneRemoteRegressionTest {
         h.ack()
         runCurrent()
         val direct = async { h.send(Command.Transfer("speaker")) }
-        val waited = async { remote.transferAndWait("phone") }
+        val waited = async { remote.awaitTransfer(remote.prepareTransfer("phone")) }
         runCurrent()
         assertEquals(listOf(11_000L, 11_000L, 11_000L), h.timeouts)
         val count = h.sent.size

@@ -225,7 +225,7 @@ class PhoneRemote(
     override suspend fun addToQueue(uri: String): Boolean = confirmed(prepared(Command.AddToQueue(uri)))
 
     /** The account the phone has, for what is asked now and may be sent only later; null when it has not said. */
-    internal fun owner(): String? = link.account()?.takeIf { it.known }?.namespace
+    internal fun owner(): String? = account()?.takeIf { it.known }?.namespace
 
     /** [addToQueue], if the phone is still of [owner], who asked. Its session may be another one meanwhile, not its account. */
     internal suspend fun addToQueueOf(owner: String?, uri: String): Boolean {
@@ -249,7 +249,8 @@ class PhoneRemote(
     internal fun prepareTransfer(deviceId: String): I12CommandRequest =
         link.prepare(Command.Transfer(deviceId), I12CommandTimeouts.TRANSFER_ACK_MS)
 
-    suspend fun transferAndWait(deviceId: String): Boolean = awaitTransfer(prepareTransfer(deviceId))
+    /** The account the phone has said it is of, as it stands now. */
+    internal fun account(): dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope? = link.account()
 
     internal suspend fun awaitTransfer(request: I12CommandRequest, onConfirmed: () -> Unit = {}): Boolean {
         val ack = request.await()

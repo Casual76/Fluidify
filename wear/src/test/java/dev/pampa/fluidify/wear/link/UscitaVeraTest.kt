@@ -35,6 +35,18 @@ class UscitaVeraTest {
     @Test fun anotherAccount() = closes(false, AccountState(true, "bruno", 100, "s2", WatchDownloadAuthority.namespace("bruno")))
     @Test fun anotherAccountOnAnOldPhone() = closes(true, AccountState(true, "bruno", 100))
 
+    /** The phone has said whose it is now, and "Continue on the watch" comes before the watch has signed out. */
+    @Test fun theMusicOfTheNextAccountDoesNotStartOnTheWatchOfTheLastOne() {
+        File(app.filesDir, "librespot/reusable/credentials.json").apply { parentFile!!.mkdirs() }
+            .writeText("""{"auth_type":1,"username":"alba","auth_data":"AQID"}""")
+        app.link.accountSessions.accept(AccountState(true, "bruno", 100, "s2", WatchDownloadAuthority.namespace("bruno")))
+        val output = dev.pampa.fluidify.wear.standalone.LocalOutput(1, "Speaker", dev.pampa.fluidify.wear.standalone.LocalOutput.Kind.SPEAKER)
+        app.playback.moveToWatch(output, fromPhone = true)
+        ShadowLooper.idleMainLooper()
+        assertEquals(dev.pampa.fluidify.wear.playback.PlaybackMode.PHONE, app.playback.mode.value)
+        assertFalse(app.local.isConnected)
+    }
+
     /** Set on the watch's own player by who has gone: it stopped the music of who came after. */
     @Test fun theSleepTimerGoesWithTheAccount() {
         fun <T> of(owner: Any, name: String): T {

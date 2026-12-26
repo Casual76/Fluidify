@@ -129,6 +129,11 @@ class ActivePlayback(
             _errors.tryEmit(NO_OUTPUT)
             return
         }
+        // The phone's music, asked for by whoever is on the phone, and a watch that is still of who was there before.
+        if (handoff && parts.auth.phoneIsAnothers) {
+            _errors.tryEmit(AckErrors.TRANSFER)
+            return
+        }
         parts.router.choose(output)
         // Already the watch: picking headphones or the speaker in the output list only moves the
         // sound, which the service follows by itself. A request from the phone still moves its music.
@@ -166,7 +171,17 @@ class ActivePlayback(
             try {
                 if (!parts.engine.awaitConnected(CONNECT_WAIT_MS)) Log.w(TAG, "watch not in Connect yet; trying anyway")
                 val watchId = parts.prefs.deviceId
-                if (remote.transferAndWait(watchId) && playingHere()) return@launch
+                val phoneWas = remote.account()
+                val transfer = remote.prepareTransfer(watchId)
+                if (remote.awaitTransfer(transfer) && playingHere()) return@launch
+                // The phone changed account before the watch could hear of it: what follows would play its music as
+                // whoever was there before.
+                if (transfer.accountRefused && !parts.auth.phoneIsStillOurs(phoneWas) || parts.auth.phoneIsAnothers) {
+                    Log.i(TAG, "the phone is of another account; not moved")
+                    _errors.tryEmit(AckErrors.TRANSFER)
+                    backToPhone()
+                    return@launch
+                }
                 // A transfer that landed late counts too: every step first looks.
                 if (playingNow()) return@launch
                 Log.i(TAG, "the phone's transfer did not start the watch; pulling")
