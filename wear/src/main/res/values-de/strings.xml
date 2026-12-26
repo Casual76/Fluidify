@@ -95,6 +95,7 @@
     <string name="storage">Speicher</string>
     <string name="storage_used_free">%1$s belegt, %2$s frei</string>
     <string name="paused_storage">Uhr fast voll</string>
+    <string name="watch_downloads_cleanup_pending">Einige Dateien belegen noch Speicherplatz. Die Uhr versucht später erneut, sie zu löschen.</string>
     <string name="paused_offline">wartet auf Telefon oder WLAN</string>
     <string name="waiting_tracks">%1$d zu laden</string>
     <string name="download_quality">Download-Qualität</string>

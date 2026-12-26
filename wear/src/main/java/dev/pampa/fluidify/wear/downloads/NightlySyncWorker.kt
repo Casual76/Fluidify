@@ -31,8 +31,7 @@ class NightlySyncWorker(context: Context, params: WorkerParameters) : CoroutineW
     private val app get() = applicationContext as WearApp
 
     override suspend fun doWork(): Result {
-        val downloads = app.downloads
-        if (downloads.store.owners.value.isNotEmpty()) downloads.schedule()
+        app.downloads.syncOnCharger()
         reportOfflineListens()
         return Result.success()
     }

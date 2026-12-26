@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (String, String) -> Unit) {
     val context = LocalContext.current
     val status by downloads.status.collectAsStateWithLifecycle()
+    val cleanupFailed by downloads.store.cleanupFailed.collectAsStateWithLifecycle()
+    val cleanupText = stringResource(R.string.watch_downloads_cleanup_pending)
     val account by downloads.authority.access.collectAsStateWithLifecycle()
     val displayedAccount = account
     val legacyNote = stringResource(R.string.watch_downloads_legacy_note)
@@ -92,7 +94,8 @@ fun WatchDownloadsScreen(downloads: WatchDownloads, art: ArtStore, onOpen: (Stri
             }
         }
         pausedText?.let { noticeItem(it) }
-        if (status.owners.isEmpty()) noticeItem(if (lostLists) lostText else emptyText)
+        if (cleanupFailed) noticeItem(cleanupText)
+        if (status.owners.isEmpty() && (lostLists || !cleanupFailed)) noticeItem(if (lostLists) lostText else emptyText)
         if (status.unavailable > 0) noticeItem(unavailableText)
         status.owners.forEach { owner ->
             item(key = owner.uri) {

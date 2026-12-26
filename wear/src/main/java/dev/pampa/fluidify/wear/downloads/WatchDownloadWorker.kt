@@ -3,6 +3,7 @@ package dev.pampa.fluidify.wear.downloads
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.pampa.fluidify.wear.WearApp
@@ -14,9 +15,15 @@ import dev.pampa.fluidify.wear.protocol.logic.TransportFacts
 import dev.pampa.fluidify.wear.protocol.logic.TransportPlanner
 import dev.pampa.fluidify.wear.protocol.logic.DownloadFailure
 import dev.pampa.fluidify.wear.standalone.Route
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Works through what the watch should have and does not, one track at a time.
@@ -36,7 +43,11 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
 
     private val app get() = applicationContext as WearApp
 
-    override suspend fun doWork(): Result {
+    // Work names differ across phone sessions. They still share the same .part files and
+    // native cancellation is by track, so join the old writer before starting a new one.
+    override suspend fun doWork(): Result = passes.withLock { download() }
+
+    private suspend fun download(): Result {
         val downloads = app.downloads
         val expected = inputData.getString("account") ?: return Result.success()
         val sessions = app.link.accountSessions
@@ -68,12 +79,9 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         // remembered of the last pass may be old.
         store.invalidateAll()
         if (phone != null && phoneCurrent()) refreshTrackLists(store, phoneAccount!!)
-        var pending = store.pending()
-        if (pending.isEmpty()) {
-            downloads.changed(schedule = false, expected = account)
-            downloads.publish(final = true)
-            return Result.success()
-        }
+        downloads.store.removeOrphans(account)
+        val pending = store.pending()
+        if (pending.isEmpty()) return downloads.finishPass(account, pending)
         if (store.bytesFree() < WatchDownloads.RESERVE_BYTES) {
             downloads.changed(schedule = false, paused = WatchDownloads.PAUSED_STORAGE, expected = account)
             downloads.publish(final = true)
@@ -85,12 +93,14 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         var engineLease: String? = null
         var route: Route? = null
         var keysRefused = false
-        val phoneFiles = if (phone != null && phoneCurrent()) phoneSidecars(pending, phoneAccount!!) else emptyMap()
+        val phoneFiles = if (phone != null && phoneCurrent()) phoneSidecars(store, pending, phoneAccount!!) else emptyMap()
 
         try {
             for (track in pending) {
+                if (store.owners.value.isEmpty()) break
                 if (!current()) return Result.success()
                 if (System.currentTimeMillis() - started > PASS_MS || isStopped) break
+                if (!store.wants(track) || store.has(track)) continue
                 downloads.changed(schedule = false, active = track, expected = account)
                 downloads.publish()
 
@@ -106,29 +116,40 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
                 var unavailable = false
                 for (attempt in TransportPlanner.plan(facts)) {
                     if (!current()) return Result.success()
+                    if (!store.wants(track) || isStopped) break
                     if (attempt != Transport.WATCH_ALONE && !phoneCurrent()) continue
                     if (TransportPlanner.needsWatchNetwork(attempt)) {
                         if (attempt == Transport.WATCH_ALONE && keysRefused) continue
                         // Only after the preferred Bluetooth attempt failed (or Wi-Fi was explicitly selected).
                         val got = route ?: standalone.network.acquire(preferWifi = true).also { route = it }
                         if (got != Route.WIFI && got != Route.CELLULAR) continue
+                        if (!store.wants(track)) break
                         if (engineLease == null) engineLease = standalone.engine.acquireDownload()
                         if (engineLease == null) continue
+                        if (!store.wants(track)) break
                         if (!standalone.engine.awaitConnected(20_000L) || !current()) continue
                     }
-                    attempted = true
                     val outcome = runCatching {
-                        when (attempt) {
-                            Transport.WATCH_WITH_PHONE_KEY -> standalone.engine.download(account) { NativeBridge.downloadWithSidecar(phoneSidecar!!) }
-                            Transport.WATCH_ALONE -> standalone.engine.download(account) { NativeBridge.downloadTrack(track, downloads.qualityKbps) }
-                            Transport.PHONE_FILE -> transfer.fetch(phone!!, track).getOrThrow()
-                            Transport.PHONE_STAGED -> transfer.fetch(phone!!, track, stageKbps = downloads.qualityKbps).getOrThrow()
+                        val cancel: (() -> Unit)? = if (TransportPlanner.needsWatchNetwork(attempt)) {
+                            { NativeBridge.cancelDownload(track) }
+                        } else null
+                        store.transferWhileWanted(track, downloads.authority, account, cancel) {
+                            attempted = true
+                            when (attempt) {
+                                Transport.WATCH_WITH_PHONE_KEY -> standalone.engine.download(account) {
+                                    if (store.wants(track) && phoneCurrent()) NativeBridge.downloadWithSidecar(phoneSidecar!!)
+                                }
+                                Transport.WATCH_ALONE -> standalone.engine.download(account) {
+                                    if (store.wants(track)) NativeBridge.downloadTrack(track, downloads.qualityKbps)
+                                }
+                                Transport.PHONE_FILE -> transfer.fetch(phone!!, track).getOrThrow()
+                                Transport.PHONE_STAGED -> transfer.fetch(phone!!, track, stageKbps = downloads.qualityKbps).getOrThrow()
+                            }
                         }
                     }
                     (outcome.exceptionOrNull() as? CancellationException)?.let { throw it }
-                    // The engine may have just written the files itself.
                     if (!current()) return Result.success()
-                    store.invalidate(track)
+                    if (!store.wants(track)) break
                     if (outcome.isSuccess && store.has(track)) {
                         done = true
                         break
@@ -148,26 +169,27 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         }
 
         if (!current()) return Result.success()
-        pending = store.pending()
-        downloads.changed(schedule = false, paused = if (pending.isNotEmpty() && phone == null && route != Route.WIFI) WatchDownloads.PAUSED_OFFLINE else null, expected = account)
-        downloads.publish(final = true)
-        return if (pending.isEmpty()) Result.success() else Result.retry()
+        return downloads.finishPass(account, store.pending(), offline = phone == null && route != Route.WIFI)
     }
 
     /** Each kept owner's tracks as the phone reads them now. */
     private suspend fun refreshTrackLists(store: WatchDownloadFiles, phone: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope) {
         for (owner in store.owners.value) {
             val complete = CompleteTrackList.read(MAX_TRACKS, PAGE) { offset, limit ->
-                app.link.request(RpcMethod.Context(owner.uri, offset, limit), ContextPage.serializer(), expectedAccount = phone).getOrNull()
+                if (store.owners.value.none { it === owner }) null
+                else app.link.request(RpcMethod.Context(owner.uri, offset, limit), ContextPage.serializer(), expectedAccount = phone).getOrNull()
             } ?: continue
-            store.follow(owner.uri, complete)
+            app.link.accountSessions.use(phone) { store.follow(owner, complete) }
         }
     }
 
     /** The phone's sidecars for these tracks, where it has them. */
-    private suspend fun phoneSidecars(uris: List<String>, phone: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope): Map<String, String> =
+    private suspend fun phoneSidecars(store: WatchDownloadFiles, uris: List<String>, phone: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope): Map<String, String> =
         uris.chunked(QUERY).flatMap { chunk ->
-            app.link.request(RpcMethod.Downloads(chunk), PhoneDownloads.serializer(), expectedAccount = phone).getOrNull()?.tracks.orEmpty()
+            val lists = store.owners.value
+            val wanted = chunk.filter { uri -> lists.any { uri in it.tracks } }
+            if (wanted.isEmpty()) emptyList()
+            else app.link.request(RpcMethod.Downloads(wanted), PhoneDownloads.serializer(), expectedAccount = phone).getOrNull()?.tracks.orEmpty()
         }.mapNotNull { download -> download.sidecar?.let { download.uri to it } }.toMap()
 
     private fun formatOf(sidecar: String?): String? = sidecar?.let {
@@ -179,6 +201,7 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     private companion object {
+        val passes = Mutex()
         const val TAG = "WatchDownloads"
 
         /** Under WorkManager's ten minutes, with room to publish and let go. */
@@ -189,5 +212,46 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
 
         /** native/src/downloads.rs KEY_THROTTLED. */
         const val KEY_THROTTLED = "audio keys are being refused"
+    }
+}
+
+/** Backoff holds up the next keep in the chain. Only downloads can ask for it.
+ * Files that would not go are tried again on the next pass or on the charger. */
+internal suspend fun WatchDownloads.finishPass(
+    account: WatchDownloadAuthority.Access,
+    pending: List<String>,
+    offline: Boolean = false,
+): ListenableWorker.Result {
+    val paused = WatchDownloads.PAUSED_OFFLINE.takeIf { offline && pending.isNotEmpty() }
+    changed(schedule = false, paused = paused, expected = account)
+    publish(final = true)
+    return if (pending.isEmpty()) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
+}
+
+/** Covers all transports, including a failed call which wrote only part of a track. */
+internal suspend fun WatchDownloadFiles.transferWhileWanted(
+    track: String,
+    authority: WatchDownloadAuthority,
+    account: WatchDownloadAuthority.Access,
+    cancelNative: (() -> Unit)?,
+    transfer: suspend () -> Unit,
+) = coroutineScope {
+    if (!wants(track)) return@coroutineScope
+    val stop = if (cancelNative == null) null else launch {
+        combine(authority.access, owners) { current, lists ->
+            current !== account || lists.none { track in it.tracks }
+        }.first { it }
+        // Native clears an earlier cancellation on entry. Repeat until the blocking call
+        // really returns, including when removal fell between our last check and entry.
+        while (isActive) {
+            runCatching { cancelNative() }
+            delay(250)
+        }
+    }
+    try {
+        transfer()
+    } finally {
+        stop?.cancel()
+        if (authority.isCurrent(account)) finishTransfer(track)
     }
 }

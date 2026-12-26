@@ -8,6 +8,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.random.Random
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -271,6 +272,37 @@ class VecchiDownloadOrologioTest {
             store.isAllThere("$steps")
             assertEquals("$steps", songs.map(::song).sorted(), disk.kept())
         }
+    }
+
+    @Test fun anUnreadPlaylistDoesNotKeepTwoIdenticalCopiesFromTheBeta() {
+        val disk = Disk(); disk.assignedByTheBeta()
+        val store = disk.open()
+        store.forAccount(store.authority.capture()!!).keep("spotify:playlist:nuova", "Nuova")
+        store.dropLegacyDuplicates()
+        assertEquals(songs.map(::song).sorted(), disk.kept())
+    }
+
+    @Test fun nightOnTheChargerNeedsPositiveProofEvenForANonemptyListWrittenByTheBeta() = runTest {
+        val disk = Disk(); disk.signedIn("alba")
+        val beta = disk.betaStore()
+        val old = beta.forAccount(beta.authority.capture()!!)
+        old.keep(home, "Casa")
+        old.setTracks(home, songs.take(1))
+        val extra = songs.last()
+        old.partFile(extra)!!.apply { parentFile!!.mkdirs(); writeText(song(extra)) }
+        assertTrue(old.adopt(extra, sidecar(extra)))
+        val downloads = WatchDownloads(disk.context, WatchDownloadAuthority(disk.receipt, disk.credential),
+            scope = backgroundScope, enqueue = { _, _ -> }, publishTransport = {})
+        val files = downloads.store.forAccount(downloads.capture()!!)
+        downloads.syncOnCharger()
+        assertTrue("the old list has no proof", files.has(extra))
+        files.setTracks(home, songs.take(1), whole = true)
+        files.setTracks(home, songs.take(2), whole = false)
+        downloads.syncOnCharger()
+        assertTrue("a later partial reading revokes proof", files.has(extra))
+        files.setTracks(home, songs.take(2), whole = true)
+        downloads.syncOnCharger()
+        assertFalse(files.has(extra))
     }
 
     /** A list kept and never read yet may have any song: nothing is thrown away on its account. */

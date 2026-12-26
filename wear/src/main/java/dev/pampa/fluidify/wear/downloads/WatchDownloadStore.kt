@@ -31,6 +31,8 @@ class WatchDownloadStore(
     val owners = mutableOwners.asStateFlow()
     private val mutableFailed = MutableStateFlow(false)
     val saveFailed = mutableFailed.asStateFlow()
+    private val mutableCleanupFailed = MutableStateFlow(false)
+    val cleanupFailed = mutableCleanupFailed.asStateFlow()
     private var pinned: Pair<WatchDownloadAuthority.Access, WatchDownloadFiles>? = null
     /** Tried once in a process: what would not move then is for the next start, or for the person. */
     private var settled = false
@@ -41,10 +43,15 @@ class WatchDownloadStore(
             override fun <T> use(block: () -> T): T = authority.use(captured, block)
         }) }
         if (access != null) settleLegacy(access)
-        mutableOwners.value = pinned?.second?.owners?.value.orEmpty()
         val files = pinned?.second
-        mutableFailed.value = files?.saveFailed?.value == true
-        files?.onChanged = { mutableOwners.value = files.owners.value; mutableFailed.value = files.saveFailed.value }
+        fun update() {
+            if (pinned?.first !== access) return
+            mutableOwners.value = files?.owners?.value.orEmpty()
+            mutableFailed.value = files?.saveFailed?.value == true
+            mutableCleanupFailed.value = files?.cleanupFailed?.value == true
+        }
+        files?.onChanged = ::update
+        update()
     }
     fun forAccount(access: WatchDownloadAuthority.Access): WatchDownloadFiles = authority.use(access) {
         if (pinned?.first !== access || pinned?.second?.unread == true) reload(access)
@@ -142,6 +149,21 @@ class WatchDownloadStore(
     /** The older lists could not be read when [claimLegacy] gave this account their songs; or its own were damaged since. */
     fun lostLists(): Boolean = pinned?.second?.lostLists == true || marked("legacy-claimed").let { it != null && it == authority.capture()?.namespace } &&
         try { read(File(base, "owners.json")); false } catch (_: SerializationException) { true } catch (_: java.io.IOException) { false }
+
+    /** A cut-short import, or songs imported without their old lists, are not orphans. */
+    private fun legacySettled(namespace: String): Boolean {
+        val names = base.list() ?: return false
+        if ("legacy-claimed" !in names) return names.none { it.startsWith("owners.json") || it.startsWith("legacy-") }
+        val claimed = runCatching { marked("legacy-claimed") }.getOrNull() ?: return false
+        return claimed != namespace || WatchDownloadFiles.confirmedLists(base) != null
+    }
+
+    /** Only the watch's live identity can authorise a sweep. A phone plan alone cannot. */
+    internal fun removeOrphans(access: WatchDownloadAuthority.Access) = authority.use(access) {
+        val files = forAccount(access)
+        files.retryRemovals()
+        if (legacySettled(access.namespace)) files.removeOrphans()
+    }
 
     /** False when something is still where it was and should not be. */
     private fun moveLegacy(root: File): Boolean {

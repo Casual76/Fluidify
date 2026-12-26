@@ -1,6 +1,5 @@
 package dev.pampa.fluidify.wear.downloads
 
-import android.content.Context
 import android.os.StatFs
 import android.util.Log
 import dev.pampa.fluidify.wear.protocol.SpotifyIds
@@ -12,12 +11,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
 /** A playlist or album kept on the watch, and the tracks it had when last read. */
 @Serializable
@@ -61,6 +63,8 @@ class WatchDownloadFiles internal constructor(
     private val ownersFile = File(root, "owners.json")
     private class Shared(val owners: MutableStateFlow<List<KeptOwner>>) {
         val failed = MutableStateFlow(false)
+        val cleanupFailed = MutableStateFlow(false)
+        var sweepFailed = false
         val presence = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
         /** The list on the disk is there and says nothing that can be understood: it is put aside before the next is written. */
         @Volatile var damaged = false
@@ -69,7 +73,11 @@ class WatchDownloadFiles internal constructor(
     }
     private val shared = synchronized(states) {
         states.getOrPut(root.absolutePath) { Shared(MutableStateFlow(emptyList())) }.also { state ->
-            synchronized(state) { state.owners.value = load(state); state.presence.clear() }
+            synchronized(state) {
+                state.owners.value = load(state)
+                state.presence.clear()
+                state.cleanupFailed.value = state.sweepFailed || removalKeys().isNotEmpty()
+            }
         }
     }
     private val _owners = shared.owners
@@ -80,8 +88,19 @@ class WatchDownloadFiles internal constructor(
 
     /** True while the list of owners could not be written to the disk (full, most likely). */
     val saveFailed: StateFlow<Boolean> = _saveFailed.asStateFlow()
+    internal val cleanupFailed = shared.cleanupFailed.asStateFlow()
 
     private fun isKeptImpl(uri: String): Boolean = _owners.value.any { it.uri == uri }
+
+    private fun wantsImpl(track: String) = _owners.value.any { track in it.tracks }
+
+    internal fun wants(track: String) = use { wantsImpl(track) }
+
+    /** A native write (including a cancelled one) may have raced the last removal. */
+    internal fun finishTransfer(track: String) = use {
+        invalidateImpl(track)
+        if (!wantsImpl(track)) discardUnwanted(listOf(track))
+    }
 
     /** Whether [uri] is kept and every one of its tracks is on the disk: it can be played without asking anyone. */
     private fun isCompleteImpl(uri: String): Boolean {
@@ -100,11 +119,8 @@ class WatchDownloadFiles internal constructor(
         if (shared.unread) save(_owners.value)
         val leaving = _owners.value.firstOrNull { it.uri == uri } ?: return
         val remaining = _owners.value - leaving
-        val stillWanted = remaining.flatMap { it.tracks }.toSet()
-        // The list first: the switch that asked is already off, and a stop half way through the
-        // deleting leaves files nobody wants, which is better than a list that wants files gone.
-        save(remaining)
-        deleteAll(leaving.tracks.filterNot { it in stillWanted })
+        saveEdit(uri, remaining, leaving.tracks)
+        failures.edit().remove("whole/$uri").apply()
     }
 
     /** The owner's list as the phone gives it: a song with no more than an address stays if it is on the disk, and is not looked for. */
@@ -119,9 +135,13 @@ class WatchDownloadFiles internal constructor(
         val tracks = songsAfterReading(owner.tracks, read, whole)
         val removed = owner.tracks.toSet() - tracks.toSet()
         val updated = _owners.value.map { if (it.uri == uri) it.copy(tracks = tracks, title = title ?: it.title) else it }
-        val stillWanted = updated.flatMap { it.tracks }.toSet()
-        save(updated)
-        deleteAll(removed.filterNot { it in stillWanted })
+        // Older watches recorded no proof. Revoke it before a partial write and grant it
+        // only after a complete, nonempty list has reached disk.
+        val proof = "whole/$uri"
+        val complete = whole && read.isNotEmpty()
+        if (!complete && failures.contains(proof) && !failures.edit().remove(proof).commit()) return
+        saveEdit(uri, updated, removed)
+        if (complete && !failures.contains(proof)) failures.edit().putBoolean(proof, true).apply()
     }
 
     /** Every kept track not yet on the disk, in the order the owners were added. */
@@ -184,6 +204,10 @@ class WatchDownloadFiles internal constructor(
      * signal the engine trusts that a download is complete.
      */
     private fun adoptImpl(trackUri: String, sidecarJson: String): Boolean {
+        if (!wantsImpl(trackUri)) {
+            discardUnwanted(listOf(trackUri))
+            return false
+        }
         val part = partFile(trackUri) ?: return false
         val audio = audioFile(trackUri) ?: return false
         val meta = metaFile(trackUri) ?: return false
@@ -210,20 +234,132 @@ class WatchDownloadFiles internal constructor(
         }
     }
 
-    private fun deleteImpl(trackUri: String) {
-        deleteAll(listOf(trackUri))
+    /** A missing, unreadable, incomplete or superseded list is never proof a song is unwanted. */
+    private fun confirmedTracks(): Set<String>? = use {
+        if (shared.unread || shared.damaged) return@use null
+        val lists = confirmedLists(root) ?: return@use null
+        if (lists != _owners.value || lists.any { !failures.getBoolean("whole/${it.uri}", false) }) return@use null
+        lists.flatMap { it.tracks }.toSet()
     }
 
-    /** The files of every track in [uris], and what was remembered of their failures, in one go. */
-    private fun deleteAll(uris: Collection<String>) {
+    private fun removalKeys() = failures.all.keys.filter { it.startsWith(REMOVE) }
+    private fun owed(key: String) = failures.getStringSet(key, emptySet()).orEmpty()
+    private fun rememberRemovals(key: String, tracks: Set<String>) {
+        if (tracks.isEmpty()) failures.edit().remove(key).apply()
+        else if (!failures.edit().putStringSet(key, tracks).commit()) Log.w(TAG, "removals only in memory")
+    }
+
+    /** Remember the intended removals before committing the new list. If the commit fails or
+     * the watch stops first, the old list still protects every one of its songs on retry. */
+    private fun saveEdit(owner: String, updated: List<KeptOwner>, removed: Collection<String>) {
+        val key = REMOVE + owner
+        val before = owed(key)
+        if (removed.isEmpty() && (before.isEmpty() || updated.any { it.uri == owner && it.tracks.isEmpty() })) return save(updated)
+        val wanted = updated.flatMap { it.tracks }.toSet()
+        val pending = (before + removed) - wanted
+        if (pending.isNotEmpty() && pending != before) rememberRemovals(key, pending)
+        try {
+            save(updated)
+        } catch (failure: Exception) {
+            rememberRemovals(key, before)
+            throw failure
+        }
+        finishRemoval(key, pending)
+    }
+
+    /** A partial list protects its known songs, but cannot veto other explicit removals.
+     * The key without an owner is for writes that finished after the removal. */
+    private fun discardUnwanted(uris: Collection<String>, key: String = REMOVE) {
+        if (shared.unread || shared.damaged) return
+        val wanted = _owners.value.flatMap { it.tracks }.toSet()
+        finishRemoval(key, (owed(key) + uris) - wanted)
+    }
+
+    private fun finishRemoval(key: String, tracks: Set<String>) {
+        rememberRemovals(key, deleteAll(tracks))
+        reportCleanupFailure()
+    }
+
+    /** Only explicit removals get this retry. A keep of that very list can still reuse
+     * the files while it waits for its first reading. */
+    internal fun retryRemovals() = use {
+        if (shared.unread || shared.damaged) return@use
+        val keys = removalKeys()
+        if (keys.isEmpty() || !diskMatches()) return@use
+        for (key in keys) {
+            val owner = key.removePrefix(REMOVE)
+            if (_owners.value.any { it.uri == owner && it.tracks.isEmpty() }) continue
+            discardUnwanted(emptyList(), key)
+        }
+    }
+
+    private fun deleteAll(uris: Collection<String>): Set<String> {
+        val remaining = mutableSetOf<String>()
         for (trackUri in uris) {
-            metaFile(trackUri)?.delete()
-            audioFile(trackUri)?.delete()
-            partFile(trackUri)?.delete()
-            partIdentityFile(trackUri)?.delete()
+            val hex = SpotifyIds.trackHex(trackUri) ?: continue
+            if (!removeTrack(hex)) remaining += trackUri
             presence.remove(trackUri)
         }
         clearFailures(uris)
+        return remaining
+    }
+
+    private fun reportCleanupFailure() {
+        val failed = shared.sweepFailed || removalKeys().isNotEmpty()
+        if (shared.cleanupFailed.value == failed) return
+        shared.cleanupFailed.value = failed
+        onChanged?.invoke()
+    }
+
+    /** Keep the sidecar if the audio refuses to go. A keep before the retry can still use both. */
+    private fun removeTrack(hex: String): Boolean {
+        val path = hex.take(2) + "/" + hex.drop(2)
+        val audio = File(root, "audio/$path")
+        val meta = File(root, "meta/$path.json")
+        val songGone = remove(audio) && remove(meta)
+        val partGone = remove(File(audio.path + ".part")) && remove(File(audio.path + ".part.id"))
+        val tmpGone = remove(File(meta.path + ".tmp"))
+        return songGone && partGone && tmpGone
+    }
+
+    internal var removeFile: (File) -> Boolean = File::delete
+    private fun remove(file: File): Boolean = try {
+        val path = file.toPath()
+        Files.notExists(path, NOFOLLOW_LINKS) ||
+            (Files.isRegularFile(path, NOFOLLOW_LINKS) && !Files.isSymbolicLink(path.parent) &&
+                !Files.isSymbolicLink(path.parent.parent) && (removeFile(file) || Files.notExists(path, NOFOLLOW_LINKS)))
+    } catch (failure: Exception) {
+        Log.w(TAG, "download file not removed", failure)
+        false
+    }
+
+    /** Explicit maintenance only. Neither opening the store nor counting its contents removes a file. */
+    internal fun removeOrphans() = use {
+        if (shared.unread || shared.damaged) return@use
+        val found = mutableSetOf<String>()
+        var failed = false
+        for ((kind, pattern) in TRACK_FILES) {
+            val folder = File(root, kind)
+            if (Files.notExists(folder.toPath(), NOFOLLOW_LINKS)) continue
+            if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) return@use
+            val shards = folder.listFiles() ?: return@use
+            for (shard in shards) {
+                if (!shard.name.matches(SHARD) || !Files.isDirectory(shard.toPath(), NOFOLLOW_LINKS)) continue
+                val names = shard.list() ?: return@use
+                for (name in names) {
+                    if (name.matches(pattern)) found += shard.name + name.take(30)
+                }
+            }
+        }
+        // Check the authority and the disk list after enumeration, immediately before the first edit.
+        val wanted = confirmedTracks()?.mapNotNull(SpotifyIds::trackHex)?.toSet() ?: return@use
+        found.removeAll(wanted)
+        // A failed explicit removal already had its turn in this pass.
+        for (key in removalKeys()) found.removeAll(owed(key).mapNotNull(SpotifyIds::trackHex).toSet())
+        for (hex in found) if (!removeTrack(hex)) failed = true
+        if (found.isNotEmpty()) presence.clear()
+        shared.sweepFailed = failed
+        reportCleanupFailure()
     }
 
     /**
@@ -275,8 +411,9 @@ class WatchDownloadFiles internal constructor(
     private fun load(into: Shared): List<KeptOwner> {
         into.damaged = false
         into.unread = false
-        if (!ownersFile.isFile) return emptyList()
         return try {
+            if (Files.notExists(ownersFile.toPath(), NOFOLLOW_LINKS)) return emptyList()
+            if (!Files.isRegularFile(ownersFile.toPath(), NOFOLLOW_LINKS)) throw IOException("Not a list file")
             WearCodec.json.decodeFromString(ListSerializer(KeptOwner.serializer()), readLists(ownersFile))
         } catch (failure: IOException) {
             into.unread = true
@@ -298,20 +435,30 @@ class WatchDownloadFiles internal constructor(
     /** At most two are kept: after that the first stays, and the last one takes the place of the one before. */
     private fun asides() = listOf(File(root, DAMAGED), File(root, "$DAMAGED-2"))
 
+    private fun diskMatches(): Boolean = try {
+        Files.isRegularFile(ownersFile.toPath(), NOFOLLOW_LINKS) &&
+            WearCodec.json.decodeFromString(ListSerializer(KeptOwner.serializer()), readLists(ownersFile)) == _owners.value
+    } catch (_: Exception) { false }
+
     /** Before writing: what could not be understood goes aside, and what the disk did not give is not written over. */
     private fun makeWay() {
         if (shared.unread) throw IOException("The kept lists could not be read")
-        if (!shared.damaged) return
+        if (!shared.damaged) {
+            // A pinned handle can outlive a disk error. Never replace a list we can no longer verify.
+            if (_owners.value.isEmpty() && Files.notExists(ownersFile.toPath(), NOFOLLOW_LINKS)) return
+            if (!diskMatches()) {
+                shared.unread = true
+                throw IOException("The kept lists could not be checked")
+            }
+            return
+        }
         val aside = asides().let { (first, second) -> if (first.exists()) second else first }
         if (ownersFile.exists() && !ownersFile.renameTo(aside)) throw IOException("The damaged lists could not be put aside")
         shared.damaged = false
     }
 
     /**
-     * The list in memory at once (the screens follow it), then to the disk through a temporary
-     * file. A disk that refuses the write (full) used to throw out of here, into whatever called —
-     * a switch on the main thread — and is now said by [saveFailed]; the list stays right in
-     * memory, and the next write that fits puts all of it on disk.
+     * The disk first. Only the committed list can change the screen or authorise a removal.
      */
     private fun save(owners: List<KeptOwner>) {
         val tmp = File(ownersFile.path + ".tmp")
@@ -349,9 +496,13 @@ class WatchDownloadFiles internal constructor(
     fun drop(uri: String): Unit = use { dropImpl(uri) }
     fun setTracks(uri: String, tracks: List<String>, title: String? = null, whole: Boolean): Unit = use { setTracksImpl(uri, tracks, title, whole) }
     fun follow(uri: String, list: CompleteTrackList.Read): Unit = use { followImpl(uri, list) }
+    /** Even a new keep of the very same URI must get its own reading. */
+    internal fun follow(owner: KeptOwner, list: CompleteTrackList.Read): Unit = use {
+        if (_owners.value.any { it === owner }) followImpl(owner.uri, list)
+    }
     fun pending(): List<String> = use { pendingImpl() }
     fun unavailable(uri: String): Boolean = use { unavailableImpl(uri) }
-    fun recordFailure(uri: String): Unit = use { recordFailureImpl(uri) }
+    fun recordFailure(uri: String): Unit = use { if (wantsImpl(uri)) recordFailureImpl(uri) }
     fun clearFailure(uri: String): Unit = use { clearFailureImpl(uri) }
     fun unavailableCount(): Int = use { unavailableCountImpl() }
     fun has(trackUri: String): Boolean = use { hasImpl(trackUri) }
@@ -363,7 +514,7 @@ class WatchDownloadFiles internal constructor(
     fun partIdentityFile(trackUri: String): File? = use { partIdentityFileImpl(trackUri) }
     fun metaFile(trackUri: String): File? = use { metaFileImpl(trackUri) }
     fun adopt(trackUri: String, sidecarJson: String): Boolean = use { adoptImpl(trackUri, sidecarJson) }
-    fun delete(trackUri: String): Unit = use { deleteImpl(trackUri) }
+    fun delete(trackUri: String): Unit = use { deleteAll(listOf(trackUri)); Unit }
     fun offlineTracks(ownerUri: String): List<dev.lelonio.square.data.CatalogTrack> = use { offlineTracksImpl(ownerUri) }
     fun ownerStatus(): List<WatchDownloadOwner> = use { ownerStatusImpl() }
     fun bytesUsed(): Long = use { bytesUsedImpl() }
@@ -376,6 +527,24 @@ class WatchDownloadFiles internal constructor(
         private const val TAG = "WatchDownloadStore"
         const val MAX_FAILURES = 3
         private const val DAMAGED = "owners.json.damaged"
+        private const val REMOVE = "remove/"
+        private val SHARD = Regex("[0-9a-f]{2}")
+        private val TRACK_FILES = mapOf(
+            "audio" to Regex("""[0-9a-f]{30}(\.part(\.id)?)?"""),
+            "meta" to Regex("""[0-9a-f]{30}\.json(\.tmp)?"""),
+        )
+        /** Stricter than the display decoder: even a field we don't understand rules out eviction. */
+        internal fun confirmedLists(folder: File): List<KeptOwner>? = try {
+            val file = File(folder, "owners.json")
+            if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS) ||
+                folder.list()?.none { it.startsWith(DAMAGED) } != true ||
+                !Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) null
+            else Json.decodeFromString(ListSerializer(KeptOwner.serializer()), readLists(file)).takeIf { lists ->
+                lists.distinctBy { it.uri }.size == lists.size && lists.all { owner ->
+                    owner.uri.isNotBlank() && owner.tracks.isNotEmpty() && owner.tracks.all { SpotifyIds.trackHex(it) != null }
+                }
+            }
+        } catch (_: Exception) { null }
         /** A test has its own, for a disk that does not answer: file permissions stop neither root nor Windows. */
         internal var readLists: (File) -> String = { it.readText() }
         /** "OGG_VORBIS_320" → 320; the formats without a number are the phone's MP3/AAC, which a watch never asks for. */
