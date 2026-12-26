@@ -1057,6 +1057,18 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boole
  * rather than theirs, and nothing here needs it badly enough to make it
  * automatic.
  */
+/** A burst of completed tracks should cost one count. Keep the last reading only for the same account. */
+@Composable
+internal fun rememberDownloadSpace(namespace: String?, vararg changes: Any?, count: suspend () -> Long?): Long? =
+    androidx.compose.runtime.key(namespace) {
+        androidx.compose.runtime.produceState<Long?>(null, *changes) {
+            if (namespace != null) {
+                kotlinx.coroutines.delay(500)
+                count()?.let { value = it }
+            }
+        }.value
+    }
+
 /**
  * Everything about music kept on the phone.
  *
@@ -1097,19 +1109,14 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
         } else null,
     ) {
         val extras by dev.lelonio.square.download.DownloadExtras.spaceRevision.collectAsStateWithLifecycle()
-        val removable by androidx.compose.runtime.produceState(0L, somebody, files, old, extras, cleared) {
-            value = 0L
-            value = somebody?.let { store.removableBytes(it) } ?: 0L
+        val access = somebody
+        val removable = rememberDownloadSpace(access?.namespace, access, files, old, extras, cleared) {
+            access?.let { store.removableBytes(it) }
         }
         InfoRow(
             stringResource(R.string.download_storage),
-            stringResource(
-                R.string.download_storage_used,
-                android.text.format.Formatter.formatShortFileSize(
-                    context,
-                    removable,
-                ),
-            ),
+            if (removable == null) "…" else stringResource(R.string.download_storage_used,
+                android.text.format.Formatter.formatShortFileSize(context, removable)),
         )
         FluidListDivider()
         InfoRow(stringResource(R.string.downloaded_tracks), files.size.toString())
@@ -1184,7 +1191,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             }
         }
 
-        if (somebody != null && (files.isNotEmpty() || old.strays > 0 || removable > 0)) {
+        if (somebody != null && (files.isNotEmpty() || old.strays > 0 || (removable ?: 0L) > 0)) {
             FluidListDivider()
             ActionRow(stringResource(R.string.remove_all_downloads), destructive = true) {
                 clearAccount = store.captureAccess()

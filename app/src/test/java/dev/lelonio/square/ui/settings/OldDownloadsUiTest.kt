@@ -206,6 +206,36 @@ class OldDownloadsUiTest {
         assertEquals(null, app.downloadSettings.likedChoice.value)
     }
 
+    @Test fun spaceWaitsForAQuietHalfSecondAndNeverFlashesZeroOrAnotherAccountsSize() {
+        val revision = androidx.compose.runtime.mutableStateOf(1)
+        val who = androidx.compose.runtime.mutableStateOf("a")
+        val counts = mutableListOf<Int>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val current = revision.value
+            val size = rememberDownloadSpace(who.value, current) {
+                counts.add(current)
+                current.toLong()
+            }
+            androidx.compose.material3.Text(size?.toString() ?: "…")
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("…").assertExists()
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("1").assertExists()
+        for (next in 2..4) {
+            compose.runOnIdle { revision.value = next }
+            compose.mainClock.advanceTimeBy(250)
+            compose.onNodeWithText("1").assertExists()
+        }
+        compose.mainClock.advanceTimeBy(350)
+        compose.onNodeWithText("4").assertExists()
+        assertEquals(listOf(1, 4), counts)
+        compose.runOnIdle { who.value = "b" }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("…").assertExists()
+    }
+
     @Test fun forgottenExtrasAloneCanStillBeCleared() {
         runBlocking { account.connect("alba") }
         dev.lelonio.square.download.DownloadExtras.attach(old.root) { true }
@@ -213,7 +243,11 @@ class OldDownloadsUiTest {
         settings()
         val size = android.text.format.Formatter.formatShortFileSize(app, 4096L)
         val label = app.getString(R.string.download_storage_used, size)
-        assertTrue(reach(label))
+        assertTrue(reach(word(R.string.download_storage)))
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(label), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
         openClearConfirmation()
         compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
             .assertDoesNotExist()
