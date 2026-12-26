@@ -10,9 +10,12 @@ import kotlinx.coroutines.CancellationException
  * something else before it is found. A pause, a skip, another device for the music: whatever it is came later, and it
  * is what counts. Another list chosen meanwhile is [QueueSelection]'s to tell.
  *
- * Made when the words arrive, and asked again before the music is touched.
+ * Made when the words arrive, and asked again before the music is touched. On the main thread, as the session is.
  */
-internal class SpokenRequest {
+internal class SpokenRequest(
+    /** The Play and Pause that whoever said the words sent behind them, before anything else was decided. */
+    private var behind: Int = 0,
+) {
     private val said = decisions
     private val known = RemoteConnect.projection.value.permit != null
     private val device = elsewhere()
@@ -27,7 +30,29 @@ internal class SpokenRequest {
         if (!stands) throw CancellationException("The listener has decided otherwise since")
     }
 
+    /** Another of [behind], as it arrives: it waits for its turn. */
+    fun pressed() { if (stands) behind++ }
+
+    /**
+     * Lets go of words that are not wanted any more, by [refuse]. A controller of Media3's sends the title, «get ready»
+     * and Play all together, and the last two wait for the first to be answered: it was refused, they went on all the
+     * same, and the music that had just been paused started again. They have their turn inside [refuse], and there the
+     * Play that came with the words goes nowhere. One pressed after the decision is another thing, and plays.
+     */
+    fun letGo(refuse: () -> Unit) {
+        leaving = this
+        try { refuse() } finally { leaving = null }
+    }
+
     companion object {
+        private var leaving: SpokenRequest? = null
+
+        /** Whether what the player is being asked for came with words that are being let go of. */
+        val leftOver: Boolean get() = leaving.let { it != null && it.behind > 0 }
+
+        /** A Play or a Pause has its turn: whether it was one of those. */
+        fun turn(): Boolean = leftOver.also { if (it) leaving!!.behind-- }
+
         @Volatile private var decisions = 0L
 
         /** Told by the session's own player, for what is pressed anywhere, and by whoever sends the music to a device. */

@@ -16,8 +16,10 @@ import com.google.common.util.concurrent.ListenableFuture
 import dev.lelonio.square.R
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.PlaybackStore
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.RemoteQueue
+import dev.lelonio.square.data.SavedPlayback
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -97,6 +99,8 @@ class SpokenRequestTest {
         MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build())
     /** Another title every time: the same one, said again at once, is the same question. */
     private fun sayATitle() = say("Marea ${++titles}")
+    /** As a car that speaks Media3 does it: all together, and the last two wait for the first to be answered. */
+    private fun playATitle() { sayATitle(); car.prepare(); car.play() }
     private var titles = 0
     private fun queue() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId.substringAfterLast(':') }
 
@@ -152,7 +156,7 @@ class SpokenRequestTest {
         for ((what, decide) in later) {
             found = CompletableDeferred()
             something(playing = true)
-            sayATitle(); settle()
+            playATitle(); settle()
             decide(); settle()
             val wanted = player.playWhenReady
             found.complete(Unit); settle()
@@ -162,17 +166,52 @@ class SpokenRequestTest {
         assertTrue("nobody is waiting for it: $told", told.isEmpty())
         // A pause that is already there is one as well: the player has nothing to say of it.
         found = CompletableDeferred()
-        something()
-        sayATitle(); settle()
+        player.pause(); something()
+        playATitle(); settle()
         shade.pause(); player.pause(); settle()
         found.complete(Unit); settle()
         assertEquals(listOf("a", "b"), queue())
+        assertFalse(player.playWhenReady)
         // And Play is not against it: it is what the words were for.
         found = CompletableDeferred()
         sayATitle(); settle()
         shade.play(); settle()
         found.complete(Unit); settle()
         assertEquals(listOf("marea", "marea-live"), queue())
+    }
+
+    /** The Play that came with the words is not to start the old music; one given after the pause is. */
+    @Test fun thePlayThatCameWithTheWordsGoesWithThem() {
+        for (again in listOf(false, true)) {
+            found = CompletableDeferred()
+            something(playing = true)
+            playATitle(); settle()
+            shade.pause(); settle()
+            if (again) { car.play(); settle() }
+            found.complete(Unit); settle()
+            assertEquals(listOf("a", "b"), queue())
+            assertEquals(1, player.currentMediaItemIndex)
+            assertEquals("Play given again: $again", again, player.playWhenReady)
+        }
+        // With nothing in the queue a Play brings back the one that was left, and that is not wanted either.
+        PlaybackStore(context).save(SavedPlayback(listOf(track("left")), index = 0, positionMs = 0))
+        try {
+            player.pause(); player.clearMediaItems()
+            found = CompletableDeferred()
+            playATitle(); settle()
+            shade.pause(); settle()
+            found.complete(Unit); settle()
+            assertEquals(emptyList<String>(), queue())
+            assertFalse(player.playWhenReady)
+        } finally { PlaybackStore(context).clear() }
+    }
+
+    /** What the same car does just before the words is not a second thought. */
+    @Test fun aPauseSentAheadOfTheWordsIsNotAgainstThem() {
+        something(playing = true)
+        car.pause(); playATitle(); settle()
+        assertEquals(listOf("marea", "marea-live"), queue())
+        assertTrue(player.playWhenReady)
     }
 
     /** A speaker chosen meanwhile, from here or from another phone, keeps its music; one only heard of now does not count. */
@@ -182,20 +221,22 @@ class SpokenRequestTest {
         for ((start, then, plays) in listOf(Triple(music(null), music("speaker"), false),
             Triple(music("speaker"), music("speaker"), true), Triple(music("speaker"), music("kitchen"), false),
             Triple(RemoteConnect.Projection(null, RemoteQueue(), null), music("speaker"), true))) {
-            something()
+            player.pause(); something()
             projection.value = start
             found = CompletableDeferred()
-            sayATitle(); settle()
+            playATitle(); settle()
             projection.value = then
             found.complete(Unit); settle()
             assertEquals("$start, and then $then", if (plays) listOf("marea", "marea-live") else listOf("a", "b"), queue())
+            assertEquals("$start, and then $then", plays, player.playWhenReady)
         }
         // Chosen here, it is known before the speaker has it.
-        something()
+        player.pause(); something()
         found = CompletableDeferred()
-        sayATitle(); settle()
+        playATitle(); settle()
         SpokenRequest.decided()
         found.complete(Unit); settle()
         assertEquals(listOf("a", "b"), queue())
+        assertFalse(player.playWhenReady)
     }
 }
