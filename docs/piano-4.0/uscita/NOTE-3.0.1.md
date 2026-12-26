@@ -29,3 +29,7 @@ On mobile data, while roaming, with Battery Saver on or when the phone is hot, t
   - dopo un cambio di telefono l'app poteva chiudersi a ogni avvio. Scrivere quello che si è visto nelle prove: resta collegata da sola, o chiede di rientrare;
   - pagina della release: se dopo un cambio di telefono l'orologio non si collega, uscire e rientrare in Spotify. Si azzerano playlist fissate, ordine e ultimi ascolti della Home; download e cronologia restano. L'app lo suggerisce quando si preme «Tieni sull'orologio».
 - L'elenco dei brani sull'orologio che non si sovrascrive più va nelle note dell'app dell'orologio, non qui.
+- **Le due cose che costano, da mettere nelle novità in parole semplici (engine, 26/12):**
+  - «Fino alla prossima versione, nelle playlist con podcast o brani non disponibili i brani si tolgono dall'app di Spotify.» Perché: prima poteva sparire il brano sbagliato;
+  - «Dopo aver tolto un brano, resta sulla pagina finché non sparisce.» Si corregge nella 3.0.2.
+- Anche nel testo pubblico: togliere un brano da una playlist adesso controlla prima che sia quello giusto.
