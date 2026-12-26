@@ -10,7 +10,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `preferiti-pulizia` (contiene `indice-download`) | `2bd20e93` | chiuso |
 | `riproduzione` | `7f11c7ec` | chiuso |
 | `playlist-giuste` | da aggiornare | ultimi quattro casi |
-| `coda-jam` (contiene `cuori-casse`) | da aggiornare | ultimi tre ritocchi |
+| `coda-jam` (contiene `cuori-casse`) | `21ba34d1` | chiuso |
 | `uso-quotidiano` | da aggiornare | ultimi cinque ritocchi, sull'orologio |
 | `fuori-schermata` | da aggiornare | otto casi in correzione |
 
