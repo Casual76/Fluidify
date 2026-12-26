@@ -637,13 +637,7 @@ class MediaBrowseTree private constructor(
         pageSize: Int,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = accountFuture { access ->
-        val parentId = unscoped(access, parentId)
-        val children = runCatching { childrenOf(access, parentId) }
-            .onFailure { android.util.Log.w(TAG, "children of $parentId failed: $it") }
-            .getOrElse {
-                if (it is NotOnline) tellOnceOnline(session, access, parentId)
-                emptyList()
-            }
+        val children = shelf(session, access, unscoped(access, parentId))
 
         // Media3 hands the page through untouched; a browser that asks for one
         // and gets the whole list shows the first page repeated forever.
@@ -651,6 +645,33 @@ class MediaBrowseTree private constructor(
         val to = (from + pageSize).coerceAtMost(children.size)
         LibraryResult.ofItemList(ImmutableList.copyOf(children.subList(from, to)), params)
     }
+
+    /**
+     * A shelf, within the time a car gives for one: ten seconds, and they are for the whole answer, the wait for
+     * Spotify and the reading together. Past them it says that the app does not work. What is not there by
+     * [ANSWER_MS] is an empty shelf for now; it goes on being read, and the car is told to ask again.
+     */
+    private suspend fun shelf(session: MediaLibrarySession, access: Access, parentId: String): List<MediaItem> {
+        val name = scoped(access, parentId)
+        fun rows(answer: Result<List<MediaItem>>) = answer.getOrElse {
+            android.util.Log.w(TAG, "children of $parentId failed: $it")
+            if (it is NotOnline) tellOnceOnline(session, access, parentId)
+            emptyList()
+        }
+        val answer = shelves.read(name, ANSWER_MS, late = { came ->
+            val late = rows(came)
+            if (late.isNotEmpty()) session.notifyChildrenChanged(name, late.size, null)
+        }) { childrenOf(current(access), parentId) }
+        return answer?.let { rows(it) }.orEmpty()
+    }
+
+    /** What came too late for its answer is handed over when the car asks again, or it would be late every time. */
+    private val shelves = SharedReadings<List<MediaItem>>(scope, { answer, late ->
+        if (late && !answer.getOrNull().isNullOrEmpty()) LATE_KEPT_MS else 0L
+    })
+
+    /** A search is asked for twice, once to know how many results there are: that second time is the same question. */
+    private val searches = SharedReadings<List<CatalogTrack>>(scope, { _, _ -> SEARCH_KEPT_MS })
 
     private suspend fun childrenOf(access: Access, parentId: String): List<MediaItem> = when {
         parentId == ID_ROOT -> buildList {
@@ -804,12 +825,16 @@ class MediaBrowseTree private constructor(
      *
      * Throws [NotSearched] when Spotify could not be asked, or did not answer: nothing found is another thing.
      */
-    private suspend fun search(access: Access, query: String): List<CatalogTrack> {
-        engineReady(access)
+    private suspend fun search(access: Access, query: String, limitMs: Long = ANSWER_MS): List<CatalogTrack> {
         val node = searchNode(query)
-        ingressTracks?.let { return it(access, node) }
         trackCache.get(current(access), node)?.let { return it }
+        val answer = searches.read(scoped(access, node), limitMs) { searchNow(access, query, node) }
+        return (answer ?: throw NotSearched(null)).getOrThrow()
+    }
 
+    private suspend fun searchNow(access: Access, query: String, node: String): List<CatalogTrack> {
+        engineReady(access)
+        ingressTracks?.let { return it(access, node) }
         val labels = dev.lelonio.square.backend.SearchLabels(
             artist = strings.getString(R.string.artist),
             album = strings.getString(R.string.album),
@@ -904,7 +929,7 @@ class MediaBrowseTree private constructor(
         fun tell(why: String) = session.sendError(controller, androidx.media3.session.SessionError(
             androidx.media3.session.SessionError.ERROR_BAD_VALUE, why))
         return accountFuture { access ->
-            val answer = runCatching { search(access, words) }
+            val answer = runCatching { search(access, words, SPOKEN_MS) }
             // Before anything is said of it as well: whoever has decided otherwise is not waiting for this any more.
             requirePlaybackRequest(access, emptyList(), revision)
             spoken.requireStanding()
@@ -1211,5 +1236,12 @@ class MediaBrowseTree private constructor(
         const val TRACK_LIMIT = 100
         /** What the gateway's page holds, and the most the Web API now gives a registered application. */
         const val SEARCH_LIMIT = 10
+
+        /** Android Auto gives ten seconds to an answer: two are left for it to get there. */
+        const val ANSWER_MS = 8_000L
+        /** Nobody counts the seconds of a song asked for by name: the connection has the time it takes, and so has the search. */
+        const val SPOKEN_MS = 20_000L
+        const val LATE_KEPT_MS = 30_000L
+        const val SEARCH_KEPT_MS = 2_000L
     }
 }

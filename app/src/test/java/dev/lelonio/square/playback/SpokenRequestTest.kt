@@ -95,6 +95,9 @@ class SpokenRequestTest {
     private fun track(id: String) = CatalogTrack("spotify:track:$id", id, "Artist", durationMs = 180_000)
     private fun say(words: String) = car.setMediaItem(MediaItem.Builder().setRequestMetadata(
         MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build())
+    /** Another title every time: the same one, said again at once, is the same question. */
+    private fun sayATitle() = say("Marea ${++titles}")
+    private var titles = 0
     private fun queue() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId.substringAfterLast(':') }
 
     /** The queue that is there, on its second song, seven seconds in. */
@@ -106,7 +109,7 @@ class SpokenRequestTest {
 
     @Test fun aTitlePlaysWhatIsFoundWithTheOthersBehind() {
         something()
-        say("Marea"); car.prepare(); car.play(); settle()
+        sayATitle(); car.prepare(); car.play(); settle()
         assertEquals(listOf("marea", "marea-live"), queue())
         assertEquals(0, player.currentMediaItemIndex)
         assertTrue(player.playWhenReady)
@@ -117,11 +120,11 @@ class SpokenRequestTest {
     @Test fun aSearchThatFailedIsNotASongThatIsNotThere() {
         something()
         songs = { throw java.io.IOException("Synthetic network failure") }
-        say("Marea"); settle()
+        sayATitle(); settle()
         assertEquals(listOf(context.getString(R.string.cannot_connect)), told)
         songs = { emptyList() }
-        say("Marea"); settle()
-        assertEquals(context.getString(R.string.no_results_for, "Marea"), told.last())
+        sayATitle(); settle()
+        assertEquals(context.getString(R.string.no_results_for, "Marea $titles"), told.last())
         assertEquals("the music is left alone", listOf("a", "b"), queue())
     }
 
@@ -149,7 +152,7 @@ class SpokenRequestTest {
         for ((what, decide) in later) {
             found = CompletableDeferred()
             something(playing = true)
-            say("Marea"); settle()
+            sayATitle(); settle()
             decide(); settle()
             val wanted = player.playWhenReady
             found.complete(Unit); settle()
@@ -160,13 +163,13 @@ class SpokenRequestTest {
         // A pause that is already there is one as well: the player has nothing to say of it.
         found = CompletableDeferred()
         something()
-        say("Marea"); settle()
+        sayATitle(); settle()
         shade.pause(); player.pause(); settle()
         found.complete(Unit); settle()
         assertEquals(listOf("a", "b"), queue())
         // And Play is not against it: it is what the words were for.
         found = CompletableDeferred()
-        say("Marea"); settle()
+        sayATitle(); settle()
         shade.play(); settle()
         found.complete(Unit); settle()
         assertEquals(listOf("marea", "marea-live"), queue())
@@ -182,7 +185,7 @@ class SpokenRequestTest {
             something()
             projection.value = start
             found = CompletableDeferred()
-            say("Marea"); settle()
+            sayATitle(); settle()
             projection.value = then
             found.complete(Unit); settle()
             assertEquals("$start, and then $then", if (plays) listOf("marea", "marea-live") else listOf("a", "b"), queue())
@@ -190,7 +193,7 @@ class SpokenRequestTest {
         // Chosen here, it is known before the speaker has it.
         something()
         found = CompletableDeferred()
-        say("Marea"); settle()
+        sayATitle(); settle()
         SpokenRequest.decided()
         found.complete(Unit); settle()
         assertEquals(listOf("a", "b"), queue())

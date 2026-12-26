@@ -32,5 +32,6 @@ internal suspend fun AccountLocalDataCoordinator.onceOnline(asked: AccountLocalD
         it == null || it.requestSession != asked.requestSession || it.origin == AccountLocalDataCoordinator.Origin.ONLINE
     }?.requestSession == asked.requestSession
 
+/** Ten seconds in all. Whoever has less than that to answer in stops waiting for this, and does not stop it. */
 private const val ONLINE_TRIES = 40
 private const val ONLINE_POLL_MS = 250L
