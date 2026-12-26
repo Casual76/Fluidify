@@ -913,15 +913,21 @@ class MediaBrowseTree private constructor(
         val row = QueueRow.from(args)
             ?: return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
         return accountFuture(validateAtCompletion = false) { access ->
+            val original = row.copy(item = stripBrowseId(access, row.item))
+            // Never hold playbackRouting while waiting for the speaker to report an earlier removal.
+            if (!original.awaitRemoval(session::getPlayer)) return@accountFuture QueuePutBack.NOT_NOW.toResult()
             val answer: suspend () -> QueuePutBack = playbackRouting.withLock {
                 accounts.use(access) { Unit }
                 if (row.epoch != PlaybackService.mediaAccountEpoch || VideoPlaybackQueue.owner.value != null) {
                     return@withLock suspend { QueuePutBack.GONE }
                 }
-                val item = stripBrowseId(access, row.item)
-                putBackInto(session.player, QueueRow(item, row.index, row.before, row.after, row.selection, row.epoch, row.copies)) { librespot ->
-                    librespot.enqueueOnRemote(item.mediaId) { enter ->
-                        accounts.use(access) { accounts.requireOnline(access); enter() }
+                putBackInto(session.player, original) { librespot ->
+                    librespot.enqueueOnRemote(original.item.mediaId) { enter ->
+                        accounts.use(access) {
+                            accounts.requireOnline(access)
+                            check(original.missingOnSpeaker() && original.selection == QueueSelection.revision)
+                            enter()
+                        }
                     }?.let { sent -> suspend { i06AddInOrder(1) { sent.await() } == 1 } }
                 }
             }

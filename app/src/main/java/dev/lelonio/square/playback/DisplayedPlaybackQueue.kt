@@ -41,7 +41,7 @@ internal class VideoQueueOwner(
 }
 
 /** A song taken out of the queue: its name, for the notice, and the way back; see [QueuePutBack]. */
-internal class RemovedQueueItem(val title: String, val putBack: suspend () -> QueuePutBack)
+internal class RemovedQueueItem(val title: String, val remote: Boolean, val putBack: suspend () -> QueuePutBack)
 
 /** The rows and their command destination are captured together, including the account boundary. */
 internal class DisplayedPlaybackQueue(
@@ -154,12 +154,15 @@ internal class DisplayedPlaybackQueue(
         val from = owner ?: return null
         if (!isCurrent() || entries.none { it.index == index && !it.isCurrent } || videoOwner == null && refusesEdits()) return null
         val item = from.getMediaItemAt(index)
+        val speaker = dev.lelonio.square.data.RemoteConnect.projection.value.takeIf { videoOwner == null && it.elsewhere }
+        val uid = speaker?.queue?.items?.getOrNull(index)?.takeIf { it.uri == item.mediaId }?.uid
+        if (speaker != null && (speaker.activeDeviceId.isNullOrEmpty() || uid.isNullOrEmpty())) return null
         fun idAt(at: Int) = if (at in 0 until from.mediaItemCount) from.getMediaItemAt(at).mediaId else null
         val row = QueueRow(item, index, before = idAt(index - 1), after = idAt(index + 1), epoch = epoch,
-            copies = (0 until from.mediaItemCount).count { idAt(it) == item.mediaId })
+            copies = (0 until from.mediaItemCount).count { idAt(it) == item.mediaId }, device = speaker?.activeDeviceId, uid = uid)
         from.removeMediaItem(index)
         videoOwner?.changed?.invoke()
-        return RemovedQueueItem(item.mediaMetadata.title?.toString().orEmpty()) {
+        return RemovedQueueItem(item.mediaMetadata.title?.toString().orEmpty(), speaker != null) {
             if (currentEpoch() != epoch || currentVideoOwner() !== videoOwner) QueuePutBack.GONE
             // The service, with the player itself in hand. Behind a video the player is here already.
             else if (from is MediaController) from.putBack(row)

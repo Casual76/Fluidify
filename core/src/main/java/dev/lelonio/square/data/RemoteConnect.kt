@@ -567,7 +567,7 @@ object RemoteConnect {
      * have moved on a track, and a number would then mean somewhere else.
      */
     fun moveInQueue(deviceId: String, item: RemoteQueueItem, before: RemoteQueueItem?) {
-        if (item.uid.isEmpty()) {
+        if (item.uid.isEmpty() || before?.uid?.isEmpty() == true) {
             android.util.Log.w(TAG, "cannot edit a queue row without a uid")
             return
         }

@@ -20,6 +20,7 @@
     <string name="add_friend_error">Couldn’t add them. Check your connection and try again.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Removed from the queue: %1$s</string>
+    <string name="queue_removing">Removal requested for “%1$s”</string>
     <string name="queue_back_elsewhere">“%1$s” is back in the queue, but not where it was.</string>
     <string name="queue_back_gone">The queue has changed. The song wasn’t put back.</string>
     <string name="search_history_cleared">Recent searches cleared.</string>

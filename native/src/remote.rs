@@ -22,7 +22,7 @@ use crate::engine;
 use librespot_core::Session;
 use librespot_core::spclient::RequestOptions;
 use librespot_protocol::connect::{Cluster, ClusterUpdate};
-use librespot_protocol::player::PlayerState;
+use librespot_protocol::player::{PlayerState, ProvidedTrack};
 use std::sync::Mutex;
 
 /// The account's playback as Spotify last described it.
@@ -30,6 +30,14 @@ use std::sync::Mutex;
 /// One value, replaced whole: a cluster update is a complete picture, not a
 /// diff, so keeping anything from the previous one would be inventing state.
 static CLUSTER: Mutex<Option<Cluster>> = Mutex::new(None);
+
+// Only the serial queue editor sees this short-lived receipt. Readers always see the real cluster.
+struct SentQueue {
+    base: String,
+    next: Vec<ProvidedTrack>,
+    at: std::time::Instant,
+}
+static SENT_QUEUE: Mutex<Option<SentQueue>> = Mutex::new(None);
 
 /// How many times the account has said who plays, by either road, ever. What
 /// it said before a time without a network is old news (B-4): whoever has to
@@ -81,6 +89,7 @@ pub fn another_device() -> Option<(String, bool)> {
 pub fn clear() {
     if let Ok(mut cluster) = CLUSTER.lock() {
         *cluster = None;
+        if let Ok(mut sent) = SENT_QUEUE.lock() { *sent = None; }
     }
 }
 
@@ -403,7 +412,8 @@ pub fn edit_queue(device_id: &str, op: &str, uid: &str, before: &str) -> engine:
         return Err("no track to move".into());
     }
 
-    let (mut next, prev, revision) = {
+    let generation = engine::live_generation();
+    let (mut edit, prev, revision) = {
         let Ok(guard) = CLUSTER.lock() else {
             return Err("no cluster".into());
         };
@@ -411,13 +421,42 @@ pub fn edit_queue(device_id: &str, op: &str, uid: &str, before: &str) -> engine:
             return Err("nothing is playing".into());
         };
         let player: &PlayerState = &cluster.player_state;
-        (
-            player.next_tracks.clone(),
-            player.prev_tracks.clone(),
-            player.queue_revision.clone(),
-        )
+        let sent = SENT_QUEUE.lock().map_err(|_| "no queue receipt")?;
+        let edit = plan_edit(cluster, sent.as_ref(), device_id, op, uid, before)?;
+        (edit, player.prev_tracks.clone(), player.queue_revision.clone())
     };
 
+    let body = format!(
+        concat!(
+            "{{\"command\":{{\"endpoint\":\"set_queue\",\"next_tracks\":[{}],",
+            "\"prev_tracks\":[{}],\"queue_revision\":{},\"logging_params\":{{}}}}}}"
+        ),
+        edit.next.iter().map(provided_track_json).collect::<Vec<_>>().join(","),
+        prev.iter().map(provided_track_json).collect::<Vec<_>>().join(","),
+        json_string(&revision),
+    );
+    command(device_id, body)?;
+    if let Ok(mut sent) = SENT_QUEUE.lock() {
+        if engine::live_generation() == generation {
+            edit.at = std::time::Instant::now();
+            *sent = Some(edit);
+        }
+    }
+    Ok(())
+}
+
+fn plan_edit(cluster: &Cluster, sent: Option<&SentQueue>, device_id: &str, op: &str, uid: &str, before: &str)
+    -> engine::EngineResult<SentQueue>
+{
+    if device_id.is_empty() || cluster.active_device_id != device_id || cluster.player_state.track.is_none() {
+        return Err("queue device changed".into());
+    }
+    // Includes device, current occurrence, revision and both lists: some speakers omit the revision.
+    let base = edit_snapshot(cluster);
+    let mut next = match sent {
+        Some(last) if last.base == base && last.at.elapsed() < std::time::Duration::from_millis(2500) => last.next.clone(),
+        _ => cluster.player_state.next_tracks.clone(),
+    };
     let Some(at) = next.iter().position(|track| track.uid == uid) else {
         // Not a failure worth shouting about: the device has moved on and the
         // row the finger was on is already behind it.
@@ -429,24 +468,12 @@ pub fn edit_queue(device_id: &str, op: &str, uid: &str, before: &str) -> engine:
         let to = if before.is_empty() {
             next.len()
         } else {
-            match next.iter().position(|other| other.uid == before) {
-                Some(to) => to,
-                None => next.len(),
-            }
+            next.iter().position(|other| other.uid == before).ok_or("queue neighbour changed")?
         };
         next.insert(to, track);
     }
 
-    let body = format!(
-        concat!(
-            "{{\"command\":{{\"endpoint\":\"set_queue\",\"next_tracks\":[{}],",
-            "\"prev_tracks\":[{}],\"queue_revision\":{},\"logging_params\":{{}}}}}}"
-        ),
-        next.iter().map(provided_track_json).collect::<Vec<_>>().join(","),
-        prev.iter().map(provided_track_json).collect::<Vec<_>>().join(","),
-        json_string(&revision),
-    );
-    command(device_id, body)
+    Ok(SentQueue { base, next, at: std::time::Instant::now() })
 }
 
 /// One track as the command carries it: protobuf written out as JSON.
@@ -651,6 +678,31 @@ mod tests {
         let mut cluster = Cluster::new();
         cluster.active_device_id = id.into();
         cluster
+    }
+
+    #[test]
+    fn rapid_edits_compose_until_the_speaker_changes_its_queue() {
+        use super::{plan_edit, PlayerState, ProvidedTrack};
+        let row = |uid: &str| ProvidedTrack { uid: uid.into(), uri: "spotify:track:same".into(), ..Default::default() };
+        let mut cluster = active("speaker");
+        cluster.player_state = protobuf::MessageField::some(PlayerState {
+            track: protobuf::MessageField::some(row("now")),
+            next_tracks: vec![row("a"), row("b"), row("c")],
+            ..Default::default()
+        });
+        let first = plan_edit(&cluster, None, "speaker", "remove", "a", "").unwrap();
+        let second = plan_edit(&cluster, Some(&first), "speaker", "remove", "b", "").unwrap();
+        assert_eq!(second.next, vec![row("c")]);
+        assert!(plan_edit(&cluster, Some(&first), "speaker", "move", "c", "a").is_err());
+        assert!(plan_edit(&cluster, None, "other", "remove", "b", "").is_err());
+
+        // A different edit from elsewhere wins, even with no revision from the speaker.
+        cluster.player_state.as_mut().unwrap().next_tracks.push(row("d"));
+        let changed = plan_edit(&cluster, Some(&first), "speaker", "remove", "b", "").unwrap();
+        assert_eq!(changed.next, vec![row("a"), row("c"), row("d")]);
+        cluster.player_state.as_mut().unwrap().queue_revision = "new".into();
+        let newer = plan_edit(&cluster, Some(&changed), "speaker", "remove", "a", "").unwrap();
+        assert_eq!(newer.next, vec![row("b"), row("c"), row("d")]);
     }
 
     #[test]

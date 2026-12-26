@@ -20,6 +20,7 @@
     <string name="add_friend_error">Não foi possível adicionar. Verifique a conexão e tente de novo.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Removida da fila: %1$s</string>
+    <string name="queue_removing">Remoção solicitada para “%1$s”</string>
     <string name="queue_back_elsewhere">“%1$s” voltou para a fila, mas em outro lugar.</string>
     <string name="queue_back_gone">A fila mudou. A música não foi recolocada.</string>
     <string name="search_history_cleared">Buscas recentes apagadas.</string>

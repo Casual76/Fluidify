@@ -11,6 +11,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.ListenableFuture
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.RemoteConnect
+import dev.lelonio.square.data.RemotePlayback
+import dev.lelonio.square.data.RemoteQueue
+import dev.lelonio.square.data.RemoteQueueItem
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +42,11 @@ class QueuePutBackTest {
     private val songs = (0 until 30).map { CatalogTrack("spotify:track:$it", "Song $it", "Artist", durationMs = 180_000) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val queue = PlayQueue()
+    private val requeued = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val player by lazy {
         LibrespotPlayer(context, Looper.getMainLooper(), queue, fadeOutThen = { it() }, fadeIn = {},
             loadQueueCommand = { _, _, _, _, _, _, _ -> }, refreshRemoteState = {},
+            remoteQueueCommand = { device, _ -> requeued.add(device) },
             airPodsPauseCommand = {}, airPodsPlayCommand = {}).also { it.shutdownEngineOnRelease = false }
     }
     private val fixture = AccountLocalDataFixture().also { runBlocking { it.connect() } }
@@ -118,6 +125,36 @@ class QueuePutBackTest {
         // It had left one of two: the other is no reason to leave it out.
         assertEquals(QueuePutBack.IN_PLACE, put(row(copies = 2)))
         assertEquals(2, ids().count { it == 3 })
+    }
+
+    @Test fun undoBeforeTheSpeakerPublishesTheRemovalRestoresTheSongOnce() {
+        SpotifyNetworkPolicy.setManual(false)
+        val policy = SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}
+        val projection = org.robolectric.util.ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<RemoteConnect.Projection>>(
+            RemoteConnect, "_projection")
+        val now = RemotePlayback("speaker", "Speaker", songs[0].uri, "Now", "Artist", "", "", "", 0, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false)
+        fun publish(vararg ids: Int) {
+            val rows = RemoteQueue(ids.map { RemoteQueueItem(songs[it].uri, "u$it", "Track", "Artist", "", "") })
+            projection.value = RemoteConnect.Projection(now, rows, SpotifyNetworkPolicy.capture(), true, "speaker")
+            player.showRemote(now, rows)
+            settle()
+        }
+        try {
+            publish(0, 1, 2)
+            val row = QueueRow(songs[1].toQueueItem(), 1, songs[0].uri, songs[2].uri, copies = 1,
+                device = "speaker", uid = "u1")
+            val answer = scope.async { controller.putBack(row) }
+            settle()
+            assertEquals(false, answer.isCompleted)
+            publish(0, 2)
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!answer.isCompleted && System.nanoTime() < until) settle()
+            check(answer.isCompleted)
+            assertEquals(QueuePutBack.ELSEWHERE, runBlocking { answer.await() })
+            assertEquals(listOf("speaker"), requeued)
+        } finally { RemoteConnect.clear(); policy.close() }
     }
 
     /** What the service itself refuses, whoever sends it: the account that took the song out is not this one. */

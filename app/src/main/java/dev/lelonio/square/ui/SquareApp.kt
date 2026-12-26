@@ -2392,7 +2392,8 @@ fun SquareApp(
                         scope.launch {
                             val title = removed.title.ifBlank { context.getString(R.string.unnamed) }
                             val group = "queue-removal"
-                            if (!notifications.offerUndo(context, context.getString(R.string.queue_removed, title), group)) return@launch
+                            val message = if (removed.remote) R.string.queue_removing else R.string.queue_removed
+                            if (!notifications.offerUndo(context, context.getString(message, title), group)) return@launch
                             var back = removed.putBack()
                             while (back == dev.lelonio.square.playback.QueuePutBack.NOT_NOW &&
                                 notifications.offerRetry(context, context.getString(R.string.action_failed), group)) back = removed.putBack()

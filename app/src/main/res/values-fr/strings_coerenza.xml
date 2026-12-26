@@ -20,6 +20,7 @@
     <string name="add_friend_error">Ajout impossible. Vérifiez la connexion et réessayez.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Retiré de la file d’attente : %1$s</string>
+    <string name="queue_removing">Retrait demandé pour « %1$s »</string>
     <string name="queue_back_elsewhere">« %1$s » est de nouveau dans la file d’attente, mais à une autre place.</string>
     <string name="queue_back_gone">La file d’attente a changé. Le titre n’a pas été remis.</string>
     <string name="search_history_cleared">Recherches récentes effacées.</string>
