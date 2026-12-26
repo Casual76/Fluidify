@@ -78,6 +78,7 @@ class WatchPlaybackService : MediaSessionService() {
         super.onCreate()
         app.standalone.router.acquire()
         output = WearAudioOutput()
+        output.allowed = app.standalone.router.best != null
         player = LibrespotPlayer(
             this,
             Looper.getMainLooper(),
@@ -125,11 +126,14 @@ class WatchPlaybackService : MediaSessionService() {
             kotlinx.coroutines.flow.combine(router.chosen, router.outputs, router.speakerAllowed) { _, _, _ -> }
                 .collect {
                     val best = router.best
+                    // Closed before the pause, and opened only with the device named: nothing sounds in between.
+                    if (best == null) output.allowed = false
                     // The headphones went and there is nowhere the listener allows instead (the
                     // speaker is off in the settings): pause, rather than let the system's default
                     // — the speaker — carry on out loud.
                     if (best == null && player.isPlaying) player.pause()
                     output.preferredDevice = router.deviceFor(best)
+                    if (best != null) output.allowed = true
                 }
         }
         // Before the session is up, so that whoever binds finds the queue already there.

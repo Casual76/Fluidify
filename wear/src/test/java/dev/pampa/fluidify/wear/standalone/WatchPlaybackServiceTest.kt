@@ -40,6 +40,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.time.Duration
 
@@ -481,8 +482,12 @@ class WatchPlaybackServiceTest {
         router.choose(speaker)
         playTheList(at = "b")
         assertEquals(speaker, router.best)
+        val sound = ReflectionHelpers.getField<WearAudioOutput>(services.last().get(), "output")
+        assertTrue(sound.allowed)
         router.allowSpeaker(false)
         assertEquals(null, router.best)
+        main.idle()
+        assertFalse("the engine still hands over its sound", sound.allowed)
         settle { shown?.isPlaying == false }
         // Nor does the next Play, without headphones.
         local.setPlaying(true)
@@ -492,6 +497,8 @@ class WatchPlaybackServiceTest {
         outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
         router.refresh()
         assertEquals(LocalOutput.Kind.HEADPHONES, router.best?.kind)
+        main.idle()
+        assertTrue(sound.allowed)
         local.setPlaying(true)
         settle { shown?.isPlaying == true }
         settle()
