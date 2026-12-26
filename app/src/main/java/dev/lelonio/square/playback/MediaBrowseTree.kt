@@ -1047,12 +1047,13 @@ class MediaBrowseTree private constructor(
                 // Put in the player, the songs take the music away from wherever it is, and only a Play asks for that. An
                 // app that has just started does not know yet where that is.
                 val here = RemoteConnect.projection.value.let { it.permit != null && !it.elsewhere }
-                if (!here) withTimeoutOrNull(READY_MS) { request.play.await() } ?: return@launch
+                if (!here && !request.awaitPlay(READY_MS)) return@launch
                 val queue = resolvePlayback(access, queueItems(access, found, searchNode(words)), 0, positionMs,
                     ++playbackSelectionRevision)
                 request.requireStanding()
+                val refusals = AudioFocusController.refusals
+                val played = request.wanted
                 accounts.use(current(access)) {
-                    val played = request.wanted
                     request.end() // From here on Play is the player's.
                     session.player.run {
                         setMediaItems(queue.mediaItems, queue.startIndex, queue.startPositionMs)
@@ -1060,12 +1061,16 @@ class MediaBrowseTree private constructor(
                         if (played) play()
                     }
                 }
+                // Behind the other apps, or during a call, Android may refuse the audio: nothing starts, and nobody would
+                // know why. The Play may be a moment behind the title.
+                if (!played) delay(PLAY_BEHIND_MS)
+                if (AudioFocusController.refusals != refusals) tell(session, controller, strings.getString(R.string.rete_audio_non_dato))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 android.util.Log.w(TAG, "the words were not played: $failure")
                 // The Play that comes with them goes with them, and it may be a moment behind.
-                withTimeoutOrNull(PLAY_BEHIND_MS) { request.play.await() }
+                request.awaitPlay(PLAY_BEHIND_MS)
             } finally {
                 request.end()
             }
@@ -1391,7 +1396,7 @@ class MediaBrowseTree private constructor(
         /** Nothing on the screen says what has been got ready: a Play of much later is for the music that is there. */
         const val READY_MS = 30_000L
 
-        /** How far behind the words the Play sent with them may be, once there is nothing for it to start. */
+        /** How far behind the words the Play sent with them may be. */
         const val PLAY_BEHIND_MS = 1_000L
         const val LATE_KEPT_MS = 30_000L
         const val SEARCH_KEPT_MS = 2_000L

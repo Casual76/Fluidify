@@ -6,6 +6,7 @@
     <string name="rete_coda_spotify_davanti">Eklenmedi: Spotify çalıyor ve cihazdaki bir dosya onun sırasına giremez. Değiştirmek için dosyayı çal.</string>
     <string name="rete_file_non_leggibile">Atlandı: bu dosya çalınamıyor</string>
     <string name="rete_motore_non_parte">Çalma başlatılamıyor. Fluidify’ı kapatıp yeniden aç.</string>
+    <string name="rete_audio_non_dato">Çalma başlatılamıyor. Yeniden dene ya da telefonda Fluidify’ı aç.</string>
     <string name="rete_brani_non_disponibili">Bu şarkılar hesabınla dinlenemiyor</string>
     <string name="rete_non_tornata">Ağ geri gelmedi</string>
     <string name="rete_brano_non_caricato">Şarkı yüklenmedi</string>

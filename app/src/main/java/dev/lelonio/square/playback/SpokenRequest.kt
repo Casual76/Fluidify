@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback
 
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import dev.lelonio.square.data.RemoteConnect
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Music asked for by name, from an assistant or a car, that has to be looked for first. There is one rule: the words
@@ -24,13 +31,16 @@ internal class SpokenRequest(
     private val device = elsewhere()
 
     /** That Play. Until it comes the songs are only to be got ready. */
-    val play = CompletableDeferred<Unit>()
+    private val play = CompletableDeferred<Unit>()
 
     /** The last Play was somebody else's, for the music that is there until the songs take its place. */
-    private var others = false
+    private val others = MutableStateFlow(false)
 
     /** Whether the songs are to be heard as they come. */
-    val wanted: Boolean get() = play.isCompleted || others
+    val wanted: Boolean get() = play.isCompleted || others.value
+
+    /** Until when that Play is waited for, by the clock: a timer stands still while the phone sleeps. */
+    private var until = Long.MAX_VALUE
 
     init { current?.end(); current = this }
 
@@ -38,10 +48,30 @@ internal class SpokenRequest(
      * The device counts only for whoever knew it when the words came: in an app that has just started, a speaker left
      * on at home is heard of a moment later, and nobody has chosen it now.
      */
-    val stands: Boolean get() = current === this && (!known || elsewhere().let { it == null || it == device })
+    val stands: Boolean get() = current === this && (play.isCompleted || SystemClock.elapsedRealtime() < until) &&
+        (!known || elsewhere().let { it == null || it == device })
 
     fun requireStanding() {
         if (!stands) throw CancellationException("The listener has decided otherwise since")
+    }
+
+    /**
+     * Waits for a Play that is for them: theirs, or anybody else's as soon as the music is known to be on this phone.
+     * False when there is none in [limitMs].
+     */
+    suspend fun awaitPlay(limitMs: Long): Boolean {
+        until = SystemClock.elapsedRealtime() + limitMs
+        return withTimeoutOrNull(limitMs) {
+            // Never there and then: it may be a pause, that ends all this when it is done; see [pressed].
+            val anybodys = launch(Dispatchers.Main) {
+                combine(others, RemoteConnect.projection) { pressed, music ->
+                    pressed && music.permit != null && !music.elsewhere && stands
+                }.first { it }
+                play.complete(Unit)
+            }
+            play.await()
+            anybodys.cancel()
+        } != null
     }
 
     fun end() {
@@ -69,11 +99,11 @@ internal class SpokenRequest(
          */
         fun pressed(by: Any) {
             if (elsewhere() != null) decided(by)
-            current?.run { others = by != from }
+            current?.run { others.value = by != from }
         }
 
         /** Whether what reaches the player now is for words still being looked for, and not for the music that is there. */
-        val waiting: Boolean get() = current?.run { from != null && !others && stands } == true && heard.get() != true
+        val waiting: Boolean get() = current?.run { from != null && !others.value && stands } == true && heard.get() != true
 
         /** A Play: whether it is for them. */
         fun plays(): Boolean = waiting.also { if (it) current?.play?.complete(Unit) }

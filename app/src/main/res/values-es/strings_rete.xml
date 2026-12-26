@@ -6,6 +6,7 @@
     <string name="rete_coda_spotify_davanti">No añadido: suena Spotify y un archivo del dispositivo no puede entrar en su cola. Reproduce el archivo para cambiar.</string>
     <string name="rete_file_non_leggibile">Omitido: este archivo no se puede reproducir</string>
     <string name="rete_motore_non_parte">La reproducción no puede empezar. Cierra Fluidify y vuelve a abrirlo.</string>
+    <string name="rete_audio_non_dato">La reproducción no puede empezar. Inténtalo de nuevo o abre Fluidify en el teléfono.</string>
     <string name="rete_brani_non_disponibili">Estas canciones no están disponibles con tu cuenta</string>
     <string name="rete_non_tornata">La red no ha vuelto</string>
     <string name="rete_brano_non_caricato">La canción no se ha cargado</string>

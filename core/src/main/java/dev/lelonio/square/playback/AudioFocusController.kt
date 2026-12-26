@@ -23,6 +23,12 @@ class AudioFocusController(
     /** Includes a requested play still loading, but excludes an already requested pause. */
     private val isPlaybackIntended: () -> Boolean = { true },
 ) {
+    companion object {
+        /** How many times Android has said no, to any player: nothing starts then, and the player has no other word for it. */
+        var refusals = 0
+            private set
+    }
+
     private val shared = MediaFocus.forApp(context.applicationContext)
     private var request = shared.request
     private var holdsFocus = false
@@ -53,7 +59,10 @@ class AudioFocusController(
         val joins = !holdsFocus
         request = shared.request
         if (first || shared.interrupted) {
-            if (shared.audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+            if (shared.audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                refusals++
+                return false
+            }
             if (!first) {
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
                 shared.resume = null
