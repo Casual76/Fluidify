@@ -339,6 +339,10 @@ class WatchUpdateCoordinator(
      * the memory of the last outcome and whatever the page was saying about it ("up to date" on
      * stable is not news about beta). A transfer already under way is left alone: it is not about
      * the channel, and an APK already on the watch's way is still a newer build.
+     *
+     * What was found on the beta line and has not left yet is not: a download that waits for the Wi-Fi,
+     * and a build kept here because the watch was far. With Stable chosen, both went to the watch all
+     * the same, hours later.
      */
     fun onChannelChanged() {
         settingsChanged()
@@ -349,6 +353,9 @@ class WatchUpdateCoordinator(
                 else -> current
             }
         }
+        if (channel() == UpdateChannel.BETA || inFlightVersion() != null) return
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(DOWNLOAD_JOB) }
+        if (ready?.second?.channel == UpdateChannel.BETA.word) clearReady()
     }
 
     /**
@@ -521,7 +528,7 @@ class WatchUpdateCoordinator(
                 "changelog" to UpdateChangelog.truncate(update.changelog, UpdateChangelog.WORK_MAX_CHARS),
             )).build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "watch-update-download",
+            DOWNLOAD_JOB,
             pushPolicy("${update.version}@${watch.nodeId}", requestedByUser),
             work,
         )
@@ -922,6 +929,7 @@ class WatchUpdateCoordinator(
         private const val KEY_OFFER = "offer"
         private const val KEY_OFFER_NODE = "offer_node"
         private const val KEY_OFFER_AT = "offer_at"
+        private const val DOWNLOAD_JOB = "watch-update-download"
         private const val KEY_PUSH_JOB = "push_job"
         private const val KEY_PUSH_USER = "push_job_user"
         private const val KEY_OFFER_NOTES = "offer_notes"

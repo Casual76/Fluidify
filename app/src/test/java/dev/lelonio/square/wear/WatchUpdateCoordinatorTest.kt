@@ -106,6 +106,29 @@ class WatchUpdateCoordinatorTest {
         assertNull(updates.lastOutcome())
         assertTrue(updates.state.value is WatchUpdateCoordinator.State.Idle)
     }
+    /** A beta the watch was too far to take is not kept for it by somebody who has gone back to Stable. */
+    @Test fun aBetaThatHasNotLeftDoesNotGoToAWatchOnStable() = runTest(UnconfinedTestDispatcher()) {
+        val stable = dev.antigravity.fluidengine.foundation.UpdateChannel.STABLE
+        val beta = dev.antigravity.fluidengine.foundation.UpdateChannel.BETA
+        for ((kept, chosen, stays) in listOf(Triple(UpdateChannels.BETA, stable, false),
+            Triple(UpdateChannels.BETA, beta, true), Triple(UpdateChannels.STABLE, stable, true))) {
+            setup()
+            val offer = UpdateOffer("9.0.0", sizeBytes = apk.length(), sha256 = "a".repeat(64), channel = kept)
+            prefs.edit().putString("offer", WearCodec.json.encodeToString(UpdateOffer.serializer(), offer)).commit()
+            WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { chosen }).onChannelChanged()
+            assertEquals("$kept, and then $chosen", stays, apk.isFile)
+            assertEquals("$kept, and then $chosen", stays, prefs.contains("offer"))
+        }
+        // One already on its way arrives: it is a newer build all the same.
+        setup()
+        val offer = UpdateOffer("9.0.0", sizeBytes = apk.length(), sha256 = "a".repeat(64), channel = UpdateChannels.BETA)
+        prefs.edit().putString("offer", WearCodec.json.encodeToString(UpdateOffer.serializer(), offer)).commit()
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { stable })
+        updates.onStatus("watch", UpdateStatus(UpdatePhase.RECEIVING, "9.0.0", 0.42f))
+        updates.onChannelChanged()
+        assertTrue(apk.isFile)
+        assertTrue(updates.state.value is WatchUpdateCoordinator.State.Sending)
+    }
     @Test fun unrelatedWatchCannotChangeProgressOrRemoveTheCachedApk() = runTest(UnconfinedTestDispatcher()) {
         setup()
         val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope)
