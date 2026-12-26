@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.library
 
 import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.data.onlyFor
 
 /** Original account and original network revision for one explicit collection write. */
 internal class CollectionWriteLease private constructor(
@@ -16,8 +17,9 @@ internal class CollectionWriteLease private constructor(
 
     /** Still the account the write was for, with or without a connection. */
     fun sameAccount() = accounts.capture()?.binding == access.binding
-    fun dispatch(write: () -> Unit) = network.dispatch {
-        accounts.requireOnline(access)
+
+    /** With the engine's session of whoever asked, taken while the account cannot change ([onlyFor]), and with no other. */
+    fun dispatch(write: () -> Unit) = network.dispatchWithAdmission(accounts.onlyFor(access), requireNativeScope = true) {
         write()
         accounts.requireOnline(access)
     }

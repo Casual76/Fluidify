@@ -19,8 +19,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A playlist made, renamed or deleted by an account, with another one coming in just as the engine's session is taken for
- * it: between looking at whose the phone is and taking the session there was room for that, and the change was the other's.
+ * A playlist made, renamed, deleted or given a song by an account, with another one coming in just as the engine's session is
+ * taken for it: between looking at whose the phone is and taking the session there was room for that, and the change was the
+ * other's, or nobody's.
  */
 @RunWith(RobolectricTestRunner::class)
 // 33, with the others that have this stand-in for the engine: see OfflinePagesTest.
@@ -66,6 +67,15 @@ class PlaylistsOfWhoAskedTest {
     @Test fun aNewNameGoesWithTheSessionOfWhoeverGaveIt() {
         val row = of("alba").playlists[0]
         overtaken(change = { model.renamePlaylist(row.uri, "Un altro nome") }) { of("alba").playlists.any { it.name == "Un altro nome" } }
+    }
+
+    @Test fun aSongGoesInWithTheSessionOfWhoeverAddedIt() {
+        val row = of("alba").playlists[0]
+        val song = "spotify:track:added"
+        model.openAddToPlaylist(song, "Aggiunta")
+        phone.settle()
+        overtaken(change = { model.addToPlaylist(row) }) { of("alba").songs[row.uri].orEmpty().any { it.uri == song } }
+        assertEquals("bruno has no such list", null, of("bruno").songs[row.uri])
     }
 
     @Test fun aPlaylistIsDeletedByWhoeverAskedForIt() {

@@ -15,6 +15,7 @@ import dev.lelonio.square.data.LikedTracks
 import dev.lelonio.square.data.PathfinderKeys
 import dev.lelonio.square.data.Gateway
 import dev.lelonio.square.data.DownloadStore
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.data.GatewayPage
 import dev.lelonio.square.data.UnconfirmedLikes
 import dev.lelonio.square.data.orderPlaylistTracksByAddedAt
@@ -59,6 +60,8 @@ class HeartTest {
     private val account = AccountLocalDataFixture()
     private val store = ViewModelStore()
     private lateinit var model: MainViewModel
+    /** The engine's session, there to be taken: a write goes with one or does not go. */
+    private lateinit var engine: AutoCloseable
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val said = mutableListOf<String>()
     private val song = "spotify:track:one"
@@ -68,6 +71,7 @@ class HeartTest {
     @Volatile private var truth: Boolean? = null
 
     @Before fun prepare() {
+        engine = SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}
         runBlocking { account.connect() }
         SignedInApp.account = account
         SignedInApp.likedTracks = marks()
@@ -88,6 +92,7 @@ class HeartTest {
         store.clear()
         scope.cancel()
         settle()
+        engine.close()
     }
 
     private fun settle() = repeat(6) { Thread.sleep(15); shadowOf(Looper.getMainLooper()).idle() }

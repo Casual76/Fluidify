@@ -13,6 +13,7 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.Gateway
 import dev.lelonio.square.data.LikedTracks
 import dev.lelonio.square.data.PathfinderKeys
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.testing.NativeAccount
 import dev.lelonio.square.testing.SavedSongs
@@ -52,6 +53,8 @@ class NewPlaylistTest {
     private val account = AccountLocalDataFixture()
     private val store = ViewModelStore()
     private lateinit var model: MainViewModel
+    /** The engine's session, there to be taken: a write goes with one or does not go. */
+    private lateinit var engine: AutoCloseable
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val said = CopyOnWriteArrayList<AppNotices.Notice>()
     private val sent = CopyOnWriteArrayList<Pair<String, List<String>>>()
@@ -59,6 +62,7 @@ class NewPlaylistTest {
     private val other = CatalogPlaylist("spotify:playlist:altra", "Altra", editable = true)
 
     @Before fun prepare() {
+        engine = SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}
         runBlocking { account.connect() }
         SignedInApp.account = account
         SignedInApp.likedTracks = LikedTracks(Gateway(PathfinderKeys(app)), account.accounts, lookup = { null })
@@ -81,6 +85,7 @@ class NewPlaylistTest {
         NativeAccount.add = { _, _ -> }
         NativeAccount.addMany = { list, songs, _ -> NativeAccount.add(list, songs) }
         settle()
+        engine.close()
     }
 
     private fun settle() = repeat(6) { Thread.sleep(15); shadowOf(Looper.getMainLooper()).idle() }

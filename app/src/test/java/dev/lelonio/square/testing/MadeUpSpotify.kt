@@ -268,6 +268,10 @@ internal class EnginePages {
         MadeUpSpotify.write { account -> account.playlists.add(0, CatalogPlaylist(uri, name, null, account.id, true)) }
     }
     @Implementation fun keepNewPlaylist(playlistUri: String, public: Boolean) = Unit
+    /** At the end of the list, in the library of whose session this goes with. */
+    @Implementation fun addToPlaylist(playlistUri: String, trackUri: String) = MadeUpSpotify.write { account ->
+        account.songs[playlistUri] = account.songs[playlistUri].orEmpty() + CatalogTrack(trackUri, "Song ${trackUri.substringAfterLast(':')}", "")
+    }
 
     companion object {
         var connected: () -> Boolean = { true }
