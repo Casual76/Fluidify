@@ -9,7 +9,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `rientro` | `d022fe96` | chiuso |
 | `preferiti-pulizia` (contiene `indice-download`) | `2bd20e93` | chiuso |
 | `riproduzione` | `7f11c7ec` | chiuso |
-| `playlist-giuste` | da aggiornare | ultimi quattro casi |
+| `playlist-giuste` | `aa0b3ad1` | chiuso |
 | `coda-jam` (contiene `cuori-casse`) | `21ba34d1` | chiuso |
 | `uso-quotidiano` | `6da7c81e` | chiuso |
 | `fuori-schermata` | da aggiornare | otto casi in correzione |
@@ -29,6 +29,8 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 ## Da aggiungere all'unione
 
 - `WatchDownloadFiles.kt:128`: `val here = list.tracks.filter(::hasImpl)`, con la prova (brano ritirato da Spotify che un'altra raccolta contiene).
+
+- `I08CollectionWriteLease.kt`: aggiungere brani a una playlist controlla ancora l'account nel vecchio modo, prima di prendere il motore. Stessa strada di `onlyFor(access)`, con la prova.
 
 ## Dopo l'unione
 

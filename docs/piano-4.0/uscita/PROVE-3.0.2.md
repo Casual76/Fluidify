@@ -9,6 +9,7 @@ Misure che decidono se la correzione delle playlist è giusta:
 2. Dieci brani aggiunti in giorni diversi: la data della pagina e quella del motore coincidono entro un secondo?
 3. Una rimozione riuscita: la risposta contiene la lista intera? Per quanti secondi una nuova lettura dà ancora quella vecchia?
 4. Posizione giusta e brano sbagliato: Spotify rifiuta?
+5. Un brano che Spotify sostituisce con un'altra versione: la fonte principale dice anche l'indirizzo originale?
 
 Nell'app:
 1. Con `[episodio, A, B, A]`, togliere la seconda A.
