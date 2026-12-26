@@ -299,7 +299,7 @@ fun MoreScreen(
                     checked = speaker,
                     onCheckedChange = { on ->
                         speaker = on
-                        standalone.prefs.speakerAllowed = on
+                        standalone.router.allowSpeaker(on)
                     },
                     label = stringResource(R.string.speaker_allowed),
                     secondaryLabel = stringResource(R.string.speaker_allowed_summary),

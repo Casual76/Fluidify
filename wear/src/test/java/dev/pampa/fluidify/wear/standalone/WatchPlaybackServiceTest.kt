@@ -347,6 +347,33 @@ class WatchPlaybackServiceTest {
         assertEquals(PlaybackMode.PHONE, app.playback.mode.value)
     }
 
+    /** Picked in the list, then forbidden in Altro: it was hidden from the list, and went on sounding. */
+    @Test fun theSpeakerPickedAndThenForbiddenIsNotPlayedFrom() {
+        val router = app.standalone.router
+        router.refresh()
+        val speaker = router.outputs.value.single()
+        router.choose(speaker)
+        playTheList(at = "b")
+        assertEquals(speaker, router.best)
+        router.allowSpeaker(false)
+        assertEquals(null, router.best)
+        settle { shown?.isPlaying == false }
+        // Nor does the next Play, without headphones.
+        local.setPlaying(true)
+        settle()
+        settle { shown?.isPlaying == false }
+
+        val audio = app.getSystemService(AudioManager::class.java)
+        shadowOf(audio).setOutputDevices(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+            .map { AudioDeviceInfoBuilder.newBuilder().setType(it).build() })
+        router.refresh()
+        assertEquals(LocalOutput.Kind.HEADPHONES, router.best?.kind)
+        local.setPlaying(true)
+        settle { shown?.isPlaying == true }
+        settle()
+        assertTrue(shown!!.isPlaying)
+    }
+
     /** A playlist kept here, the phone away: with nowhere to play it the player is not woken; with the speaker it plays. */
     @Test fun aKeptPlaylistWakesThePlayerOnlyWithSomewhereToPlayIt() {
         val phone = I12CommandHarness().apply { status.value = LinkStatus.UNREACHABLE }

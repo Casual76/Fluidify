@@ -112,12 +112,12 @@ class WatchPlaybackService : MediaSessionService() {
             }
         })
         player.onWaitingForSong = ::noteWaiting
-        // Where the listener said, and again whenever they say somewhere else or the
-        // headphones come and go.
+        // Where the listener said, and again whenever they say somewhere else, the
+        // headphones come and go, or the speaker is forbidden.
         scope.launch {
-            kotlinx.coroutines.flow.combine(app.standalone.router.chosen, app.standalone.router.outputs) { _, _ -> }
+            val router = app.standalone.router
+            kotlinx.coroutines.flow.combine(router.chosen, router.outputs, router.speakerAllowed) { _, _, _ -> }
                 .collect {
-                    val router = app.standalone.router
                     val best = router.best
                     // The headphones went and there is nowhere the listener allows instead (the
                     // speaker is off in the settings): pause, rather than let the system's default

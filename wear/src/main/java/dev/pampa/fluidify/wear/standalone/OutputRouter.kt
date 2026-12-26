@@ -45,14 +45,28 @@ class OutputRouter(private val context: Context, private val prefs: StandalonePr
         _chosen.value = output
     }
 
+    private val _speakerAllowed = MutableStateFlow(prefs.speakerAllowed)
+
+    /** Whether the speaker may be used at all; set by [allowSpeaker], so that what plays hears of it at once. */
+    val speakerAllowed: StateFlow<Boolean> = _speakerAllowed.asStateFlow()
+
+    fun allowSpeaker(allowed: Boolean) {
+        prefs.speakerAllowed = allowed
+        _speakerAllowed.value = allowed
+    }
+
     /**
      * The picked output while it is still connected; otherwise headphones if any
-     * are, otherwise the speaker if the listener allows it.
+     * are, otherwise the speaker. The speaker only if the listener allows it, even
+     * when it was picked before it was forbidden.
      */
     val best: LocalOutput?
-        get() = chosen.value?.takeIf { it in _outputs.value }
-            ?: _outputs.value.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
-            ?: _outputs.value.firstOrNull { it.kind == LocalOutput.Kind.SPEAKER && prefs.speakerAllowed }
+        get() {
+            val usable = _outputs.value.filter { it.kind != LocalOutput.Kind.SPEAKER || prefs.speakerAllowed }
+            return chosen.value?.takeIf { it in usable }
+                ?: usable.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
+                ?: usable.firstOrNull()
+        }
 
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
