@@ -550,6 +550,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _devices = MutableStateFlow(DevicesState())
     val devices: StateFlow<DevicesState> = _devices.asStateFlow()
     private var devicesJob: Job? = null
+    private var transferWarningFor: String? = null
+
+    private fun transferReached(id: String): Boolean {
+        val connect = dev.lelonio.square.data.RemoteConnect
+        if (connect.projection.value.activeDeviceId == id || connect.devices.value.any { it.id == id && it.active }) return true
+        return connect.isThisPhone(id) && (connect.here.value != null || connect.soloistActive.value ||
+            connect.devices.value.any { it.active && it.isThisPhone })
+    }
 
     init {
         // The list, kept true by the engine rather than by asking.
@@ -561,6 +569,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dev.lelonio.square.data.RemoteConnect.devices.collect { cluster ->
                 _devices.update { it.withCluster(cluster) }
+            }
+        }
+        viewModelScope.launch {
+            // The renderer may take longer than the acquisition budget, with no change to the device list.
+            dev.lelonio.square.data.RemoteConnect.projection.collect {
+                val target = transferWarningFor ?: return@collect
+                if (transferReached(target)) {
+                    transferWarningFor = null
+                    _devices.update { state ->
+                        if (state.error == string(R.string.wf_i11_transfer_unconfirmed)) state.copy(error = null) else state
+                    }
+                }
             }
         }
     }
@@ -806,12 +826,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val lease = dev.lelonio.square.data.accountConnectLease(accounts, access, permit,
                 current = { caller[kotlinx.coroutines.Job]?.isActive != false })
             if (!lease.isCurrent()) return@launch
+            transferWarningFor = null
             _devices.value = _devices.value.copy(switchingTo = deviceId, error = null)
             try {
                 val confirmed = dev.lelonio.square.playback.PlaybackService.withUserOutputSelection {
                     switchTo(deviceId, positionMs, access, lease)
                 }
-                if (!confirmed && lease.isCurrent()) {
+                if (!confirmed && lease.isCurrent() && !transferReached(deviceId)) {
+                    transferWarningFor = deviceId
                     _devices.update { it.copy(error = string(R.string.wf_i11_transfer_unconfirmed)) }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -2371,6 +2393,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         revokePlaylistEntries()
         _feed.value = FeedState()
         _search.value = SearchState()
+        transferWarningFor = null
         _devices.value = DevicesState()
         _homeShelves.value = emptyList()
         _inPlaylists.value = emptySet()

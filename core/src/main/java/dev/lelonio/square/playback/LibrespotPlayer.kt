@@ -409,6 +409,8 @@ class LibrespotPlayer(
     private class RemoteTarget(val id: String)
 
     @Volatile private var remoteTarget: RemoteTarget? = null
+    /** A transport action from the media session, including Android's notification. */
+    var onRemotePlaybackRefused: () -> Unit = {}
     private var remoteValue: dev.lelonio.square.data.RemotePlayback? = null
     private var remote: dev.lelonio.square.data.RemotePlayback?
         get() = remoteValue?.takeIf { dev.lelonio.square.data.SpotifyNetworkPolicy.isCurrent(remoteRevision) }
@@ -2092,7 +2094,10 @@ class LibrespotPlayer(
         // own engine, which is silent while another device is playing.
         val wanted = playWhenReady
         if (onRemote(if (wanted) "play" else "pause") { id ->
-                if (wanted) dev.lelonio.square.data.RemoteConnect.play(id) else dev.lelonio.square.data.RemoteConnect.pause(id)
+                val accepted = if (wanted) dev.lelonio.square.data.RemoteConnect.play(id) else dev.lelonio.square.data.RemoteConnect.pause(id)
+                if (!accepted) handler.post {
+                    if (!released && remoteTarget?.id == id) onRemotePlaybackRefused()
+                }
             }
         ) {
             return Futures.immediateVoidFuture()

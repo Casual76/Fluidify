@@ -57,6 +57,23 @@ class I12PhoneRemoteRegressionTest {
         assertFalse(remote.nowPlaying.value.snapshot!!.isPlaying)
     }
 
+    @Test fun aReplacedSpeakerPressDoesNotShowAnErrorForTheLatestOne() = runTest {
+        val h = I12CommandHarness()
+        val watch = state(true)
+        watch.accept(watch.current.value!!.snapshot.copy(seq = 2, source = PlaybackSource.CONNECT_REMOTE))
+        val remote = PhoneRemote(backgroundScope, watch, h)
+        val error = backgroundScope.async { remote.errors.first() }
+        runCurrent()
+        remote.setPlaying(false)
+        remote.setPlaying(true)
+        runCurrent()
+        h.delivery.onAck(CommandAck(h.sent.first().id, false, error = AckErrors.INTERNAL))
+        h.ack(h.sent.last())
+        runCurrent()
+        assertFalse(error.isCompleted)
+        assertFalse(remote.nowPlaying.value.busy)
+    }
+
     @Test fun stalePhoneStateCannotReverseThePauseOrPlayRepresentedOnWatch() = runTest {
         for (shownPlaying in listOf(true, false)) {
             val h = I12CommandHarness()

@@ -111,6 +111,16 @@ class ConnectCommandTest {
         until { answered && model.devices.value.switchingTo == null }
         assertEquals(app.words.getString(R.string.wf_i11_transfer_unconfirmed), model.devices.value.error)
         assertEquals("living-room", RemoteConnect.projection.value.activeDeviceId)
+        // The acquisition timer expired. The same list of devices now reports this phone as active.
+        ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection").value =
+            RemoteConnect.Projection(null, RemoteQueue(), SpotifyNetworkPolicy.capture(), activeDeviceId = "phone")
+        until { model.devices.value.error == null }
+    }
+
+    @Test fun aNegativeReceiptCannotContradictTheAlreadyActiveDevice() {
+        model.transferPlayback("living-room")
+        until { Commands.transferredTo != null && model.devices.value.switchingTo == null }
+        assertNull(model.devices.value.error)
     }
 
     @Test fun aRefusedPauseIsSaidOnThePhone() {

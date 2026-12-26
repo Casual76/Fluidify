@@ -7,12 +7,47 @@ import dev.lelonio.square.data.RemoteConnect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** One native call at a time. Only the last waiting gesture can follow it, in listener arrival order. */
+internal class SpeakerCommands {
+    private val sending = Mutex()
+    private var latest: Turn? = null
+
+    @Synchronized fun next() = Turn().also { turn ->
+        val replaced = latest
+        latest = turn
+        replaced?.waiting?.cancel()
+    }
+
+    inner class Turn {
+        var waiting: Job? = null
+        fun current() = synchronized(this@SpeakerCommands) { latest === this }
+
+        suspend fun send(block: () -> Boolean): Boolean {
+            val job = currentCoroutineContext()[Job]
+            synchronized(this@SpeakerCommands) {
+                if (latest !== this) return false
+                waiting = job
+            }
+            return sending.withLock {
+                synchronized(this@SpeakerCommands) {
+                    if (latest !== this) return false
+                    waiting = null
+                }
+                block()
+            }
+        }
+    }
+}
 
 /**
  * Transport shared by the watch and the phone's own buttons.
@@ -35,12 +70,15 @@ object PlaybackTransport {
         deviceId: String,
         playing: Boolean,
         lease: ConnectCommandLease,
+        turn: SpeakerCommands.Turn? = null,
     ): Boolean {
         val send = scope.async(Dispatchers.IO) {
-            RemoteConnect.setPlaying(deviceId, playing, lease) {
+            fun submit() = RemoteConnect.setPlaying(deviceId, playing, lease) {
                 val target = RemoteConnect.projection.value
                 isActive && target.elsewhere && target.activeDeviceId == deviceId
             }
+            // Hold the mutex on the IO worker, including when a timed-out JNI call is still returning.
+            if (turn == null) submit() else turn.send(::submit)
         }
         return try {
             withTimeoutOrNull(7_000L) { send.await() } == true

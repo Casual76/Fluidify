@@ -25,6 +25,10 @@ import dev.lelonio.square.playback.SessionLikedTracks
 import dev.lelonio.square.playback.toQueueItem
 import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
+import dev.pampa.fluidify.wear.protocol.CommandAck
+import dev.pampa.fluidify.wear.protocol.CommandEnvelope
+import dev.pampa.fluidify.wear.protocol.WearCodec
+import dev.pampa.fluidify.wear.protocol.WearPaths
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -150,6 +154,63 @@ class WatchSelectionTest {
             release.countDown()
             RemoteConnect.clear()
         }
+    }
+
+    @Test @Config(shadows = [Speaker::class])
+    fun twoMoreTapsWhileASpeakerIsSlowSendOnlyTheLastAndDoNotHoldUpTheLibraryOrVolume() {
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        val replies = java.util.concurrent.ConcurrentHashMap<Long, CommandAck>()
+        phone.arrives = { path, data ->
+            if (path == WearPaths.ACK) {
+                val ack = WearCodec.decode(CommandAck.serializer(), data)
+                replies[ack.id] = ack
+            }
+        }
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Speaker.send = { _, body ->
+            sent.add(body)
+            entered.countDown()
+            check(release.await(8, TimeUnit.SECONDS))
+        }
+        fun press(id: Long, command: Command) = scope.async {
+            phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire))
+        }
+        playingOn("speaker")
+        try {
+            val first = press(1, Command.Pause)
+            settle()
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            assertTrue("the listener is already free", first.isCompleted)
+            press(2, Command.Pause).answer()
+            press(3, Command.Play).answer()
+            press(4, Command.SetPinned("spotify:playlist:x", true)).answer()
+            press(5, Command.SetVolume(0.5f, PhoneWearBridge.PHONE_DEVICE_ID)).answer()
+            assertTrue(replies.containsKey(4L) && replies.containsKey(5L))
+            assertEquals(1, sent.size)
+            assertFalse(replies.containsKey(1L))
+            release.countDown()
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (replies.size < 5 && System.nanoTime() < until) { settle(); Thread.sleep(5) }
+            assertEquals(5, replies.size)
+            assertEquals(true, replies[1L]?.ok)
+            assertEquals(false, replies[2L]?.ok)
+            assertEquals(true, replies[3L]?.ok)
+            assertEquals(2, sent.size)
+            assertTrue(sent[0].contains("\"pause\"") && sent[1].contains("\"resume\""))
+        } finally { release.countDown(); RemoteConnect.clear() }
+    }
+
+    @Test @Config(shadows = [Speaker::class])
+    fun aChangeOfDeviceAfterTheSendCannotTurnItsReceiptIntoARefusal() {
+        playingOn("first")
+        Speaker.send = { _, _ -> playingOn("second") }
+        try {
+            val asked = I11WearRequestSession(account.accounts, checkNotNull(account.accounts.capture()))
+            assertNull(scope.async { bridge.apply(Command.Pause, asked) }.answer())
+        } finally { RemoteConnect.clear() }
     }
 
     @Test @Config(shadows = [Speaker::class])

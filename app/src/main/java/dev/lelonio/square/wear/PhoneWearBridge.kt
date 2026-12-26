@@ -723,14 +723,13 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         settingsSetAtEpochMs = updates.settingsSetAt,
     )
 
-    /** A command from the watch at [nodeId]. Applies it and acknowledges it. */
-    suspend fun onCommand(nodeId: String, envelope: CommandEnvelope) {
-        handleCommand(nodeId, envelope)
-    }
+    private val speakerCommands = dev.lelonio.square.playback.SpeakerCommands()
 
-    private suspend fun handleCommand(nodeId: String, envelope: CommandEnvelope) {
+    /** Capture the device and login in arrival order, before letting the listener take the next message. */
+    suspend fun onCommand(nodeId: String, envelope: CommandEnvelope) {
         link.noteWatchSeen()
-        if (envelope.accountSession == null) tellOldWatch(nodeId)
+        val remote = remoteTransport(envelope.command)
+        if (envelope.accountSession == null && remote == null) tellOldWatch(nodeId)
         val access = WearCommandAccess.capture(app.accountLocalData, envelope, answersWithoutSession(nodeId)) ?: run {
             val ack = CommandAck(envelope.id, false, error = "account-changed")
             link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
@@ -738,14 +737,24 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             return
         }
         val session = I11WearRequestSession(app.accountLocalData, access)
-        val remote = remoteTransport(envelope.command)
+        if (remote == null) return handleCommand(nodeId, envelope, session, null, null)
+        val turn = speakerCommands.next()
+        scope.launch {
+            if (envelope.accountSession == null) launch { tellOldWatch(nodeId) }
+            handleCommand(nodeId, envelope, session, remote, turn)
+        }
+    }
+
+    private suspend fun handleCommand(nodeId: String, envelope: CommandEnvelope, session: I11WearRequestSession,
+        remote: RemoteConnect.Projection?, turn: dev.lelonio.square.playback.SpeakerCommands.Turn?,
+    ) {
         var requestedPlaying: Boolean? = null
         val result = try {
             catchingNonCancel {
                 i11WearCommandResult(envelope.command, COMMAND_WAIT_MS) {
                     withPlaybackUse {
                         withContext(Dispatchers.Main.immediate) {
-                            apply(envelope.command, session, remote) { requestedPlaying = it }
+                            apply(envelope.command, session, remote, turn) { requestedPlaying = it }
                         }
                     }
                 }
@@ -772,7 +781,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
         val notice = when {
             error == AckErrors.TRANSFER -> dev.lelonio.square.R.string.wf_i11_transfer_unconfirmed
-            remote != null && error != null -> dev.lelonio.square.R.string.wf_i11_command_unconfirmed
+            turn?.current() == true && error != null -> dev.lelonio.square.R.string.wf_i11_command_unconfirmed
             else -> return
         }
         withContext(Dispatchers.Main.immediate) {
@@ -821,7 +830,8 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
 
     /** Applies [command]; returns an error string, or null when it was applied. Main thread. */
     internal suspend fun apply(command: Command, session: I11WearRequestSession,
-        remote: RemoteConnect.Projection? = remoteTransport(command), localPlaying: (Boolean) -> Unit = {},
+        remote: RemoteConnect.Projection? = remoteTransport(command),
+        turn: dev.lelonio.square.playback.SpeakerCommands.Turn? = null, localPlaying: (Boolean) -> Unit = {},
     ): String? {
         val needsOnline = remote != null || command is Command.SetLiked || command is Command.AddToPlaylist ||
             command is Command.PlayContext || command is Command.AddToQueue ||
@@ -842,7 +852,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             val caller = currentCoroutineContext()
             val lease = dev.lelonio.square.data.accountConnectLease(app.accountLocalData, access, session.networkPermit(),
                 current = { caller[Job]?.isActive != false })
-            val accepted = dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(scope, id, playing, lease)
+            val accepted = dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(scope, id, playing, lease, turn)
             return if (accepted) null else AckErrors.INTERNAL
         }
         when (command) {

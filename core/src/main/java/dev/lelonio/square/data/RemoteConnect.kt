@@ -436,7 +436,13 @@ object RemoteConnect {
     /** Use the account and network of the tap, without opening a second scope on the worker. */
     fun setPlaying(deviceId: String, playing: Boolean, lease: ConnectCommandLease, stillCurrent: () -> Boolean): Boolean =
         send(deviceId, commandBody(if (playing) "resume" else "pause")) { request ->
-            lease.dispatch(stillCurrent, request)
+            // A handover after the HTTP receipt cannot turn an accepted command into a refusal.
+            var accepted = false
+            try {
+                lease.dispatch(stillCurrent) { request(); accepted = true }
+            } catch (failure: Exception) {
+                if (!accepted) throw failure
+            }
         }
 
     fun next(deviceId: String) = command(deviceId, "skip_next")
