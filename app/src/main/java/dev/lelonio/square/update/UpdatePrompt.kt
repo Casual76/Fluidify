@@ -18,6 +18,7 @@ import dev.antigravity.fluidengine.ui.fluid.FluidUpdatePromptSheet
 import dev.antigravity.fluidengine.ui.fluid.FluidUpdateUiState
 import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
+import dev.lelonio.square.data.PreferencesStore
 import dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings
 import dev.lelonio.square.ui.theme.withAppWords
 
@@ -74,9 +75,18 @@ fun UpdatePrompt() {
         state = shown?.withAppWords(context.resources),
         onInstall = update::install,
         onLater = { later = version },
-        onSkip = { version?.let(prefs::setSkippedUpdate) },
+        onSkip = { update.skip(prefs) },
         strings = strings,
     )
+}
+
+/**
+ * «Skip this version», in the sheet and in the settings: remembered, and no longer on offer in either. It was only
+ * written down, and what had been tapped stayed there as if it had not been. A check asked for by hand finds it again.
+ */
+internal fun FluidUpdateController.skip(prefs: PreferencesStore) {
+    state.release?.version?.let(prefs::setSkippedUpdate)
+    reset()
 }
 
 /** Whether the user has allowed this app to install packages at all. */

@@ -105,6 +105,30 @@ class CostlyUpdateTest {
         override fun install(update: AvailableAppUpdate): Flow<AppUpdateInstallState> = flow { installs++; kotlinx.coroutines.awaitCancellation() }
     }
 
+    /** «Skip this version» was written down, and the sheet stayed where it was with nothing else moving. */
+    @Test fun skippingItClosesTheSheet() {
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val update = remember { FluidUpdateController(updater, scope, "3.0.1").also { it.check() } }
+            CompositionLocalProvider(LocalUpdateController provides update) {
+                SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
+                    val ground = rememberGlassBackdrop()
+                    val modal = rememberFluidGlassModalHostState()
+                    CompositionLocalProvider(LocalGlassBackdrop provides ground, LocalFluidGlassModalHostState provides modal,
+                        LocalFluidMotionPolicy provides FluidMotionPolicy(0f)) {
+                        Box(Modifier.fillMaxSize()) { UpdatePrompt(); FluidGlassModalHost(modal, ground) }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val skip = app.words.getString(R.string.component_update_skip)
+        compose.onNodeWithText(skip).performClick()
+        compose.waitForIdle()
+        assertTrue("still in front of the music", compose.onAllNodesWithText(skip).fetchSemanticsNodes().isEmpty())
+        assertEquals("9.0.0", app.preferences.skippedUpdate())
+    }
+
     @Test fun itSaysWhyAndGoesAheadInEveryLanguage() {
         val tags = AppLanguages.map { it.first }.filter { it.isNotBlank() }
         assertEquals(8, tags.size)

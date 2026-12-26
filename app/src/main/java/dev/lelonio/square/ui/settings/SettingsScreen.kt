@@ -55,9 +55,9 @@ import dev.antigravity.fluidengine.foundation.ThemeMode
 import dev.antigravity.fluidengine.foundation.lab.FluidExperimentStatus
 import dev.antigravity.fluidengine.foundation.lab.FluidLab
 import dev.antigravity.fluidengine.ui.fluid.fluidUpdateSection
-import dev.antigravity.fluidengine.ui.fluid.release
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.update.LocalUpdateController
+import dev.lelonio.square.update.skip
 import dev.lelonio.square.ui.theme.rememberFluidifyUpdateStrings
 import dev.lelonio.square.ui.theme.withAppWords
 import kotlinx.coroutines.Dispatchers
@@ -596,7 +596,7 @@ fun SettingsScreen(
                     lastCheckedAtMillis = update.lastCheckedAtMillis,
                     channel = updateChannel,
                     onChannelChange = chooseUpdateChannel,
-                    onSkip = { update.state.release?.version?.let { prefs.setSkippedUpdate(it) } },
+                    onSkip = { update.skip(prefs) },
                     // The note under the two channels says what each of them is, once.
                     strings = updateStrings.copy(channelStableDetail = "", channelBetaDetail = ""),
                 )
