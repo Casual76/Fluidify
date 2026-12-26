@@ -47,7 +47,9 @@ della beta.7 (confrontati i tag).
 
 Passano nella coda dell'account che era dentro **quando la 2.0.1 è stata sostituita**: la 3.0.0 lo ha già annotato, quindi vale anche
 per chi l'ha installata. Lo spostamento è una scrittura sola.
-- **Chi passa ora dalla 2.0.1:** partono tutte, in ordine, rimozioni e qualità comprese.
+- **Le rimozioni vecchie non partono mai** (seconda revisione): la playlist può essere stata rimessa dal polso, e il telefono non lo sa.
+  Chi la vuole togliere lo rifà con un tocco. Se l'ultima parola su una playlist è «togli», non parte nemmeno il «tieni» di prima.
+- **Chi passa ora dalla 2.0.1:** partono le playlist da tenere, in ordine, e la qualità.
 - **Chi ha già la 3.0.0 e lì ha chiesto altro per l'orologio:** partono solo le playlist da tenere, e non quelle su cui aspetta
   una richiesta più nuova. Rimozioni e impostazioni restano ferme: potrebbero cancellare qualcosa richiesto di nuovo.
 - **Restano dove sono:** se è dentro un altro account, se non si sa chi c'era (anche per chi viene dalla beta), se fra le richieste

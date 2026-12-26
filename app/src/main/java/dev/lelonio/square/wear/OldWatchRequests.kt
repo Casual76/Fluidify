@@ -19,10 +19,13 @@ internal object OldWatchRequests {
     /**
      * [old] before what is in [queue], the account's own since 3.0; null when it is not to be touched.
      *
-     * With no [queue] nothing was asked in 3.0, and the old requests are the last word: all of them, in order. With one,
-     * even empty, more was asked since, and what has gone is not written anywhere: an old removal could take away what was
-     * asked again, so only what the watch is to keep is moved, and only where nothing newer waits. Asked once: later the
-     * newer word would have gone, and the old one would seem the last.
+     * An old removal never goes. What is asked on the wrist leaves no trace here: the collection may have been kept again
+     * there since, and its songs would be deleted. Whoever still wants it gone says so again with one touch. So of each
+     * collection only its last word is moved, and only when that is to keep it.
+     *
+     * With no [queue] nothing was asked on this phone in 3.0, and the settings of the downloads go too. With one, even
+     * empty, more was asked since, and what has gone is not written anywhere: only what is to be kept is moved, and only
+     * where nothing newer waits. Asked once: later the newer word would have gone, and the old one would seem the last.
      */
     fun take(old: String, queue: String?, account: String): Taken? {
         val requests = read(old) ?: return null
@@ -32,8 +35,9 @@ internal object OldWatchRequests {
         val since = if (queue == null) null else read(queue) ?: return null
         val asked = since.orEmpty().mapNotNull { it.owner }.toSet()
         val last = requests.filter { it.owner != null }.associateBy { it.owner }
-        val (mine, left) = if (since == null) requests to emptyList()
-            else requests.partition { it.keep && it.owner != null && last[it.owner] === it && it.owner !in asked }
+        val (mine, left) = requests.partition {
+            if (it.owner == null) since == null else it.keep && last[it.owner] === it && it.owner !in asked
+        }
         // 3.0 sends nothing that has no name of its own.
         val named = mine.map { it.copy(requestId = it.requestId ?: UUID.randomUUID().toString()) }
         return Taken(write(named + since.orEmpty()), left.takeIf { it.isNotEmpty() }?.let(::write))
