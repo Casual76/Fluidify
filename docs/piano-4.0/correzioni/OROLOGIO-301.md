@@ -32,7 +32,8 @@ un brano alla prima lettura: due prove già esistenti (`HalfAnswersTest`) sono c
 - Se Spotify dà la stessa copia vecchia di una playlist lunga in due letture di fila, i brani aggiunti dopo quella copia spariscono
   dall'orologio finché l'elenco non si aggiorna. Era già così, e ora serve almeno un'ora fra le due.
 - Una playlist fino a 200 brani arriva in una risposta sola e si crede subito, come nella 3.0.0: una copia vecchia può ancora toglierle
-  un brano, e la ripartenza le fa fare una lettura in più.
+  un brano, e la ripartenza le fa fare una lettura in più. **Limite scelto (26/12):** con due letture anche qui, un brano tolto
+  davvero resterebbe sul polso un giro in più, per tutti, per evitare un caso raro.
 - Un album da cui Spotify toglie davvero un brano lo perde anche sull'orologio.
 
 **Dove resta lento come nella 3.0.0:** album di artisti vari, edizioni che la discografia non mostra, album oltre i primi 50 di ogni
