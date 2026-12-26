@@ -188,6 +188,49 @@ fn a_pause_holds_while_songs_are_refused() {
     assert!(device.listen().iter().any(|e| matches!(e, PlayerEvent::Playing { .. } | PlayerEvent::Loading { .. })));
 }
 
+/// Asks `device` for the next song as another one does, on a thread of its own: it used never to come back.
+fn asked_for_the_next(mut device: OfflineCommands, picked: Option<&'static str>) -> (OfflineCommands, bool) {
+    let (done, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let taken = device.next_from_the_account(picked);
+        let _ = done.send((device, taken));
+    });
+    answer.recv_timeout(Duration::from_secs(10)).expect("still looking for it, and no other command is read")
+}
+
+/// A row picked on a PC and taken off this queue a moment before: refused, the song goes on, and the next command is heard.
+#[test]
+fn a_song_picked_elsewhere_and_gone_from_the_queue_is_refused() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    const GONE: &str = "spotify:track:0000000000000000000003";
+    const LAST: &str = "spotify:track:0000000000000000000004";
+    for repeat_all in [false, true] {
+        let mut r = Rig::new(60_000);
+        let rt = engine::runtime_handle().unwrap();
+        let mut device = device(&rt);
+        engine::set_repeat(repeat_all, false).unwrap();
+        engine::load_queue(vec![URI.into(), OTHER.into(), LAST.into()], 0, true, 0, String::new(), false).unwrap();
+        rt.block_on(device.drain());
+        let (device, taken) = asked_for_the_next(device, Some(GONE));
+        assert!(!taken);
+        assert_eq!((device.current_uri().as_str(), device.next_uri()), (URI, Some(OTHER)), "the queue has moved");
+        // One that is there is gone to, past the others.
+        let (device, taken) = asked_for_the_next(device, Some(LAST));
+        assert!(taken);
+        assert_eq!(device.current_uri(), LAST);
+        // Already passed: there only if the list starts over.
+        let (device, taken) = asked_for_the_next(device, Some(OTHER));
+        assert_eq!(taken, repeat_all);
+        assert_eq!(device.current_uri(), if repeat_all { OTHER } else { LAST });
+        // With no song named, the end of the list is the end.
+        let (device, taken) = asked_for_the_next(device, None);
+        assert!(taken);
+        assert_eq!(device.current_uri(), if repeat_all { LAST } else { "" });
+        engine::set_repeat(false, false).unwrap();
+        r.settled();
+    }
+}
+
 /// B-5: what the catalogue refuses is refused at once, whatever `Error` it comes in;
 /// what only did not arrive is tried again.
 #[test]

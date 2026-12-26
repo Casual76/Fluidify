@@ -576,10 +576,16 @@ at every round, and a list nobody can play went round for ever at full speed.
 Nor does Spirc go past a refused song in a pause (`refused_while_paused`): the
 next play does. The pause did not stop that run either.
 
+A `skip_next` that names a track is answered only if the queue still comes to it
+(`ConnectState::comes_to`, 26/12). A row picked on a PC and taken off here a
+moment before was looked for past the end of the queue, in a loop with no way
+out: that device read no other command, and kept a core busy. It is refused
+now, before anything moves, and the song that plays goes on.
+
 The tests drive the real Spirc offline through `OfflineCommands` in `spirc.rs`
 (feature `queue-tests`): `drain` runs what the app has sent, `listen` and `hears`
-pass it the player's events, `volume_from_the_account`, `pause_from_the_account`
-and `play_from_the_account` stand for another device, `current_uri`, `next_uri`,
+pass it the player's events, `volume_from_the_account`, `pause_from_the_account`,
+`play_from_the_account` and `next_from_the_account` stand for another device, `current_uri`, `next_uri`,
 `playback_options` and `shown_volume` read what the account would be told.
 
 ### Fluidify · The last song, and the volume another device asks for (R-21 and R-11, 21/12)
