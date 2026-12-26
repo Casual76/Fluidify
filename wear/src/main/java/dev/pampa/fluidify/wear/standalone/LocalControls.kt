@@ -74,6 +74,8 @@ class LocalControls(
      * the disk first (see [loadTracks]); it reads files, so it is asked off the main thread.
      */
     private val fullyKept: (String) -> Boolean = { false },
+    /** Whether the watch has stopped trying to download a song: it is not one still to come. */
+    private val givenUp: (String) -> Boolean = { false },
     /** Where the last thing played here is remembered; see [resumeLast]. */
     private val prefs: StandalonePrefs? = null,
     /** Whether a song is in Liked Songs, asked of the phone; null when it cannot say. */
@@ -148,6 +150,13 @@ class LocalControls(
      */
     @Volatile private var tenure = 0
     private fun stillMine(asked: Int) = asked == tenure
+
+    /**
+     * Bumped at every list or song picked here, and at a pause. A list takes its time to be read, more with the engine to
+     * wake: one that comes after something else was picked, or after the listener wanted silence, has nothing to play any
+     * more, and nothing to say.
+     */
+    private var picks = 0
 
     private var seq = 0L
     private var sleepJob: Job? = null
@@ -384,7 +393,10 @@ class LocalControls(
 
     override fun togglePlay() = setPlaying(nowPlaying.value.snapshot?.let { !it.isPlaying && !it.playWhenReady } ?: true)
 
-    override fun setPlaying(playing: Boolean) = withController { if (playing) it.play() else it.pause() }
+    override fun setPlaying(playing: Boolean) {
+        if (!playing) picks++
+        withController { if (playing) it.play() else it.pause() }
+    }
 
     override fun next() = withController { it.seekToNext() }
 
@@ -478,25 +490,47 @@ class LocalControls(
         return written.isSuccess
     }
 
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) {
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) {
         prefs?.let {
             it.lastContext = contextUri
             it.lastContextLabel = label
         }
         noteAsked()
         val asked = tenure
+        val pick = ++picks
         scope.launch {
             val loaded = loadTracks(contextUri)
-            // The phone took the music back while the list was being read: it is not this player's turn.
-            if (!stillMine(asked)) return@launch
+            // The phone took the music back while the list was being read, or another was picked: not this one's turn.
+            if (!stillMine(asked) || pick != picks) return@launch
             val tracks = loaded ?: run {
                 Log.w(TAG, "cannot read $contextUri, and nothing of it is kept here")
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
                 return@launch
             }
-            val items = tracks.map { it.toQueueItem(contextUri = contextUri, asContext = true, contextLabel = label) }
-            val start = startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 }
-                ?: if (shuffle) tracks.indices.random() else 0
+            // Null: no song was asked for. Below zero: it is not in the list.
+            // In the list more than once, it is the copy tapped, and the last one where there are not so many. A song is on
+            // the disk for all of its copies or for none, so they are counted the same here as on screen, and rows are not.
+            val at = startTrackUri?.let { uri ->
+                val copies = tracks.indices.filter { tracks[it].uri == uri }
+                copies.getOrNull(startCopy) ?: copies.lastOrNull() ?: -1
+            }
+            // Never another in its place: what is kept here can be without it, and the first of the list used to play.
+            // By itself where it can still be had, and else what was playing goes on.
+            val songs = if (startTrackUri == null || at != -1) tracks else {
+                val alone = if (hasNetwork()) loadTracks(startTrackUri) else null
+                // Of a list kept here, it is one still to come, unless the watch has given it up; of any other, one that
+                // is not there.
+                val toCome = alone == null && withContext(Dispatchers.IO) { !givenUp(startTrackUri) && offlineTracks(contextUri).isNotEmpty() }
+                if (!stillMine(asked) || pick != picks) return@launch
+                alone ?: run {
+                    Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
+                    _errors.tryEmit(if (toCome) ActivePlayback.NOT_ON_WATCH else dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
+                    return@launch
+                }
+            }
+            val from = if (at != -1) contextUri else startTrackUri
+            val items = songs.map { it.toQueueItem(contextUri = from, asContext = true, contextLabel = label) }
+            val start = at?.coerceAtLeast(0) ?: if (shuffle) songs.indices.random() else 0
             // Something new to play: what was left before a rest is not coming back.
             memory.forget()
             withController {
@@ -545,8 +579,11 @@ class LocalControls(
         playContext(uri, label = prefs.lastContextLabel)
     }
 
-    override fun playQueueIndex(index: Int, uri: String) = withController {
-        if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
+    override fun playQueueIndex(index: Int, uri: String) {
+        picks++
+        withController {
+            if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
+        }
     }
 
     /**

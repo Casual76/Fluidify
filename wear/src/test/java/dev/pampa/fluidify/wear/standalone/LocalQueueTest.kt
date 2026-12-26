@@ -17,6 +17,9 @@ import dev.lelonio.square.playback.PlayQueue
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.protocol.AckErrors
+import dev.pampa.fluidify.wear.protocol.LibraryItem
+import dev.pampa.fluidify.wear.protocol.LibraryKind
+import dev.pampa.fluidify.wear.ui.browse.copyAt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +117,9 @@ class LocalQueueTest {
     private val list = ('a'..'l').map { it.toString() }
     private val asked = mutableListOf<String>()
 
+    /** A playlist with the same song in it twice, as it is kept here. */
+    private val twice = listOf("a", "b", "a", "c")
+
     /** How long Spotify takes to answer. */
     private var reading = CompletableDeferred(Unit)
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
@@ -127,8 +133,16 @@ class LocalQueueTest {
     private val heart get() = local.nowPlaying.value.snapshot?.liked
 
     private val local = LocalControls(context, scope, ArtStore(context),
-        offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri == "spotify:track:kept") listOf(track("kept")) else emptyList() },
-        fullyKept = { it == "spotify:playlist:p" },
+        offlineTracks = { uri ->
+            when (uri) {
+                "spotify:playlist:p" -> list.map(::track)
+                "spotify:playlist:twice" -> twice.map(::track)
+                "spotify:track:kept" -> listOf(track("kept"))
+                else -> emptyList()
+            }
+        },
+        fullyKept = { it.startsWith("spotify:playlist:") },
+        givenUp = { it == "spotify:track:notToBeHad" },
         bind = { app ->
             players += ServicePlayer(app, memory)
             sessions += MediaSession.Builder(app, player.player).setId("service-${players.size}").build()
@@ -410,6 +424,118 @@ class LocalQueueTest {
         // And what it was woken for is not lost with it.
         playAgain()
         assertEquals(listOf("a", "kept") + list.drop(1), player.names())
+    }
+
+    private fun network(there: Boolean) {
+        val manager = shadowOf(context.getSystemService(android.net.ConnectivityManager::class.java))
+        manager.setDefaultNetworkActive(there)
+    }
+
+    /** The phone's list on screen has a song that has not come to the watch yet: with no network, the first one played. */
+    @Test fun aSongThatIsNotOnTheWatchDoesNotStartAnotherInItsPlace() =
+        withNoNetworkItIsSaid(ActivePlayback.NOT_ON_WATCH, of = "stillToCome")
+
+    /** The watch has stopped trying to download it: «not yet» would be a promise. */
+    @Test fun aSongTheWatchHasGivenUpIsNotSaidToBeOnItsWay() =
+        withNoNetworkItIsSaid(AckErrors.NOT_FOUND, of = "notToBeHad")
+
+    private fun withNoNetworkItIsSaid(error: String, of: String) {
+        playTheList(at = "c")
+        network(there = false)
+        try {
+            local.playContext("spotify:playlist:p", "spotify:track:$of", label = "Lista")
+            settle { errors.isNotEmpty() }
+            settle()
+            assertEquals(listOf(error), errors)
+            assertEquals("c", player.now)
+            assertEquals(list, player.names())
+            assertTrue(player.playing)
+        } finally {
+            network(there = true)
+        }
+    }
+
+    /** With a network the song can still be had, whatever the kept list says: it is the one that plays. */
+    @Test fun aSongTheKeptListIsWithoutPlaysByItselfWhereItCanBeHad() {
+        playTheList(at = "c")
+        local.playContext("spotify:playlist:p", "spotify:track:stillToCome", label = "Lista")
+        settle { player.now == "stillToCome" }
+        assertEquals(listOf("stillToCome"), player.names())
+        assertTrue(errors.isEmpty())
+    }
+
+    /** Taps [row] of the list with a song in it twice, as [onScreen] has it. */
+    private fun pickFromTheListWithTwo(onScreen: List<String>, row: Int) {
+        val rows = onScreen.map { LibraryItem("spotify:track:$it", it, "Artist", LibraryKind.TRACK) }
+        local.playContext("spotify:playlist:twice", rows[row].uri, label = "Doppia", startCopy = rows.copyAt(row))
+        settle { player.names() == twice }
+    }
+
+    /** The second copy tapped played the first, and what came after was the song after that one. */
+    @Test fun ofTwoCopiesOfASongTheOneTappedPlays() {
+        playTheList(at = "l")
+        pickFromTheListWithTwo(twice, row = 2)
+        settle { player.index == 2 }
+        pickFromTheListWithTwo(twice, row = 0)
+        settle { player.index == 0 }
+    }
+
+    /** The first two songs on screen have not come to the watch: the row of the first copy is that of the second here. */
+    @Test fun alsoWhereTheWatchHasFewerRowsThanTheScreen() {
+        val onScreen = listOf("x", "y") + twice
+        playTheList(at = "l")
+        pickFromTheListWithTwo(onScreen, row = 4)
+        settle { player.index == 2 }
+        pickFromTheListWithTwo(onScreen, row = 2)
+        settle { player.index == 0 }
+    }
+
+    /** The first of two songs picked is still being looked for when the second plays: found, it does not stop it. */
+    @Test fun ofTwoSongsPickedInARowTheLastOnePlays() {
+        playTheList(at = "a")
+        reading = CompletableDeferred()
+        local.playContext("spotify:playlist:p", "spotify:track:slow", label = "Lista")
+        settle { "spotify:track:slow" in asked }
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { player.now == "c" }
+        reading.complete(Unit)
+        settle()
+        assertEquals("c", player.now)
+        assertEquals(list, player.names())
+        assertTrue(player.playing)
+    }
+
+    /** Nor is it said that it could not be had: nobody is waiting for it. The queue is a choice like the list. */
+    @Test fun aSongGivenUpForAnotherSaysNothingWhenItFails() {
+        playTheList(at = "a")
+        reading = CompletableDeferred()
+        local.playContext("spotify:playlist:p", "spotify:track:slow", label = "Lista")
+        settle { "spotify:track:slow" in asked }
+        local.playQueueIndex(3, "spotify:track:d")
+        settle { player.now == "d" }
+        reading.completeExceptionally(IllegalStateException("no answer"))
+        settle()
+        assertEquals("d", player.now)
+        assertTrue(errors.isEmpty())
+    }
+
+    /** Paused while the song picked is still being looked for: it does not come to play over the silence. */
+    @Test fun aPauseGivesUpWhatWasPickedAndHasNotCome() {
+        playTheList(at = "a")
+        reading = CompletableDeferred()
+        local.playContext("spotify:playlist:p", "spotify:track:slow", label = "Lista")
+        settle { "spotify:track:slow" in asked }
+        local.setPlaying(false)
+        settle { !player.playing }
+        reading.complete(Unit)
+        settle()
+        assertFalse("the music starts by itself", player.playing)
+        assertEquals(list, player.names())
+        assertTrue(errors.isEmpty())
+        // And play goes on with what was paused.
+        local.setPlaying(true)
+        settle { player.playing }
+        assertEquals("a", player.now)
     }
 
     /** Asked for with the two minutes nearly over, and answered after them: it still plays. */

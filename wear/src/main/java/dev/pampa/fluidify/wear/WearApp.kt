@@ -173,6 +173,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             art,
             offlineTracks = { uri -> downloads.store.offlineTracks(uri) },
             fullyKept = { uri -> downloads.store.isComplete(uri) },
+            givenUp = { uri -> downloads.store.unavailable(uri) },
             prefs = standalone.prefs,
             likedLookup = { uri -> library.isLiked(uri) },
             memory = standalone.queueMemory,

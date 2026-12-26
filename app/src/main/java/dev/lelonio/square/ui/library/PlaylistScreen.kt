@@ -541,7 +541,8 @@ fun PlaylistScreen(
 
     // What the cover's buttons and the bar's both do.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val playPage: () -> Unit = { visible.takeIf { it.isNotEmpty() }?.let { onPlayPrimary(it, asContext) } }
+    // With nothing found there is nothing to start, but what is playing can still be paused: Pause was off with it.
+    val playPage: () -> Unit = { if (visible.isNotEmpty() || playingThis) onPlayPrimary(visible, asContext) }
     val toggleSearch: () -> Unit = {
         searching = !searching
         searchReady = false
@@ -1141,7 +1142,8 @@ private fun RecordBar(
 ) {
     val shareLabel = stringResource(R.string.action_share)
     val moreLabel = stringResource(R.string.more)
-    val searchLabel = stringResource(R.string.search_in_tracks)
+    // The cross closes the search and empties it, and TalkBack went on calling it the lens.
+    val searchLabel = stringResource(if (searching) R.string.wf_i09_close else R.string.search_in_tracks)
     val shuffleLabel = stringResource(R.string.shuffle)
     val playLabel = stringResource(if (playing) R.string.pause else R.string.play)
     val busy = downloadState is OwnerState.Running
@@ -1187,7 +1189,7 @@ private fun RecordBar(
                 if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
                 playLabel,
                 onClick = onPlay,
-                enabled = canPlay,
+                enabled = canPlay || playing,
                 tint = playAccent,
             )
         }
@@ -1409,7 +1411,7 @@ private fun DetailHeader(
                     FluidGlassButton(
                         text = playLabel,
                         onClick = onPlay,
-                        enabled = canPlay,
+                        enabled = canPlay || playing,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
                         size = playSize,
                         modifier = Modifier.fluidGlassId("play", row),
@@ -1425,7 +1427,7 @@ private fun DetailHeader(
                 } else {
                     dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton(
                         onClick = onPlay,
-                        enabled = canPlay,
+                        enabled = canPlay || playing,
                         size = PlayDiscAlone,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
                         backdrop = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current

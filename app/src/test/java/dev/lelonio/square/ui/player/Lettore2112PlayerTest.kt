@@ -308,6 +308,26 @@ class Lettore2112PlayerTest {
         }
     }
 
+    /** A window a little wider than half a phone's: the five large discs were wider than their side of it. */
+    @Test fun inALowWindowABitWiderThanHalfRepeatIsWholeInItsPane() {
+        var width by mutableStateOf(559)
+        compose.setContent { androidx.compose.runtime.key(width) { Host(width, 360, motion = 0f) { Screen() } } }
+        val out = mutableListOf<String>()
+        for (wide in listOf(559, 560, 580, 600, 620, 632, 640, 720)) {
+            compose.runOnIdle { width = wide }
+            compose.waitForIdle()
+            // Where it is and how large, and not its bounds, which the pane has already cut.
+            val pane = compose.onNodeWithTag("tablet-player-controls").fetchSemanticsNode()
+            for (id in listOf(R.string.shuffle_play, R.string.previous, R.string.play, R.string.next, R.string.repeat)) {
+                val control = named(id).fetchSemanticsNode()
+                val from = control.positionInRoot.x - pane.positionInRoot.x
+                if (from < 0f || from + control.size.width > pane.size.width)
+                    out += "$wide: ${context.getString(id)} from $from, ${control.size.width} wide, in ${pane.size.width}"
+            }
+        }
+        assertTrue(out.joinToString("\n"), out.isEmpty())
+    }
+
     /** N-1: in a low window the devices' button ends the row, whatever is in the middle, and the name is in its middle. */
     @Test fun inALowWindowTheDevicesEndTheRowAndTheNameIsInTheMiddle() {
         var window by mutableStateOf(780 to 312)

@@ -55,9 +55,9 @@ fun WatchList(
     onRefresh: (() -> Unit)? = null,
     refreshing: Boolean = false,
     titleMaxLines: Int = 2,
+    state: TransformingLazyColumnState = rememberFluidWearListState(),
     content: FluidWearListScope.() -> Unit,
 ) {
-    val state = rememberFluidWearListState()
     KeepOnTitle(state)
     val room = LocalConfiguration.current.screenHeightDp.dp * EndRoomFraction
     FluidWearList(title = title, modifier = modifier, state = state, onRefresh = onRefresh, refreshing = refreshing, titleMaxLines = titleMaxLines) {

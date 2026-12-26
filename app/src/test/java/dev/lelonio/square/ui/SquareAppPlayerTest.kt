@@ -3,6 +3,7 @@ package dev.lelonio.square.ui
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,6 +18,7 @@ import dev.lelonio.square.auth.WebApiAccount
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.PlaybackStore
 import dev.lelonio.square.data.SavedPlayback
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,8 +61,9 @@ class SquareAppPlayerTest {
         val track = CatalogTrack("local:track:1", "Song", "Band", durationMs = 60_000)
         PlaybackStore(app).save(SavedPlayback(listOf(track), index = 0, positionMs = 16_000))
         var request by mutableIntStateOf(0)
+        var opened = 0
         compose.setContent {
-            SquareApp(player = null, openPlayer = request,
+            SquareApp(player = null, openPlayer = request, onPlayerOpened = { opened++ },
                 openSpotifyLogin = { _, _ -> null }, onPlay = { _, _, _, _, _, _ -> },
                 onEnqueue = {}, onEnqueueAll = {}, onEnqueueWrapped = { _, _ -> })
         }
@@ -74,9 +77,33 @@ class SquareAppPlayerTest {
         compose.mainClock.advanceTimeBy(1_000)
         home.assertDoesNotExist()
         search.assertDoesNotExist()
+        assertEquals("the request is not known to be done", 1, opened)
         compose.onNodeWithContentDescription(app.getString(R.string.close)).performClick()
         compose.mainClock.advanceTimeBy(1_000)
         home.assertExists()
         search.assertExists()
+    }
+
+    /** Until then an activity made again has to ask again; see `MainActivity.answerWaiting`. */
+    @Test fun aRequestFromOutsideIsDoneOnlyOnceItHasBeen() {
+        val app = ApplicationProvider.getApplicationContext<SquareApplication>()
+        app.preferences.setOnboarded(true)
+        var link by mutableStateOf<LinkRequest?>(null)
+        var players = 0
+        val links = mutableListOf<LinkRequest>()
+        compose.setContent {
+            SquareApp(player = null, openPlayer = 1, link = link,
+                onPlayerOpened = { players++ }, onLinkOpened = { links += it },
+                openSpotifyLogin = { _, _ -> null }, onPlay = { _, _, _, _, _, _ -> },
+                onEnqueue = {}, onEnqueueAll = {}, onEnqueueWrapped = { _, _ -> })
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle {
+            assertEquals("there is no song to open the player onto", 0, players)
+            assertEquals(emptyList<LinkRequest>(), links)
+            link = LinkRequest("spotify:album:6dVIqQ8qmQ5GBnJ9shOYGE", 1)
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertEquals(listOf(LinkRequest("spotify:album:6dVIqQ8qmQ5GBnJ9shOYGE", 1)), links) }
     }
 }

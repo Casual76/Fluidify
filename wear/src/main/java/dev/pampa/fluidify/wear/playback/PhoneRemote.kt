@@ -63,7 +63,14 @@ interface PlaybackControls {
     fun setShuffle(enabled: Boolean)
     fun setRepeat(mode: RepeatMode)
     fun setLiked(liked: Boolean)
-    fun playContext(contextUri: String, startTrackUri: String? = null, shuffle: Boolean = false, label: String = "")
+
+    /**
+     * Plays [contextUri], from [startTrackUri] when one is given. [startCopy] is which of its copies, from zero, for a song
+     * that is in the list more than once: not its row, which is another one where some of the songs are missing. The
+     * watch's own player goes by it; the phone cannot be told, because the message to it has no place for it and its
+     * shape does not change: there it is still the first copy that plays.
+     */
+    fun playContext(contextUri: String, startTrackUri: String? = null, shuffle: Boolean = false, label: String = "", startCopy: Int = 0)
     fun playQueueIndex(index: Int, uri: String)
 
     /**
@@ -220,7 +227,7 @@ class PhoneRemote(
         dispatch(Command.SetLiked(uri, liked), nowPlaying.value.snapshot?.copy(liked = liked)) { it.track?.uri != uri || it.liked == liked }
     }
 
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) =
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) =
         dispatch(Command.PlayContext(contextUri, startTrackUri, shuffle, label), null)
 
     override fun playQueueIndex(index: Int, uri: String) = dispatch(Command.PlayQueueIndex(index, uri), null)

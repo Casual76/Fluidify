@@ -115,6 +115,40 @@ class SettingsPagesUiTest {
         compose.runOnIdle { WatchPageRequest.request(); assertEquals(SettingsPage.Watch, SettingsPageRequest.pending.value) }
     }
 
+    /** The import was the row's own: another page, and it was cancelled half way with nothing said. */
+    @Test fun anImportGoesOnWithThePageLeftAndSaysHowItWent() {
+        val history = app.listeningHistory
+        history.connect(dev.lelonio.square.data.HistoryAccount("import-account"))
+        val access = history.session.value.access!!
+        val answer = kotlinx.coroutines.CompletableDeferred<dev.lelonio.square.data.HistoryCoverage>()
+        var asks = 0
+        val run = dev.lelonio.square.data.HistoryImportRun(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined),
+        ) { asks++; answer.await() }
+        org.robolectric.util.ReflectionHelpers.setField(app, "historyImport\$delegate", lazyOf(run))
+        show(SettingsPage.Account)
+        reach(word(R.string.history_import))
+        compose.onNodeWithText(word(R.string.history_import)).performClick()
+        reach(word(R.string.history_importing))
+
+        compose.runOnIdle { SettingsPageRequest.request(SettingsPage.About) }
+        compose.waitForIdle()
+        compose.onNodeWithText(word(R.string.history_importing)).assertDoesNotExist()
+        compose.runOnIdle { SettingsPageRequest.request(SettingsPage.Account) }
+        compose.waitForIdle()
+        reach(word(R.string.history_importing))
+        compose.onNodeWithText(word(R.string.history_importing)).performClick()
+        compose.runOnIdle {
+            assertEquals("asked for twice", 1, asks)
+            answer.complete(dev.lelonio.square.data.HistoryCoverage(access.account.service, access.account.id, "one",
+                requestedFrom = null, requestedUntil = 2, observedFrom = 1, observedUntil = 1, importedAt = 2, pages = 2,
+                truncated = false, missingPages = false, status = "observed", error = null))
+        }
+        compose.waitForIdle()
+        reach(word(R.string.history_import_observed))
+        reach(word(R.string.history_import))
+    }
+
     /** Two builds of one release are told apart by their code (25/12); the check still compares the bare number. */
     @Test fun theVersionIsReadWithItsCodeAndComparedWithoutIt() {
         show(SettingsPage.About)

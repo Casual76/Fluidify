@@ -6,6 +6,7 @@
     <string name="senza_rete_prima_volta">Pas de réseau. L’accueil et la bibliothèque se chargeront à son retour.</string>
     <string name="senza_rete_accesso">Il faut du réseau pour se connecter.</string>
     <string name="senza_rete_azione">Il faut du réseau pour cela.</string>
+    <string name="senza_rete_testi">Il faut du réseau pour chercher les paroles.</string>
     <string name="senza_rete_torna_online">Repasser en ligne</string>
     <string name="senza_rete_incompleto">Liste incomplète</string>
     <string name="senza_rete_modifica">Modification non confirmée. Nouvelle vérification au retour du réseau.</string>

@@ -6,6 +6,7 @@
     <string name="senza_rete_prima_volta">No network. Home and Library will load when it’s back.</string>
     <string name="senza_rete_accesso">You need a network to log in.</string>
     <string name="senza_rete_azione">You need a network for this.</string>
+    <string name="senza_rete_testi">You need a network to look for lyrics.</string>
     <string name="senza_rete_torna_online">Go online</string>
     <string name="senza_rete_incompleto">Incomplete list</string>
     <string name="senza_rete_modifica">Change not confirmed. It will be checked when you’re back online.</string>

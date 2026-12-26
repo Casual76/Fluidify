@@ -81,6 +81,7 @@ class WatchDownloadStore(
     fun offlineTracks(uri: String) = current()?.offlineTracks(uri).orEmpty()
     fun ownerStatus() = current()?.ownerStatus().orEmpty()
     fun pending() = current()?.pending().orEmpty()
+    fun unavailable(trackUri: String) = current()?.unavailable(trackUri) == true
     fun unavailableCount() = current()?.unavailableCount() ?: 0
     fun bytesUsed() = current()?.bytesUsed() ?: 0L
     fun bytesFree() = current()?.bytesFree() ?: 0L

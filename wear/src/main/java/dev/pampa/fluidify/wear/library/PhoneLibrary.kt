@@ -72,6 +72,10 @@ class PhoneLibrary(context: Context, private val link: PhoneLink) {
     suspend fun context(uri: String): Result<ContextPage> =
         fetch("context-${hash(uri)}", RpcMethod.Context(uri), ContextPage.serializer())
 
+    /** The songs of [uri] from [offset] on. Not kept: the copy on the watch is the first page's. */
+    suspend fun contextFrom(uri: String, offset: Int): Result<ContextPage> =
+        link.request(RpcMethod.Context(uri, offset), ContextPage.serializer())
+
     suspend fun search(query: String): Result<LibraryPage> =
         link.request(RpcMethod.Search(query), LibraryPage.serializer(), timeoutMs = SEARCH_TIMEOUT_MS)
 

@@ -44,6 +44,8 @@ class PlaylistSearchUiTest {
     private val direction = mutableStateOf(false)
     private var shuffled = false
     private var played: List<CatalogTrack> = emptyList()
+    private val playingThis = mutableStateOf(false)
+    private var primary = 0
 
     private fun mount(fontScale: Float = 1f, sort: TrackSort = TrackSort.ORIGINAL) {
         compose.setContent {
@@ -61,7 +63,8 @@ class PlaylistSearchUiTest {
                     PlaylistScreen(
                         state = detail.value, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                         onBack = {}, onPlay = { list, _, _ -> played = list }, onEnqueue = {},
-                        shuffleOn = shuffled, onPlayPrimary = { list, _ -> played = list }, onToggleShuffle = {}, onAddToPlaylist = {},
+                        shuffleOn = shuffled, onPlayPrimary = { list, _ -> primary++; played = list }, onToggleShuffle = {}, onAddToPlaylist = {},
+                        playingThis = playingThis.value,
                         storedSort = sort.name, storedSortDescending = direction.value,
                         onSortDescendingChange = { direction.value = it },
                     )
@@ -90,14 +93,31 @@ class PlaylistSearchUiTest {
         input().performTextInput("caffe")
         compose.onNodeWithText(context.resources.getQuantityString(R.plurals.playlist_search_loaded_count, 100, 1, 100)).assertIsDisplayed()
         compose.onNodeWithText("Caffè").assertIsDisplayed()
-        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        // Open, the same button is the one that closes, and says so.
+        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("playlist-track-search").assertDoesNotExist()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).assertDoesNotExist()
         compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
         input().assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.EditableText,
             androidx.compose.ui.text.AnnotatedString(""),
         ))
+    }
+
+    /** The song goes on while a word that is not there is looked for: its Pause was off, with the empty list. */
+    @Test fun aSearchWithNothingFoundLeavesPauseToWhatIsPlaying() {
+        playingThis.value = true
+        mount()
+        openFromDeepScroll()
+        input().performTextInput("missing")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(context.getString(R.string.pause)).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, primary); playingThis.value = false }
+        // Nothing there to start, though: the music of another page is not this one's to begin.
+        compose.onNodeWithContentDescription(context.getString(R.string.play)).assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(1, primary) }
     }
 
     @Test fun largeFontSearchRemainsVisibleFocusedAndReportsPartialLoading() {
@@ -208,7 +228,7 @@ class PlaylistSearchUiTest {
         input().performTextInput("mare")
         compose.waitForIdle()
         plays("Mare blu", listOf("Mare blu", "Mare mosso"))
-        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).performClick()
         compose.onNodeWithTag("playlist-track-list").performScrollToNode(hasText("Costa"))
         plays("Costa", sorted(songs))
     }
@@ -271,7 +291,7 @@ class PlaylistSearchUiTest {
         compose.onNodeWithText("Track 90").assertExists()
         compose.onNodeWithText("Caffè").assertDoesNotExist()
         // And the way out of the search is still one tap.
-        compose.onNodeWithContentDescription(context.getString(R.string.search_in_tracks)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.wf_i09_close)).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("playlist-track-search").assertDoesNotExist()
     }

@@ -359,7 +359,7 @@ class ActivePlayback(
     override fun setShuffle(enabled: Boolean) = front.setShuffle(enabled)
     override fun setRepeat(mode: RepeatMode) = front.setRepeat(mode)
     override fun setLiked(liked: Boolean) = front.setLiked(liked)
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) {
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) {
         listening?.cancel()
         // No phone to play it on, but the watch has it: play it here, which is the point
         // of keeping it.
@@ -368,10 +368,10 @@ class ActivePlayback(
         if (_mode.value == PlaybackMode.PHONE && phoneAway && keptOnWatch(contextUri)) {
             // What was picked, not a handoff: the phone's last word (stale, or music still going
             // at home) must not be pulled over the playlist the listener just chose.
-            if (moveToWatch(standalone().router.bestNow(), handoff = false)) local.playContext(contextUri, startTrackUri, shuffle, label)
+            if (moveToWatch(standalone().router.bestNow(), handoff = false)) local.playContext(contextUri, startTrackUri, shuffle, label, startCopy)
             return
         }
-        front.playContext(contextUri, startTrackUri, shuffle, label)
+        front.playContext(contextUri, startTrackUri, shuffle, label, startCopy)
     }
     override fun playQueueIndex(index: Int, uri: String) {
         listening?.cancel()
@@ -429,6 +429,9 @@ class ActivePlayback(
 
         /** The songs left are not to be had with this account: the watch's own player has stopped. */
         const val NOTHING_PLAYABLE = "nothing-playable"
+
+        /** A song of a list kept here that has not come to the watch yet, and cannot be had without. */
+        const val NOT_ON_WATCH = "not-on-watch"
 
         /** Play on the watch with the music on another device, which keeps it. */
         const val MUSIC_ELSEWHERE = "music-elsewhere"

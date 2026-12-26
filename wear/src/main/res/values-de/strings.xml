@@ -127,6 +127,7 @@
     <string name="error_like">Das „Gefällt mir“ konnte nicht gespeichert werden</string>
     <string name="error_context">Kann gerade nicht geöffnet werden</string>
     <string name="error_not_found">Nicht gefunden</string>
+    <string name="error_not_on_watch">Noch nicht auf der Uhr</string>
     <string name="error_not_in_queue">Nicht mehr in der Warteschlange</string>
     <string name="error_generic">Das hat nicht geklappt</string>
     <string name="radio_of">Radio: %1$s</string>

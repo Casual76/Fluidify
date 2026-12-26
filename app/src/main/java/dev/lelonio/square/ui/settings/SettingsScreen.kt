@@ -1392,12 +1392,19 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
     val access = session.access
     val scope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf<dev.lelonio.square.data.HistoryAccess?>(null) }
-    var importing by remember { mutableStateOf(false) }
-    var status by remember(access) { mutableStateOf<String?>(null) }
+    val imported by app.historyImport.state.collectAsStateWithLifecycle()
     val observed = stringResource(R.string.history_import_observed)
     val empty = stringResource(R.string.history_import_empty)
     val failed = stringResource(R.string.history_import_error)
     val partial = stringResource(R.string.history_import_partial)
+    // By account, and not by access: the switch above makes another access, and it also cuts an import short.
+    val status = when (imported.outcome.takeIf { imported.access != null && imported.access?.account == access?.account }) {
+        dev.lelonio.square.data.HistoryImportRun.Outcome.OBSERVED -> observed
+        dev.lelonio.square.data.HistoryImportRun.Outcome.EMPTY -> empty
+        dev.lelonio.square.data.HistoryImportRun.Outcome.PARTIAL -> partial
+        dev.lelonio.square.data.HistoryImportRun.Outcome.FAILED -> failed
+        null -> null
+    }
     // About the whole group, imports included, so under it: beside the switch it was a column of single words at 200%.
     Section(stringResource(R.string.history_title), footnote = stringResource(R.string.history_retention)) {
         FluidToggleRow(
@@ -1411,21 +1418,8 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
         } else {
             InfoRow(stringResource(R.string.history_account), access.account.id)
             FluidListDivider()
-            ActionRow(stringResource(if (importing) R.string.history_importing else R.string.history_import)) {
-                if (!importing) scope.launch {
-                    importing = true
-                    try {
-                        val result = dev.lelonio.square.data.SpotifyHistoryImport.authenticated(history, app.webApi, access).refresh(access)
-                        status = when (result.status) {
-                            "error" -> failed
-                            "empty" -> empty
-                            "partial" -> partial
-                            else -> if (result.truncated) partial else observed
-                        }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (_: Exception) { status = failed }
-                    finally { importing = false }
-                }
+            ActionRow(stringResource(if (imported.running) R.string.history_importing else R.string.history_import)) {
+                app.historyImport.start(access)
             }
             status?.let {
                 FluidListDivider()
@@ -1451,7 +1445,7 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
                     {
                         confirming = null
                         scope.launch {
-                            try { history.deleteAccount(deleting) }
+                            try { history.deleteAccount(deleting); app.historyImport.forget() }
                             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (_: Exception) { sayFailed(context) }
                         }

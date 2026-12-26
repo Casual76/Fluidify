@@ -1004,7 +1004,9 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
                 val tracks = withContext(Dispatchers.IO) { tracksOf(command.contextUri) }
                 app.accountLocalData.requireOnline(commandAccess)
                 if (tracks.isEmpty()) return AckErrors.EMPTY
-                val start = command.startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 } ?: 0
+                val start = command.startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } } ?: 0
+                // Gone from the list since the watch read it: said, where the first of the list used to play in its place.
+                if (start < 0) return AckErrors.NOT_FOUND
                 android.util.Log.i("SquarePlayer", "Wear selection: ${tracks.size} items at $start")
                 // The player that can play it first: the one in front may be the phone's files or a video (R-2).
                 val taken = tree.playList(
