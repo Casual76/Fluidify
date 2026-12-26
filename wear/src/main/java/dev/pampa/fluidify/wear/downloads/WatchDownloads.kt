@@ -166,6 +166,15 @@ class WatchDownloads internal constructor(
         return true
     }
 
+    /** Even after the last removal, and even with too little space to start the download worker. */
+    internal suspend fun syncOnCharger() {
+        capture()?.let { account ->
+            store.removeOrphans(account)
+            publish(final = true)
+        }
+        if (store.owners.value.isNotEmpty()) schedule()
+    }
+
     /** Starts (or nudges) the queue. Bluetooth needs no network, so none is required. */
     fun schedule(phonePlan: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope? = null, afterCurrent: Boolean = false) {
         val local = authority.capture()?.takeIf { phonePlan == null || it.namespace == phonePlan.namespace }

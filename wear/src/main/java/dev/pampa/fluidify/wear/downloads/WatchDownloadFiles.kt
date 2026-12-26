@@ -117,7 +117,7 @@ class WatchDownloadFiles internal constructor(
         // The list first: the switch that asked is already off, and a stop half way through the
         // deleting leaves files nobody wants, which is better than a list that wants files gone.
         save(remaining)
-        if (failures.contains("partial/$uri")) failures.edit().remove("partial/$uri").apply()
+        failures.edit().remove("whole/$uri").apply()
         discardUnwanted(leaving.tracks)
     }
 
@@ -133,12 +133,13 @@ class WatchDownloadFiles internal constructor(
         val tracks = songsAfterReading(owner.tracks, read, whole)
         val removed = owner.tracks.toSet() - tracks.toSet()
         val updated = _owners.value.map { if (it.uri == uri) it.copy(tracks = tracks, title = title ?: it.title) else it }
-        // A nonempty partial list can look complete after a restart. Record the doubt before
-        // writing it and clear it only after committing a complete reading, never the reverse.
-        val partial = "partial/$uri"
-        if (!whole && !failures.contains(partial) && !failures.edit().putBoolean(partial, true).commit()) return
+        // Older watches recorded no proof. Revoke it before a partial write and grant it
+        // only after a complete, nonempty list has reached disk.
+        val proof = "whole/$uri"
+        val complete = whole && read.isNotEmpty()
+        if (!complete && failures.contains(proof) && !failures.edit().remove(proof).commit()) return
         save(updated)
-        if (whole && read.isNotEmpty() && failures.contains(partial)) failures.edit().remove(partial).apply()
+        if (complete && !failures.contains(proof)) failures.edit().putBoolean(proof, true).apply()
         discardUnwanted(removed)
     }
 
@@ -236,7 +237,7 @@ class WatchDownloadFiles internal constructor(
     private fun confirmedTracks(): Set<String>? = use {
         if (shared.unread || shared.damaged) return@use null
         val lists = confirmedLists(root) ?: return@use null
-        if (lists != _owners.value || lists.any { failures.contains("partial/${it.uri}") }) return@use null
+        if (lists != _owners.value || lists.any { !failures.getBoolean("whole/${it.uri}", false) }) return@use null
         lists.flatMap { it.tracks }.toSet()
     }
 
