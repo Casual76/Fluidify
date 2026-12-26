@@ -25,6 +25,7 @@ import dev.pampa.fluidify.wear.ui.common.ErrorMessages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -464,6 +465,7 @@ class WatchPlaybackServiceTest {
         scope.launch { app.playback.errors.collect { said += it } }
         main.idle()
         HeadphonesPrompt.listen(app)
+        main.idleFor(Duration.ofSeconds(4))
         // The list is read on a thread of its own, and only then would the player be woken.
         repeat(3) { settle() }
         assertEquals(listOf(ActivePlayback.NO_OUTPUT), said)
@@ -494,6 +496,24 @@ class WatchPlaybackServiceTest {
         settle { shown?.isPlaying == true }
         settle()
         assertTrue(shown!!.isPlaying)
+    }
+
+    /** Tapped as soon as it is there, the question is answered before the headphones are an output: they are a moment away. */
+    @Test fun headphonesOnTheirWayAreWaitedForAMoment() {
+        val router = app.standalone.router
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        val found = scope.async { router.headphonesWithin(3_000) }
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(found.isCompleted)
+        audio.addOutputDevice(output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), true)
+        settle { found.isCompleted }
+        assertEquals(LocalOutput.Kind.HEADPHONES, found.getCompleted()?.kind)
+        // Gone for good, they are not waited for longer.
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val none = scope.async { router.headphonesWithin(3_000) }
+        main.idleFor(Duration.ofSeconds(4))
+        assertTrue(none.isCompleted)
+        assertEquals(null, none.getCompleted())
     }
 
     /** The watch's own controls, the phone out of reach and every list kept here. */

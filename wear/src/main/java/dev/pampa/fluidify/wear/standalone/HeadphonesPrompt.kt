@@ -17,6 +17,7 @@ import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
 import dev.pampa.fluidify.wear.playback.PlaybackMode
 import dev.pampa.fluidify.wear.system.PlayerIntents
+import kotlinx.coroutines.launch
 
 /**
  * "Headphones connected: listen here?"
@@ -72,6 +73,9 @@ object HeadphonesPrompt {
     /** Gone by itself after a couple of minutes: a prompt that waits all day is clutter. */
     private const val TIMEOUT_MS = 2 * 60_000L
 
+    /** A tap as quick as the question itself comes before Android can play through them. */
+    private const val OUTPUT_WAIT_MS = 3_000L
+
     fun show(context: Context, name: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val system = context.getSystemService(NotificationManager::class.java)
@@ -126,13 +130,14 @@ object HeadphonesPrompt {
     /** What the prompt's button does: the music moves to the headphones. Main thread; see MainActivity. */
     fun listen(app: WearApp) {
         dismiss(app)
-        app.standalone.router.refresh()
-        val headphones = app.standalone.router.outputs.value.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
-        val phonePlaying = app.remote.nowPlaying.value.snapshot?.let { it.isPlaying || it.playWhenReady } == true
-        // The phone's music follows if there is some; if not, the last thing the watch
-        // played starts, with no handoff to pull anything over it. Nothing starts when the headphones
-        // have gone since the question was put: it was about them, and never about the speaker.
-        val moved = app.playback.moveToWatch(headphones, fromPhone = true, handoff = phonePlaying)
-        if (moved && !phonePlaying) app.local.resumeLast()
+        app.scope.launch {
+            val headphones = app.standalone.router.headphonesWithin(OUTPUT_WAIT_MS)
+            val phonePlaying = app.remote.nowPlaying.value.snapshot?.let { it.isPlaying || it.playWhenReady } == true
+            // The phone's music follows if there is some; if not, the last thing the watch
+            // played starts, with no handoff to pull anything over it. Nothing starts when the headphones
+            // have gone since the question was put: it was about them, and never about the speaker.
+            val moved = app.playback.moveToWatch(headphones, fromPhone = true, handoff = phonePlaying)
+            if (moved && !phonePlaying) app.local.resumeLast()
+        }
     }
 }

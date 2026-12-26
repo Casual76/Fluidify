@@ -10,6 +10,8 @@ import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A place on the watch the sound can come out of. */
 data class LocalOutput(
@@ -76,6 +78,20 @@ class OutputRouter(private val context: Context, private val prefs: StandalonePr
     fun bestNow(): LocalOutput? {
         refresh()
         return best
+    }
+
+    /**
+     * The headphones connected now, waited for up to [waitMs]: their Bluetooth link is announced a moment before
+     * Android has them as somewhere to play. Null when none come. Main thread.
+     */
+    suspend fun headphonesWithin(waitMs: Long): LocalOutput? {
+        fun List<LocalOutput>.headphones() = firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
+        acquire()
+        try {
+            return withTimeoutOrNull(waitMs) { outputs.first { it.headphones() != null } }?.headphones()
+        } finally {
+            release()
+        }
     }
 
     private val callback = object : AudioDeviceCallback() {
