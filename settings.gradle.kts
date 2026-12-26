@@ -58,10 +58,6 @@ if (engineDir.exists()) {
         "engine-qr",
         "engine-wear-sync",
         "engine-wear",
-        // Only for engine-account-ui's own tests, which name them since R39.4: never in an app's dependencies.
-        "engine-account-testing",
-        "engine-account-sync",
-        "engine-sync",
     ).forEach { name ->
         include(":$name")
         project(":$name").projectDir = engineDir.resolve(name)
