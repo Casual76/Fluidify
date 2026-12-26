@@ -3,6 +3,7 @@ package dev.pampa.fluidify.wear.ui.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,12 +48,18 @@ import dev.antigravity.fluidengine.wear.theme.FluidWearDimens
 import dev.antigravity.fluidengine.ui.fluid.FluidCapsuleShape
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
+import dev.pampa.fluidify.wear.protocol.ContextPage
+import dev.pampa.fluidify.wear.protocol.LibraryItem
 import dev.pampa.fluidify.wear.protocol.LibraryKind
 import dev.pampa.fluidify.wear.ui.common.Thumb
+import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.pampa.fluidify.wear.ui.common.songRowActions
 import dev.pampa.fluidify.wear.ui.common.WatchList
+import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -65,6 +72,7 @@ fun ContextScreen(
     uri: String,
     title: String,
     onPlaying: () -> Unit,
+    songsFrom: suspend (offset: Int) -> Result<ContextPage> = { app.library.contextFrom(uri, it) },
 ) {
     val localAccount by app.downloads.authority.access.collectAsStateWithLifecycle()
     val phoneAccount by app.link.accountSessions.scope.collectAsStateWithLifecycle()
@@ -99,6 +107,7 @@ fun ContextScreen(
         }
     }
     var confirmDrop by remember(uri) { mutableStateOf(false) }
+    val following = remember(page) { FollowingSongs(page, scope, songsFrom) }
 
     WatchList(title = page?.title?.ifEmpty { null } ?: title) {
         page?.unavailableReason?.let { unavailableItem(it, data, texts); return@WatchList }
@@ -148,8 +157,10 @@ fun ContextScreen(
             loaded.tracks.isEmpty() -> noticeItem(nothingHere)
             // By position as well as by uri: Spotify lets a playlist hold the same song twice, and a
             // key used twice takes the list down.
-            else -> loaded.tracks.forEachIndexed { index, track ->
-                item(key = "$index:${track.uri}") {
+            else -> {
+                val songs = loaded.tracks + following.songs
+                songs.forEachIndexed { index, track -> item(key = "$index:${track.uri}") {
+                    if (index == songs.lastIndex && following.expected) LaunchedEffect(index) { following.read() }
                     val song = songRowActions(track.uri, track.title)
                     WatchRow(
                         title = track.title,
@@ -163,6 +174,10 @@ fun ContextScreen(
                         onLongClick = song.onLongClick,
                         leading = { Thumb(track.artKey, track.artUrl, app.art, PhosphorIcons.Regular.MusicNote) },
                     )
+                } }
+                when {
+                    following.failed -> failedRow(texts.failed, texts.retry) { following.read() }
+                    following.expected -> loadingItem(texts.loading)
                 }
             }
         }
@@ -181,6 +196,39 @@ fun ContextScreen(
         destructive = true,
         confirmLabel = stringResource(R.string.orologio_drop_confirm),
     )
+}
+
+/**
+ * The songs after those of the [first] page, which is a hundred: the list ended there without a word. A page at a time,
+ * as the last row comes on screen.
+ */
+private class FollowingSongs(
+    private val first: ContextPage?,
+    private val scope: CoroutineScope,
+    private val songsFrom: suspend (offset: Int) -> Result<ContextPage>,
+) {
+    var songs by mutableStateOf(emptyList<LibraryItem>())
+        private set
+    var failed by mutableStateOf(false)
+        private set
+    /** The phone had no more to give, whatever it had counted. */
+    private var ended by mutableStateOf(false)
+    private var reading: Job? = null
+
+    /** There are more than there are here. A phone of before 3.0 says it in the total. */
+    val expected: Boolean get() = first != null && !ended && first.tracks.size + songs.size < (first.rows ?: first.total)
+
+    fun read() {
+        if (first == null || reading?.isActive == true) return
+        failed = false
+        reading = scope.launch {
+            val answer = songsFrom(first.tracks.size + songs.size).getOrNull()?.takeIf { it.unavailableReason == null }
+            if (answer == null) failed = true else {
+                songs = songs + answer.tracks
+                ended = answer.tracks.isEmpty()
+            }
+        }
+    }
 }
 
 /** "3 of 24", or that the list of songs has not been read yet: "0 of 0" said neither. */
