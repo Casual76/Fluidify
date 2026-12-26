@@ -191,6 +191,19 @@ impl Session {
         Ok(())
     }
 
+    /// Just the canonical identity in the first APWelcome. No credential receipt,
+    /// second login with the reusable blob, packet tasks or Spotify Connect.
+    pub async fn identify_grant(&self, credentials: Credentials) -> Result<Option<String>, Error> {
+        let (host, port) = self.apresolver().resolve("accesspoint").await?;
+        let mut transport = connection::connect_with_network(
+            &host, port, self.config().proxy.as_ref(), 0, self.network(),
+        ).await?;
+        let welcome = connection::authenticate_with_network(
+            &mut transport, credentials, self.device_id(), self.network(),
+        ).await?;
+        Ok(welcome.username)
+    }
+
     async fn connect_inner(
         &self,
         access_point: &SocketAddress,

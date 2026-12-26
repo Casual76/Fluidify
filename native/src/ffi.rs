@@ -8,6 +8,9 @@ use crate::{catalog, collection, downloads, engine, playlists, sink};
 use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
+use librespot_core::network::{NetworkAuthority, Snapshot};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 
 const EXCEPTION: &str = "java/lang/IllegalStateException";
 
@@ -86,6 +89,63 @@ fn read_string(env: &mut JNIEnv, s: &JString) -> engine::EngineResult<String> {
     env.get_string(s)
         .map(|v| v.into())
         .map_err(|e| format!("invalid string argument: {e}"))
+}
+
+// Only cancellation handles live here. Each check has its own network lifetime,
+// even when the playback service is asleep. Never borrow or mutate ENGINE.
+static IDENTITY_CHECKS: LazyLock<Mutex<HashMap<jlong, NetworkAuthority>>> =
+    LazyLock::new(Default::default);
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeOpenIdentityCheck(
+    mut env: JNIEnv, _class: JClass, revision: jlong,
+) -> jlong {
+    guard(&mut env, "OpenIdentityCheck", || {
+        use std::sync::atomic::{AtomicI64, Ordering};
+        static NEXT: AtomicI64 = AtomicI64::new(1);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let policy = NetworkAuthority::new(Snapshot { revision: revision as u64, manual: false });
+        IDENTITY_CHECKS.lock().unwrap_or_else(|e| e.into_inner()).insert(id, policy);
+        Ok(id)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeCloseIdentityCheck(
+    mut env: JNIEnv, _class: JClass, id: jlong,
+) {
+    guard(&mut env, "CloseIdentityCheck", || {
+        let policy = IDENTITY_CHECKS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+        if let Some(policy) = policy { policy.close(); }
+        Ok(())
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeIdentifyGrant(
+    mut env: JNIEnv, _class: JClass, id: jlong, token: JString,
+) -> jstring {
+    let token = read_string(&mut env, &token);
+    guard_string(&mut env, "IdentifyGrant", || {
+        use librespot_core::{authentication::Credentials, Session, SessionConfig};
+        const FAILED: &str = "Spotify identity unavailable";
+        let policy = IDENTITY_CHECKS.lock().unwrap_or_else(|e| e.into_inner())
+            .get(&id).cloned().ok_or(FAILED)?;
+        let lease = policy.lease().map_err(|_| FAILED)?;
+        let credentials = Credentials::with_access_token(token.map_err(|_| FAILED)?);
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_| FAILED)?;
+        let answer = rt.block_on(async {
+            // Default generates a fresh device UUID. No cache or credential writer.
+            let session = Session::new_with_network(SessionConfig::default(), None, lease);
+            let result = tokio::time::timeout(std::time::Duration::from_secs(12),
+                session.identify_grant(credentials)).await;
+            session.shutdown();
+            result
+        });
+        rt.shutdown_background();
+        answer.map_err(|_| FAILED)?.map_err(|_| FAILED)?
+            .filter(|name| !name.trim().is_empty()).ok_or_else(|| FAILED.to_owned())
+    })
 }
 
 #[no_mangle]

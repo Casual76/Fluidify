@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Spotify में लॉग इन हो रहा है</string>
     <string name="spotify_login_port_busy">लॉग इन पोर्ट व्यस्त है। Fluidify में कोई और लॉग इन चल रहा है तो उसे रद्द करके फिर कोशिश करें।</string>
     <string name="spotify_login_no_browser">Spotify में लॉग इन करने के लिए ब्राउज़र इंस्टॉल या चालू करें।</string>
+    <string name="spotify_renewal_stale">यह लॉग इन अब मान्य नहीं है। उसी Spotify खाते से फिर कोशिश करें।</string>
+    <string name="spotify_renewal_waiting">Spotify में लॉग इन पहले से चल रहा है। अगर आपने ब्राउज़र बंद कर दिया है, तो लॉग इन रद्द करके फिर कोशिश करें।</string>
+    <string name="spotify_renewal_same_account">अपनी पिन की गई प्लेलिस्ट और हाल में सुने गए गाने बनाए रखने के लिए उसी Spotify खाते का इस्तेमाल करें।</string>
 </resources>

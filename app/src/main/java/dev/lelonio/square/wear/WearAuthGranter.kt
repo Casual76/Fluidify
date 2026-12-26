@@ -32,7 +32,9 @@ class WearAuthGranter(
         val access = app.accountLocalData.captureRequest(request.accountSession)
         val session = access?.let { I11WearRequestSession(app.accountLocalData, it) }
         val tokenGeneration = app.tokenStore.generation
-        val grant = kotlinx.coroutines.withTimeoutOrNull(16_000) {
+        // A watch without a credential asks again on account publication. If there is
+        // nothing to lend, it need not wake the music service on every hello.
+        val grant = if (!app.tokenStore.isLoggedIn) null else kotlinx.coroutines.withTimeoutOrNull(16_000) {
             app.wearBridge.withPlaybackUse {
                 i11WearAuthGrant(request, session,
                     bootstrap = { app.wearBridge.engineReady(it, checkNotNull(session)::bootstrapCurrent) },
@@ -40,9 +42,8 @@ class WearAuthGranter(
                     tokenCurrent = { app.tokenStore.generation == tokenGeneration },
                     clientId = SpotifyOAuth.CLIENT_ID)
             }
-        } ?: AuthGrant(request.id, ok = false, error = AuthErrors.UNAVAILABLE,
-            accountSession = request.accountSession)
-        val reply = if (grant.ok && session?.isOnlineCurrent() != true) {
+        }
+        val reply = if (grant == null || grant.ok && (session?.isOnlineCurrent() != true || app.tokenStore.generation != tokenGeneration)) {
             AuthGrant(request.id, ok = false, error = AuthErrors.UNAVAILABLE,
                 accountSession = request.accountSession)
         } else grant

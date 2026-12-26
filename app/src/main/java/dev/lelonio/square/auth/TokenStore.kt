@@ -2,12 +2,18 @@ package dev.lelonio.square.auth
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.lelonio.square.data.SpotifyNetworkPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -39,6 +45,8 @@ class TokenStore internal constructor(
     private class Control {
         val refresh = Mutex()
         var generation = 0L
+        var renewal = 0L
+        val changes = MutableStateFlow(0L)
         val lost = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     }
     private val control = synchronized(controls) { controls.getOrPut(storeKey) { Control() } }
@@ -47,6 +55,23 @@ class TokenStore internal constructor(
     val isLoggedIn: Boolean get() = synchronized(control) {
         prefs.contains(KEY_REFRESH) || currentIfFresh() != null
     }
+    /** A grant with no refresh token can lapse even while Account settings are open. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val availability: Flow<Boolean> = control.changes.transformLatest {
+        val remaining = synchronized(control) {
+            when {
+                prefs.contains(KEY_REFRESH) -> null
+                currentIfFresh() == null -> 0L
+                else -> prefs.getLong(KEY_EXPIRES_AT, 0) - SKEW_MILLIS - clock()
+            }
+        }
+        emit(remaining == null || remaining > 0)
+        if (remaining != null && remaining > 0) {
+            delay(remaining)
+            emit(isLoggedIn)
+        }
+    }.distinctUntilChanged()
+
     val granted: Set<String> get() = synchronized(control) {
         prefs.getString(KEY_SCOPE, "").orEmpty().split(' ').filter { it.isNotEmpty() }.toSet()
     }
@@ -83,6 +108,59 @@ class TokenStore internal constructor(
         }
     }
 
+    internal enum class Renewal { SAVED, DIFFERENT_ACCOUNT, STALE }
+
+    /**
+     * Only the primary store has a playback identity. Verify the browser's own grant with /me
+     * or, if unavailable, the canonical identity from its own access-point handshake.
+     * Replacing OAuth here fences older refreshes without revoking the native session.
+     */
+    internal suspend fun renewForPlayback(
+        binding: LocalSpotifyAuthority.Binding,
+        expected: Long,
+        permit: SpotifyNetworkPolicy.Permit,
+        identify: suspend (String, SpotifyNetworkPolicy.Permit) -> String,
+        identifyAtLogin: suspend (String, SpotifyNetworkPolicy.Permit) -> String = { token, permission ->
+            dev.lelonio.square.nativecore.NativeBridge.identifyGrant(token, permission)
+        },
+        authorize: suspend (SpotifyNetworkPolicy.Permit) -> SpotifyOAuth.Tokens,
+    ): Renewal {
+        val authority = localAuthority ?: return Renewal.STALE
+        val caller = currentCoroutineContext()
+        fun current(): Boolean {
+            caller.ensureActive()
+            permit.check()
+            return control.generation == expected && clientId() == SpotifyOAuth.CLIENT_ID &&
+                authority.binding() == binding
+        }
+        val attempt = withIdentityLock { if (current()) ++control.renewal else null } ?: return Renewal.STALE
+        val answer = authorize(permit)
+        if (!withIdentityLock { current() && attempt == control.renewal }) return Renewal.STALE
+        check(answer.accessToken.isNotBlank())
+        // Never second-guess an identity returned by /me, including a different account.
+        val owner = try {
+            identify(answer.accessToken, permit)
+        } catch (failure: Exception) {
+            if (failure is SpotifyNetworkPolicy.Offline ||
+                failure !is SpotifyOAuth.IdentityRefused && failure !is java.io.IOException) throw failure
+            if (!withIdentityLock { current() && attempt == control.renewal }) return Renewal.STALE
+            check(clock() < answer.expiresAtMillis - SKEW_MILLIS)
+            identifyAtLogin(answer.accessToken, permit)
+        }
+        return withIdentityLock {
+            if (!current() || attempt != control.renewal) return@withIdentityLock Renewal.STALE
+            check(owner.isNotBlank() && clock() < answer.expiresAtMillis - SKEW_MILLIS)
+            if (owner != binding.canonical) return@withIdentityLock Renewal.DIFFERENT_ACCOUNT
+            // Reading the native credential can take time. Recheck after the read, without
+            // holding the network policy's monitor through a preferences commit.
+            caller.ensureActive()
+            permit.check()
+            control.generation++
+            write(answer, replace = true)
+            Renewal.SAVED
+        }
+    }
+
     fun clear(): Boolean = invalidate { }
 
     /** Mutate the client identity under the very same monitor as token checks/commits. */
@@ -91,6 +169,7 @@ class TokenStore internal constructor(
             control.generation++
             val result = prefs.edit().clear().commit()
             changeClient()
+            control.changes.value++
             result
         }
     }
@@ -140,11 +219,12 @@ class TokenStore internal constructor(
                 guard()
                 withIdentityLock {
                     checkGeneration(expected, request.second)
-                    changeIdentity {
-                        control.generation++
-                        prefs.edit().clear().commit()
-                        control.lost.tryEmit(Unit)
-                    }
+                    // Spotify refused this refresh. It said nothing about the engine's
+                    // independent credential. Signing out still goes through invalidate().
+                    control.generation++
+                    prefs.edit().clear().commit()
+                    control.changes.value++
+                    control.lost.tryEmit(Unit)
                 }
                 throw e
             }
@@ -182,6 +262,7 @@ class TokenStore internal constructor(
             putLong(KEY_EXPIRES_AT, tokens.expiresAtMillis)
             if (tokens.scope.isNotEmpty()) putString(KEY_SCOPE, tokens.scope)
         }.commit()) { "Could not persist Spotify credentials" }
+        control.changes.value++
     }
     private fun currentIfFresh(): String? {
         val token = prefs.getString(KEY_ACCESS, null) ?: return null

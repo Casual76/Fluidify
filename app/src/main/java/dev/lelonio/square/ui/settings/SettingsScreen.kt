@@ -158,6 +158,9 @@ fun SettingsScreen(
      * the library refused, this page is the only place that has it (CA-1).
      */
     signedIn: Boolean = state is MainViewModel.UiState.Ready,
+    onSignInAgain: (() -> Unit)? = null,
+    renewingSpotify: Boolean = false,
+    onCancelRenewal: () -> Unit = {},
 ) {
     val ready = state as? MainViewModel.UiState.Ready
     val context = LocalContext.current
@@ -370,6 +373,19 @@ fun SettingsScreen(
 
                 FluidListDivider()
                 InfoRow(stringResource(R.string.connect_device), deviceName)
+                if (signedIn && onSignInAgain != null) {
+                    FluidListDivider()
+                    ActionRow(
+                        label = stringResource(if (renewingSpotify) R.string.wf_i10_cancel_wait else R.string.web_api_expired_action),
+                        subtitle = stringResource(when {
+                            renewingSpotify -> R.string.spotify_login_in_progress
+                            app.wearBridge.updates.watchVersionCode > 0 -> R.string.watch_songs_sign_in_again
+                            else -> R.string.spotify_renewal_same_account
+                        }),
+                        leaves = !renewingSpotify,
+                        onClick = if (renewingSpotify) onCancelRenewal else onSignInAgain,
+                    )
+                }
             }
         }
 

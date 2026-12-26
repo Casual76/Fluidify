@@ -61,7 +61,7 @@ internal suspend fun FluidNotificationHostState.offerUndo(context: Context, mess
 internal suspend fun FluidNotificationHostState.offerRetry(context: Context, message: String, group: String): Boolean =
     offer(message, context.getString(R.string.retry), FluidNotificationTone.Warning, group)
 
-private suspend fun FluidNotificationHostState.offer(
+internal suspend fun FluidNotificationHostState.offer(
     message: String, action: String, tone: FluidNotificationTone, group: String,
 ): Boolean = showForResult(FluidNotification(
     id = "$group-" + java.util.UUID.randomUUID(),

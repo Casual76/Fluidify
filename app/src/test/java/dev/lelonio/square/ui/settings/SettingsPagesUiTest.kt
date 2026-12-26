@@ -66,6 +66,7 @@ class SettingsPagesUiTest {
         page: SettingsPage,
         webApi: MainViewModel.WebApiState = MainViewModel.WebApiState(),
         signedIn: Boolean = true,
+        onSignInAgain: (() -> Unit)? = null,
     ) {
         SettingsPageRequest.request(page)
         compose.setContent {
@@ -83,6 +84,7 @@ class SettingsPagesUiTest {
                             contentPadding = PaddingValues(0.dp), ground = ground, deviceName = "Phone",
                             onClientIdChange = {}, onConnectWebApi = {}, onDisconnectWebApi = { disconnected++ },
                             onLogOut = { left++ }, onShowTutorial = {}, language = "", onLanguage = {},
+                            onSignInAgain = onSignInAgain,
                             showLocalFiles = false, onShowLocalFiles = {}, onBack = {},
                         )
                         FluidGlassModalHost(modal, ground)
@@ -133,6 +135,26 @@ class SettingsPagesUiTest {
         compose.onAllNodes(hasText(word(R.string.log_out)))[1].performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(1, left) }
+    }
+
+    @Test fun signingInAgainIsSeparateFromLeavingTheAccountOrDisconnectingTheKey() {
+        var opened = 0
+        show(SettingsPage.Account, onSignInAgain = { opened++ })
+        compose.onNodeWithText(word(R.string.spotify_renewal_same_account), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.watch_songs_sign_in_again), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(word(R.string.web_api_expired_action)).performClick()
+        compose.runOnIdle {
+            assertEquals(1, opened)
+            assertEquals(0, left)
+            assertEquals(0, disconnected)
+        }
+    }
+
+    @Test fun aPreviouslyConnectedWatchStillGetsItsExplanation() {
+        app.getSharedPreferences("square_watch", 0).edit().putLong("watch_version_code", 40L).commit()
+        show(SettingsPage.Account, onSignInAgain = {})
+        compose.onNodeWithText(word(R.string.watch_songs_sign_in_again), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(word(R.string.spotify_renewal_same_account), useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** CA-1: with the library refused, this is the only way out of the account there is. */

@@ -69,11 +69,40 @@ class ManualOfflineOAuthTransportTest {
             runCatching { SpotifyOAuth.candidateAccountId("synthetic", SpotifyNetworkPolicy.capture(), peer.url) }
         }
         assertEquals("alba", ask("200 OK", """{"id":"alba"}""").getOrThrow())
+        for (invalid in listOf("null", "42", "{}", "\"\""))
+            assertTrue(ask("200 OK", """{"id":$invalid}""").isFailure)
         for (status in listOf("400 Bad Request", "401 Unauthorized", "403 Forbidden", "404 Not Found"))
             assertTrue(status, ask(status).exceptionOrNull() is SpotifyOAuth.IdentityRefused)
         for (status in listOf("408 Request Timeout", "429 Too Many Requests", "500 Internal Server Error", "503 Service Unavailable"))
             assertFalse(status, ask(status).run { isSuccess || exceptionOrNull() is SpotifyOAuth.IdentityRefused })
         assertFalse(ask("200 OK", "{").run { isSuccess || exceptionOrNull() is SpotifyOAuth.IdentityRefused })
+    }
+
+    @Test fun aRefusedOrUnavailableMeTriesTheSameGrantOnceAtLogin() = runBlocking {
+        for (status in listOf("403 Forbidden", "429 Too Many Requests", "503 Service Unavailable")) {
+            val account = dev.lelonio.square.data.AccountLocalDataFixture()
+            val playing = account.connect()
+            val prefs = memoryPreferences()
+            val store = TokenStore(prefs, UUID.randomUUID().toString(), { SpotifyOAuth.CLIENT_ID },
+                { _, _ -> error("no refresh") }, { 100L }, account.authority)
+            val permit = SpotifyNetworkPolicy.capture()
+            var handshakes = 0
+            Peer(response(status)).use { peer ->
+                val result = store.renewForPlayback(playing.binding, store.generation, permit,
+                    identify = { token, permission -> SpotifyOAuth.candidateAccountId(token, permission, peer.url) },
+                    identifyAtLogin = { token, permission ->
+                        handshakes++
+                        assertSame(permit, permission)
+                        assertEquals("synthetic-access", token)
+                        assertFalse(store.isLoggedIn)
+                        playing.account.id
+                    }) { SpotifyOAuth.Tokens("synthetic-access", "synthetic-refresh", 200_000) }
+                assertEquals(status, TokenStore.Renewal.SAVED, result)
+                assertEquals(1, peer.requests.get())
+                assertEquals(1, handshakes)
+                assertSame(playing, account.accounts.captureOnline())
+            }
+        }
     }
 
     @Test fun codeExchangeAfterBrowserWaitCannotRecaptureAcrossRapidOnOff() = runBlocking {

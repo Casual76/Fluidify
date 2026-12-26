@@ -27,6 +27,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SpotifyLoginBrowserTest {
+    @Test fun onlyRenewalAsksForConsentAgainAndKeepsTheSamePkceRequest() {
+        fun request(showDialog: Boolean) = SpotifyOAuth.authorizationUri(
+            SpotifyOAuth.CLIENT_ID, listOf("streaming", "user-read-private"), SpotifyOAuth.REDIRECT_URI,
+            "challenge", "state", showDialog,
+        )
+        val normal = request(false)
+        val renewal = request(true)
+        assertNull(normal.getQueryParameter("show_dialog"))
+        assertEquals(listOf("true"), renewal.getQueryParameters("show_dialog"))
+        assertEquals(normal.queryParameterNames + "show_dialog", renewal.queryParameterNames)
+        normal.queryParameterNames.forEach { name ->
+            assertEquals(normal.getQueryParameters(name), renewal.getQueryParameters(name))
+        }
+    }
+
     @Test fun triesTheNextBrowserIfTheFirstIsUnavailable() {
         val activity = Robolectric.buildActivity(BrowserActivity::class.java).setup().get()
         val browsers = listOf("test.first.browser", "test.second.browser")

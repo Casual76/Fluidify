@@ -11,6 +11,7 @@ import dev.lelonio.square.nativecore.NativeEvents
 import dev.lelonio.square.playback.BitrateSteps
 import dev.lelonio.square.playback.LibrespotPlayer
 import dev.pampa.fluidify.wear.protocol.AuthErrors
+import dev.pampa.fluidify.wear.protocol.AuthGrant
 import dev.pampa.fluidify.wear.protocol.AuthReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,7 +176,26 @@ class WatchEngine(
         }
     }
 
-    private suspend fun start(): Boolean {
+    /**
+     * A first handshake only. No player, transfer or queue command. Do not hold the engine
+     * lock while asking the phone, and leave an engine already taken by a player or worker alone.
+     */
+    internal suspend fun signInFromPhone(phone: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope) {
+        if (started) return
+        val grant = auth.askForFirstLogin(phone) ?: return
+        lock.withLock {
+            if (started || auth.hasCredential || !phoneAccounts.isCurrent(phone)) return
+            try {
+                start(grant)
+            } finally {
+                if (started && leases == 0 && playersComing.get() == 0) {
+                    withContext(kotlinx.coroutines.NonCancellable) { stop() }
+                }
+            }
+        }
+    }
+
+    private suspend fun start(offered: AuthGrant? = null): Boolean {
         if (started) return true
         startTicket = downloadAuthority.startTicket()
         _status.value = EngineStatus.STARTING
@@ -205,7 +225,7 @@ class WatchEngine(
             } else {
                 network.acquire().also { holding = true }
             }
-            val grant = auth.tokenForStart()
+            val grant = offered ?: auth.tokenForStart()
             if (grant == null || !grant.ok) {
                 _status.value = when (grant?.error) {
                     AuthErrors.SIGNED_OUT -> EngineStatus.SIGNED_OUT
@@ -213,13 +233,13 @@ class WatchEngine(
                 }
                 return false
             }
-            var failure = attempt { startNative(grant.accessToken.orEmpty(), grant.clientId ?: prefs.clientId, route) }
+            var failure = attempt { startNative(grant, route, automatic = offered != null) }
             // A credential the access point no longer takes: one more try with a token, which is
             // the only case in which the watch asks the phone again.
             if (failure != null && auth.hasCredential && grant.accessToken.isNullOrEmpty()) {
-                Log.w(TAG, "kept credential refused, asking the phone: ${failure.message}")
+                Log.w(TAG, "kept credential refused, asking the phone")
                 val fresh = auth.tokenForStart(AuthReason.CREDENTIAL_REFUSED)?.takeIf { it.ok }
-                if (fresh != null) failure = attempt { startNative(fresh.accessToken.orEmpty(), fresh.clientId ?: prefs.clientId, route) }
+                if (fresh != null) failure = attempt { startNative(fresh, route) }
             }
             if (failure == null) {
                 started = true
@@ -228,7 +248,7 @@ class WatchEngine(
                 _status.value = EngineStatus.RUNNING
                 return true
             }
-            Log.e(TAG, "engine start failed: ${failure.message}", failure)
+            Log.e(TAG, "engine start failed: ${failure.javaClass.simpleName}")
             _status.value = if (failure.message?.contains(PREMIUM_REQUIRED) == true) EngineStatus.PREMIUM_REQUIRED else EngineStatus.FAILED
             return false
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -319,13 +339,16 @@ class WatchEngine(
      * way (the service going) used to read it as a failure — the status said FAILED over an engine
      * that was up, and the next acquire started it a second time.
      */
-    private suspend fun startNative(token: String, clientId: String?, route: Route) =
+    private suspend fun startNative(grant: AuthGrant, route: Route, automatic: Boolean = false) =
         withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+            if (automatic && !auth.acceptFirstLogin(grant)) {
+                throw kotlinx.coroutines.CancellationException("Watch sign-in no longer current")
+            }
             NativeBridge.start(
-                clientId = clientId.orEmpty(),
+                clientId = (grant.clientId ?: prefs.clientId).orEmpty(),
                 deviceName = deviceName(),
                 deviceId = prefs.deviceId,
-                accessToken = token,
+                accessToken = grant.accessToken.orEmpty(),
                 credentialsDir = auth.credentialsDir.absolutePath,
                 cacheDir = context.cacheDir.absolutePath,
                 language = Locale.getDefault().language,

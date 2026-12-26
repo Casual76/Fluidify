@@ -4,4 +4,7 @@
     <string name="spotify_login_in_progress">Spotify’da oturum açılıyor</string>
     <string name="spotify_login_port_busy">Oturum açma bağlantı noktası meşgul. Fluidify’daki diğer oturum açma işlemini iptal edip tekrar dene.</string>
     <string name="spotify_login_no_browser">Spotify’da oturum açmak için bir tarayıcı yükle veya etkinleştir.</string>
+    <string name="spotify_renewal_stale">Bu giriş artık geçerli değil. Aynı Spotify hesabıyla tekrar dene.</string>
+    <string name="spotify_renewal_waiting">Spotify’a giriş işlemi zaten devam ediyor. Tarayıcıyı kapattıysan girişi iptal edip tekrar dene.</string>
+    <string name="spotify_renewal_same_account">Sabitlenmiş çalma listelerini ve son dinlediklerini korumak için aynı Spotify hesabını kullan.</string>
 </resources>
