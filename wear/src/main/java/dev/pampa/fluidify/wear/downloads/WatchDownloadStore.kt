@@ -47,7 +47,7 @@ class WatchDownloadStore(
         files?.onChanged = { mutableOwners.value = files.owners.value; mutableFailed.value = files.saveFailed.value }
     }
     fun forAccount(access: WatchDownloadAuthority.Access): WatchDownloadFiles = authority.use(access) {
-        if (pinned?.first !== access) reload(access)
+        if (pinned?.first !== access || pinned?.second?.unread == true) reload(access)
         pinned!!.second
     }
     private fun make(namespace: String, access: DownloadFileAccess): WatchDownloadFiles {
@@ -139,8 +139,8 @@ class WatchDownloadStore(
         check(whole) { "Some older downloads could not be moved" }
     }
 
-    /** The older lists could not be read when [claimLegacy] gave this account their songs. */
-    fun lostLists(): Boolean = marked("legacy-claimed").let { it != null && it == authority.capture()?.namespace } &&
+    /** The older lists could not be read when [claimLegacy] gave this account their songs; or its own were damaged since. */
+    fun lostLists(): Boolean = pinned?.second?.lostLists == true || marked("legacy-claimed").let { it != null && it == authority.capture()?.namespace } &&
         try { read(File(base, "owners.json")); false } catch (_: SerializationException) { true } catch (_: java.io.IOException) { false }
 
     /** False when something is still where it was and should not be. */
@@ -201,8 +201,8 @@ class WatchDownloadStore(
         val root = File(base, "accounts/$owner")
         val lists = runCatching { read(File(root, "owners.json")) }.getOrNull() ?: return@synchronized
         val wanted = lists.flatMap { it.tracks }.mapNotNull(SpotifyIds::trackHex).toSet()
-        // A list never read yet may have any song.
-        val allRead = lists.all { it.tracks.isNotEmpty() }
+        // A list never read yet may have any song, and so may one that was damaged.
+        val allRead = lists.all { it.tracks.isNotEmpty() } && root.list().orEmpty().none { it.startsWith("owners.json.damaged") }
         var waiting = false
         for (track in tracksIn(File(base, "meta"), ".json")) {
             if (!goOn()) return@synchronized

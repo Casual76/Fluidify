@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Soloist's home stays on this phone: see the :soloist manifest. Everything else as before. -->
+<!-- Soloist's home stays on this phone: see the :soloist manifest. So do the app's two files of tokens, which only
+     this phone's key can open (TokenFile, in :app): on another one they would be read as damaged. Everything else as
+     before. There is one such file for the whole app, and this is it. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="soloist/" />
+        <exclude domain="sharedpref" path="square_tokens.xml" />
+        <exclude domain="sharedpref" path="spot_webapi_tokens.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="soloist/" />
+        <exclude domain="sharedpref" path="square_tokens.xml" />
+        <exclude domain="sharedpref" path="spot_webapi_tokens.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -62,10 +62,14 @@ class WatchDownloadFiles internal constructor(
     private class Shared(val owners: MutableStateFlow<List<KeptOwner>>) {
         val failed = MutableStateFlow(false)
         val presence = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        /** The list on the disk is there and says nothing that can be understood: it is put aside before the next is written. */
+        @Volatile var damaged = false
+        /** The disk did not give it: it may be whole, and nothing is written over it. */
+        @Volatile var unread = false
     }
     private val shared = synchronized(states) {
-        states.getOrPut(root.absolutePath) { Shared(MutableStateFlow(load())) }.also { state ->
-            synchronized(state) { state.owners.value = load(); state.presence.clear() }
+        states.getOrPut(root.absolutePath) { Shared(MutableStateFlow(emptyList())) }.also { state ->
+            synchronized(state) { state.owners.value = load(state); state.presence.clear() }
         }
     }
     private val _owners = shared.owners
@@ -92,6 +96,8 @@ class WatchDownloadFiles internal constructor(
 
     /** Stops keeping [uri], and deletes the tracks no other kept owner has. */
     private fun dropImpl(uri: String) {
+        // The disk did not give the list, so nobody can say that it is not in it: refused, as every writing is.
+        if (shared.unread) save(_owners.value)
         val leaving = _owners.value.firstOrNull { it.uri == uri } ?: return
         val remaining = _owners.value - leaving
         val stillWanted = remaining.flatMap { it.tracks }.toSet()
@@ -266,10 +272,40 @@ class WatchDownloadFiles internal constructor(
         return File(File(File(root, kind), hex.substring(0, 2)), hex.substring(2) + suffix)
     }
 
-    private fun load(): List<KeptOwner> = runCatching {
+    private fun load(into: Shared): List<KeptOwner> {
+        into.damaged = false
+        into.unread = false
         if (!ownersFile.isFile) return emptyList()
-        WearCodec.json.decodeFromString(ListSerializer(KeptOwner.serializer()), ownersFile.readText())
-    }.getOrDefault(emptyList())
+        return try {
+            WearCodec.json.decodeFromString(ListSerializer(KeptOwner.serializer()), ownersFile.readText())
+        } catch (failure: IOException) {
+            into.unread = true
+            Log.w(TAG, "kept lists not read: ${failure.javaClass.simpleName}")
+            emptyList()
+        } catch (failure: IllegalArgumentException) {
+            into.damaged = true
+            Log.w(TAG, "kept lists damaged; the songs stay")
+            emptyList()
+        }
+    }
+
+    /** The disk did not give the lists: they are asked for again, and until then nothing is written. */
+    internal val unread: Boolean get() = shared.unread
+
+    /** Lists were lost here, and their songs are still on the disk with nothing that leads to them. */
+    internal val lostLists: Boolean get() = shared.damaged || asides().any { it.exists() }
+
+    /** At most two are kept: after that the first stays, and the last one takes the place of the one before. */
+    private fun asides() = listOf(File(root, DAMAGED), File(root, "$DAMAGED-2"))
+
+    /** Before writing: what could not be understood goes aside, and what the disk did not give is not written over. */
+    private fun makeWay() {
+        if (shared.unread) throw IOException("The kept lists could not be read")
+        if (!shared.damaged) return
+        val aside = asides().let { (first, second) -> if (first.exists()) second else first }
+        if (ownersFile.exists() && !ownersFile.renameTo(aside)) throw IOException("The damaged lists could not be put aside")
+        shared.damaged = false
+    }
 
     /**
      * The list in memory at once (the screens follow it), then to the disk through a temporary
@@ -280,6 +316,7 @@ class WatchDownloadFiles internal constructor(
     private fun save(owners: List<KeptOwner>) {
         val tmp = File(ownersFile.path + ".tmp")
         try {
+            makeWay()
             // On the disk before it takes the old list's place: a watch switched off right after must
             // not come back to an empty one.
             java.io.FileOutputStream(tmp).use {
@@ -338,6 +375,7 @@ class WatchDownloadFiles internal constructor(
         private val states = mutableMapOf<String, Shared>()
         private const val TAG = "WatchDownloadStore"
         const val MAX_FAILURES = 3
+        private const val DAMAGED = "owners.json.damaged"
         /** "OGG_VORBIS_320" → 320; the formats without a number are the phone's MP3/AAC, which a watch never asks for. */
         fun formatKbps(format: String?): Int? = format?.substringAfterLast('_')?.toIntOrNull()
     }
