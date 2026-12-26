@@ -62,6 +62,25 @@ class WatchUpdateCoordinatorTest {
         updates.onStatus("watch", UpdateStatus(UpdatePhase.DECLINE, "9.0.0", reason = "busy"))
         assertEquals(WatchUpdateCoordinator.State.Failed("busy"), updates.state.value)
     }
+    /** The watch says no, and «Waiting for the watch» stayed in the shade for good, with a bar that goes round and round. */
+    @Test fun theShadeStopsWaitingWhenTheWatchHasAnswered() = runTest(UnconfinedTestDispatcher()) {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun shown() = org.robolectric.Shadows.shadowOf(manager).getNotification(WatchUpdateNotifications.ID)
+        for (answer in listOf(UpdateStatus(UpdatePhase.DECLINE, "9.0.0", reason = "already-current"),
+            UpdateStatus(UpdatePhase.DECLINE, "9.0.0", reason = "auto-update-off"),
+            UpdateStatus(UpdatePhase.ACCEPT, "9.0.0", reason = UpdateStatus.REASON_WAITING_PLAYBACK))) {
+            setup()
+            val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope)
+            WatchUpdateNotifications.show(context, WatchUpdateCoordinator.State.Offered("9.0.0"))
+            assertNotNull(shown())
+            updates.onStatus("watch", answer)
+            assertNull("$answer", shown())
+        }
+        // The good news is not taken back by the next check, that finds nothing newer: it goes by itself.
+        WatchUpdateNotifications.show(context, WatchUpdateCoordinator.State.Installed("9.0.0"))
+        WatchUpdateNotifications.show(context, WatchUpdateCoordinator.State.UpToDate("9.0.0"))
+        assertNotNull(shown())
+    }
     @Test fun installedCarriesTheNotesAndLeavesAnOutcomeThatSurvivesARestart() = runTest(UnconfinedTestDispatcher()) {
         setup()
         prefs.edit().putString("offer_notes", "Novita: tutto nuovo").commit()
