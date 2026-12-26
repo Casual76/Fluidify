@@ -10,7 +10,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `preferiti-pulizia` (contiene `indice-download`) | da aggiornare | ultimi ritocchi |
 | `riproduzione` | da aggiornare | ultimi due ritocchi |
 | `playlist-giuste` | da aggiornare | ultimi quattro casi |
-| `coda-jam` (contiene `cuori-casse`) | `71c4f0ca` | ultima lettura |
+| `coda-jam` (contiene `cuori-casse`) | da aggiornare | ultimi tre ritocchi |
 | `uso-quotidiano` | `b75b687b` | seconda lettura |
 | `fuori-schermata` | da aggiornare | otto casi in correzione |
 
@@ -22,6 +22,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 - **`preferiti-pulizia` con `rientro`, `AppNotices.sayOnReturn`:** tenere sia `awaitReturn()` sia `stillCurrent`.
 - **`playlist-giuste`:** toglie il freno della 3.0.1 (rilettura dal gateway, `inFull`, memoria degli elenchi vecchi, testo sugli elementi nascosti). Creare, rinominare e togliere playlist usano `onlyFor(access)` di `in-attesa`.
 - **`uso-quotidiano` con `fuori-schermata`:** `MainActivity` e `SquareApp`, consegna di link, voce e notifiche.
+- **`coda-jam` con `playlist-giuste`, `MainViewModel.loadContextInto`:** tenere tutto il blocco di `coda-jam` e aggiungere `?.copy(addedAt = null)` dopo `trackOf(row.uri)`. In `PhoneWearBridge.kt` resta un `import kotlinx.coroutines.async` doppio: toglierne uno.
 - **`coda-jam` con `riproduzione` e `fuori-schermata`:** `LibrespotPlayer`, `MediaBrowseTree`; i salti dal widget verso le casse possono usare l'esito vero di `coda-jam`.
 
 ## Da aggiungere all'unione
