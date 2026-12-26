@@ -12,7 +12,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `playlist-giuste` | `aa0b3ad1` | chiuso |
 | `coda-jam` (contiene `cuori-casse`) | `21ba34d1` | chiuso |
 | `uso-quotidiano` | `6da7c81e` | chiuso |
-| `fuori-schermata` | da aggiornare | otto casi in correzione |
+| `fuori-schermata` | `f13fed2c` | seconda lettura in corso |
 
 ## Conflitti e punti da tenere insieme
 
@@ -25,6 +25,8 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 - **`uso-quotidiano` con `riproduzione`, `ActivePlayback.playContext` (conflitto):** tenere da `riproduzione` `listening?.cancel()` e `if (moveToWatch(standalone().router.bestNow(), handoff = false))`, passando `startCopy` a tutte e due le chiamate. Con la sola versione di `uso-quotidiano` tornano due difetti: musica dall'altoparlante e cuffie non viste. In `LocalControls` tenere `picks` (anche in `setPlaying(false)`) e `givenUp` accanto a `songEnds` e `heldByACall`, con `tenure` volatile e le protezioni dell'account.
 - **`coda-jam` con `playlist-giuste`, `MainViewModel.loadContextInto`:** tenere tutto il blocco di `coda-jam` e aggiungere `?.copy(addedAt = null)` dopo `trackOf(row.uri)`. In `PhoneWearBridge.kt` resta un `import kotlinx.coroutines.async` doppio: toglierne uno.
 - **`coda-jam` con `riproduzione` e `fuori-schermata`:** `LibrespotPlayer`, `MediaBrowseTree`; i salti dal widget verso le casse possono usare l'esito vero di `coda-jam`.
+
+- **`fuori-schermata` con `preferiti-pulizia`, `MainViewModel` vicino a `requestOnWatch`:** tenere sia l'avviso `watch_songs_sign_in_again` sia `launchDownloadChange`.
 
 ## Da aggiungere all'unione
 
