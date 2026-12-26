@@ -7,7 +7,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `orologio-brani` | `02a61373` | chiuso |
 | `in-attesa` | `7591b84e` | chiuso |
 | `rientro` | `d022fe96` | chiuso |
-| `preferiti-pulizia` (contiene `indice-download`) | da aggiornare | ultimi ritocchi |
+| `preferiti-pulizia` (contiene `indice-download`) | `2bd20e93` | chiuso |
 | `riproduzione` | da aggiornare | ultimi due ritocchi |
 | `playlist-giuste` | da aggiornare | ultimi quattro casi |
 | `coda-jam` (contiene `cuori-casse`) | da aggiornare | ultimi tre ritocchi |
