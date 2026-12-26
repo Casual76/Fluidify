@@ -66,12 +66,14 @@ use librespot_core::spclient::RequestOptions;
 use librespot_core::Session;
 use librespot_core::spotify_uri::SpotifyUri;
 use librespot_core::SpotifyId;
+use crate::playlist_add_rules::{Mark, Stopped};
 use crate::{playlist_add_rules, playlist_remove_rules};
 use crate::playlist_revision_rules::Superseded;
 use librespot_protocol::playlist4_external::{
     op::Kind as OpKind, Add, Delta, Item, ItemAttributes, ListChanges, Op, Rem, SelectedListContent,
 };
 use protobuf::{Message, MessageField};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -83,21 +85,33 @@ use std::time::{Duration, Instant};
 ///
 /// A chunk of one: that the song is somewhere in the list proves nothing when
 /// it was there before, so it is looked for where it should have landed.
+///
+/// An error that starts with `unsent:` or `refused:` is a song that is not in.
+/// Any other may be of one that is: the app says that it does not know, and
+/// does not offer to add it again.
 pub fn add_track(playlist_uri: &str, track_uri: &str) -> EngineResult<()> {
+    let unsent = |e: String| format!("unsent: {e}");
     // Rejected here rather than by the server, which accepts any string in an
     // `Item` and would write a row that no client can resolve.
     if !track_uri.starts_with("spotify:track:") {
-        return Err(format!("not a track: {track_uri}"));
+        return Err(unsent(format!("not a track: {track_uri}")));
     }
-    let (id, base62) = playlist_id(playlist_uri)?;
-    let session = with_session(|s| s.clone())?;
+    let (id, base62) = playlist_id(playlist_uri).map_err(unsent)?;
+    let session = with_session(|s| s.clone()).map_err(unsent)?;
+    let handle = crate::engine::runtime_handle().map_err(unsent)?;
     let chunk = [track_uri.to_string()];
-
-    let handle = crate::engine::runtime_handle()?;
+    let sent = AtomicBool::new(false);
     // One limit for all of it, as long as one call: the watch is waiting too.
-    handle.block_on(crate::engine::within(crate::engine::CALL_TIMEOUT, "the playlist change", async move {
-        append_chunk(&session, &id, &base62, &chunk).await
-    }))?
+    let done = handle.block_on(crate::engine::within(
+        crate::engine::CALL_TIMEOUT,
+        "the playlist change",
+        append_chunk(&session, &id, &base62, &chunk, None, LATE_LIST, &sent),
+    ));
+    match done {
+        Ok(done) => done.map_err(Stopped::error),
+        Err(late) if sent.load(Ordering::Relaxed) => Err(late),
+        Err(late) => Err(unsent(late)),
+    }
 }
 
 /// The id of a playlist, and how the playlist service writes it.
@@ -121,40 +135,82 @@ fn playlist_id(playlist_uri: &str) -> EngineResult<(SpotifyId, String)> {
 /// back, and if it is not there the append stops: a list that has not moved may
 /// belong to a server still at work on it, and sending again would be the chunk
 /// twice. Returns how many tracks are confirmed in; an error carries that count
-/// as `added:<n>:` in front.
-pub fn add_tracks(playlist_uri: &str, uris: &[String]) -> EngineResult<usize> {
+/// as `added:<n>:` in front, and what is known of the next chunk after it.
+///
+/// `mark` is what such an error said of the first chunk of `uris`, when nobody
+/// knows how it went; empty otherwise. That chunk is looked for before anything
+/// is sent, skipped if it is there, and not sent if there is no telling.
+pub fn add_tracks(playlist_uri: &str, uris: &[String], mark: &str) -> EngineResult<usize> {
+    let unsent = |e: String| playlist_add_rules::partial_error(0, &Stopped::unsent(e).error());
     if let Some(bad) = uris.iter().find(|uri| !uri.starts_with("spotify:track:")) {
-        return Err(format!("not a track: {bad}"));
+        return Err(unsent(format!("not a track: {bad}")));
     }
-    let (id, base62) = playlist_id(playlist_uri)?;
-    let session = with_session(|s| s.clone())?;
+    let mut mark = match mark {
+        "" => None,
+        // Without it the chunk would go out as if it had never been sent.
+        mark => Some(Mark::read(mark).ok_or_else(|| playlist_add_rules::partial_error(0, &Stopped::Lost.error()))?),
+    };
+    let (id, base62) = playlist_id(playlist_uri).map_err(unsent)?;
+    let session = with_session(|s| s.clone()).map_err(unsent)?;
+    let handle = crate::engine::runtime_handle().map_err(unsent)?;
     let uris = uris.to_vec();
 
-    let handle = crate::engine::runtime_handle()?;
     handle.block_on(async move {
         let mut added = 0usize;
         for chunk in uris.chunks(playlist_add_rules::CHUNK) {
-            match append_chunk(&session, &id, &base62, chunk).await {
+            // There is a progress to look at meanwhile, so a list that is late is waited for.
+            let patience = MAYBE_ADDED + LATE_LIST;
+            match append_chunk(&session, &id, &base62, chunk, mark.take(), patience, &AtomicBool::new(false)).await {
                 Ok(()) => added += chunk.len(),
-                Err(reason) => return Err(playlist_add_rules::partial_error(added, &reason)),
+                Err(stopped) => return Err(playlist_add_rules::partial_error(added, &stopped.error())),
             }
         }
         Ok(added)
     })
 }
 
-/// One chunk of [`add_tracks`], sent once whatever comes back.
-async fn append_chunk(session: &Session, id: &SpotifyId, base62: &str, chunk: &[String]) -> EngineResult<()> {
-    use playlist_add_rules::{standing, Outcome};
+/// One chunk of [`add_tracks`], sent once whatever comes back, and not at all if
+/// it was sent before, to the list of `mark`, and is found in. `sent` is set just
+/// before it goes.
+async fn append_chunk(
+    session: &Session,
+    id: &SpotifyId,
+    base62: &str,
+    chunk: &[String],
+    mark: Option<Mark>,
+    patience: Duration,
+    sent: &AtomicBool,
+) -> Result<(), Stopped> {
+    use playlist_add_rules::{later, standing, Outcome};
     let expected: Vec<&str> = chunk.iter().map(String::as_str).collect();
+    // The rows where a chunk sent to a list of that length is, and those just
+    // above, where it would have slid if somebody took rows out meanwhile.
+    let around = |head_len: usize| Some((head_len.saturating_sub(chunk.len()), chunk.len() * 2));
 
-    let head = fresh_head(session, id, base62).await?;
+    let head = fresh_head(session, id, base62, patience).await.map_err(Stopped::unsent)?;
     // Refused rather than defaulted: see `playlist_remove_rules::Reading::start`.
     let revision = match head.revision.clone() {
         Some(bytes) if !bytes.is_empty() => bytes,
-        _ => return Err("the playlist did not say which revision it is at".into()),
+        _ => return Err(Stopped::unsent("the playlist did not say which revision it is at".into())),
     };
-    let head_len = list_length(&head)?;
+    let head_len = list_length(&head).map_err(Stopped::unsent)?;
+
+    if let Some(mark) = mark {
+        let rows;
+        let mut seen = seen_of(&head, &mark.revision);
+        if seen.whole().is_none() {
+            rows = read_list(session, id, base62, around(mark.head_len)).await.map_err(Stopped::unsent)?;
+            seen = seen_of(&rows, &mark.revision);
+        }
+        match later(mark.head_len, &expected, &seen) {
+            Outcome::Applied => {
+                superseded().changed(base62, &mark.revision, None);
+                return Ok(());
+            }
+            Outcome::NotApplied => {}
+            Outcome::Unknown => return Err(Stopped::Lost),
+        }
+    }
 
     let mut add = Add::new();
     for uri in chunk {
@@ -168,22 +224,21 @@ async fn append_chunk(session: &Session, id: &SpotifyId, base62: &str, chunk: &[
     op.add = MessageField::some(add);
 
     let went = |now: &SelectedListContent| standing(head_len, &expected, &seen_of(now, &revision));
+    sent.store(true, Ordering::Relaxed);
     let reason = match send_change(session, base62, &revision, op).await {
         Ok(reply) if !reply.resulting_revisions.is_empty() || went(&reply) == Outcome::Applied => {
             superseded().changed(base62, &revision, None);
             return Ok(());
         }
         Ok(_) => "the playlist came back without the change in it".to_string(),
-        Err(Unanswered::Refused(reason)) => return Err(format!("refused: {reason}")),
+        Err(Unanswered::Refused(reason)) => return Err(Stopped::Out(format!("refused: {reason}"))),
         Err(Unanswered::Lost(reason)) => reason,
     };
 
-    // The answer was lost or said nothing: look where the chunk would be, and
-    // just above, where it would have slid if somebody took rows out meanwhile.
-    let around = (head_len.saturating_sub(chunk.len()), chunk.len() * 2);
-    let there = look_again(session, id, base62, &revision, around, |now| went(now) == Outcome::Applied).await;
+    // The answer was lost or said nothing: look where the chunk would be.
+    let there = look_again(session, id, base62, &revision, around(head_len), |now| went(now) == Outcome::Applied).await;
     superseded().changed(base62, &revision, if there { None } else { Some(Instant::now() + MAYBE_ADDED) });
-    if there { Ok(()) } else { Err(format!("could not tell whether the change went in ({reason})")) }
+    if there { Ok(()) } else { Err(Stopped::Doubt(Mark { head_len, revision }, reason)) }
 }
 
 /// The revisions this phone has changed: see [`playlist_revision_rules`]. For
@@ -208,8 +263,13 @@ const ASK_AGAIN: Duration = Duration::from_millis(800);
 /// The playlist as it is now. For a moment after a change it can still come as
 /// it was before, with nothing to tell by but its revision: it is asked for
 /// again then, and not used at all if it stays that way.
-async fn fresh_head(session: &Session, id: &SpotifyId, base62: &str) -> EngineResult<SelectedListContent> {
-    let give_up = Instant::now() + LATE_LIST;
+async fn fresh_head(
+    session: &Session,
+    id: &SpotifyId,
+    base62: &str,
+    patience: Duration,
+) -> EngineResult<SelectedListContent> {
+    let give_up = Instant::now() + patience;
     loop {
         let head = read_list(session, id, base62, None).await?;
         let old = head.revision.as_deref().is_some_and(|revision| superseded().is_old(base62, revision, Instant::now()));
@@ -231,12 +291,12 @@ async fn look_again(
     id: &SpotifyId,
     base62: &str,
     revision: &[u8],
-    window: (usize, usize),
+    window: Option<(usize, usize)>,
     proof: impl Fn(&SelectedListContent) -> bool,
 ) -> bool {
     for wait in [Duration::ZERO, ASK_AGAIN, ASK_AGAIN * 3] {
         tokio::time::sleep(wait).await;
-        match read_list(session, id, base62, Some(window)).await {
+        match read_list(session, id, base62, window).await {
             Ok(now) if proof(&now) => return true,
             Ok(now) if now.revision.as_deref() == Some(revision) => {}
             _ => return false,
@@ -419,7 +479,7 @@ async fn remove_copy(
         Err(Unanswered::Lost(reason)) => reason,
     };
     // Lost, or not a proof: the row and its neighbours are looked at.
-    let gone = look_again(session, id, base62, &list.revision, (at.saturating_sub(1), 3), went).await;
+    let gone = look_again(session, id, base62, &list.revision, Some((at.saturating_sub(1), 3)), went).await;
     superseded().changed(base62, &list.revision, if gone { None } else { Some(Instant::now() + MAYBE_REMOVED) });
     if gone { Ok(()) } else { Err(reason) }
 }
@@ -427,7 +487,7 @@ async fn remove_copy(
 /// The playlist row by row to its end, whatever windows a long one comes in.
 async fn read_rows(session: &Session, id: &SpotifyId, base62: &str) -> EngineResult<playlist_remove_rules::Reading> {
     let unsent = |e: String| format!("unsent: {e}");
-    let head = fresh_head(session, id, base62).await.map_err(unsent)?;
+    let head = fresh_head(session, id, base62, LATE_LIST).await.map_err(unsent)?;
     let mut reading = playlist_remove_rules::Reading::start(page_of(head))?;
     while let Some(from) = reading.next() {
         let window = read_list(session, id, base62, Some((from, ROWS_PAGE))).await.map_err(unsent)?;

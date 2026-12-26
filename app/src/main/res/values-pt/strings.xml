@@ -518,6 +518,8 @@
     <string name="add_playlist_to_playlist">Adicionar tudo a uma playlist</string>
     <string name="batch_progress">Adicionando a %3$s: %1$d de %2$d</string>
     <string name="batch_partial">%1$d de %2$d adicionados a %3$s.</string>
+    <string name="batch_unconfirmed">O Spotify não confirmou as próximas músicas. Se você continuar, o app verifica antes se elas já estão lá.</string>
+    <string name="batch_unknown">Não se sabe se as próximas músicas entraram. Abra “%1$s”, confira e adicione as que faltam.</string>
     <string name="batch_stopped">Parado: %1$d de %2$d adicionados a %3$s.</string>
     <string name="batch_stop">Parar</string>
     <string name="batch_continue">Continuar</string>

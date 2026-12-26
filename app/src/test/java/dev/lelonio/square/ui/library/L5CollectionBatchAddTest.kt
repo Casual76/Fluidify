@@ -2,6 +2,8 @@ package dev.lelonio.square.ui.library
 
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.nativecore.NativeBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -37,13 +39,13 @@ class L5CollectionBatchAddTest {
         var failAfter = 0
         val controller = CollectionBatchController(
             scope = scope,
-            write = { _, chunk, _ ->
+            write = { _, chunk, _, _ ->
                 gate?.await()
                 chunks += chunk
                 if (failOnChunk == chunks.size) throw Partial(failAfter)
                 chunk.size
             },
-            partial = { (it as? Partial)?.added },
+            ended = { failure, _, _ -> ChunkEnd((failure as? Partial)?.added ?: 0) },
             confirm = { _, uris -> confirmed += uris },
             describe = { _, batch -> "${batch.added} of ${batch.total}" },
             onFinished = { finished += it },
@@ -120,6 +122,128 @@ class L5CollectionBatchAddTest {
         assertEquals(songs.drop(140), fake.chunks.drop(2).flatten())
         assertEquals(songs, fake.confirmed)
         assertTrue(fake.controller.state.value!!.finished)
+    }
+
+    /**
+     * A playlist, and the engine's own promises about it (native/src/playlists.rs): a chunk is sent once, one nobody
+     * answered for comes back with a mark, and with the mark it is looked for before anything is sent.
+     */
+    private class Playlist(scope: TestScope) {
+        val rows = mutableListOf("spotify:track:before")
+        val sends = mutableListOf<List<String>>()
+        val marks = mutableListOf<String?>()
+        /** What happens to the next chunk; an ordinary one when there is nothing here. */
+        val next = ArrayDeque<(List<String>) -> Int>()
+        fun put(chunk: List<String>): Int { sends += chunk; rows += chunk; return chunk.size }
+        fun lost(added: Int, what: String): Nothing =
+            throw checkNotNull(NativeBridge.PartialAdd.from(IllegalStateException("added:$added:$what")))
+        val controller = CollectionBatchController(
+            scope = scope,
+            write = { _, chunk, _, mark ->
+                marks += mark
+                val here = mark?.substringBefore('-')?.toInt()
+                when {
+                    next.isNotEmpty() -> next.removeFirst()(chunk)
+                    here != null && rows.drop(here).take(chunk.size) == chunk -> chunk.size // already there
+                    else -> put(chunk)
+                }
+            },
+            ended = ::chunkEnd,
+            confirm = { _, _ -> },
+            describe = { _, batch -> "${batch.added} of ${batch.total}" },
+        )
+    }
+
+    /** 150 songs, the first hundred taken and the answer lost, «Continue»: there were 250. */
+    @Test fun continueAfterALostAnswerDoesNotSendTheSameSongsTwice() = runTest {
+        val spotify = Playlist(this)
+        val album = songs.take(150)
+        spotify.next.addLast { chunk -> spotify.put(chunk); spotify.lost(0, "doubt:1-00ff:the playlist change took longer than 30 s") }
+        spotify.controller.start(target, album, "s1")
+        advanceUntilIdle()
+        val stopped = spotify.controller.state.value!!
+        assertEquals("nobody knows yet", 0, stopped.added)
+        assertTrue(stopped.inDoubt && stopped.resumable)
+
+        // The connection is not back yet: nothing is sent, and the doubt is still the same one.
+        spotify.next.addLast { throw CollectionWriteLease.NotSent(IllegalStateException("no network")) }
+        assertTrue(spotify.controller.resume())
+        advanceUntilIdle()
+        assertTrue(spotify.controller.state.value!!.let { it.inDoubt && it.resumable })
+
+        assertTrue(spotify.controller.resume())
+        advanceUntilIdle()
+        assertEquals(listOf(null, "1-00ff", "1-00ff", null), spotify.marks)
+        assertEquals(listOf("spotify:track:before") + album, spotify.rows)
+        assertEquals(listOf(100, 50), spotify.sends.map { it.size })
+        val end = spotify.controller.state.value!!
+        assertTrue(end.finished)
+        assertFalse(end.inDoubt)
+    }
+
+    /** The same, when the songs never got there: then «Continue» does send them. */
+    @Test fun continueAfterARequestThatNeverArrivedSendsIt() = runTest {
+        val spotify = Playlist(this)
+        spotify.next.addLast { spotify.lost(0, "doubt:1-00ff:connection reset") }
+        spotify.controller.start(target, songs.take(3), "s1")
+        advanceUntilIdle()
+        spotify.controller.resume()
+        advanceUntilIdle()
+        assertEquals(listOf("spotify:track:before") + songs.take(3), spotify.rows)
+    }
+
+    /** The playlist was changed by somebody else meanwhile, and there is no telling: it stops there for good. */
+    @Test fun whatCannotBeToldIsNotSentAgain() = runTest {
+        val spotify = Playlist(this)
+        spotify.next.addLast { spotify.lost(0, "doubt:1-00ff:connection reset") }
+        spotify.next.addLast { spotify.lost(0, "the playlist has changed too much to tell whether the songs went in") }
+        spotify.controller.start(target, songs.take(3), "s1")
+        advanceUntilIdle()
+        spotify.controller.resume()
+        advanceUntilIdle()
+        val end = spotify.controller.state.value!!
+        assertTrue(end.inDoubt)
+        assertFalse(end.resumable)
+        assertFalse(spotify.controller.resume())
+        assertTrue(spotify.sends.isEmpty())
+    }
+
+    /** The account or the connection going away is a cancellation too: «Stopped», with a hundred songs already in. */
+    @Test fun onlyTheListenersOwnStopIsAStop() = runTest {
+        val spotify = Playlist(this)
+        spotify.next.addLast { throw CancellationException("Spotify local account changed or online authority absent") }
+        spotify.controller.start(target, songs.take(3), "s1")
+        advanceUntilIdle()
+        val end = spotify.controller.state.value!!
+        assertFalse(end.stopped)
+        assertEquals("0 of 3", end.error)
+
+        val stopping = Playlist(this)
+        stopping.next.addLast { chunk ->
+            stopping.controller.stop()
+            stopping.put(chunk)
+            stopping.lost(0, "doubt:1-00ff:connection reset")
+        }
+        stopping.controller.start(target, songs.take(150), "s1")
+        advanceUntilIdle()
+        val both = stopping.controller.state.value!!
+        assertFalse("stopped, and with songs nobody knows about: that is what has to be said", both.stopped)
+        assertTrue(both.inDoubt && both.resumable)
+    }
+
+    @Test fun whatAFailureSaysOfAChunk() {
+        val playlist = target.uri
+        fun native(message: String) = checkNotNull(NativeBridge.PartialAdd.from(IllegalStateException(message)))
+        assertEquals(ChunkEnd(0), chunkEnd(native("added:0:unsent: no session"), playlist, null))
+        assertEquals(ChunkEnd(100), chunkEnd(native("added:100:refused: 403"), playlist, null))
+        assertEquals(ChunkEnd(100, inDoubt = true, mark = "600-0a"), chunkEnd(native("added:100:doubt:600-0a:timed out"), playlist, null))
+        // Anything the engine does not vouch for: a panic, or a message nobody has thought of.
+        assertEquals(ChunkEnd(0, inDoubt = true), chunkEnd(IllegalStateException("AddTracksToPlaylist failed"), playlist, "1-00"))
+        // The doubt of before stays until somebody looks, and goes when Spotify has said no after looking.
+        assertEquals(ChunkEnd(0, inDoubt = true, mark = "1-00"), chunkEnd(native("added:0:unsent: no session"), playlist, "1-00"))
+        assertEquals(ChunkEnd(0), chunkEnd(native("added:0:refused: 403"), playlist, "1-00"))
+        // Liked Songs hold a song once, so sending it again is no harm.
+        assertEquals(ChunkEnd(100), chunkEnd(native("added:100:the collection took longer than 30 s"), "spotify:user:a:collection", null))
     }
 
     @Test fun anotherAccountStopsAndForgetsTheBatch() = runTest {

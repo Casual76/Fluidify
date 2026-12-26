@@ -9,6 +9,7 @@
     <string name="orologio_added_to_queue">Queued: %1$s</string>
     <string name="orologio_queue_source">The phone is playing its own files</string>
     <string name="orologio_queue_unconfirmed">Not sure it went in: check the queue</string>
+    <string name="orologio_playlist_unconfirmed">Not sure it went in: check the playlist</string>
     <string name="orologio_no_volume">This device has no volume control</string>
     <string name="orologio_no_other_devices">No other devices</string>
     <string name="orologio_preparing">Getting ready</string>

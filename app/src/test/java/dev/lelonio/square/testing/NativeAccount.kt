@@ -14,13 +14,15 @@ internal class NativeAccount {
     @Implementation fun isConnected(): Boolean = connected()
     @Implementation fun setLiked(trackUri: String, liked: Boolean) = write(trackUri, liked)
     @Implementation fun addToPlaylist(playlistUri: String, trackUri: String) = add(playlistUri, listOf(trackUri))
-    @Implementation fun addTracksToPlaylist(playlistUri: String, uris: List<String>): Int = uris.size.also { add(playlistUri, uris) }
+    @Implementation fun addTracksToPlaylist(playlistUri: String, uris: List<String>, mark: String?): Int = uris.size.also { addMany(playlistUri, uris, mark) }
     @Implementation fun tracksMetadata(urisJson: String): String = metadata(urisJson)
 
     companion object {
         var connected: () -> Boolean = { true }
         var write: (String, Boolean) -> Unit = { _, _ -> }
         var add: (String, List<String>) -> Unit = { _, _ -> }
+        /** A whole chunk, with the mark of one nobody answered for; as [add] unless a test says otherwise. */
+        var addMany: (String, List<String>, String?) -> Unit = { list, songs, _ -> add(list, songs) }
         var metadata: (String) -> String = { "[]" }
     }
 }

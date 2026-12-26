@@ -586,7 +586,8 @@ object NativeBridge {
      *
      * Over the access point rather than `api.spotify.com`, which cannot do this
      * at all; `native/src/playlists.rs` records what was measured and why.
-     * Throws with the reason, which the caller shows.
+     * Throws; [WriteFailure] tells a song that is not in from one nobody knows
+     * about, which must not be sent again without looking.
      */
     fun addToPlaylist(playlistUri: String, trackUri: String) =
         nativeAddToPlaylist(playlistUri, trackUri)
@@ -597,24 +598,34 @@ object NativeBridge {
      * account's collection. Returns how many went in. On failure throws
      * [PartialAdd] with the count already confirmed, so the caller can say
      * "40 of 120" and carry on from there.
+     *
+     * [mark]: what such a failure said of the first of [uris], when nobody knew
+     * whether they went in. They are looked for first, and not sent if they are
+     * there or if there is no telling.
      */
-    fun addTracksToPlaylist(playlistUri: String, uris: List<String>): Int = try {
-        nativeAddTracksToPlaylist(playlistUri, Json.encodeToString(ListSerializer(String.serializer()), uris))
+    fun addTracksToPlaylist(playlistUri: String, uris: List<String>, mark: String?): Int = try {
+        nativeAddTracksToPlaylist(playlistUri, Json.encodeToString(ListSerializer(String.serializer()), uris), mark.orEmpty())
     } catch (failure: RuntimeException) {
         throw PartialAdd.from(failure) ?: failure
     }
 
-    /** An append that stopped part-way: [added] tracks are confirmed in. */
-    class PartialAdd(val added: Int, message: String, cause: Throwable) : RuntimeException(message, cause) {
+    /**
+     * An append that stopped part-way: [added] tracks are confirmed in. What is known of the next ones is what
+     * [WriteFailure] reads here; when that is nothing, [mark] lets the engine look for them later, if it still can.
+     */
+    class PartialAdd(val added: Int, message: String, cause: Throwable, val mark: String? = null) : RuntimeException(message, cause) {
         companion object {
             private val PREFIX = Regex("""added:(\d+):""")
+            private val DOUBT = Regex("""^doubt:([^:]+):""")
 
             /** The count the native side put in front of its message, if any. */
             fun from(failure: Throwable): PartialAdd? {
                 val text = failure.message ?: return null
                 val match = PREFIX.find(text) ?: return null
                 val reason = text.substring(match.range.last + 1).trim()
-                return PartialAdd(match.groupValues[1].toInt(), reason, failure)
+                val doubt = DOUBT.find(reason)
+                return PartialAdd(match.groupValues[1].toInt(), doubt?.let { reason.substring(it.range.last + 1).trim() } ?: reason,
+                    failure, mark = doubt?.groupValues?.get(1))
             }
         }
     }
@@ -910,7 +921,7 @@ object NativeBridge {
     private external fun nativeUsername(): String
     private external fun nativeWebToken(scopes: String): String
     private external fun nativeAddToPlaylist(playlistUri: String, trackUri: String)
-    private external fun nativeAddTracksToPlaylist(playlistUri: String, urisJson: String): Int
+    private external fun nativeAddTracksToPlaylist(playlistUri: String, urisJson: String, mark: String): Int
     private external fun nativeSetLiked(trackUri: String, liked: Boolean)
     private external fun nativeSetInRootlist(playlistUri: String, keep: Boolean)
     private external fun nativeCreatePlaylist(name: String): String

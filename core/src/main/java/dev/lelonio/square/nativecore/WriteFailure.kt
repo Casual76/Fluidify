@@ -16,6 +16,9 @@ enum class WriteFailure(private val word: String?) {
     REFUSED("refused:"),
     UNKNOWN(null);
 
+    /** Whether the playlist is certainly as it was: only then can the same thing be asked for again as if it were new. */
+    val nothingDone: Boolean get() = this != UNKNOWN
+
     companion object {
         fun of(failure: Throwable): WriteFailure {
             val message = failure.message.orEmpty()

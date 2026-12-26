@@ -62,6 +62,15 @@ pub struct Seen<'a> {
     pub window: Option<Window<'a>>,
 }
 
+impl<'a> Seen<'a> {
+    /// Every row there is, or nothing.
+    pub fn whole(&self) -> Option<&Window<'a>> {
+        self.window
+            .as_ref()
+            .filter(|window| window.is_whole() && self.len.unwrap_or(window.items.len()) == window.items.len())
+    }
+}
+
 /// Whether `chunk`, appended once to a list that had `head_len` rows, is in the
 /// list as it was `seen` afterwards.
 ///
@@ -82,8 +91,7 @@ pub fn standing(head_len: usize, chunk: &[&str], seen: &Seen) -> Outcome {
     if seen.same_revision {
         return Outcome::NotApplied;
     }
-    let whole = seen.window.as_ref().filter(|window| window.is_whole() && seen.len.unwrap_or(window.items.len()) == window.items.len());
-    if let Some(window) = whole {
+    if let Some(window) = seen.whole() {
         return match window.last_of(chunk) {
             Some(at) if at >= head_len => Outcome::Applied,
             // There, but higher up: from before, or slid by rows taken out above it.
@@ -103,6 +111,85 @@ pub fn standing(head_len: usize, chunk: &[&str], seen: &Seen) -> Outcome {
     Outcome::Unknown
 }
 
+/// [`standing`], asked again some time after nobody answered for `chunk`: when
+/// the listener has it carry on, and it is sent again unless it is there.
+///
+/// Others have had the time to change the list, so less counts as a proof. In:
+/// only when the rows themselves show it. Not in: when the list is still at the
+/// revision it was sent to, or when it changed and not even a part of the chunk
+/// is where it would be. Between the two there is no telling, and it is not sent.
+pub fn later(head_len: usize, chunk: &[&str], seen: &Seen) -> Outcome {
+    let window = seen.window.as_ref();
+    match standing(head_len, chunk, seen) {
+        Outcome::Applied if chunk.is_empty() => Outcome::Applied,
+        Outcome::Applied => match window.and_then(|window| window.last_of(chunk)) {
+            Some(at) if at >= head_len => Outcome::Applied,
+            _ => Outcome::Unknown,
+        },
+        Outcome::NotApplied if !seen.same_revision => {
+            let from = head_len.saturating_sub(chunk.len());
+            let some_of_it = window.is_some_and(|window| {
+                window.items.iter().enumerate().any(|(index, row)| window.pos + index >= from && chunk.contains(row))
+            });
+            if some_of_it { Outcome::Unknown } else { Outcome::NotApplied }
+        }
+        outcome => outcome,
+    }
+}
+
+/// The list a chunk nobody answered for was sent to. The app keeps it as it is
+/// written, and hands it back when the listener has the append carry on.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Mark {
+    pub head_len: usize,
+    pub revision: Vec<u8>,
+}
+
+impl Mark {
+    pub fn read(text: &str) -> Option<Mark> {
+        let (head_len, hex) = text.split_once('-')?;
+        if hex.is_empty() || hex.len() % 2 != 0 || !hex.is_ascii() {
+            return None;
+        }
+        let bytes = (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).ok());
+        let revision = bytes.collect::<Option<Vec<u8>>>()?;
+        Some(Mark { head_len: head_len.parse().ok()?, revision })
+    }
+}
+
+impl std::fmt::Display for Mark {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{}-", self.head_len)?;
+        self.revision.iter().try_for_each(|byte| write!(out, "{byte:02x}"))
+    }
+}
+
+/// Why a chunk is not confirmed in.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// Certainly not in. The reason starts with `unsent:` or `refused:`.
+    Out(String),
+    /// It was sent and nobody said how it went. It can be looked for later.
+    Doubt(Mark, String),
+    /// It was looked for later, in a list changed too much to tell.
+    Lost,
+}
+
+impl Stopped {
+    pub fn unsent(reason: String) -> Self {
+        Stopped::Out(format!("unsent: {reason}"))
+    }
+
+    /// As the app reads it: `WriteFailure`, and `PartialAdd` for the mark.
+    pub fn error(self) -> String {
+        match self {
+            Stopped::Out(reason) => reason,
+            Stopped::Doubt(mark, reason) => format!("doubt:{mark}:{reason}"),
+            Stopped::Lost => "the playlist has changed too much to tell whether the songs went in".into(),
+        }
+    }
+}
+
 /// Whether an HTTP answer to a change is Spotify's own no, with nothing done. A
 /// server error is not, and neither is a request it gave up on: the change may
 /// have gone in before either.
@@ -111,7 +198,8 @@ pub fn refused(status: u16) -> bool {
 }
 
 /// The error a partly done append reports: how many tracks are confirmed in,
-/// so the app can say so and carry on from there. Read back by
+/// so the app can say so and carry on from there. `reason` is what is known of
+/// the ones after them ([`Stopped::error`]). Read back by
 /// `NativeBridge.addTracksToPlaylist`.
 pub fn partial_error(added: usize, reason: &str) -> String {
     format!("added:{added}:{reason}")
@@ -184,6 +272,45 @@ mod tests {
         // Two rows more, but not ours: sending again could double ours.
         assert_eq!(standing(3, &["a", "b"], &seen(Some(5), 3, false, &["q", "r"])), Outcome::Unknown);
         assert_eq!(standing(3, &["a", "b"], &Seen { same_revision: false, len: Some(4), window: None }), Outcome::Unknown);
+    }
+
+    #[test]
+    fn a_chunk_that_went_in_unheard_is_found_later() {
+        // The answer was lost, and "Continue" pressed when the network is back.
+        assert_eq!(later(2, &["a", "b"], &seen(Some(4), 0, false, &["x", "y", "a", "b"])), Outcome::Applied);
+        assert_eq!(later(200, &["a", "b"], &seen(Some(203), 198, false, &["x", "y", "a", "b", "z"])), Outcome::Applied);
+        // Only its length is seen: two more rows can be anybody's by now.
+        assert_eq!(later(200, &["a", "b"], &Seen { same_revision: false, len: Some(202), window: None }), Outcome::Unknown);
+    }
+
+    #[test]
+    fn a_chunk_that_never_got_there_can_be_sent_later() {
+        let unchanged = Seen { same_revision: true, ..seen(Some(2), 0, false, &["x", "y"]) };
+        assert_eq!(later(2, &["a", "b"], &unchanged), Outcome::NotApplied);
+        // The list was given another name, or lost another song, meanwhile.
+        assert_eq!(later(2, &["a", "b"], &seen(Some(2), 0, false, &["x", "y"])), Outcome::NotApplied);
+        assert_eq!(later(2, &["a", "b"], &seen(Some(1), 0, false, &["y"])), Outcome::NotApplied);
+        assert_eq!(later(300, &["a"], &seen(Some(300), 299, false, &["y"])), Outcome::NotApplied);
+    }
+
+    #[test]
+    fn a_chunk_found_in_pieces_is_not_sent_again() {
+        // In, and one of its songs taken out since; or slid up by a row taken out above it.
+        assert_eq!(later(2, &["a", "b"], &seen(Some(3), 0, false, &["x", "y", "b"])), Outcome::Unknown);
+        assert_eq!(later(2, &["a", "b"], &seen(Some(3), 0, false, &["y", "a", "b"])), Outcome::Unknown);
+        assert_eq!(later(300, &["a", "b"], &seen(Some(300), 298, false, &["y", "b"])), Outcome::Unknown);
+    }
+
+    #[test]
+    fn a_mark_comes_back_as_it_was_written() {
+        let mark = Mark { head_len: 512, revision: vec![0, 0, 1, 0xfe] };
+        assert_eq!(mark.to_string(), "512-000001fe");
+        assert_eq!(Mark::read("512-000001fe"), Some(mark.clone()));
+        for bad in ["", "512", "512-", "x-00", "512-0", "512-zz", "512-é"] {
+            assert_eq!(Mark::read(bad), None, "{bad}");
+        }
+        assert_eq!(Stopped::Doubt(mark, "timed out".into()).error(), "doubt:512-000001fe:timed out");
+        assert_eq!(Stopped::unsent("no network".into()).error(), "unsent: no network");
     }
 
     #[test]

@@ -4,6 +4,8 @@ import android.content.res.Resources
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.nativecore.NativeBridge
+import dev.lelonio.square.nativecore.WriteFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -38,8 +40,31 @@ internal fun batchTrackUris(tracks: List<CatalogTrack>): List<String> =
  * through the personal key, so a refusal is never the key's to mend.
  */
 internal fun batchFailureText(resources: Resources, batch: BatchAdd): String =
-    resources.getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" +
-        resources.getString(R.string.add_failed, batch.destination.name)
+    resources.getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + when {
+        !batch.inDoubt -> resources.getString(R.string.add_failed, batch.destination.name)
+        batch.resumable -> resources.getString(R.string.batch_unconfirmed)
+        else -> resources.getString(R.string.batch_unknown, batch.destination.name)
+    }
+
+/**
+ * How a chunk that did not simply go in ended. Its first [added] songs are in; the others are not, unless nobody knows
+ * ([inDoubt]): then [mark] is what the engine needs to look for them, null when it can no longer tell.
+ */
+data class ChunkEnd(val added: Int, val inDoubt: Boolean = false, val mark: String? = null)
+
+/** What [failure] says of a chunk for [destination]. [mark]: a doubt from before, which only an answer about it clears. */
+internal fun chunkEnd(failure: Throwable, destination: String, mark: String?): ChunkEnd {
+    val partial = generateSequence(failure) { it.cause }.firstNotNullOfOrNull { it as? NativeBridge.PartialAdd }
+    val added = partial?.added ?: 0
+    // A song is in Liked Songs once, however many times it is put there: sending it again does no harm.
+    if (destination.endsWith(":collection")) return ChunkEnd(added)
+    return when (WriteFailure.of(partial ?: failure)) {
+        WriteFailure.UNKNOWN -> ChunkEnd(added, inDoubt = true, mark = partial?.mark)
+        // This time nothing was sent, which says nothing of the time before.
+        WriteFailure.UNSENT -> if (added == 0 && mark != null) ChunkEnd(0, inDoubt = true, mark = mark) else ChunkEnd(added)
+        else -> ChunkEnd(added)
+    }
+}
 
 /** One whole album or playlist on its way into [destination]. */
 data class BatchAdd(
@@ -54,12 +79,19 @@ data class BatchAdd(
     val stopped: Boolean = false,
     /** The account it was started for; another account never sees it. */
     val accountSession: String? = null,
+    /** The songs after the first [added] were sent, and nobody said whether they went in. */
+    val inDoubt: Boolean = false,
+    /** What the engine needs to look for them, null when it can no longer tell; see [ChunkEnd]. */
+    val mark: String? = null,
 ) {
     val total: Int get() = uris.size
     val finished: Boolean get() = !running && error == null && !stopped && added >= total
 
-    /** It can carry on from [added]: it stopped or failed with songs left. */
-    val resumable: Boolean get() = !running && (error != null || stopped) && added < total
+    /**
+     * It can carry on from [added]: it stopped or failed with songs left. With some in doubt, only if it can be seen
+     * first whether they are there: sent again blind, they would be there twice.
+     */
+    val resumable: Boolean get() = !running && (error != null || stopped) && added < total && (!inDoubt || mark != null)
 }
 
 /**
@@ -69,18 +101,19 @@ data class BatchAdd(
  * done ([onFinished]). [stop] cancels it between two chunks; a second batch is
  * refused while one runs, so two taps never send the same songs twice. A
  * failure part-way keeps the count of what is in, and [resume] carries on from
- * there rather than from the start.
+ * there rather than from the start. A chunk nobody answered for is neither in
+ * nor out: [resume] hands its mark back, and it is looked for before being sent.
  *
  * @param write adds one chunk to a destination, for the account the batch was
- *   started for, and answers how many went in;
- *   a failure part-way throws, and [partial] reads how many it had added.
+ *   started for, and answers how many went in; the mark is of a chunk in doubt,
+ *   null otherwise. A failure part-way throws, and [ended] reads how it left it.
  * @param confirm records the songs confirmed in (the "in a playlist" marks,
  *   Liked Songs), chunk by chunk.
  */
 class CollectionBatchController(
     private val scope: CoroutineScope,
-    private val write: suspend (destination: String, chunk: List<String>, accountSession: String?) -> Int,
-    private val partial: (Throwable) -> Int?,
+    private val write: suspend (destination: String, chunk: List<String>, accountSession: String?, mark: String?) -> Int,
+    private val ended: (failure: Throwable, destination: String, mark: String?) -> ChunkEnd,
     private val confirm: (destination: CatalogPlaylist, uris: List<String>) -> Unit,
     private val describe: (Throwable, BatchAdd) -> String,
     private val onFinished: (BatchAdd) -> Unit = {},
@@ -135,6 +168,7 @@ class CollectionBatchController(
         val launched = scope.launch(start = CoroutineStart.LAZY) {
             val self = this.coroutineContext[Job]!!
             var added = initial.added
+            var last = ChunkEnd(0, initial.inDoubt, initial.mark)
             try {
                 while (added < initial.total) {
                     currentCoroutineContext().ensureActive()
@@ -144,15 +178,16 @@ class CollectionBatchController(
                     // Inside the block, because a cancelled caller would lose
                     // the answer the moment the block returned.
                     val failure = withContext(NonCancellable) {
-                        val (went, failure) = try {
-                            write(initial.destination.uri, chunk, initial.accountSession) to null
+                        val (end, failure) = try {
+                            ChunkEnd(write(initial.destination.uri, chunk, initial.accountSession, last.mark)) to null
                         } catch (error: Throwable) {
-                            (partial(error) ?: 0) to error
+                            ended(error, initial.destination.uri, last.mark) to error
                         }
-                        val confirmed = went.coerceIn(0, chunk.size)
+                        last = end
+                        val confirmed = end.added.coerceIn(0, chunk.size)
                         if (confirmed > 0 && job === self) confirm(initial.destination, chunk.subList(0, confirmed))
                         added += confirmed
-                        publish(self) { it.copy(added = added) }
+                        publish(self) { it.copy(added = added, inDoubt = end.inDoubt, mark = end.mark) }
                         failure ?: if (confirmed < chunk.size) {
                             IllegalStateException("only $confirmed of ${chunk.size} went in")
                         } else {
@@ -163,14 +198,16 @@ class CollectionBatchController(
                 }
                 publish(self) { it.copy(added = added, running = false) }
                 _state.value?.takeIf { it.finished && job === self }?.let(onFinished)
-            } catch (cancelled: CancellationException) {
-                publish(self) { it.copy(added = added, running = false, stopped = true) }
-                throw cancelled
             } catch (failure: Throwable) {
+                // Stopped by the listener, and only then: the account or the connection going away is a cancellation
+                // too, and "stopped" would be said of songs that were sent and may be in.
+                val stopped = failure is CancellationException && self.isCancelled && !last.inDoubt
                 publish(self) {
-                    val now = it.copy(added = added, running = false)
-                    now.copy(error = describe(failure, now))
+                    // An error first, for whether it can carry on is part of what is said.
+                    val now = it.copy(added = added, running = false, stopped = stopped, error = if (stopped) null else "")
+                    if (stopped) now else now.copy(error = describe(failure, now))
                 }
+                if (failure is CancellationException) throw failure
             }
         }
         job = launched

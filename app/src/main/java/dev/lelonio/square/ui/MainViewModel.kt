@@ -991,7 +991,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // With the sheet closed its end is said by the app, and so is stopping half way (D5).
             if (!container.collectionBatch.watched) batch.error?.let { why ->
                 AppNotices.say(getApplication(), why, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error,
-                    group = "not-added", retry = ::resumeCollectionBatch)
+                    group = "not-added", retry = if (batch.resumable) { { resumeCollectionBatch() } } else null)
             }
             val key = batch.destination.uri to batch.added
             if (!batch.running && settled != key) {
@@ -1083,7 +1083,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var answered = false
             try {
                 withContext(Dispatchers.IO) {
-                    lease.dispatch {
+                    lease.receipt {
                         if (toLibrary) NativeBridge.setLiked(trackUri, !unsaving)
                         else NativeBridge.addToPlaylist(playlist.uri, trackUri)
                     }
@@ -1109,12 +1109,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) { answered = true; throw cancelled }
             catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (!lease.accountCurrent()) return@launch
+                // A song sent to a playlist and not answered for may be in it. It is not «not added», and «Try again»
+                // would put it there twice: a heart is the same heart however often it is sent, a song is not.
+                val unknown = !toLibrary && !dev.lelonio.square.nativecore.WriteFailure.of(failure).nothingDone
+                // With the connection gone it is still known that nothing was sent, and that is said below.
+                if (!lease.accountCurrent() && (toLibrary || unknown || !lease.sameAccount())) return@launch
                 answered = true
                 val said = spotifySays(failure)
                 android.util.Log.e(TAG, "add to playlist failed: ${chain(failure)} / $said", failure)
                 val why = when {
                     unsaving -> string(R.string.remove_failed, playlist.name)
+                    unknown -> string(R.string.wf_root_collection_unconfirmed)
                     (failure as? retrofit2.HttpException)?.code() == 403 -> whyForbidden(said)
                     else -> null
                 }

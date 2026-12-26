@@ -7,6 +7,7 @@
     <string name="orologio_added_to_queue">Eingereiht: %1$s</string>
     <string name="orologio_queue_source">Das Telefon spielt eigene Dateien</string>
     <string name="orologio_queue_unconfirmed">Nicht bestätigt: Warteschlange ansehen</string>
+    <string name="orologio_playlist_unconfirmed">Nicht bestätigt: Playlist ansehen</string>
     <string name="orologio_no_volume">Lautstärke hier nicht regelbar</string>
     <string name="orologio_no_other_devices">Keine anderen Geräte</string>
     <string name="orologio_preparing">Wird vorbereitet</string>
