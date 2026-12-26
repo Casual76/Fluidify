@@ -1361,7 +1361,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val playlist: StateFlow<PlaylistState> get() = _playlist.asStateFlow()
     internal val playlistEntryRevision get() = playlistEntries.revision
     internal fun playlistAuthority() = container.accountLocalData.capture()?.binding?.lineage
-    private val playlistSelection by lazy {
+    private val playlistSelection: PlaylistEntrySelection by lazy {
         PlaylistEntrySelection(playlistEntries, ::playlistAuthority,
             stopRead = {
                 playlistRequests.invalidate()
@@ -1390,7 +1390,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun revokePlaylistEntries() = playlistSelection.revoke()
 
     // The controller consumes receipts directly into the same state the library and detail render.
-    private val playlistEdits by lazy {
+    private val playlistEdits: dev.lelonio.square.ui.playlist.PlaylistEdits by lazy {
         val accounts = container.accountLocalData
         dev.lelonio.square.ui.playlist.PlaylistEdits(
             scope = viewModelScope, accounts = accounts, library = _state, detail = _playlist,
