@@ -256,6 +256,60 @@ fn a_song_picked_elsewhere_and_gone_from_the_queue_is_refused() {
     }
 }
 
+/// Taken off the queue on this phone, while the list the device was given goes on holding it. On repeat that list was
+/// believed: with nothing after the song that plays, the search came to nothing and stopped it.
+#[test]
+fn a_song_taken_off_the_queue_here_is_refused_and_the_music_goes_on() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    const GONE: &str = "spotify:track:0000000000000000000003";
+    for (left, next) in [(vec![URI], None), (vec![URI, OTHER], Some(OTHER))] {
+        let uris = |rows: &[&str]| rows.iter().map(|uri| uri.to_string()).collect::<Vec<_>>();
+        let mut r = Rig::new(60_000);
+        let rt = engine::runtime_handle().unwrap();
+        let mut device = device(&rt);
+        engine::set_repeat(true, false).unwrap();
+        engine::load_queue(uris(&[&left[..], &[GONE]].concat()), 0, true, 0, String::new(), false).unwrap();
+        rt.block_on(device.drain());
+        r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        engine::set_queue_order(uris(&left), 0).unwrap();
+        rt.block_on(device.drain());
+        assert_eq!(device.next_uri(), next, "the row is still there");
+        device.listen();
+        let (mut device, taken) = asked_for_the_next(device, Some(GONE));
+        assert!(!taken);
+        assert_eq!((device.current_uri().as_str(), device.next_uri()), (URI, next), "the queue has moved");
+        r.settled();
+        assert!(!device.listen().iter().any(|e| matches!(e, PlayerEvent::Stopped { .. })), "the music is stopped");
+        engine::set_repeat(false, false).unwrap();
+        r.settled();
+    }
+}
+
+/// The first song of a shuffled list, on repeat, is passed over at every refill: with 81 songs the rows shown never
+/// hold it again, and picked from a list shown before it was looked for round after round.
+#[test]
+fn a_song_the_repeated_queue_never_comes_back_to_is_refused() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut device = device(&rt);
+    engine::set_repeat(true, false).unwrap();
+    let others = (101..=180).map(|n| format!("spotify:track:{n:022}"));
+    engine::load_queue(std::iter::once(URI.to_string()).chain(others).collect(), 0, true, 0, String::new(), false).unwrap();
+    rt.block_on(device.drain());
+    device.shuffled_as_by_a_transfer();
+    let (device, taken) = asked_for_the_next(device, None);
+    assert!(taken);
+    let shown = |device: &OfflineCommands| (device.current_uri(), device.next_uri().map(str::to_owned));
+    let before = shown(&device);
+    assert_ne!(before.0, URI);
+    let (device, taken) = asked_for_the_next(device, Some(URI));
+    assert!(!taken);
+    assert_eq!(shown(&device), before, "the queue has moved");
+    engine::set_repeat(false, false).unwrap();
+    r.settled();
+}
+
 /// B-5: what the catalogue refuses is refused at once, whatever `Error` it comes in;
 /// what only did not arrive is tried again.
 #[test]

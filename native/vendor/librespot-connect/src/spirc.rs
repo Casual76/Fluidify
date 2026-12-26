@@ -2699,6 +2699,13 @@ impl OfflineCommands {
         self.0.handle_next(picked.map(str::to_owned)).is_ok()
     }
 
+    /// The list in a shuffled order that begins with the current track, as one
+    /// handed over by another device is.
+    #[doc(hidden)]
+    pub fn shuffled_as_by_a_transfer(&mut self) {
+        self.0.connect_state.shuffle_new().unwrap();
+    }
+
     /// The volume the account shows for this device.
     #[doc(hidden)]
     pub fn shown_volume(&self) -> u32 {
