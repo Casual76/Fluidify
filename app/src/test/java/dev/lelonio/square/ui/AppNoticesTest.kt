@@ -128,6 +128,20 @@ class AppNoticesTest {
         compose.runOnIdle { assertEquals(1, again) }
     }
 
+    @Test fun theWatchNoticeOffersSignInDirectly() {
+        relayAndHost()
+        val label = context.getString(dev.lelonio.square.R.string.web_api_expired_action)
+        var opened = 0
+        compose.runOnIdle {
+            AppNotices.say(context, context.getString(dev.lelonio.square.R.string.watch_songs_sign_in_again),
+                retryLabel = label) { opened++ }
+        }
+        compose.mainClock.advanceTimeBy(900)
+        compose.onNodeWithText(label, useUnmergedTree = true).performClick()
+        compose.mainClock.advanceTimeBy(900)
+        compose.runOnIdle { assertEquals(1, opened) }
+    }
+
     @Test fun inTheBackgroundTheToastSaysIt() {
         val activity = Activity()
         relayOnly(activity)
