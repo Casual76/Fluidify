@@ -1357,7 +1357,8 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
     val empty = stringResource(R.string.history_import_empty)
     val failed = stringResource(R.string.history_import_error)
     val partial = stringResource(R.string.history_import_partial)
-    val status = when (imported.outcome.takeIf { imported.access == access }) {
+    // By account, and not by access: the switch above makes another access, and it also cuts an import short.
+    val status = when (imported.outcome.takeIf { imported.access != null && imported.access?.account == access?.account }) {
         dev.lelonio.square.data.HistoryImportRun.Outcome.OBSERVED -> observed
         dev.lelonio.square.data.HistoryImportRun.Outcome.EMPTY -> empty
         dev.lelonio.square.data.HistoryImportRun.Outcome.PARTIAL -> partial
@@ -1404,7 +1405,7 @@ private fun ListeningHistorySection(app: dev.lelonio.square.SquareApplication) {
                     {
                         confirming = null
                         scope.launch {
-                            try { history.deleteAccount(deleting) }
+                            try { history.deleteAccount(deleting); app.historyImport.forget() }
                             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (_: Exception) { sayFailed(context) }
                         }

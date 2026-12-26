@@ -17,7 +17,7 @@ class HistoryImportRun(
 ) {
     enum class Outcome { OBSERVED, EMPTY, PARTIAL, FAILED }
 
-    /** [outcome] is the last one there was for [access], also while another import is [running]. */
+    /** [outcome] is the last one there was for the account of [access], also while another import is [running]. */
     data class State(val access: HistoryAccess? = null, val running: Boolean = false, val outcome: Outcome? = null)
 
     private val mutable = MutableStateFlow(State())
@@ -26,10 +26,12 @@ class HistoryImportRun(
     fun start(access: HistoryAccess) {
         val before = mutable.value
         if (before.running) return
-        val last = before.outcome.takeIf { before.access == access }
+        val last = before.outcome.takeIf { before.access?.account == access.account }
         mutable.value = State(access, running = true, outcome = last)
         scope.launch {
-            var said = last
+            // What is said if it is cut short: the key disconnected, or the account gone, ends it with a cancellation. It
+            // left the words of the import before, as if this one had gone well too.
+            var said = Outcome.FAILED
             try {
                 val result = refresh(access)
                 said = when (result.status) {
@@ -39,8 +41,13 @@ class HistoryImportRun(
                     else -> if (result.truncated) Outcome.PARTIAL else Outcome.OBSERVED
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { said = Outcome.FAILED }
+            catch (_: Exception) { }
             finally { mutable.value = State(access, outcome = said) }
         }
+    }
+
+    /** The plays have been deleted: that they were imported is no longer worth saying. */
+    fun forget() {
+        if (!mutable.value.running) mutable.value = State()
     }
 }
