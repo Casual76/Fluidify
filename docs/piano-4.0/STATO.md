@@ -19,7 +19,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
   2. nessun «Ho ripristinato i download» quando non c'era niente da ripristinare (`DownloadStore.kt:342`), e con due account l'avviso va a chi riguarda;
   3. il messaggio dice che cosa fare: riscaricare le playlist, i brani già sul telefono non si riscaricano.
   - Limiti accettati: una scheda illeggibile per un guasto fisso del disco ferma il recupero; quella volta il motore parte qualche secondo dopo (non misurato, da provare con migliaia di brani).
-- **Rientro in Spotify con lo stesso account senza azzerare nulla: scritto e riletto da un Opus (02:31): da correggere.** `t3/fluidify-302-rientro`, `689ee2e5`, non compilato. L'account è al sicuro e con lo stesso account non si perde niente. **In fila per lo stesso autore:**
+- **Rientro in Spotify con lo stesso account senza azzerare nulla: scritto e riletto da un Opus (02:31): da correggere.** `t3/fluidify-302-rientro`, `689ee2e5`, non compilato. L'account è al sicuro e con lo stesso account non si perde niente. **In mano allo stesso autore dalle 02:32:**
   1. l'identità si controlla con `/me`, che per il client del lettore potrebbe non rispondere mai (misure in `playlists.rs`, commit `3424248b`): se rifiuta, si chiede al motore con una sessione a parte (`Credentials::with_access_token` e nome canonico), senza toccare il lettore né le credenziali salvate. Resta la prova vera con un token di questo client;
   2. `show_dialog=true` solo per il rientro, o con un altro account nel browser si resta bloccati;
   3. niente silenzi quando la risposta è scartata o il browser si chiude; il testo non parla dell'orologio a chi non ce l'ha.
@@ -35,7 +35,7 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
   - **Dopo il ramo dell'indice, stesso autore dell'1:** «Elimina tutti i download» lascia copertine e video (D10).
   - **Poi:** identità incerta (D03, D08) dopo il 2 e il rientro; audio e scheda insieme (D09, D07, D13); passaggio di telefono, solo esclusioni (D05) dopo la 3.0.1 e una prova vera; piccoli (D15, D17, D20, D21); coda dell'orologio (D11, è una funzione nuova). **Non si toccano:** D04, D06, D16, D19. D14 aspetta il pezzo comune sulle preferenze.
 - **Partita alle 02:19:** la musica che si ferma o non riparte (`riproduzione.md`).
-- **Partita alle 02:14:** caccia ai difetti dell'uso di tutti i giorni (rotazione, ritorno dopo ore, testo grande e TalkBack, tablet, senza rete, elenchi vuoti, testi): `uso-quotidiano.md`.
+- **Uso di tutti i giorni: 13 possibili difetti** (`uso-quotidiano.md`), non verificati. Dalle 02:32 un Opus prova a smentirli e corregge quelli veri che valgono, un commit ciascuno: `t3/fluidify-302-uso-quotidiano`. I più seri: sull'orologio senza rete può partire un brano diverso da quello scelto; uscire dalle Impostazioni ferma l'importazione della cronologia a metà senza dirlo.
 - **La 3.0.1 non cambia più**, salvo un difetto che la blocca. Aggiunta una correzione a `TokenFile.kt`: `security-crypto` controlla la chiave con `containsAlias`, che da Android 12 con un guasto passeggero può dire «no»; si chiede prima con `getKey`, per non creare una chiave nuova sopra quella buona. Fino ad Android 11 anche `getKey` risponde «non c'è»: se il file ha già qualcosa dentro si fa prima una chiave di prova. **Punta del ramo: `194566b8`**, letta, non compilata.
 
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
