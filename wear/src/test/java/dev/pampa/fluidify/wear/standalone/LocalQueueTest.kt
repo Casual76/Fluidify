@@ -453,6 +453,24 @@ class LocalQueueTest {
         }
     }
 
+    /** Nor with nothing at all of the list it was tapped in: that was said not to be readable before the song was looked for. */
+    @Test fun aSongAnotherListBroughtPlaysWithNothingOfItsOwnList() {
+        playTheList(at = "c")
+        network(there = false)
+        try {
+            local.playContext("spotify:playlist:nothingOfIt", "spotify:track:kept", label = "Lista")
+            settle { player.now == "kept" && player.playing }
+            assertEquals(listOf("kept"), player.names())
+            assertTrue(errors.isEmpty())
+            local.playContext("spotify:playlist:nothingOfIt", "spotify:track:stillToCome", label = "Lista")
+            settle { errors.isNotEmpty() }
+            assertEquals(listOf(AckErrors.CONTEXT), errors)
+            assertEquals("kept", player.now)
+        } finally {
+            network(there = true)
+        }
+    }
+
     private fun withNoNetworkItIsSaid(error: String, of: String) {
         playTheList(at = "c")
         network(there = false)

@@ -519,11 +519,13 @@ class LocalControls(
             val loaded = loadTracks(contextUri)
             // The phone took the music back while the list was being read, or something else was decided: not its turn.
             if (!stillMine(asked) || !decisions.stands(pick)) return@launch
-            val tracks = loaded ?: run {
+            fun unread() {
                 Log.w(TAG, "cannot read $contextUri, and nothing of it is kept here")
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
-                return@launch
             }
+            // Of a list that cannot be read the song asked for can be here all the same: see below.
+            if (loaded == null && startTrackUri == null) return@launch unread()
+            val tracks = loaded.orEmpty()
             // Null: no song was asked for. Below zero: it is not in the list.
             // In the list more than once, it is the copy tapped, and the last one where there are not so many. A song is on
             // the disk for all of its copies or for none, so they are counted the same here as on screen, and rows are not.
@@ -536,12 +538,13 @@ class LocalControls(
             // by another list, and that takes no network.
             val songs = if (startTrackUri == null || at != -1) tracks else {
                 val alone = withContext(Dispatchers.IO) { offlineTracks(startTrackUri) }.takeIf { it.isNotEmpty() }
-                    ?: if (hasNetwork() || ownNetwork()) loadTracks(startTrackUri) else null
+                    ?: if (loaded != null && (hasNetwork() || ownNetwork())) loadTracks(startTrackUri) else null
                 // Of a list kept here, it is one still to come, unless the watch has given it up; of any other, one that
                 // is not there.
                 val toCome = alone == null && withContext(Dispatchers.IO) { !givenUp(startTrackUri) && offlineTracks(contextUri).isNotEmpty() }
                 if (!stillMine(asked) || !decisions.stands(pick)) return@launch
                 alone ?: run {
+                    if (loaded == null) return@launch unread()
                     Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
                     _errors.tryEmit(if (toCome) ActivePlayback.NOT_ON_WATCH else dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
                     return@launch
