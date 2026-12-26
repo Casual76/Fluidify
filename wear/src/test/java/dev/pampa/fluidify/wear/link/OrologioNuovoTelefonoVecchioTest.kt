@@ -176,6 +176,21 @@ class OrologioNuovoTelefonoVecchioTest {
         }
     }
 
+    /**
+     * «Continue here», asked of a phone updated a moment ago that may be of somebody else by now. Its refusal retires the
+     * account it was asked under, and was lost with it: the watch went on by itself, as whoever was there before.
+     */
+    @Test fun theRefusalThatRetiresTheOldAccountIsStillHeard() = runTest {
+        val phone = FakePhone(PhoneVersion.V201, "alba")
+        val watch = Watch(backgroundScope, phone)
+        phone.publish(); open(watch)
+        phone.update(PhoneVersion.V3)
+        val transfer = watch.link.prepare(Command.Transfer("watch"), 11_000)
+        assertNull("not an answer for the account of now", transfer.await())
+        assertNull(watch.link.accountSessions.capture())
+        assertTrue(transfer.accountRefused)
+    }
+
     @Test fun aRefusedQuestionAlsoSaysThatThePhoneIsNew() = runTest {
         val phone = FakePhone(PhoneVersion.V201, "alba")
         val watch = Watch(backgroundScope, phone)

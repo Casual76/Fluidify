@@ -16,16 +16,19 @@ import java.util.concurrent.atomic.AtomicReference
 class I12CommandRequest internal constructor(
     private val reply: suspend () -> CommandAck?,
     private val admit: (() -> Unit) -> Boolean,
+    private val refused: AtomicBoolean = AtomicBoolean(),
 ) {
     private val started = AtomicBoolean()
 
-    /** The phone answered that its account is not the one this was asked under. */
-    @Volatile var accountRefused = false
-        private set
+    /**
+     * The phone answered that its account is not the one this was asked under. True even when [await] gives nothing: the
+     * answer of a phone that has just been updated is also what retires that account, and goes with it.
+     */
+    val accountRefused: Boolean get() = refused.get()
 
     suspend fun await(): CommandAck? {
         if (!started.compareAndSet(false, true)) return null
-        return reply().also { accountRefused = it?.error == ACCOUNT_CHANGED }
+        return reply().also { if (it?.error == ACCOUNT_CHANGED) refused.set(true) }
     }
 
     /** Short, synchronous result publication under the same phone-account authority. */
@@ -66,12 +69,14 @@ internal class I12CommandDelivery(
         // Capture before discovery and before PhoneRemote launches its app-scope coroutine.
         val account = accounts.capture() ?: return unaddressed(command, timeoutMs)
         val envelope = CommandEnvelope(ids.incrementAndGet(), command, account.session)
+        val refused = AtomicBoolean()
         return I12CommandRequest(
             reply = {
                 if (!accounts.isCurrent(account)) null
-                else deliver(envelope, timeoutMs) { accounts.isCurrent(account) }
+                else deliver(envelope, timeoutMs, refused) { accounts.isCurrent(account) }
             },
             admit = { effect -> accounts.useIfCurrent(account, effect) },
+            refused = refused,
         )
     }
 
@@ -81,6 +86,7 @@ internal class I12CommandDelivery(
      */
     private fun unaddressed(command: Command, timeoutMs: Long): I12CommandRequest {
         val heard = AtomicReference<PhoneAccountSession.Scope?>()
+        val refused = AtomicBoolean()
         return I12CommandRequest(
             reply = {
                 withTimeoutOrNull(timeoutMs) {
@@ -88,15 +94,16 @@ internal class I12CommandDelivery(
                     if (account == null) accounts.absence()?.let { CommandAck(0, ok = false, error = it) }
                     else {
                         heard.set(account)
-                        deliver(CommandEnvelope(ids.incrementAndGet(), command, account.session), timeoutMs) { accounts.isCurrent(account) }
+                        deliver(CommandEnvelope(ids.incrementAndGet(), command, account.session), timeoutMs, refused) { accounts.isCurrent(account) }
                     }
                 }
             },
             admit = { effect -> accounts.useIfCurrent(heard.get(), effect) },
+            refused = refused,
         )
     }
 
-    private suspend fun deliver(envelope: CommandEnvelope, timeoutMs: Long, current: () -> Boolean): CommandAck? {
+    private suspend fun deliver(envelope: CommandEnvelope, timeoutMs: Long, refused: AtomicBoolean, current: () -> Boolean): CommandAck? {
         val waiter = CompletableDeferred<CommandAck>()
         pending[envelope.id] = waiter
         try {
@@ -106,6 +113,8 @@ internal class I12CommandDelivery(
                 currentCoroutineContext().ensureActive()
                 if (!current() || !transmit(node, envelope, current)) return@withTimeoutOrNull null
                 val ack = waiter.await()
+                // Noted first: what follows can end the account this was asked under, and the answer is then not given.
+                if (ack.error == ACCOUNT_CHANGED) refused.set(true)
                 if (envelope.accountSession == null && ack.error == ACCOUNT_CHANGED) accounts.phoneKnowsSessions()
                 ack.takeIf { current() }
             }
