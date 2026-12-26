@@ -787,11 +787,8 @@ class LocalControls(
         /** Paused this long, the watch lets its engine go; see [rest]. The service's own idle stop. */
         private const val IDLE_MS = WatchPlaybackService.IDLE_MS
 
-        /**
- * Play pressed and nothing heard for this long: the watch goes to rest all the same. A quarter of an hour, by Alessio's
- * choice (22/12), as on the phone (its NetworkWait.LIMIT_MS).
- */
-        private const val SILENCE_MS = 15 * 60_000L
+        /** Play pressed and nothing heard for this long: the watch goes to rest all the same. */
+        private const val SILENCE_MS = WatchPlaybackService.SILENCE_MS
 
         /** How much of the queue the queue screen is given, around the song playing. */
         private const val QUEUE_BEFORE = 3

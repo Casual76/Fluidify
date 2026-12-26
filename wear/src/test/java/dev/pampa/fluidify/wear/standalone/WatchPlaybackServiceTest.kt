@@ -336,6 +336,64 @@ class WatchPlaybackServiceTest {
         assertTrue(shown!!.isPlaying)
     }
 
+    private fun says(what: String, name: String) = NativeBridgeShadow.events!!.onEvent(what, "spotify:track:$name", 0L)
+
+    /** Play on "c", and it does not come: the engine takes what it is told, and says nothing, until [comes]. */
+    private fun waitingForASong() {
+        playTheList(at = "b")
+        NativeBridgeShadow.silent = true
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { song() == "c" }
+        says("loading", "c"); says("unavailable", "c")
+        settle()
+    }
+
+    private fun comes(name: String) {
+        NativeBridgeShadow.silent = false
+        says("playing", name)
+    }
+
+    /** Looked at every two minutes, the wait had ended at the sixteenth: the network back at 15:10 started the music by itself. */
+    @Test fun musicThatComesPastTheEndOfTheWaitDoesNotStart() {
+        waitingForASong()
+        main.idleFor(Duration.ofSeconds(15 * 60 + 10))
+        assertTrue("the round of two minutes has seen it first", local.isConnected)
+        comes("c")
+        settle { shown?.playWhenReady == false }
+        settle()
+        assertFalse("it starts by itself", shown!!.isPlaying)
+        assertTrue(app.standalone.wait.words.value in setOf(R.string.rete_non_tornata, R.string.rete_brano_non_caricato))
+        // A Play is somebody's: it plays, and the word goes.
+        local.setPlaying(true)
+        settle { shown?.isPlaying == true }
+        main.idleFor(Duration.ofMinutes(1))
+        assertTrue(shown!!.isPlaying)
+        assertEquals(null, app.standalone.wait.words.value)
+    }
+
+    @Test fun musicThatComesBeforeTheEndOfTheWaitStarts() {
+        waitingForASong()
+        main.idleFor(Duration.ofSeconds(14 * 60 + 50))
+        comes("c")
+        settle { shown?.isPlaying == true }
+        main.idleFor(Duration.ofMinutes(1))
+        assertTrue(shown!!.isPlaying)
+    }
+
+    /** Another song asked for at the fourteenth minute is waited for a quarter of an hour of its own. */
+    @Test fun askingAgainStartsTheWaitAgain() {
+        waitingForASong()
+        main.idleFor(Duration.ofMinutes(14))
+        local.playQueueIndex(3, "spotify:track:d")
+        settle { song() == "d" }
+        says("loading", "d"); says("unavailable", "d")
+        main.idleFor(Duration.ofMinutes(3))
+        comes("d")
+        settle { shown?.isPlaying == true }
+        settle()
+        assertTrue("the wait of the song before ends this one", shown!!.isPlaying)
+    }
+
     private val focusListener get() =
         shadowOf(app.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener
 
