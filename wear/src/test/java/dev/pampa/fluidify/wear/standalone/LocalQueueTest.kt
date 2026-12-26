@@ -491,6 +491,25 @@ class LocalQueueTest {
         assertTrue(errors.isEmpty())
     }
 
+    /** Paused while the song picked is still being looked for: it does not come to play over the silence. */
+    @Test fun aPauseGivesUpWhatWasPickedAndHasNotCome() {
+        playTheList(at = "a")
+        reading = CompletableDeferred()
+        local.playContext("spotify:playlist:p", "spotify:track:slow", label = "Lista")
+        settle { "spotify:track:slow" in asked }
+        local.setPlaying(false)
+        settle { !player.playing }
+        reading.complete(Unit)
+        settle()
+        assertFalse("the music starts by itself", player.playing)
+        assertEquals(list, player.names())
+        assertTrue(errors.isEmpty())
+        // And play goes on with what was paused.
+        local.setPlaying(true)
+        settle { player.playing }
+        assertEquals("a", player.now)
+    }
+
     /** Asked for with the two minutes nearly over, and answered after them: it still plays. */
     @Test fun aListAskedForJustBeforeTheRestIsNotDropped() {
         // The watch as the output, with nothing playing: an empty queue, which has nothing to come back to.

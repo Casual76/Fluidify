@@ -141,8 +141,9 @@ class LocalControls(
     private fun stillMine(asked: Int) = asked == tenure
 
     /**
-     * Bumped at every list or song picked here. A list takes its time to be read, more with the engine to wake: one that
-     * comes after something else was picked has nothing to play any more, and nothing to say.
+     * Bumped at every list or song picked here, and at a pause. A list takes its time to be read, more with the engine to
+     * wake: one that comes after something else was picked, or after the listener wanted silence, has nothing to play any
+     * more, and nothing to say.
      */
     private var picks = 0
 
@@ -369,7 +370,10 @@ class LocalControls(
 
     override fun togglePlay() = setPlaying(nowPlaying.value.snapshot?.let { !it.isPlaying && !it.playWhenReady } ?: true)
 
-    override fun setPlaying(playing: Boolean) = withController { if (playing) it.play() else it.pause() }
+    override fun setPlaying(playing: Boolean) {
+        if (!playing) picks++
+        withController { if (playing) it.play() else it.pause() }
+    }
 
     override fun next() = withController { it.seekToNext() }
 
