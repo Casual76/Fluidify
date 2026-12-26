@@ -131,16 +131,52 @@ class OrologioQueueFollowsTest {
         compose.mainClock.advanceTimeBy(20_000)
         compose.waitForIdle()
         assertEquals(5, reads)
+        compose.onNodeWithText(app.getString(R.string.not_updated)).assertExists()
+    }
+
+    private fun assertNotSaidToBeEmpty() = compose.onNodeWithText(app.getString(R.string.queue_empty)).assertDoesNotExist()
+
+    /** The phone's player is still to come, or to take the songs: a song plays, and its queue was said to be empty. */
+    @Test fun anEmptyQueueIsAskedForAgainWhileASongPlays() {
+        empty = true
+        compose.mainClock.autoAdvance = false
+        open()
+        compose.mainClock.advanceTimeBy(100)
+        assertNotSaidToBeEmpty()
+        empty = false
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(true, selected("Alba"))
+        assertEquals(null, selected("Brezza"))
+        compose.onNodeWithText(app.getString(R.string.not_updated)).assertDoesNotExist()
+    }
+
+    /** And if it stays empty, that is not known to be the answer: nor for ever is it asked for. */
+    @Test fun anEmptyQueueThatStaysSoWhileASongPlaysIsSaidToBeOld() {
+        empty = true
+        open()
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        assertEquals(5, reads)
+        assertNotSaidToBeEmpty()
+        compose.onNodeWithText(app.getString(R.string.not_updated)).assertExists()
+    }
+
+    private fun nothingPlays() {
+        (controls.nowPlaying as MutableStateFlow<NowPlaying>).value = NowPlaying(null, LinkStatus.CONNECTED)
     }
 
     @Test fun anEmptyQueueThatCouldNotBeReadAgainIsNotSaidToBeEmpty() {
         empty = true
+        nothingPlays()
         open()
         compose.onNodeWithText(app.getString(R.string.queue_empty)).assertExists()
+        assertEquals("with nothing playing it is the answer", 1, reads)
         phoneAnswers = false
         at = 1
         publish()
-        compose.onNodeWithText(app.getString(R.string.queue_empty)).assertDoesNotExist()
+        assertNotSaidToBeEmpty()
         compose.onNodeWithText(app.getString(R.string.not_updated)).assertExists()
     }
 

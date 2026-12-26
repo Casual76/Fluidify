@@ -48,6 +48,7 @@ fun QueueScreen(
     onPlayed: () -> Unit,
 ) {
     var window by remember { mutableStateOf<QueueWindow?>(null) }
+    /** It could not be read, or it is not that of the song playing, however many times it is asked for. */
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     // The song and whose player it is on, not the snapshot a second that carries them. Read once, the window went on
@@ -58,8 +59,8 @@ fun QueueScreen(
         failed = false
         // A skip shows the next song at the press, before the phone has made it (PhoneRemote.next): asked that soon, the
         // phone still answers with the queue of the song before, and its word that the song is the new one changes
-        // nothing here. So the two have to agree, or it is asked again; for a moment only, because a phone that shows
-        // another device may never say the same.
+        // nothing here. So the two have to agree, or it is asked again; an empty one too, with a song playing. For a moment
+        // only, because a phone that shows another device may never say the same: what there is is then said to be old.
         for (attemptsLeft in Rereads downTo 0) {
             val answer = load().getOrElse {
                 failed = true
@@ -67,9 +68,10 @@ fun QueueScreen(
             }
             window = answer
             val playing = playingNow?.second
-            if (playing == null || answer.items.isEmpty() || answer.items.any { it.index == answer.currentIndex && it.uri == playing }) return@LaunchedEffect
+            if (playing == null || answer.items.any { it.index == answer.currentIndex && it.uri == playing }) return@LaunchedEffect
             if (attemptsLeft > 0) delay(RereadMs)
         }
+        failed = true
     }
     val loadingText = stringResource(R.string.loading)
     val failedText = dev.pampa.fluidify.wear.ui.browse.phoneFailedText()
@@ -81,8 +83,12 @@ fun QueueScreen(
         when {
             current == null && failed -> failedRow(failedText, retryText) { attempt++ }
             current == null -> loadingItem(loadingText)
-            // Empty before, and by now nobody knows: that it was is not the answer.
-            current.items.isEmpty() -> if (failed) staleRow(staleText, retryText) { attempt++ } else noticeItem(emptyText)
+            // Said to be empty only with nothing playing: with a song on, it is asked again, and then nobody knows.
+            current.items.isEmpty() -> when {
+                failed -> staleRow(staleText, retryText) { attempt++ }
+                playingNow?.second != null -> loadingItem(loadingText)
+                else -> noticeItem(emptyText)
+            }
             else -> {
                 // What is playing, then what comes after it. The songs already played stay out:
                 // the window carries a few for the phone's sake, and on a watch they are only
