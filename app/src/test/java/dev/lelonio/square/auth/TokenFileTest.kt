@@ -169,6 +169,23 @@ class TokenFileTest {
         assertEquals("new", store().token())
     }
 
+    /** The key answers whenever it is asked how it is, and not when it is needed: the file is as good as before. */
+    @Test fun aKeystoreThatComesAndGoesIsNotTheFilesFault() {
+        store().save(tokens("mine"))
+        val before = file(own).readBytes()
+        // Every pattern of a few askings, the first and the third included: none may cost the file.
+        for (pattern in 1 until 64) {
+            FakeAndroidKeyStore.failsAt = (1..6).filter { pattern shr (it - 1) and 1 == 1 }.toSet()
+            val store = store()
+            FakeAndroidKeyStore.failsAt = emptySet()
+            assertTrue("$pattern: still in", store.isLoggedIn)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+            assertEquals("$pattern: back by itself", "mine", store.token())
+            assertArrayEquals("$pattern", before, file(own).readBytes())
+            assertFalse("$pattern", aside(own).exists())
+        }
+    }
+
     /** Nobody was ever in: an ill Keystore does not make somebody up. */
     @Test fun aNewPhoneWithAnIllKeystoreHasNobodyIn() {
         FakeAndroidKeyStore.ill = true

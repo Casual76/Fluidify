@@ -31,12 +31,17 @@ object FakeAndroidKeyStore {
     @Volatile var forgetful = false
     /** The same up to Android 11: no key and no name, without a word, and none can be made. */
     @Volatile var silent = false
+    /** Comes and goes: which of the next askings for a key fail, the first being 1. */
+    var failsAt = emptySet<Int>()
+        set(value) { field = value; asked = 0 }
+    private var asked = 0
 
     fun install() {
         keys.clear()
         ill = false
         forgetful = false
         silent = false
+        failsAt = emptySet()
         Security.removeProvider(NAME)
         Security.addProvider(Fake())
     }
@@ -54,7 +59,7 @@ object FakeAndroidKeyStore {
 
     class Store : KeyStoreSpi() {
         override fun engineGetKey(alias: String, password: CharArray?): Key? {
-            if (ill) throw ProviderException("the Keystore does not answer")
+            if (ill || ++asked in failsAt) throw ProviderException("the Keystore does not answer")
             if (forgetful) throw java.security.UnrecoverableKeyException("Failed to obtain information about key")
             return if (silent) null else keys[alias]
         }

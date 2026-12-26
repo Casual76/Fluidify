@@ -10,9 +10,11 @@ import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.File
+import java.io.IOException
 import java.security.Key
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -40,10 +42,12 @@ internal object TokenFile {
 
     /** Null while the Keystore does not answer, or when a file that cannot be read cannot be put aside either. */
     private fun tryOpen(context: Context, name: String, raw: SharedPreferences): SharedPreferences? {
-        // Twice: the Keystore may have come back between the opening and the question.
+        // Twice, and with an error that speaks of what is written: an ill Keystore may well answer in between.
         repeat(2) {
-            decrypt(context, name)?.let { return it }
-            if (!keystoreAnswers()) return null
+            val failure = try { return decrypt(context, name, raw) } catch (failure: Exception) { failure }
+            // Its kind and nothing else: a message may quote what it was reading.
+            Log.w(TAG, "$name not opened: ${failure.javaClass.simpleName}")
+            if (raw.all.isEmpty() || !isOfTheFile(failure) || !keystoreAnswers()) return null
         }
         val written = File(context.dataDir, "shared_prefs/$name.xml")
         val aside = runCatching { written.copyTo(File(context.noBackupFilesDir, "$name.damaged.xml"), overwrite = true) }
@@ -51,28 +55,31 @@ internal object TokenFile {
         if (aside.isFailure || !raw.edit().clear().commit()) return null
         Log.w(TAG, "$name put aside and begun anew")
         begunAnew += name
-        return decrypt(context, name)
+        return runCatching { decrypt(context, name, raw) }.getOrNull()
     }
 
+    /** Closed by another key, or with nothing in it that can be understood. Of anything else the file is not to blame. */
+    private fun isOfTheFile(failure: Exception) =
+        failure is IOException || generateSequence<Throwable>(failure) { it.cause }.any { it is AEADBadTagException }
+
     /** The whole of it is read, so that a damaged value is found here and not in the middle of something. */
-    private fun decrypt(context: Context, name: String): SharedPreferences? = try {
+    private fun decrypt(context: Context, name: String, raw: SharedPreferences): SharedPreferences {
         // Asked for first, and it throws when the Keystore is ill. MasterKey only asks whether the name is there, and to
         // that an ill one answers no: a new key would take the place of the good one, and no file would open any more.
-        if (masterKey() == null && context.getSharedPreferences(name, Context.MODE_PRIVATE).all.isNotEmpty()) {
+        if (masterKey() == null && raw.all.isNotEmpty()) {
             // No key, under a file that one has closed: before believing it, the Keystore shows that it keeps keys.
             tryTheKeystore()
             masterKey()
         }
-        EncryptedSharedPreferences.create(
+        return EncryptedSharedPreferences.create(
             context, name,
             MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        ).also { it.all }
-    } catch (failure: Exception) {
-        // Its kind and nothing else: a message may quote what it was reading.
-        Log.w(TAG, "$name not opened: ${failure.javaClass.simpleName}")
-        null
+        ).also {
+            // The Keystore has no part in this: the file's own keys are open by now.
+            try { it.all } catch (failure: RuntimeException) { throw IOException(failure) }
+        }
     }
 
     private fun keystore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
