@@ -351,6 +351,77 @@ class I04PlaybackIntentRegressionTest {
         assertTrue(r.loads.isEmpty())
     }
 
+    private val androidsAudio get() =
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(AudioManager::class.java))
+
+    private fun headphonesComeOff() {
+        RuntimeEnvironment.getApplication()
+            .sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        idle()
+    }
+
+    /** No play was ever pressed on this phone: the PC chose it for the music, and went on to the loudspeaker. */
+    @Test fun headphonesTakenOffPauseTheFirstMusicAPcSendsHere() {
+        val r = Rig()
+        r.nativePlaying = true
+        r.emit("playing")
+        assertTrue(r.player.isPlaying)
+        assertTrue(r.holdsFocus())
+        headphonesComeOff()
+        assertEquals("it goes on from the loudspeaker", 1, r.pauseCommands)
+        assertFalse(r.nativePlaying)
+        r.emit("paused")
+        assertFalse(r.player.playWhenReady)
+        assertEquals(0, r.playCommands)
+    }
+
+    /** As Android 15 answers an app behind the others: that music is not stopped, and the headphones still count. */
+    @Test fun musicSentHereWithNoFocusToBeHadPlaysAndStopsWithTheHeadphones() {
+        val r = Rig()
+        androidsAudio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        r.nativePlaying = true
+        r.emit("playing")
+        assertFalse(r.holdsFocus())
+        assertEquals("the music sent here is stopped", 0, r.pauseCommands)
+        assertTrue(r.player.isPlaying)
+        headphonesComeOff()
+        assertEquals("it goes on from the loudspeaker", 1, r.pauseCommands)
+        r.emit("paused")
+        // Paused, there is nothing left to hear for. The next one asks again, and is given the focus.
+        headphonesComeOff()
+        assertEquals(1, r.pauseCommands)
+        androidsAudio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        r.nativePlaying = true
+        r.emit("playing")
+        assertTrue(r.holdsFocus())
+        headphonesComeOff()
+        assertEquals(2, r.pauseCommands)
+    }
+
+    /** Sent here and not come yet, as with no network: taken off meanwhile, it must not begin from the loudspeaker. */
+    @Test fun headphonesTakenOffWhileTheFirstMusicFromAPcIsWaitedForAreAPause() {
+        val theirs = PlayQueue.Track("spotify:track:theirs", "Theirs", "Artist", durationMs = 60_000, artworkUri = null)
+        for (answer in listOf(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, AudioManager.AUDIOFOCUS_REQUEST_FAILED)) {
+            val r = Rig()
+            r.emit("paused")
+            androidsAudio.setNextFocusRequestResponse(answer)
+            r.player.onEvent("loading", theirs.uri, 0); idle()
+            r.player.adopt(listOf(theirs), 0, 0, null, "", playing = true); idle()
+            assertTrue(r.player.playWhenReady)
+            headphonesComeOff()
+            assertFalse("still wanted, focus answer $answer", r.player.playWhenReady)
+            assertFalse(r.player.isLocalPlaybackRequested)
+        }
+    }
+
+    /** Handed over paused, it takes nothing from the app that sounds. */
+    @Test fun musicAPcSendsHerePausedAsksForNoFocus() {
+        val r = Rig()
+        r.emit("loading"); r.emit("paused", position = 12_000)
+        assertNull(androidsAudio.lastAudioFocusRequest)
+        assertFalse(r.player.playWhenReady)
+    }
+
     @Test fun userPauseBeforeItsNativeAcknowledgementPreventsFocusResume() {
         val r = Rig()
         r.start(); r.player.pause()

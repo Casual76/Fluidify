@@ -658,12 +658,12 @@ class LibrespotPlayer(
 
     /**
      * Whether music the engine starts by itself — a Spotify Connect transfer, another device
-     * pointing this one at a song — takes audio focus here, as a play pressed on this side does.
+     * pointing this one at a song — stops when Android gives it no audio focus, as a play pressed
+     * on this side does. The focus is asked for either way.
      *
-     * Off on the phone, where it has its own way of picking up a transfer. On the watch, where a
-     * handoff is the usual way music arrives, without it nothing listened for "becoming noisy": the
-     * earbuds disconnecting moved the song to the speaker instead of pausing it, and a call did
-     * not pause it either.
+     * Off on the phone until its first play of its own: with the app behind the others Android 15
+     * refuses, and music sent from a PC would stop at once. It sounds without the focus then, and
+     * the headphones taken off still pause it; see [AudioFocusController.hearHeadphonesWithoutFocus].
      */
     var takeFocusOnEnginePlay: Boolean = false
 
@@ -2773,8 +2773,8 @@ class LibrespotPlayer(
         }
         // It is waited for as one chosen here: the headphones taken off, a call, are heard of only by who has the focus.
         // Not over another app that is heard: the music may have been sent here paused, and nobody has said so yet (D-1).
-        if (playWhenReady && !enginePlays && (takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.anotherAppSounds) {
-            focus.requestFocus(takeBack = false)
+        if (playWhenReady && !enginePlays && (focus.anotherAppSounds || !focus.requestFocus(takeBack = false))) {
+            focus.hearHeadphonesWithoutFocus()
         }
         invalidateState()
     }
@@ -3310,13 +3310,13 @@ class LibrespotPlayer(
             "playing" -> {
                 // Music this side did not start (see [takeFocusOnEnginePlay]): asked for now, and
                 // refused means something else has the output, so it stops rather than talk over it.
-                if (((takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.requestFocus(takeBack = false)) ||
-                    focus.isPlaybackSuppressed
-                ) {
+                val focused = focus.requestFocus(takeBack = false)
+                if ((takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focused || focus.isPlaybackSuppressed) {
                     wantPlay = false
                     engine("pause", pauseCommand)
                     return
                 }
+                if (!focused) focus.hearHeadphonesWithoutFocus()
                 playbackState = Player.STATE_READY
                 playWhenReady = true
                 wantPlay = true

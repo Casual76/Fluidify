@@ -54,12 +54,7 @@ class AudioFocusController(
         request = shared.request
         if (first || shared.interrupted) {
             if (shared.audioManager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
-            if (first) {
-                ContextCompat.registerReceiver(
-                    shared.appContext, shared.noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
-                    ContextCompat.RECEIVER_NOT_EXPORTED,
-                )
-            } else {
+            if (!first) {
                 // A new play supersedes the one automatic resume, even if Android later sends GAIN.
                 shared.resume = null
                 // In before the others hear of it: one that leaves meanwhile is not the last.
@@ -89,12 +84,26 @@ class AudioFocusController(
     private fun join() {
         holdsFocus = true
         shared.players.add(this)
+        shared.unfocused.remove(this)
+        shared.hearHeadphones()
         isPlaybackSuppressed = false
+    }
+
+    /**
+     * For music that sounds, or is waited for, without Android's focus: the headphones taken off pause it all the
+     * same. Android 15 gives no focus to an app behind the others without a foreground service, and one that has
+     * music sent from a PC before any play of its own is just that.
+     */
+    fun hearHeadphonesWithoutFocus() {
+        if (holdsFocus) return
+        shared.unfocused.add(this)
+        shared.hearHeadphones()
     }
 
     /** A player leaving the session cannot abandon the focus of a player still using it. */
     fun abandonFocus() {
         if (shared.resume === this) shared.resume = null
+        if (shared.unfocused.remove(this)) shared.hearHeadphones()
         if (!holdsFocus) return
         holdsFocus = false
         shared.players.remove(this)
@@ -143,6 +152,9 @@ class AudioFocusController(
 
         val audioManager = appContext.getSystemService(AudioManager::class.java)
         val players = linkedSetOf<AudioFocusController>()
+        /** They sound without Android's focus: only the headphones are heard for them. */
+        val unfocused = linkedSetOf<AudioFocusController>()
+        private var hearing = false
         /** Paused by the interruption and not playing again since. */
         val suspended = linkedSetOf<AudioFocusController>()
         var interrupted = false
@@ -182,7 +194,20 @@ class AudioFocusController(
             interrupted = false
             ducked = false
             retireRequest()
-            runCatching { appContext.unregisterReceiver(noisyReceiver) }
+            hearHeadphones()
+        }
+
+        /** Heard for as long as one of the players sounds, with the focus or without. */
+        fun hearHeadphones() {
+            val needed = players.isNotEmpty() || unfocused.isNotEmpty()
+            if (needed == hearing) return
+            hearing = needed
+            if (needed) {
+                ContextCompat.registerReceiver(
+                    appContext, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            } else runCatching { appContext.unregisterReceiver(noisyReceiver) }
         }
 
         /**
@@ -234,8 +259,8 @@ class AudioFocusController(
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
                 resume = null
-                players.toList().forEach { player ->
-                    if (player.holdsFocus) {
+                (players + unfocused).forEach { player ->
+                    if (player.holdsFocus || player in unfocused) {
                         player.notifyAirPodsFocus()
                         player.onPause()
                         player.abandonFocus()
