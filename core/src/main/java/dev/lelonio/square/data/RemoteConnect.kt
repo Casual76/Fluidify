@@ -396,6 +396,7 @@ object RemoteConnect {
 
     /** Forgets everything. For a session ending, where none of it is true any more. */
     fun clear() {
+        failedRemoval = null
         _elsewhere.value = false
         _soloistActive.value = false
         // A session ending: Soloist's device is nobody's phone until it is told again.
@@ -432,6 +433,18 @@ object RemoteConnect {
     fun play(deviceId: String) = command(deviceId, "resume")
 
     fun pause(deviceId: String) = command(deviceId, "pause")
+
+    /** Use the account and network of the tap, without opening a second scope on the worker. */
+    fun setPlaying(deviceId: String, playing: Boolean, lease: ConnectCommandLease, stillCurrent: () -> Boolean): Boolean =
+        send(deviceId, commandBody(if (playing) "resume" else "pause")) { request ->
+            // A handover after the HTTP receipt cannot turn an accepted command into a refusal.
+            var accepted = false
+            try {
+                lease.dispatch(stillCurrent) { request(); accepted = true }
+            } catch (failure: Exception) {
+                if (!accepted) throw failure
+            }
+        }
 
     fun next(deviceId: String) = command(deviceId, "skip_next")
 
@@ -528,6 +541,12 @@ object RemoteConnect {
         return """{"command":{"endpoint":"add_to_queue","track":$track}}"""
     }
 
+    private data class FailedRemoval(val device: String, val uid: String, val uri: String, val started: Long)
+    @Volatile private var failedRemoval: FailedRemoval? = null
+
+    fun removalFailed(device: String, uid: String?, uri: String, since: Long): Boolean =
+        failedRemoval?.let { it.device == device && it.uid == uid && it.uri == uri && it.started >= since } == true
+
     /**
      * Takes a track out of the other device's queue.
      *
@@ -537,13 +556,19 @@ object RemoteConnect {
      * device published. That lives on the native side with the cluster, so the
      * command is built there; see [NativeBridge.remoteQueueEdit].
      */
-    fun removeFromQueue(deviceId: String, item: RemoteQueueItem) {
+    fun removeFromQueue(deviceId: String, item: RemoteQueueItem, started: Long = System.nanoTime()) {
         if (item.uid.isEmpty()) {
             android.util.Log.w(TAG, "cannot edit a queue row without a uid")
             return
         }
-        runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteQueueEdit(deviceId, "remove", item.uid) } }
-            .onFailure { android.util.Log.w(TAG, "could not remove queued item: ${it.javaClass.simpleName}") }
+        var accepted = false
+        runCatching { SpotifyNetworkPolicy.capture().dispatch {
+            NativeBridge.remoteQueueEdit(deviceId, "remove", item.uid)
+            accepted = true
+        } }.onFailure {
+            if (!accepted) failedRemoval = FailedRemoval(deviceId, item.uid, item.uri, started)
+            android.util.Log.w(TAG, "could not remove queued item: ${it.javaClass.simpleName}")
+        }
     }
 
     /**
@@ -555,7 +580,7 @@ object RemoteConnect {
      * have moved on a track, and a number would then mean somewhere else.
      */
     fun moveInQueue(deviceId: String, item: RemoteQueueItem, before: RemoteQueueItem?) {
-        if (item.uid.isEmpty()) {
+        if (item.uid.isEmpty() || before?.uid?.isEmpty() == true) {
             android.util.Log.w(TAG, "cannot edit a queue row without a uid")
             return
         }
@@ -647,11 +672,14 @@ object RemoteConnect {
         }
     }
 
-    private fun command(deviceId: String, endpoint: String) =
-        send(deviceId, """{"command":{"endpoint":"$endpoint"}}""")
+    private fun commandBody(endpoint: String) = """{"command":{"endpoint":"$endpoint"}}"""
 
-    private fun send(deviceId: String, body: String): Boolean =
-        runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteCommand(deviceId, body) } }
+    private fun command(deviceId: String, endpoint: String) = send(deviceId, commandBody(endpoint))
+
+    private fun send(deviceId: String, body: String,
+        dispatch: (() -> Unit) -> Unit = { SpotifyNetworkPolicy.capture().dispatch(it) },
+    ): Boolean =
+        runCatching { dispatch { NativeBridge.remoteCommand(deviceId, body) } }
             // Not the body: it can carry what is being played, and logs are no place for that.
             .onFailure { android.util.Log.w(TAG, "command failed: ${it.javaClass.simpleName}") }
             .isSuccess

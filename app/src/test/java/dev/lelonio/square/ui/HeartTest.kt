@@ -199,6 +199,98 @@ class HeartTest {
     private fun page(tracks: List<CatalogTrack>) = GatewayPage(tracks, null, tracks.size)
     private fun withSong() = listOf(CatalogTrack(song, title, "Aurora Viola")) + old
 
+    @Test fun oneOpeningChecksAPagedRemovalWithoutMovingTheMissingSongToTheTop() {
+        val fresh = (1..201).map { CatalogTrack("spotify:track:long$it", "Song $it", "Artist") }
+        val cached = fresh.toMutableList().apply { add(128, CatalogTrack(song, title, "Artist")) }
+        library(cached)
+        val starts = AtomicInteger()
+        val confirm = CompletableDeferred<Unit>()
+        SavedSongs.read = { offset ->
+            if (offset == 0 && starts.incrementAndGet() == 2) confirm.await()
+            if (offset == 0) GatewayPage(fresh.take(200), 200, fresh.size)
+            else GatewayPage(fresh.drop(200), null, fresh.size)
+        }
+        model.openPlaylist(collection)
+        until("the verification started") { starts.get() == 2 }
+        assertEquals(song, model.playlist.value.tracks[128].uri)
+        assertEquals(song, kept()!!.tracks[128].uri)
+        confirm.complete(Unit)
+        until("both lists and the heart agree on the first opening") {
+            !lit && model.playlist.value.tracks == fresh && kept()?.tracks == fresh
+        }
+        assertEquals(2, starts.get())
+    }
+
+    @Test fun aPartialListCanCorrectAnOldNoOnScreenAndDisk() {
+        library()
+        truth = false
+        assertEquals(false, runBlocking { SignedInApp.likedTracks.isLiked(song) })
+        SavedSongs.read = { GatewayPage(withSong(), null, withSong().size + 1) }
+        model.openPlaylist(collection)
+        until("the partial page corrects the old answer") {
+            lit && model.playlist.value.tracks == withSong() && kept()?.tracks == withSong()
+        }
+    }
+
+    @Test fun aStaleListAskedForAfterTheLikeKeepsTheSongInTheCopy() {
+        library(withSong())
+        SignedInApp.likedTracks.recordConfirmed(song, true)
+        val extra = CatalogTrack("spotify:track:new", "New", "Artist")
+        SavedSongs.read = { page(old + extra) }
+        model.openPlaylist(collection)
+        until("the later read landed") { kept()?.tracks?.lastOrNull()?.uri == extra.uri }
+        assertTrue(lit)
+        assertTrue(model.playlist.value.tracks.any { it.uri == song })
+        assertTrue(kept()!!.tracks.any { it.uri == song })
+    }
+
+    @Test fun aWholeRereadTakesAnExternalUnlikeOffThePlayerAndTheOpenPicker() {
+        library(withSong())
+        val answer = CompletableDeferred<GatewayPage>()
+        SavedSongs.read = { answer.await() }
+        model.openPlaylist(collection)
+        until("the disk copy") { lit }
+        model.openAddToPlaylist(song, title)
+        assertTrue(model.addToPlaylist.value.liked)
+        answer.complete(page(old))
+        until("the fresh list") { model.playlist.value.tracks == old }
+        settle()
+        assertFalse(lit)
+        assertFalse(model.addToPlaylist.value.liked)
+        assertEquals(false, runBlocking { SignedInApp.likedTracks.isLiked(song) })
+    }
+
+    @Test fun aPageStartedBeforeAnUnlikeCannotTurnTheHeartBackOn() {
+        library(withSong())
+        val answer = CompletableDeferred<GatewayPage>()
+        val reading = CompletableDeferred<Unit>()
+        SavedSongs.read = { reading.complete(Unit); answer.await() }
+        model.openPlaylist(collection)
+        until("reading beyond the copy") { lit && reading.isCompleted }
+        SignedInApp.likedTracks.recordConfirmed(song, false)
+        val extra = CatalogTrack("spotify:track:new", "New", "Artist")
+        answer.complete(page(withSong() + extra))
+        until("the old answer landed") { extra.uri in model.likedTracks.value }
+        settle()
+        assertFalse(lit)
+        assertFalse(model.playlist.value.tracks.any { it.uri == song })
+        assertEquals(false, runBlocking { SignedInApp.likedTracks.isLiked(song) })
+        model.openAddToPlaylist(song, title)
+        assertFalse(model.addToPlaylist.value.liked)
+    }
+
+    @Test fun anUnlikeFromAControllerUpdatesTheOpenCollectionAndItsCopy() {
+        library(withSong())
+        SavedSongs.read = { page(withSong()) }
+        model.openPlaylist(collection)
+        until("the list is open") { lit && model.playlist.value.tracks.size == 41 }
+        settle()
+        SavedSongs.read = { page(old) }
+        SignedInApp.likedTracks.recordConfirmed(song, false, fromController = true)
+        until("off the screen and disk") { model.playlist.value.tracks == old && kept()?.tracks == old }
+        assertFalse(lit)
+    }
+
     /** B-14: the copy of Liked Songs on the phone gains the song, and is not read again from nothing. */
     @Test fun theCopyOfLikedSongsGainsTheSong() {
         library()

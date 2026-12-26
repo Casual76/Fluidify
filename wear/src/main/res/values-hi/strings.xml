@@ -120,7 +120,8 @@
     <string name="error_unreachable">फ़ोन तक पहुँच नहीं</string>
     <string name="error_phone_unavailable">फ़ोन पर Fluidify खोलें</string>
     <string name="error_controls_reconnecting">Soloist दोबारा कनेक्ट हो रहा है</string>
-    <string name="error_transfer">संगीत घड़ी पर नहीं आया</string>
+    <string name="error_transfer">ट्रांसफ़र की पुष्टि नहीं हुई</string>
+    <string name="error_command_unconfirmed">कमांड की पुष्टि नहीं हुई</string>
     <string name="error_nothing_to_skip">छोड़ने के लिए कुछ नहीं चल रहा</string>
     <string name="error_radio">अभी इस गाने के लिए कोई रेडियो नहीं</string>
     <string name="error_like">पसंद सहेजी नहीं जा सकी</string>

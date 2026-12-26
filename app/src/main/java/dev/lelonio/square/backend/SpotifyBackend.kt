@@ -427,7 +427,13 @@ class SpotifyBackend(private val container: SquareApplication) : MusicBackend {
             queue,
             audioOutput::fadeOutThen,
             audioOutput::fadeIn,
-        )
+        ).also { player ->
+            player.onRemotePlaybackRefused = {
+                dev.lelonio.square.ui.AppNotices.say(container,
+                    container.words.getString(dev.lelonio.square.R.string.wf_i11_command_unconfirmed),
+                    dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error)
+            }
+        }
     }
 
     private companion object {

@@ -434,6 +434,10 @@ fun SquareApp(
     val onRemote: ((String) -> Unit) -> Unit = { action ->
         remote?.deviceId?.let { id -> remoteScope.launch(Dispatchers.IO) { action(id) } }
     }
+    val togglePlayback: () -> Unit = {
+        if (remote != null) viewModel.setRemotePlaying(remote.deviceId, !remote.playing)
+        else player?.togglePlay()
+    }
 
     // Playback coming back from another device: the queue it was playing is
     // opened here and then wound forward to where it had got to. The seek is a
@@ -1848,14 +1852,7 @@ fun SquareApp(
                                 start = { tracks, index, asContext ->
                                     playSelection(tracks, index, playlist.uri, asContext, source, 0L)
                                 },
-                                togglePlayback = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id) else RemoteConnect.play(id)
-                                        }
-                                    } else player?.togglePlay()
-                                },
+                                togglePlayback = togglePlayback,
                             )
                             val collectionFailures = remember(playlist.uri, downloadMembership, downloadFailures,
                                 downloadedFiles, offlineNow) {
@@ -2181,17 +2178,7 @@ fun SquareApp(
                                 onClick = {
                                     scope.launch { expand.animateTo(1f, PlayerMorphSpec) }
                                 },
-                                onTogglePlay = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id)
-                                            else RemoteConnect.play(id)
-                                        }
-                                    } else {
-                                        player?.togglePlay()
-                                    }
-                                },
+                                onTogglePlay = togglePlayback,
                                 onNext = onNextAction,
                                 onPrevious = onPreviousAction,
                                 onSeek = { positionMillis -> player?.seekTo(positionMillis) },
@@ -2424,10 +2411,12 @@ fun SquareApp(
                         scope.launch {
                             val title = removed.title.ifBlank { context.getString(R.string.unnamed) }
                             val group = "queue-removal"
-                            if (!notifications.offerUndo(context, context.getString(R.string.queue_removed, title), group)) return@launch
+                            val message = if (removed.remote) R.string.queue_removing else R.string.queue_removed
+                            if (!notifications.offerUndo(context, context.getString(message, title), group)) return@launch
                             var back = removed.putBack()
+                            val retry = if (removed.remote) R.string.wf_i11_command_unconfirmed else R.string.action_failed
                             while (back == dev.lelonio.square.playback.QueuePutBack.NOT_NOW &&
-                                notifications.offerRetry(context, context.getString(R.string.action_failed), group)) back = removed.putBack()
+                                notifications.offerRetry(context, context.getString(retry), group)) back = removed.putBack()
                             when (back) {
                                 dev.lelonio.square.playback.QueuePutBack.ELSEWHERE -> notifications.show(AppNotices.notification(
                                     context.getString(R.string.queue_back_elsewhere, title), dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info, group))
@@ -2656,17 +2645,7 @@ fun SquareApp(
                                 onOpen = {
                                     scope.launch { expand.animateTo(1f, PlayerMorphSpec) }
                                 },
-                                onTogglePlay = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id)
-                                            else RemoteConnect.play(id)
-                                        }
-                                    } else {
-                                        player?.togglePlay()
-                                    }
-                                },
+                                onTogglePlay = togglePlayback,
                                 onNext = onNextAction,
                                 onPrevious = onPreviousAction,
                             )
@@ -2874,17 +2853,7 @@ fun SquareApp(
                                     }
                                 },
                                 onCollapse = { scope.launch { expand.animateTo(0f, PlayerMorphSpec) } },
-                                onTogglePlay = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id)
-                                            else RemoteConnect.play(id)
-                                        }
-                                    } else {
-                                        player?.togglePlay()
-                                    }
-                                },
+                                onTogglePlay = togglePlayback,
                                 onNext = onNextAction,
                                 onPrevious = onPreviousAction,
                                 onSeek = onSeekAction,

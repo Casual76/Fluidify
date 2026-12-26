@@ -7,6 +7,7 @@ import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -27,6 +28,51 @@ class I12PhoneRemoteRegressionTest {
             accept(PlaybackSnapshot(1, now, track = TrackInfo("spotify:track:a", "A", durationMs = 3_600_000),
                 sampledAtEpochMs = now, isPlaying = playing, playWhenReady = playing, liked = false))
         }
+
+    @Test fun aSpeakerPauseIsSentAtOnceButOnlyTheSpeakerCanChangeTheIcon() = runTest {
+        val h = I12CommandHarness()
+        val watch = state(true)
+        watch.accept(watch.current.value!!.snapshot.copy(seq = 2, source = PlaybackSource.CONNECT_REMOTE))
+        val remote = PhoneRemote(backgroundScope, watch, h)
+        val error = async { remote.errors.first() }
+        runCurrent()
+        remote.togglePlay()
+        runCurrent()
+        assertEquals(Command.Pause, h.sent.single().command)
+        assertTrue(remote.nowPlaying.value.busy)
+        assertTrue(remote.nowPlaying.value.snapshot!!.isPlaying)
+        h.delivery.onAck(CommandAck(h.sent.single().id, false, error = AckErrors.INTERNAL))
+        runCurrent()
+        assertEquals(AckErrors.INTERNAL, error.await())
+        assertFalse(remote.nowPlaying.value.busy)
+        assertTrue(remote.nowPlaying.value.snapshot!!.playWhenReady)
+        remote.togglePlay()
+        runCurrent()
+        assertEquals(listOf(Command.Pause, Command.Pause), h.sent.map { it.command })
+        h.ack()
+        runCurrent()
+        assertTrue(remote.nowPlaying.value.snapshot!!.isPlaying)
+        watch.accept(watch.current.value!!.snapshot.copy(seq = 3, isPlaying = false, playWhenReady = false))
+        runCurrent()
+        assertFalse(remote.nowPlaying.value.snapshot!!.isPlaying)
+    }
+
+    @Test fun aReplacedSpeakerPressDoesNotShowAnErrorForTheLatestOne() = runTest {
+        val h = I12CommandHarness()
+        val watch = state(true)
+        watch.accept(watch.current.value!!.snapshot.copy(seq = 2, source = PlaybackSource.CONNECT_REMOTE))
+        val remote = PhoneRemote(backgroundScope, watch, h)
+        val error = backgroundScope.async { remote.errors.first() }
+        runCurrent()
+        remote.setPlaying(false)
+        remote.setPlaying(true)
+        runCurrent()
+        h.delivery.onAck(CommandAck(h.sent.first().id, false, error = AckErrors.INTERNAL))
+        h.ack(h.sent.last())
+        runCurrent()
+        assertFalse(error.isCompleted)
+        assertFalse(remote.nowPlaying.value.busy)
+    }
 
     @Test fun stalePhoneStateCannotReverseThePauseOrPlayRepresentedOnWatch() = runTest {
         for (shownPlaying in listOf(true, false)) {

@@ -215,10 +215,12 @@ object Jam {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** A session out of social-connect's answer; null when it is not one. */
-    fun parse(body: String?): JamSession? = runCatching {
+    fun parse(body: String?, requireDetails: Boolean = false): JamSession? = runCatching {
         val root = json.parseToJsonElement(body ?: return null) as? JsonObject ?: return null
         val id = root.str("session_id") ?: return null
         val token = root.str("join_session_token") ?: return null
+        if (requireDetails && (id.isBlank() || token.isBlank() || root.bool("is_session_owner") == null ||
+                root["session_members"] !is JsonArray)) return null
         val owner = root.str("session_owner_id")
         val members = (root["session_members"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { m ->
             val memberId = m.str("id").orEmpty()

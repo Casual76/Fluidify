@@ -20,6 +20,7 @@
     <string name="add_friend_error">Non è stato possibile aggiungere l’amico. Controlla la rete e riprova.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Tolto dalla coda: %1$s</string>
+    <string name="queue_removing">Rimozione richiesta per «%1$s»</string>
     <string name="queue_back_elsewhere">«%1$s» è di nuovo in coda, ma non dov’era.</string>
     <string name="queue_back_gone">La coda è cambiata. Il brano non è stato rimesso.</string>
     <string name="search_history_cleared">Ricerche recenti cancellate.</string>

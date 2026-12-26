@@ -11,6 +11,7 @@ import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.PhoneEngine
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
+import dev.pampa.fluidify.wear.protocol.PlaybackSource
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.logic.PositionExtrapolator
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +109,7 @@ class PhoneRemote(
 
     private val optimistic = MutableStateFlow<Guess?>(null)
     private val inFlight = MutableStateFlow(0)
+    private val speakerPress = java.util.concurrent.atomic.AtomicLong()
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     /** Bumped when the snapshot held turns stale, so the state is worked out again without a new one. */
@@ -163,7 +165,8 @@ class PhoneRemote(
     override fun setPlaying(playing: Boolean) {
         val now = System.currentTimeMillis()
         val current = nowPlaying.value
-        val guess = current.snapshot?.takeUnless { it.phoneEngine == PhoneEngine.SOLOIST }
+        // The tap and busy indicator are immediate. Only the speaker can say that it paused.
+        val guess = current.snapshot?.takeUnless { it.phoneEngine == PhoneEngine.SOLOIST || it.source == PlaybackSource.CONNECT_REMOTE }
             ?.copy(isPlaying = playing, playWhenReady = playing,
                 positionMs = current.positionAt(now), sampledAtEpochMs = now, sentAtEpochMs = now)
         dispatch(if (playing) Command.Play else Command.Pause, guess) { real ->
@@ -308,6 +311,8 @@ class PhoneRemote(
     private fun dispatch(command: Command, guess: PlaybackSnapshot?, confirms: (PlaybackSnapshot) -> Boolean = { true }) {
         val now = System.currentTimeMillis()
         val request = link.prepare(command, I12CommandTimeouts.forCommand(command))
+        val press = if ((command == Command.Play || command == Command.Pause) &&
+            nowPlaying.value.snapshot?.source == PlaybackSource.CONNECT_REMOTE) speakerPress.incrementAndGet() else null
         val batteryReceipt = nowPlaying.value.received?.airPodsBatteryReceipt
             ?.takeIf { it.battery == guess?.airPodsBattery }
         val placed = guess?.let { Guess(ReceivedSnapshot(it, now, airPodsBatteryReceipt = batteryReceipt), confirms, request) }
@@ -323,7 +328,10 @@ class PhoneRemote(
             val current = request.ifCurrent {
                 if (ack == null || !ack.ok) {
                     if (optimistic.value === placed) optimistic.value = null
-                    _errors.tryEmit(ack?.error ?: dev.pampa.fluidify.wear.protocol.AckErrors.UNREACHABLE)
+                    // A newer Play/Pause may have replaced this one before it was sent to the speaker.
+                    if (press == null || press == speakerPress.get()) {
+                        _errors.tryEmit(ack?.error ?: dev.pampa.fluidify.wear.protocol.AckErrors.UNREACHABLE)
+                    }
                 }
             }
             if (!current) {

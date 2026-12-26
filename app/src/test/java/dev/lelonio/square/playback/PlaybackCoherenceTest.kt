@@ -550,6 +550,26 @@ class PlaybackCoherenceTest {
         }
     }
 
+    @Test @Config(shadows = [dev.lelonio.square.wear.WatchSelectionTest.Speaker::class])
+    fun aRefusedMediaSessionPauseTellsThePhoneAndKeepsTheSpeakerPlaying() {
+        SpotifyNetworkPolicy.setManual(false)
+        val player = producer().player
+        var notices = 0
+        player.onRemotePlaybackRefused = { notices++ }
+        dev.lelonio.square.wear.WatchSelectionTest.Speaker.send = { _, _ -> throw java.io.IOException("refused") }
+        player.showRemote(RemotePlayback("pc", "PC", "spotify:track:now", "Now", "Artist", "", "", "", 0, 60_000,
+            playing = true, shuffle = false, repeatContext = false, repeatTrack = false))
+        shadowOf(Looper.getMainLooper()).idle()
+        player.pause()
+        val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3)
+        while (notices == 0 && System.nanoTime() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(1, notices)
+        assertTrue(player.playWhenReady)
+    }
+
     /** B-18: a queue on another device has the length and the rating of the songs that were looked up. */
     @Test fun aQueueElsewhereSaysHowLongASongIsOnceItIsKnown() {
         val p = producer()

@@ -34,7 +34,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
  */
 object SpotifyJam {
     private const val TAG = "FluidifyJam"
-    private val http by lazy { SpotifyMediaClient.create() }
+    internal val http by lazy { SpotifyMediaClient.forJam() }
 
     private val _session = MutableStateFlow<JamSession?>(null)
     val session: StateFlow<JamSession?> = _session.asStateFlow()
@@ -86,7 +86,11 @@ object SpotifyJam {
         return runCatching {
             accounts.use(access) {
                 synchronized(lock) {
-                    if (owner != null && owner !== access) reset()
+                    // Reconnecting replaces Access, even though the same login still owns the Jam.
+                    // Existing requests keep their original tickets and cannot publish through this one.
+                    owner?.let { previous ->
+                        if (previous.binding == access.binding) owner = access else reset()
+                    }
                     Ticket(access, generation, device, permit).takeIf(::hasDeviceOrSession)
                 }
             }
@@ -111,9 +115,13 @@ object SpotifyJam {
     suspend fun refresh(accounts: AccountLocalDataCoordinator) {
         val ticket = ticket(accounts, null, null) ?: return
         val found = request(accounts, ticket, "current", "GET", Jam.Paths.CURRENT, quiet = true) ?: return
+        // Only the explicit no-session answer can take away the last way to leave or end a Jam.
+        val session = if (found.body.isEmpty()) null else {
+            Jam.parse(found.body, requireDetails = true) ?: return
+        }
         publish(accounts, ticket) {
             owner = ticket.access
-            _session.value = Jam.parse(found.body)?.takeIf { Jam.worthShowing(it, startedHere) }
+            _session.value = session?.takeIf { Jam.worthShowing(it, startedHere) }
         }
     }
 
@@ -253,7 +261,7 @@ object SpotifyJam {
             try {
                 call.execute().use { response ->
                     when {
-                        response.isSuccessful -> response.body?.string().orEmpty()
+                        response.isSuccessful -> response.body?.string().orEmpty().takeUnless { quiet && it.isEmpty() }
                         quiet && response.code == 404 -> ""
                         else -> {
                             Log.i(TAG, Jam.logLine(label, response.code))

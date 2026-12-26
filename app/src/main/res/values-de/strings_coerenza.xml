@@ -20,6 +20,7 @@
     <string name="add_friend_error">Hinzufügen nicht möglich. Prüfe die Verbindung und versuche es erneut.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Aus der Warteschlange entfernt: %1$s</string>
+    <string name="queue_removing">Entfernen von „%1$s“ angefordert</string>
     <string name="queue_back_elsewhere">„%1$s“ ist wieder in der Warteschlange, aber an anderer Stelle.</string>
     <string name="queue_back_gone">Die Warteschlange hat sich geändert. Der Song wurde nicht wieder eingefügt.</string>
     <string name="search_history_cleared">Letzte Suchen gelöscht.</string>

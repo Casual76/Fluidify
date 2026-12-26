@@ -20,6 +20,7 @@ object ErrorMessages {
         AckErrors.PHONE_UNAVAILABLE -> R.string.error_phone_unavailable
         AckErrors.CONTROLS_RECONNECTING -> R.string.error_controls_reconnecting
         AckErrors.TRANSFER -> R.string.error_transfer
+        AckErrors.INTERNAL -> R.string.error_command_unconfirmed
         AckErrors.NOTHING_TO_SKIP -> R.string.error_nothing_to_skip
         AckErrors.END_OF_QUEUE -> R.string.error_end_of_queue
         AckErrors.RADIO -> R.string.error_radio

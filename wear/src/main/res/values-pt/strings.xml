@@ -120,7 +120,8 @@
     <string name="error_unreachable">Telefone inacessível</string>
     <string name="error_phone_unavailable">Abra o Fluidify no telefone</string>
     <string name="error_controls_reconnecting">O Soloist está se reconectando</string>
-    <string name="error_transfer">A música não passou para o relógio</string>
+    <string name="error_transfer">Transferência não confirmada</string>
+    <string name="error_command_unconfirmed">Comando não confirmado</string>
     <string name="error_nothing_to_skip">Nada está tocando para pular</string>
     <string name="error_radio">Sem rádio para esta música agora</string>
     <string name="error_like">Não foi possível salvar a curtida</string>

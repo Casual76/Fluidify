@@ -20,6 +20,7 @@
     <string name="add_friend_error">जोड़ नहीं पाए। कनेक्शन जाँचें और फिर कोशिश करें।</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">कतार से हटाया गया: %1$s</string>
+    <string name="queue_removing">“%1$s” को हटाने का अनुरोध भेजा गया</string>
     <string name="queue_back_elsewhere">“%1$s” फिर से कतार में है, लेकिन पुरानी जगह पर नहीं।</string>
     <string name="queue_back_gone">कतार बदल गई है। गाना वापस नहीं रखा गया।</string>
     <string name="search_history_cleared">हाल की खोजें हटा दी गईं।</string>

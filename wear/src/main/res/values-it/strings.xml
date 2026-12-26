@@ -120,7 +120,8 @@
     <string name="error_unreachable">Telefono non raggiungibile</string>
     <string name="error_phone_unavailable">Apri Fluidify sul telefono</string>
     <string name="error_controls_reconnecting">Soloist si sta ricollegando</string>
-    <string name="error_transfer">La musica non è passata all’orologio</string>
+    <string name="error_transfer">Trasferimento non confermato</string>
+    <string name="error_command_unconfirmed">Comando non confermato</string>
     <string name="error_nothing_to_skip">Nessun brano da saltare</string>
     <string name="error_radio">Nessuna radio per questo brano adesso</string>
     <string name="error_like">Non sono riuscito a salvare il Mi piace</string>

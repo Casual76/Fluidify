@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.playback.soloist.SoloistPlayer
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,7 +36,7 @@ internal object QueueSelection {
 }
 
 /** A row taken out of the queue: the song, and where it stood. */
-internal class QueueRow(
+internal data class QueueRow(
     val item: MediaItem,
     val index: Int,
     val before: String?,
@@ -44,7 +45,34 @@ internal class QueueRow(
     val epoch: Long = PlaybackService.mediaAccountEpoch,
     /** How many of that song the queue had, this one too: with as many again, it was never let go. */
     val copies: Int = Int.MAX_VALUE,
+    val device: String? = null,
+    val uid: String? = null,
+    val removedAt: Long = System.nanoTime(),
 ) {
+    fun sameOutput() = device == null || RemoteConnect.projection.value.let { it.elsewhere && it.activeDeviceId == device }
+
+    fun missingOnSpeaker() = device == null || RemoteConnect.projection.value.let { current ->
+        if (!current.elsewhere || current.activeDeviceId != device || current.queue.current == null) return@let false
+        // Repeat can put the same uid in several laps, and a set_queue can renumber every uid.
+        if (copies == Int.MAX_VALUE) current.queue.items.none { it.uid == uid }
+        else current.queue.items.count { it.uri == item.mediaId } < copies
+    }
+
+    /** The controller guesses immediately. Wait for this occurrence to leave the speaker and its service mirror. */
+    suspend fun awaitRemoval(player: () -> Player): Boolean {
+        if (device == null) return true
+        return withTimeoutOrNull(2_500L) {
+            while (sameOutput() && selection == QueueSelection.revision && epoch == PlaybackService.mediaAccountEpoch) {
+                if (missingOnSpeaker() && !neverLeft(player(), this@QueueRow)) break
+                // Only a failed send of this swipe, with the original copies still in place, settles Undo early.
+                if (RemoteConnect.removalFailed(device, uid, item.mediaId, removedAt) &&
+                    !missingOnSpeaker() && neverLeft(player(), this@QueueRow)) break
+                kotlinx.coroutines.delay(40)
+            }
+            true
+        } == true
+    }
+
     fun toArgs() = i06QueueArgs(listOf(item)).apply {
         putInt("index", index)
         putString("before", before)
@@ -52,13 +80,17 @@ internal class QueueRow(
         putLong("selection", selection)
         putLong("epoch", epoch)
         putInt("copies", copies)
+        putString("device", device)
+        putString("uid", uid)
+        putLong("removedAt", removedAt)
     }
 
     companion object {
         fun from(args: Bundle): QueueRow? = i06QueueItems(args).singleOrNull()?.let { item ->
             QueueRow(item, args.getInt("index", -1), args.getString("before"), args.getString("after"),
                 args.getLong("selection", -1L), args.getLong("epoch", Long.MIN_VALUE),
-                args.getInt("copies", Int.MAX_VALUE))
+                args.getInt("copies", Int.MAX_VALUE), args.getString("device"), args.getString("uid"),
+                args.getLong("removedAt", Long.MAX_VALUE))
         }
     }
 }
@@ -91,7 +123,7 @@ internal fun putBackInto(
     /** The song in another device's queue, when that is what the player shows; null when it is not. */
     onRemote: (LibrespotPlayer) -> (suspend () -> Boolean)? = { null },
 ): suspend () -> QueuePutBack {
-    if (row.selection != QueueSelection.revision) return { QueuePutBack.GONE }
+    if (row.selection != QueueSelection.revision || !row.sameOutput()) return { QueuePutBack.GONE }
     val at = placeAgain(player, row) ?: return { QueuePutBack.GONE }
     if (neverLeft(player, row)) return { QueuePutBack.IN_PLACE }
     var backend = player
@@ -99,6 +131,7 @@ internal fun putBackInto(
     (backend as? LibrespotPlayer)?.let(onRemote)?.let { sent ->
         return { if (sent()) QueuePutBack.ELSEWHERE else QueuePutBack.NOT_NOW }
     }
+    if (row.device != null) return { QueuePutBack.GONE }
     val soloist = backend as? SoloistPlayer
     // Added alone it would stay next, with the move that puts it right refused.
     if (soloist?.reachable == false) return { QueuePutBack.NOT_NOW }

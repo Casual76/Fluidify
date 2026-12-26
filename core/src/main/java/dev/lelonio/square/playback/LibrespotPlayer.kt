@@ -409,6 +409,8 @@ class LibrespotPlayer(
     private class RemoteTarget(val id: String)
 
     @Volatile private var remoteTarget: RemoteTarget? = null
+    /** A transport action from the media session, including Android's notification. */
+    var onRemotePlaybackRefused: () -> Unit = {}
     private var remoteValue: dev.lelonio.square.data.RemotePlayback? = null
     private var remote: dev.lelonio.square.data.RemotePlayback?
         get() = remoteValue?.takeIf { dev.lelonio.square.data.SpotifyNetworkPolicy.isCurrent(remoteRevision) }
@@ -1126,8 +1128,9 @@ class LibrespotPlayer(
     /** Takes a track out of the other device's queue; see [remoteQueueMove]. */
     private fun remoteQueueRemove(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
         val item = remoteQueueRow(fromIndex, toIndex) ?: return Futures.immediateVoidFuture()
+        val started = System.nanoTime()
         onRemote("queue remove") { id ->
-            dev.lelonio.square.data.RemoteConnect.removeFromQueue(id, item)
+            dev.lelonio.square.data.RemoteConnect.removeFromQueue(id, item, started)
         }
         return Futures.immediateVoidFuture()
     }
@@ -1985,6 +1988,9 @@ class LibrespotPlayer(
         Thread(task, "square-remote").apply { isDaemon = true }
     }
 
+    /** Completes after the commands already submitted by the media session. */
+    fun afterRemoteCommands(): ListenableFuture<Unit> = Futures.submit(java.util.concurrent.Callable { Unit }, remoteCommands)
+
     /** Runs [block] on [remoteCommands]; dropped once the player has been released. */
     private fun offThread(block: () -> Unit) {
         val permit = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull() ?: return
@@ -2105,7 +2111,10 @@ class LibrespotPlayer(
         // own engine, which is silent while another device is playing.
         val wanted = playWhenReady
         if (onRemote(if (wanted) "play" else "pause") { id ->
-                if (wanted) dev.lelonio.square.data.RemoteConnect.play(id) else dev.lelonio.square.data.RemoteConnect.pause(id)
+                val accepted = if (wanted) dev.lelonio.square.data.RemoteConnect.play(id) else dev.lelonio.square.data.RemoteConnect.pause(id)
+                if (!accepted) handler.post {
+                    if (!released && remoteTarget?.id == id) onRemotePlaybackRefused()
+                }
             }
         ) {
             return Futures.immediateVoidFuture()

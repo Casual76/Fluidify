@@ -555,6 +555,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _devices = MutableStateFlow(DevicesState())
     val devices: StateFlow<DevicesState> = _devices.asStateFlow()
     private var devicesJob: Job? = null
+    private var transferWarningFor: String? = null
+
+    private fun transferReached(id: String): Boolean {
+        val connect = dev.lelonio.square.data.RemoteConnect
+        if (connect.projection.value.activeDeviceId == id || connect.devices.value.any { it.id == id && it.active }) return true
+        return connect.isThisPhone(id) && (connect.here.value != null || connect.soloistActive.value ||
+            connect.devices.value.any { it.active && it.isThisPhone })
+    }
 
     init {
         // The list, kept true by the engine rather than by asking.
@@ -566,6 +574,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dev.lelonio.square.data.RemoteConnect.devices.collect { cluster ->
                 _devices.update { it.withCluster(cluster) }
+            }
+        }
+        viewModelScope.launch {
+            // The renderer may take longer than the acquisition budget, with no change to the device list.
+            dev.lelonio.square.data.RemoteConnect.projection.collect {
+                val target = transferWarningFor ?: return@collect
+                if (transferReached(target)) {
+                    transferWarningFor = null
+                    _devices.update { state ->
+                        if (state.error == string(R.string.wf_i11_transfer_unconfirmed)) state.copy(error = null) else state
+                    }
+                }
             }
         }
     }
@@ -787,6 +807,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setRemotePlaying(deviceId: String, playing: Boolean) {
+        val accounts = container.accountLocalData
+        val access = accounts.capture() ?: return
+        fun unconfirmed() = AppNotices.say(getApplication(), string(R.string.wf_i11_command_unconfirmed),
+            dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error)
+        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull()
+        if (permit == null || !accounts.isOnlineCurrent(access)) return unconfirmed()
+        val lease = dev.lelonio.square.data.accountConnectLease(accounts, access, permit)
+        viewModelScope.launch {
+            val accepted = dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(viewModelScope, deviceId, playing, lease)
+            if (!accepted && accounts.capture()?.binding == access.binding) unconfirmed()
+        }
+    }
+
     fun transferPlayback(deviceId: String, positionMs: Long = 0L) {
         val accounts = container.accountLocalData
         val access = accounts.captureOnline() ?: return
@@ -797,10 +831,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val lease = dev.lelonio.square.data.accountConnectLease(accounts, access, permit,
                 current = { caller[kotlinx.coroutines.Job]?.isActive != false })
             if (!lease.isCurrent()) return@launch
-            _devices.value = _devices.value.copy(switchingTo = deviceId)
+            transferWarningFor = null
+            _devices.value = _devices.value.copy(switchingTo = deviceId, error = null)
             try {
-                dev.lelonio.square.playback.PlaybackService.withUserOutputSelection {
+                val confirmed = dev.lelonio.square.playback.PlaybackService.withUserOutputSelection {
                     switchTo(deviceId, positionMs, access, lease)
+                }
+                if (!confirmed && lease.isCurrent() && !transferReached(deviceId)) {
+                    transferWarningFor = deviceId
+                    _devices.update { it.copy(error = string(R.string.wf_i11_transfer_unconfirmed)) }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -815,11 +854,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun switchTo(deviceId: String, positionMs: Long,
         access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
         lease: dev.lelonio.square.data.ConnectCommandLease,
-    ) {
+    ): Boolean {
         lease.check()
         if (dev.lelonio.square.data.RemoteConnect.isThisPhone(deviceId)) {
-            dev.lelonio.square.data.RemoteConnect.requestHere(lease::isCurrent)
-            return
+            return dev.lelonio.square.data.RemoteConnect.requestHere(lease::isCurrent)
         }
         // With Soloist in front the parked librespot has nothing to publish: its old song
         // would be loaded, and played, on the device chosen (review of S4–S5, point 6).
@@ -834,10 +872,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lease.check()
         }
         if (!container.webApi.isReady) {
-            withContext(Dispatchers.IO) {
+            return withContext(Dispatchers.IO) {
                 dev.lelonio.square.data.RemoteConnect.transferTo(deviceId, lease)
             }
-            return
         }
         val api = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
             container.webApi.tokens, "user-modify-playback-state", lease.permit)
@@ -848,6 +885,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         api.play(deviceId)
         lease.check()
         refreshDevices()
+        return true
     }
 
     /**
@@ -916,7 +954,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .let { rows -> dev.lelonio.square.ui.library.editableCollectionDestinations(
                     rows, account?.account?.id) }
                 .map { it.copy(name = it.name.ifBlank { string(R.string.unnamed) }) },
-            liked = trackUri != null && trackUri in _liked.value,
+            liked = trackUri != null && trackUri in likedTracks.value,
             // No Web API condition: every write here goes through the access
             // point (see addToPlaylist), so a missing developer app is no
             // reason to refuse the sheet.
@@ -1047,7 +1085,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
             return
         }
-        val unsaving = playlist.uri.endsWith(":collection") && current.liked
+        val unsaving = playlist.uri.endsWith(":collection") && current.trackUri in likedTracks.value
         if (!_addToPlaylist.compareAndSet(current,
                 current.copy(revision = generation, busy = playlist.uri, done = null, removed = null, error = null))) return
         writeToPlaylist(playlist, current, lease, generation, unsaving)
@@ -1291,7 +1329,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val track = if (liked) resolveTrack(trackUri) else null
             // Taken off again while its name was being looked for (N-4).
-            if (liked && trackUri !in container.likedTracks.known.value) return@launch
+            if (liked != (trackUri in likedTracks.value)) return@launch
             fun changed(tracks: List<CatalogTrack>) = when {
                 !liked -> tracks.filterNot { it.uri == trackUri }
                 track == null || tracks.any { it.uri == trackUri } -> tracks
@@ -1310,8 +1348,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // list already whole on the screen, being read again behind it without a sign (N-1). And one kept on
                 // the phone is read again for the sake of its files: it is the reading that sends for them (N-5).
                 val reading = page.loading || page.loadingMore || playlistJob?.isActive == true
+                _playlist.update { it.copy(tracks = changed(it.tracks)) }
                 if (reading || (liked && track == null) || collection.uri in container.downloads.owners.value) openPlaylist(collection)
-                else _playlist.update { it.copy(tracks = changed(it.tracks)) }
             }
             runCatching { playlistContextCaches.disk(now).edit(collection.uri, container.accountLocalData, now, ::changed) }
         }
@@ -2506,14 +2544,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         revokePlaylistEntries()
         _feed.value = FeedState()
         _search.value = SearchState()
+        transferWarningFor = null
         _devices.value = DevicesState()
         _homeShelves.value = emptyList()
         _inPlaylists.value = emptySet()
         keptAlbums.clear()
         keptArtists.clear()
-        _liked.value = emptySet()
-        likedListTrusted = false
-        likedAsked.clear()
+        likedCopyTrustedUntil = 0L
+        likedPending.clear()
         creditsFor = null
         artistFor = null
         _artistInfo.value = null
@@ -3534,26 +3572,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     val inPlaylists: StateFlow<Set<String>> = _inPlaylists.asStateFlow()
 
-    /** Notes the tracks of a playlist that has just been read. */
-    private fun rememberMembership(contextUri: String, tracks: List<CatalogTrack>) {
+    /** A cached collection can supply hearts, but only a fresh, complete list can take them away. */
+    private fun rememberMembership(contextUri: String, tracks: List<CatalogTrack>,
+        access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access) {
         if (tracks.isEmpty()) return
         // Liked Songs is not one of the playlists, and the player says so with
         // a heart rather than a tick.
         if (contextUri.endsWith(":collection")) {
-            _liked.value = _liked.value + tracks.map { it.uri }
-            // Just read, so nothing missing from it is saved. The seeding
-            // below is left to run: it is the tick's half that this says
-            // nothing about.
-            likedListTrusted = true
+            container.likedTracks.rememberCopy(access, tracks)
             return
         }
         if (!contextUri.startsWith("spotify:playlist:")) return
         _inPlaylists.value = _inPlaylists.value + tracks.map { it.uri }
     }
-
-    // The process-wide set, so the car and the watch see what this screen knows and the other
-    // way round. Filled exactly as before; see [dev.lelonio.square.data.LikedTracks].
-    private val _liked: MutableStateFlow<Set<String>> get() = container.likedTracks.known
 
     /**
      * Tracks known to be in Liked Songs.
@@ -3566,10 +3597,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Liked Songs on disk answers first, and the network only hears about the
      * tracks it cannot.
      */
-    val likedTracks: StateFlow<Set<String>> = _liked.asStateFlow()
-
-    /** Tracks already asked about, saved or not, so each is asked once. */
-    private val likedAsked = mutableSetOf<String>()
+    val likedTracks: StateFlow<Set<String>> = container.likedTracks.state
 
     /** Waiting to be asked about, so a run of skips is one question. */
     private val likedPending = linkedSetOf<String>()
@@ -3585,14 +3613,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * is nothing to ask. When it is not — an old copy, or none — a miss is a
      * question, because the listener may have saved it somewhere else since.
      */
-    private var likedListTrusted = false
+    private var likedCopyTrustedUntil = 0L
 
     fun checkLiked(uri: String?) {
         if (uri == null || !uri.startsWith("spotify:track:")) return
         viewModelScope.launch {
             seedMembership()
-            if (uri in _liked.value || likedListTrusted) return@launch
-            if (!likedAsked.add(uri)) return@launch
+            if (System.currentTimeMillis() < likedCopyTrustedUntil || container.likedTracks.cached(uri) != null) return@launch
 
             likedPending += uri
             // A skip is not an answer worth having: while the listener is
@@ -3602,7 +3629,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.delay(LIKED_BATCH_WAIT_MS)
                 val batch = likedPending.toList()
                 likedPending.clear()
-                askLiked(batch)
+                container.likedTracks.ask(batch, fallback = ::webApiSaved)
             }
         }
     }
@@ -3629,11 +3656,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val liked = collection.takeIf { it.isNotEmpty() }
             ?.let { contextCache[playlistContextCaches.memoryKey(it, access)] ?: playlistContextCaches.read(it, access) }
         if (liked != null) container.accountLocalData.use(access) {
-            _liked.value = _liked.value + liked.tracks.map { it.uri }
-            // Never downwards: this run may already have read the list itself,
-            // which is fresher than anything on disk.
-            likedListTrusted = likedListTrusted ||
-                System.currentTimeMillis() - liked.savedAt < LIKED_TRUSTED_MS
+            container.likedTracks.rememberCopy(access, liked.tracks)
+            likedCopyTrustedUntil = liked.savedAt + LIKED_TRUSTED_MS
         }
 
         val inPlaylists = runCatching { diskCache.tracksInPlaylists() }
@@ -3644,26 +3668,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Asks about a handful of tracks at once.
-     *
-     * The gateway first, as everywhere else: it answers for anyone logged in,
-     * and it takes the whole batch in one request. The Web API answers the
-     * same question against the listener's own application.
-     */
-    private suspend fun askLiked(uris: List<String>) {
-        if (uris.isEmpty()) return
-        val answers = container.gateway.inLibrary(uris) ?: webApiSaved(uris)
-        if (answers == null) {
-            // Asked again next time they play: this is a decoration.
-            likedAsked -= uris.toSet()
-            return
-        }
-        val saved = uris.filterIndexed { index, _ -> answers.getOrNull(index) == true }
-        if (saved.isNotEmpty()) _liked.value = _liked.value + saved
-    }
-
-    /** The same question through the listener's own application. */
+    /** Fallback for the shared membership lookup through the listener's own application. */
     private suspend fun webApiSaved(uris: List<String>): List<Boolean>? {
         if (!container.webApi.isReady) return null
         return runCatching {
@@ -3734,7 +3739,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             container.accountLocalData.use(access) {
                 if (copy != null) {
                     contextCache[key] = copy
-                    rememberMembership(playlist.uri, copy.tracks)
+                    rememberMembership(playlist.uri, copy.tracks, access)
                 }
                 val half = halfRead[key]
                 target.value = mergePlaylist(target.value, if (copy != null) base.copy(tracks = copy.tracks)
@@ -3929,7 +3934,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val entry = remembered ?: playlistContextCaches.read(playlist.uri, access)?.also {
                 ensurePlaylistRequest(ticket)
                 contextCache[cacheKey] = it
-                rememberMembership(playlist.uri, it.tracks)
+                rememberMembership(playlist.uri, it.tracks, access)
                 if (shown == null && onPhone.isEmpty()) publishRequestedPlaylist(ticket, base.copy(tracks = it.tracks, loading = false,
                     loadingMore = kind == DetailKind.ARTIST))
             }
@@ -4569,7 +4574,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.takeIf { it.isNotEmpty() }
             ?: return
         container.downloads.read(access) { Unit }
-        val songs = runCatching { inTurn(collection) { container.activeBackend.songsIn(collection) } }
+        val songs = runCatching { inTurn(collection) {
+            val read = container.likedTracks.beginRead(access)
+            container.activeBackend.songsIn(collection).also { container.likedTracks.remember(read, it) }
+        } }
             .onFailure { android.util.Log.i(TAG, "liked songs could not be synced: ${describe(it)}") }
             .getOrNull()
             ?: return
@@ -4721,6 +4729,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             ensurePlaylistRequest(ticket)
             val downloadRefresh = access?.let { container.downloads.beginOwnerRefresh(it, uri) }
+            val likedRead = access?.takeIf { uri.endsWith(":collection") }?.let { container.likedTracks.beginRead(it) }
             val paged = runCatching { pagedTracks(base, uri, showProgress, ticket) }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
@@ -4729,14 +4738,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .getOrNull()
 
-            val list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
+            var list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
+            ensurePlaylistRequest(ticket)
+            if (likedRead != null && container.likedTracks.remember(likedRead, list)) {
+                // Recheck only a possible removal. Keep the existing page in place while the pages are counted again.
+                val check = container.likedTracks.beginRead(likedRead.owner)
+                val again = try {
+                    pagedTracks(base, uri, showProgress = false, ticket = ticket)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+                ensurePlaylistRequest(ticket)
+                if (again != null && again.whole && again.rows.isNotEmpty()) {
+                    container.likedTracks.remember(check, again)
+                    list = again
+                }
+            }
+            // A late page must not put a removed song back on screen or disk. Downloads still get the source as read.
+            val hearts = likedRead?.let { likedTracks.value }
             // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
-            val tracks = list.shown { uri -> container.downloads.takeIf { it.isDownloaded(uri) }?.trackOf(uri) }
+            val readTracks = TrackList(list.rows.filter { hearts == null || it.uri in hearts }, whole = list.whole)
+                .shown { uri -> container.downloads.takeIf { it.isDownloaded(uri) }?.trackOf(uri) }
+
+            // Keep the names we already have for hearts protected against a stale or incomplete list.
+            val tracks = if (hearts == null) readTracks else {
+                val listed = list.rows.mapTo(mutableSetOf()) { it.uri }
+                list.rows.mapNotNullTo(listed) { it.also }
+                val previous = _playlist.value.takeIf { it.uri == uri }?.tracks.orEmpty()
+                buildList {
+                    val fresh = readTracks.iterator()
+                    previous.forEachIndexed { index, track ->
+                        if (track.uri in hearts && track.uri !in listed) {
+                            while (size < index && fresh.hasNext()) add(fresh.next())
+                            add(track)
+                        }
+                    }
+                    while (fresh.hasNext()) add(fresh.next())
+                }
+            }
 
             ensurePlaylistRequest(ticket)
             source?.complete(list)
             playlistEdits.leftOut(uri, list.rows.filter { it.track == null }.map { it.also ?: it.uri })
             publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = false))
+            if (likedRead != null && list.rows.isEmpty()) return // Keep the last copy through an empty answer.
 
             // Stamped with the version it was read from, so the next open can ask
             // one question instead of reading it all again. Without a stamp the
@@ -4748,7 +4792,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val cacheAccess = access ?: return
             container.accountLocalData.use(cacheAccess) {
                 contextCache[playlistContextCaches.memoryKey(uri, cacheAccess)] = ContextCacheStore.Entry(tracks, snapshotId)
-                rememberMembership(uri, tracks)
+                if (likedRead == null) rememberMembership(uri, tracks, cacheAccess)
             }
             playlistContextCaches.disk(cacheAccess).write(uri, tracks, snapshotId)
             ensurePlaylistRequest(ticket)
@@ -5669,12 +5713,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _downloadRemoval.value = null
     }
 
+    private val controllerLikes = container.likedTracks.observeControllers { owner, uri, liked ->
+        viewModelScope.launch {
+            if (container.accountLocalData.capture()?.binding == owner.binding && container.likedTracks.cached(uri) == liked) {
+                likedListChanged(uri, liked)
+            }
+        }
+    }
+
     private val manualNetworkObservation = SpotifyNetworkPolicy.observe { offline ->
         if (offline) listOf(inFlight, searchJob, playlistJob, feedJob, homeShelvesJob, radioJob, videoLookup, devicesJob)
             .forEach { it?.cancel() }
     }
 
     init {
+        viewModelScope.launch {
+            likedTracks.collect { saved ->
+                _addToPlaylist.update { sheet ->
+                    val uri = sheet.trackUri
+                    if (uri == null) sheet else sheet.copy(liked = uri in saved)
+                }
+            }
+        }
         viewModelScope.launch {
             container.accountLocalData.access.collect { access -> if (access != null) lookAgainAtLikes() }
         }
@@ -5716,6 +5776,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 searchAccess = null
                 contextCache.clear()
                 membershipSeeded = false
+                likedCopyTrustedUntil = 0L
+                likedBatch?.cancel()
+                likedPending.clear()
                 _search.value = SearchState()
                 _artistDownload.value = null
                 _downloadRemoval.value = null
@@ -5796,6 +5859,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun recoverUnfinishedPage() { if (playlistEntries.unfinished) playlistSelection.awaitAvailability() }
 
     override fun onCleared() {
+        controllerLikes.close()
         localDataObservation.close()
         manualNetworkObservation.close()
         super.onCleared()
@@ -5932,7 +5996,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * Long enough that a listening session costs nothing, short enough
          * that a track saved on another device is not denied all day.
          */
-        const val LIKED_TRUSTED_MS = 6L * 60 * 60 * 1000
+        const val LIKED_TRUSTED_MS = dev.lelonio.square.data.LikedTracks.TRUSTED_MS
 
         /** How long a question about a track waits for the next one. */
         const val LIKED_BATCH_WAIT_MS = 400L

@@ -120,7 +120,8 @@
     <string name="error_unreachable">Telefona ulaşılamıyor</string>
     <string name="error_phone_unavailable">Telefonda Fluidify’ı aç</string>
     <string name="error_controls_reconnecting">Soloist yeniden bağlanıyor</string>
-    <string name="error_transfer">Müzik saate geçmedi</string>
+    <string name="error_transfer">Aktarım onaylanmadı</string>
+    <string name="error_command_unconfirmed">Komut onaylanmadı</string>
     <string name="error_nothing_to_skip">Atlanacak bir şey çalmıyor</string>
     <string name="error_radio">Şu an bu şarkı için radyo yok</string>
     <string name="error_like">Beğeni kaydedilemedi</string>

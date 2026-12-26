@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i11_volume_failed">वॉल्यूम नहीं बदला जा सका</string>
+    <string name="wf_i11_transfer_unconfirmed">ट्रांसफ़र की पुष्टि नहीं हुई</string>
+    <string name="wf_i11_command_unconfirmed">कमांड की पुष्टि नहीं हुई</string>
 </resources>

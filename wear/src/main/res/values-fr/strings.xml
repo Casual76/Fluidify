@@ -120,7 +120,8 @@
     <string name="error_unreachable">Téléphone injoignable</string>
     <string name="error_phone_unavailable">Ouvrez Fluidify sur le téléphone</string>
     <string name="error_controls_reconnecting">Soloist se reconnecte</string>
-    <string name="error_transfer">La musique n\'est pas passée sur la montre</string>
+    <string name="error_transfer">Transfert non confirmé</string>
+    <string name="error_command_unconfirmed">Commande non confirmée</string>
     <string name="error_nothing_to_skip">Rien ne joue à passer</string>
     <string name="error_radio">Pas de radio pour ce titre pour l\'instant</string>
     <string name="error_like">Impossible d\'enregistrer le J\'aime</string>

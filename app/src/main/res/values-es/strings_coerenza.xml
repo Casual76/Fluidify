@@ -20,6 +20,7 @@
     <string name="add_friend_error">No se ha podido añadir. Comprueba la conexión e inténtalo de nuevo.</string>
     <!-- Annulla e conferme -->
     <string name="queue_removed">Quitada de la cola: %1$s</string>
+    <string name="queue_removing">Se ha solicitado quitar «%1$s»</string>
     <string name="queue_back_elsewhere">«%1$s» vuelve a estar en la cola, pero en otro lugar.</string>
     <string name="queue_back_gone">La cola ha cambiado. La canción no se ha vuelto a poner.</string>
     <string name="search_history_cleared">Búsquedas recientes borradas.</string>
