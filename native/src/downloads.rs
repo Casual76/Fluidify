@@ -59,8 +59,15 @@ const CHUNK: usize = 512 * 1024;
 /// than by waiting.
 const CHUNK_ATTEMPTS: u32 = 3;
 
-/// A chunk that has not arrived in this long is not going to.
-const CHUNK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// A mirror that says nothing for this long, before its answer or in the
+/// middle of it, is not going to. Counted from the last bytes and not over the
+/// whole chunk: a watch on its phone's Bluetooth can need longer than this for
+/// one, and tried again from its start that chunk would never be had.
+const CHUNK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 2 } else { 30 });
+
+/// How long a download that is waiting for the network takes to hear that it
+/// is not wanted any more.
+const STOP_LOOK: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What a download says when Spotify is refusing to hand out audio keys.
 ///
@@ -478,7 +485,36 @@ fn clear_cancel(id: &str) {
     }
 }
 
-/// Asks a download in progress to stop at the end of the current chunk.
+/// Whether a download may go on: asked before every request it makes.
+fn go_on(session: &Session, id: &str) -> Result<(), String> {
+    session.network().check().map_err(|e| e.to_string())?;
+    if cancelled(id) {
+        clear_cancel(id);
+        return Err("cancelled".to_string());
+    }
+    Ok(())
+}
+
+/// `work`, dropped where it is when `id` is asked to stop. A request can wait
+/// on the network for a good while, and whoever wants the engine closed (a
+/// sign-out) waits for the download to be out of it.
+async fn unless_stopped<T>(id: &str, work: impl std::future::Future<Output = Result<T, String>>) -> Result<T, String> {
+    let stopped = async {
+        while !cancelled(id) {
+            tokio::time::sleep(STOP_LOOK).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = stopped => {
+            clear_cancel(id);
+            Err("cancelled".to_string())
+        }
+        done = work => done,
+    }
+}
+
+/// Asks a download in progress to stop, whatever it is waiting for.
 pub fn cancel(uri: &str) -> EngineResult<()> {
     let parsed = SpotifyUri::from_uri(uri).map_err(|e| format!("bad uri {uri}: {e}"))?;
     let id = track_key(&parsed)?;
@@ -543,14 +579,19 @@ async fn get_range(
         .and_then(|size| size.parse().ok())
         .ok_or_else(|| format!("could not read the file size out of {range:?}"))?;
 
-    let body = response
-        .into_body()
-        .collect()
+    let mut body = response.into_body();
+    let mut bytes = Vec::with_capacity(length.min(total));
+    while let Some(frame) = tokio::time::timeout(CHUNK_TIMEOUT, body.frame())
         .await
-        .map_err(|e| format!("CDN body failed: {e}"))?
-        .to_bytes();
+        .map_err(|_| "the CDN stopped half way".to_string())?
+    {
+        let frame = frame.map_err(|e| format!("CDN body failed: {e}"))?;
+        if let Some(data) = frame.data_ref() {
+            bytes.extend_from_slice(data);
+        }
+    }
 
-    Ok((body, total))
+    Ok((bytes.into(), total))
 }
 
 /// The track to actually download, following Spotify's relinking if the one
@@ -813,7 +854,20 @@ async fn fetch(session: Session, uri_text: String, kbps: i32, root: PathBuf) -> 
 /// with a key it was given and the phone's staging for the watch all end up
 /// here. Cancellation, retries with fresh URLs and the progress events are the
 /// same for all three.
+///
+/// Stopped, it leaves in the `.part` whole pieces only: nothing is waited for
+/// between the last byte of one and its being written.
 async fn fetch_file(
+    session: &Session,
+    file_id: FileId,
+    id: &str,
+    uri_text: &str,
+    part: &Path,
+) -> Result<usize, String> {
+    unless_stopped(id, fetch_chunks(session, file_id, id, uri_text, part)).await
+}
+
+async fn fetch_chunks(
     session: &Session,
     file_id: FileId,
     id: &str,
@@ -852,11 +906,7 @@ async fn fetch_file(
 
     let mut total = 0usize;
     loop {
-        session.network().check().map_err(|e| e.to_string())?;
-        if cancelled(id) {
-            clear_cancel(id);
-            return Err("cancelled".to_string());
-        }
+        go_on(session, id)?;
         if total > 0 && done >= total {
             break;
         }
@@ -876,7 +926,7 @@ async fn fetch_file(
             let mut last = "the CDN offered no url".to_string();
             let mut got = None;
             for url in &urls {
-                session.network().check().map_err(|e| e.to_string())?;
+                go_on(session, id)?;
                 match get_range(session, url, done, CHUNK).await {
                     Ok(chunk) => {
                         got = Some(chunk);
@@ -893,7 +943,7 @@ async fn fetch_file(
             if attempt >= CHUNK_ATTEMPTS {
                 return Err(last);
             }
-            session.network().check().map_err(|e| e.to_string())?;
+            go_on(session, id)?;
             log::warn!("download interrupted, retrying");
             // A fresh set of URLs, not a fresh wait: a signed URL that expired
             // while the queue worked through a long playlist is the common
@@ -975,6 +1025,45 @@ mod tests {
         assert!(!reusable(&card, "other", id, &audio, 0));
         card["bytes"] = json!(1);
         assert!(!reusable(&card, uri, id, &audio, 0));
+    }
+
+    /// A mirror that answers, sends half of it and then goes quiet, with the
+    /// line still open: the download held the engine for as long as that lasted.
+    #[tokio::test]
+    async fn a_body_that_stops_half_way_is_given_up() {
+        use librespot_core::{network::{NetworkAuthority, Snapshot}, SessionConfig};
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/song", server.local_addr().unwrap());
+        let (open, over) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let (mut line, _) = server.accept().unwrap();
+            let _ = line.read(&mut [0; 4096]);
+            line.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-99/1000\r\nContent-Length: 100\r\n\r\nhalf").unwrap();
+            let _ = over.recv();
+        });
+        let session = Session::new_with_network(SessionConfig::default(), None,
+            NetworkAuthority::new(Snapshot { revision: 0, manual: false }).lease().unwrap());
+        let asked = tokio::time::timeout(std::time::Duration::from_secs(20), get_range(&session, &url, 0, 100)).await;
+        assert_eq!(asked.expect("still waiting for the rest").unwrap_err(), "the CDN stopped half way");
+        drop(open);
+    }
+
+    #[tokio::test]
+    async fn a_download_waiting_for_the_network_stops_when_it_is_asked_to() {
+        let uri = "spotify:track:0000000000000000000009";
+        let id = track_key(&SpotifyUri::from_uri(uri).unwrap()).unwrap();
+        clear_cancel(&id);
+        let asker = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            cancel(uri).unwrap();
+        });
+        let never = std::future::pending::<Result<(), String>>();
+        let end = tokio::time::timeout(std::time::Duration::from_secs(20), unless_stopped(&id, never)).await;
+        assert_eq!(end.expect("it goes on waiting"), Err("cancelled".to_string()));
+        asker.join().unwrap();
+        assert!(!cancelled(&id), "the next try of the same song is not stopped by this");
+        assert_eq!(unless_stopped(&id, async { Ok(7) }).await, Ok(7));
     }
 
     #[test]
