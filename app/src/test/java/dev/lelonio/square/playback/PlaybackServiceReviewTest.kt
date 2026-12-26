@@ -481,6 +481,22 @@ class PlaybackServiceReviewTest {
         }
     }
 
+    /** Past five minutes of a call the service took itself for idle and went, and the end of the call found no player. */
+    @Test fun aLongCallIsNoReasonToLetThePlayerGo() {
+        playingOnLibrespot()
+        val kept = { ReflectionHelpers.callInstanceMethod<PlaybackIdleFacts>(service, "idleFacts").keepsAlive }
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", tracks[1].uri, 2_000L)
+        main.idle()
+        assertFalse(local.playWhenReady)
+        assertTrue("nobody is there when the call ends", kept())
+        // The headphones taken off during it: nothing is to come back, and it is a pause like any other.
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse(kept())
+    }
+
     @Test fun callAfterTrialPlayMustReclaimTheAccountOnGain() = interruptedTrial(false)
     @Test fun ownActivationAfterInterruptionIsNotATransferFromAPc() = interruptedTrial(true)
 

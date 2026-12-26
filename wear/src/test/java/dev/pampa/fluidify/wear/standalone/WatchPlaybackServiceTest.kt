@@ -68,7 +68,8 @@ class WatchPlaybackServiceTest {
         },
         memory = app.standalone.queueMemory,
         wait = app.standalone.wait,
-        songEnds = app.standalone.songEnds)
+        songEnds = app.standalone.songEnds,
+        heldByACall = { app.standalone.heldByACall() })
     private val errors = mutableListOf<String>()
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
@@ -333,6 +334,41 @@ class WatchPlaybackServiceTest {
         engine.onEvent("playing", "spotify:track:x", 0L)
         settle { song() == "x" }
         assertTrue(shown!!.isPlaying)
+    }
+
+    private val focusListener get() =
+        shadowOf(app.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener
+
+    private fun aCallComes() {
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        settle { shown?.isPlaying == false }
+    }
+
+    /** Longer than the two minutes a pause is given: the player went, and the end of the call gave the music to nobody. */
+    @Test fun aLongCallGivesTheMusicBack() {
+        playTheList(at = "b")
+        aCallComes()
+        main.idleFor(Duration.ofMinutes(6))
+        settle()
+        assertTrue("the player has gone", local.isConnected)
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        settle { shown?.isPlaying == true }
+        assertEquals("b", song())
+        assertEquals(1, services.size)
+        // With the headphones taken off during it nothing is to come back: a pause like any other.
+        aCallComes()
+        app.sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idleFor(Duration.ofMinutes(5))
+        settle { !local.isConnected }
+    }
+
+    /** And one that never ends does not hold the engine and the Wi-Fi for good. */
+    @Test fun aCallWithoutAnEndLetsThePlayerGo() {
+        playTheList(at = "b")
+        aCallComes()
+        main.idleFor(Duration.ofMinutes(18))
+        settle { !local.isConnected }
+        assertEquals("b", song())
     }
 
     /** «At the end of the song»: with the clock short of the end the next song looked like a skip, and a round of this one like nothing. */

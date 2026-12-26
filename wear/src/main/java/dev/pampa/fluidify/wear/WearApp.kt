@@ -163,6 +163,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             memory = standalone.queueMemory,
             wait = standalone.wait,
             songEnds = standalone.songEnds,
+            heldByACall = { standalone.heldByACall() },
         )
     }
 

@@ -40,6 +40,7 @@ class PlaybackIdleShutdownTest {
             PlaybackIdleFacts(buffering = true, playWhenReady = true), PlaybackIdleFacts(remoteActive = true),
             PlaybackIdleFacts(downloading = true), PlaybackIdleFacts(nativeWork = true),
             PlaybackIdleFacts(watchWork = true), PlaybackIdleFacts(airPodsAutomation = true),
+            PlaybackIdleFacts(awaitingResume = true),
         )
         for (owner in owners) {
             var facts = PlaybackIdleFacts()

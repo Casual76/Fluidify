@@ -92,6 +92,8 @@ class LocalControls(
     private val wait: WatchWait = WatchWait(),
     /** A song is over by itself, by the engine's word; see [sleep]. */
     private val songEnds: SharedFlow<Unit> = MutableSharedFlow(),
+    /** Whether a call holds the music, to give it back at its end; see [rest]. */
+    private val heldByACall: () -> Boolean = { false },
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -285,6 +287,9 @@ class LocalControls(
     private fun rest() {
         val current = controller ?: return
         if (current.isPlaying) return
+        // Paused by a call: at its end the music comes back, and a player let go meanwhile would not be there for it.
+        // For as long as a song is waited for, and no longer: the engine and the Wi-Fi are held as well.
+        if (heldByACall() && SystemClock.elapsedRealtime() - silentSince < SILENCE_MS) return restLater()
         if (current.playWhenReady) {
             // Play was pressed and the song is still on its way: not a pause, but it may come to
             // nothing. Without a network it is waited for and asked for again, and with nobody

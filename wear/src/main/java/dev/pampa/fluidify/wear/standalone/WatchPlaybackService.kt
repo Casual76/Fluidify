@@ -114,6 +114,7 @@ class WatchPlaybackService : MediaSessionService() {
         player.onWaitingForSong = ::noteWaiting
         // Not from inside the event: whoever hears of it may pause the player.
         player.onSongEnded = { handler.post { app.standalone.songEnds.tryEmit(Unit) } }
+        app.standalone.heldByACall = { player.awaitingFocusResume }
         // Where the listener said, and again whenever they say somewhere else, the
         // headphones come and go, or the speaker is forbidden.
         scope.launch {
@@ -191,6 +192,7 @@ class WatchPlaybackService : MediaSessionService() {
         app.standalone.router.release()
         handler.removeCallbacks(idleStop)
         handler.removeCallbacks(sayTheWait)
+        app.standalone.heldByACall = { false }
         app.standalone.queueMemory.serviceDown(queue)
         session?.release()
         session = null

@@ -19,6 +19,9 @@ class Standalone(context: Context, link: PhoneLink) {
     val queueMemory = WatchQueueMemory()
     val wait = WatchWait()
 
+    /** Whether a call or an alarm holds the music played here, to give it back at its end. Set by the service. */
+    var heldByACall: () -> Boolean = { false }
+
     /** A song played here is over by itself; see LibrespotPlayer.onSongEnded. */
     val songEnds = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }

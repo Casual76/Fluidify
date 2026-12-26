@@ -204,7 +204,15 @@ class PlaybackService : MediaLibraryService() {
                 logoutWork?.isActive == true || nativeTeardownWork?.isActive == true,
             watchWork = container.wearBridge.keepsPlaybackAlive,
             airPodsAutomation = PlaybackAirPodsMediaBridge.keepsPlaybackAlive,
+            awaitingResume = heldByACall(player),
         )
+    }
+
+    /** Paused by a call or an alarm, which gives the music back when it is over. */
+    private fun heldByACall(front: androidx.media3.common.Player): Boolean = when (front) {
+        is SoloistPlayer -> front.awaitingFocusResume
+        is LibrespotPlayer -> front.awaitingFocusResume
+        else -> false
     }
 
     private fun detachAirPodsPlayer() {
@@ -1631,11 +1639,7 @@ class PlaybackService : MediaLibraryService() {
             else -> front.isPlaying
         }
         // A call or an alarm holds the music, and not the time of its wait (A2-11).
-        val interrupted = when (front) {
-            is SoloistPlayer -> front.awaitingFocusResume
-            is LibrespotPlayer -> front.awaitingFocusResume
-            else -> false
-        }
+        val interrupted = heldByACall(front)
         if (heard || !wanted && !interrupted) endWait() else if (waits && waitingSince == 0L) beginWait()
         var missing = if (waits) missingNow() else null
         // The network is named only after a silence: a song a moment late asks for nothing. Said once, it stays.
