@@ -15,6 +15,7 @@ import dev.lelonio.square.BuildConfig
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.playback.PlaybackService
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.playback.toQueueItem
 import dev.lelonio.square.update.word
 import dev.pampa.fluidify.wear.protocol.AckErrors
@@ -43,6 +44,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -728,11 +730,32 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
 
     private val speakerCommands = dev.lelonio.square.playback.SpeakerCommands()
 
+    /**
+     * A command has moved the music, and the account goes on naming the speaker it was on for a moment more: whether it
+     * has stopped doing so. Null when none has; false when it still did after all the time a command has.
+     */
+    @Volatile private var moving: Deferred<Boolean>? = null
+
+    /** The device that has the music, by the account's word; null when it is this phone, or nobody. */
+    private fun RemoteConnect.Projection.output() = activeDeviceId.takeIf { elsewhere }
+
+    /**
+     * [command] has just been taken, with the music on [left]. From this phone there is nothing to wait for: the move may
+     * never come, as when the watch itself has thought better of it, and the pause it sends then is for the music here.
+     */
+    private fun moved(command: Command, left: String?) {
+        val chosen = (command as? Command.Transfer)?.deviceId
+        val to = chosen?.takeUnless { it == PHONE_DEVICE_ID || RemoteConnect.isThisPhone(it) }
+        moving = if (left == null || to == left) null else scope.async {
+            withTimeoutOrNull(COMMAND_WAIT_MS) { RemoteConnect.projection.first { it.output() != left } } != null
+        }
+    }
+
     /** Keep the original login. Only a preceding output-changing command can redirect a queued gesture. */
     suspend fun onCommand(nodeId: String, envelope: CommandEnvelope) {
         link.noteWatchSeen()
         val command = envelope.command
-        val followOutput = isTransport(command) && speakerCommands.changingOutput()
+        val followOutput = isTransport(command) && (speakerCommands.changingOutput() || moving?.isActive == true)
         val remote = remoteTransport(command)
         // Legacy selections and transfers need the account announcement before admission.
         val announceAside = (remote != null || followOutput) && isPlayPause(command)
@@ -744,6 +767,11 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             return
         }
         val session = I11WearRequestSession(app.accountLocalData, access)
+        // Counted as it comes: its turn may be seconds away, behind a speaker that does not answer.
+        if (isDecision(command)) withContext(Dispatchers.Main.immediate) {
+            if (command == Command.Play || command == Command.TogglePlay && player?.playWhenReady != true) SpokenRequest.pressed(by = nodeId)
+            else SpokenRequest.decided()
+        }
         if (remote == null && !followOutput) return handleCommand(nodeId, envelope, session, null, null)
         val turn = speakerCommands.next(replaceable = isPlayPause(command),
             changesOutput = command is Command.Transfer || command is Command.PlayContext || command is Command.StartRadio)
@@ -762,9 +790,16 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             catchingNonCancel {
                 i11WearCommandResult(envelope.command, COMMAND_WAIT_MS) {
                     suspend fun perform() = withPlaybackUse {
-                        withContext(Dispatchers.Main.immediate) {
+                        withContext(Dispatchers.Main.immediate + SpokenRequest.Heard) {
+                            // Never to the speaker that has just been left: with no word of where the music is, it is
+                            // not done. One that says by itself where the music goes has nothing to wait for.
+                            if (followOutput && turn?.changesOutput != true && moving?.await() == false)
+                                return@withContext commandFailure(envelope.command)
                             val target = if (followOutput) remoteTransport(envelope.command) else remote
-                            apply(envelope.command, session, target) { requestedPlaying = it }
+                            val left = RemoteConnect.projection.value.output()
+                            apply(envelope.command, session, target) { requestedPlaying = it }.also { error ->
+                                if (error == null && turn?.changesOutput == true) moved(envelope.command, left)
+                            }
                         }
                     }
                     if (turn == null) perform() else turn.run {
@@ -847,6 +882,10 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         is Command.SeekTo, is Command.SetShuffle, is Command.SetRepeat, is Command.Transfer -> true
         else -> false
     }
+
+    /** What the listener does to the music itself: see [SpokenRequest]. */
+    private fun isDecision(command: Command) = isTransport(command) &&
+        command !is Command.AddToQueue && command !is Command.SetShuffle && command !is Command.SetRepeat
 
     private fun remoteTransport(command: Command) = RemoteConnect.projection.value.takeIf {
         isTransport(command) && (it.elsewhere || command is Command.Transfer)

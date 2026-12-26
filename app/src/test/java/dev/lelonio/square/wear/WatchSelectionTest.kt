@@ -22,11 +22,13 @@ import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.playback.CoreHost
 import dev.lelonio.square.playback.MediaBrowseTree
 import dev.lelonio.square.playback.SessionLikedTracks
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.playback.toQueueItem
 import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.CommandAck
 import dev.pampa.fluidify.wear.protocol.CommandEnvelope
+import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.WearCodec
 import dev.pampa.fluidify.wear.protocol.WearPaths
 import java.util.concurrent.CountDownLatch
@@ -244,8 +246,15 @@ class WatchSelectionTest {
             assertTrue(order.isEmpty())
             release.countDown()
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (order.size < 6 && System.nanoTime() < until) { settle(); Thread.sleep(5) }
-            assertEquals(listOf("pause", "skip_next", "skip_prev", "selection", "transfer", "resume"), order)
+            while (order.size < 5 && System.nanoTime() < until) { settle(); Thread.sleep(5) }
+            repeat(20) { settle(); Thread.sleep(5) }
+            // The account goes on naming the speaker for a moment, and the last Play is not for it.
+            assertEquals(listOf("pause", "skip_next", "skip_prev", "selection", "transfer"), order)
+            assertFalse(player.playWhenReady)
+            RemoteConnect.clear()
+            while (!player.playWhenReady && System.nanoTime() < until) { settle(); Thread.sleep(5) }
+            assertTrue("it is for the phone", player.playWhenReady)
+            assertEquals(5, order.size)
         } finally {
             release.countDown()
             transfer.cancel()
@@ -293,6 +302,194 @@ class WatchSelectionTest {
             phone.bridge.detach()
             RemoteConnect.clear()
         }
+    }
+
+    /**
+     * The move is taken, and for a moment the account goes on naming the speaker of before. What is pressed right after
+     * is not for that one: it waits to hear where the music is, and with no word of it says that it was not done.
+     */
+    @Test @Config(shadows = [Speaker::class])
+    fun whatIsPressedRightAfterAMoveIsNotForTheSpeakerThatWasLeft() {
+        val ownId = ReflectionHelpers.getField<String>(RemoteConnect, "ownId")
+        for (to in listOf("phone", "playlist", "kitchen", "nobody says")) {
+            val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+            val wire = checkNotNull(account.accounts.capture()).requestSession
+            val replies = java.util.concurrent.ConcurrentHashMap<Long, CommandAck>()
+            phone.arrives = { path, data ->
+                if (path == WearPaths.ACK) WearCodec.decode(CommandAck.serializer(), data).let { replies[it.id] = it }
+            }
+            val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+            Speaker.send = { device, _ -> sent.add(device) }
+            var pauses = 0
+            ReflectionHelpers.setField(RemoteConnect, "ownId", "this-phone")
+            phone.bridge.attach(object : ForwardingPlayer(session.player) { override fun pause() { pauses++ } })
+            phone.bridge.browseTree = tree
+            phone.bridge.tracksOf = { songs("one") }
+            playingOn("speaker")
+            ReflectionHelpers.getField<MutableStateFlow<List<dev.lelonio.square.data.RemoteDevice>>>(RemoteConnect, "_devices").value =
+                listOf(dev.lelonio.square.data.RemoteDevice("kitchen", "Kitchen", "Speaker", -1, active = false, isThisPhone = false))
+            val mover = scope.async {
+                when (val asked = RemoteConnect.requests.first()) {
+                    is RemoteConnect.TransferRequest.HereConfirmed -> asked.done.complete(true)
+                    is RemoteConnect.TransferRequest.To -> asked.done!!.complete(true)
+                    else -> error("not from the watch: $asked")
+                }
+            }
+            fun press(id: Long, command: Command) = scope.async {
+                phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire))
+            }.answer()
+            fun answered(id: Long): CommandAck {
+                val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (!replies.containsKey(id)) {
+                    check(System.nanoTime() < until) { "$to: the watch is not answered" }
+                    settle(); Thread.sleep(5)
+                }
+                return replies.getValue(id)
+            }
+            try {
+                press(1, when (to) {
+                    "playlist" -> Command.PlayContext("spotify:playlist:test")
+                    "kitchen" -> Command.Transfer("kitchen")
+                    else -> Command.Transfer(PhoneWearBridge.PHONE_DEVICE_ID)
+                })
+                assertTrue("$to: ${answered(1)}", answered(1).ok)
+                press(2, Command.Pause)
+                repeat(20) { settle(); Thread.sleep(5) }
+                assertFalse("$to: said before anybody knows", replies.containsKey(2L))
+                assertEquals(to, emptyList<String>(), sent.toList())
+                assertEquals(to, 0, pauses)
+                when (to) {
+                    "kitchen" -> playingOn("kitchen")
+                    "nobody says" -> shadowOf(Looper.getMainLooper()).idleFor(9, TimeUnit.SECONDS)
+                    else -> RemoteConnect.clear()
+                }
+                assertEquals(to, to != "nobody says", answered(2).ok)
+                assertEquals(to, if (to == "kitchen") listOf("kitchen") else emptyList(), sent.toList())
+                assertEquals(to, if (to == "phone" || to == "playlist") 1 else 0, pauses)
+            } finally {
+                mover.cancel()
+                phone.bridge.detach()
+                RemoteConnect.clear()
+                ReflectionHelpers.setField(RemoteConnect, "ownId", ownId)
+            }
+        }
+    }
+
+    /**
+     * The phone's music on its way to the watch, and a pause before it gets there: the watch lets the move go and sends
+     * the pause to the phone. It is done there and then, for the account may never name the watch.
+     */
+    @Test @Config(shadows = [Speaker::class])
+    fun aPauseBehindAMoveThatNeverComesStopsThePhoneAtOnce() {
+        val ownId = ReflectionHelpers.getField<String>(RemoteConnect, "ownId")
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        val replies = java.util.concurrent.ConcurrentHashMap<Long, CommandAck>()
+        phone.arrives = { path, data ->
+            if (path == WearPaths.ACK) WearCodec.decode(CommandAck.serializer(), data).let { replies[it.id] = it }
+        }
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Speaker.send = { device, _ -> sent.add(device) }
+        RemoteConnect.clear()
+        ReflectionHelpers.setField(RemoteConnect, "ownId", "this-phone")
+        ReflectionHelpers.getField<MutableStateFlow<List<dev.lelonio.square.data.RemoteDevice>>>(RemoteConnect, "_devices").value =
+            listOf(dev.lelonio.square.data.RemoteDevice("wrist", "Watch", "Smartwatch", -1, active = false, isThisPhone = false))
+        player.setMediaItem(MediaItem.fromUri("file:///synthetic"))
+        player.playWhenReady = true
+        phone.bridge.attach(session.player)
+        val mover = scope.async { (RemoteConnect.requests.first() as RemoteConnect.TransferRequest.To).done!!.complete(true) }
+        fun press(id: Long, command: Command) {
+            scope.async { phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire)) }.answer()
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!replies.containsKey(id)) {
+                check(System.nanoTime() < until) { "$command is not answered" }
+                settle(); Thread.sleep(5)
+            }
+            assertTrue("$command: ${replies[id]}", replies.getValue(id).ok)
+        }
+        try {
+            press(1, Command.Transfer("wrist"))
+            press(2, Command.Pause)
+            assertFalse("the phone goes on", player.playWhenReady)
+            assertTrue("$sent", sent.isEmpty())
+        } finally {
+            mover.cancel()
+            phone.bridge.detach()
+            RemoteConnect.clear()
+            ReflectionHelpers.setField(RemoteConnect, "ownId", ownId)
+        }
+    }
+
+    /**
+     * A title asked for by voice is still being looked for. What is pressed on the wrist is a decision from when it is
+     * pressed, and not from when the speaker has let it through: in both directions.
+     */
+    @Test @Config(shadows = [Speaker::class])
+    fun theWristCountsFromWhenItIsPressed() {
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Speaker.send = { _, body ->
+            entered.countDown()
+            check(release.await(8, TimeUnit.SECONDS))
+            sent.add(org.json.JSONObject(body).getJSONObject("command").getString("endpoint"))
+        }
+        player.setMediaItem(MediaItem.fromUri("file:///synthetic"))
+        phone.bridge.attach(session.player)
+        playingOn("speaker")
+        fun press(id: Long, command: Command) = scope.async {
+            phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire))
+        }.answer()
+        try {
+            press(1, Command.Play)
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            for ((id, later) in listOf(Command.SetShuffle(true), Command.SetRepeat(RepeatMode.ALL)).withIndex()) {
+                val words = SpokenRequest()
+                press(10L + id, later)
+                assertTrue("$later is nothing against a title", words.stands)
+            }
+            val before = SpokenRequest()
+            press(2, Command.Pause)
+            assertFalse("it waits behind the first, and the title does not", before.stands)
+            assertTrue(sent.isEmpty())
+            val after = SpokenRequest()
+            release.countDown()
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while ("pause" !in sent && System.nanoTime() < until) { settle(); Thread.sleep(5) }
+            repeat(20) { settle(); Thread.sleep(5) }
+            assertEquals("pause", sent.last())
+            assertTrue("sent after these words, and pressed before them", after.stands)
+        } finally {
+            release.countDown()
+            phone.bridge.detach()
+            RemoteConnect.clear()
+        }
+    }
+
+    /** With the music on the phone, a Play on the wrist starts it, and a title still being looked for comes over it. */
+    @Test @Config(shadows = [Speaker::class])
+    fun aPlayOnTheWristIsNotAgainstATitle() {
+        Speaker.send = { device, _ -> error("nothing is for $device") }
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        RemoteConnect.clear()
+        player.setMediaItem(MediaItem.fromUri("file:///synthetic"))
+        phone.bridge.attach(session.player)
+        try {
+            val cases = listOf(Triple(Command.Play, false, true), Triple(Command.TogglePlay, false, true),
+                Triple(Command.TogglePlay, true, false), Triple(Command.Pause, true, false))
+            for ((id, case) in cases.withIndex()) {
+                val (command, playing, stands) = case
+                player.playWhenReady = playing
+                val words = SpokenRequest(from = "a car")
+                scope.async { phone.bridge.onCommand("watch", CommandEnvelope(id + 1L, command, wire)) }.answer()
+                assertEquals("$command, playing: $playing", stands, words.stands)
+                assertEquals("$command, playing: $playing", stands, player.playWhenReady)
+                words.end()
+            }
+        } finally { phone.bridge.detach() }
     }
 
     @Test @Config(shadows = [Speaker::class])

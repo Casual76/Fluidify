@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.playback.ACTION_OPEN_PLAYER
+import dev.lelonio.square.playback.SpokenRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -112,6 +113,20 @@ class OldRequestsTest {
         ReflectionHelpers.setField(Activity::class.java, first.get(), "mChangingConfigurations", true)
         first.stop()
         assertEquals("the music does not start any more", ACTION_SHORTCUT_RESUME, resumed(first.saved()).playAsked())
+    }
+
+    /** Words said to an assistant are taken up again as well, unless a pause has come since: it was forgotten with the activity. */
+    @Test fun wordsAreTakenUpAgainOnlyWhileTheyStand() {
+        signedIn()
+        val words = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+        for (paused in listOf(false, true)) {
+            val first = opened(Intent(words).putExtra(android.app.SearchManager.QUERY, "Marea"))
+            assertEquals(words.action, first.playAsked())
+            if (paused) SpokenRequest.decided()
+            ReflectionHelpers.setField(Activity::class.java, first.get(), "mChangingConfigurations", true)
+            first.stop()
+            assertEquals("paused: $paused", words.action.takeUnless { paused }, opened(Intent(Intent.ACTION_MAIN), first.saved()).playAsked())
+        }
     }
 
     /** The app left before the player was there: music does not start by itself when somebody comes back to it. */

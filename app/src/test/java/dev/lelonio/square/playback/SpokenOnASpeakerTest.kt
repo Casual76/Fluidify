@@ -17,6 +17,7 @@ import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.RemotePlayback
 import dev.lelonio.square.data.RemoteQueue
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.wear.WatchSelectionTest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
@@ -76,15 +77,24 @@ class SpokenOnASpeakerTest {
     private fun controller() = await(MediaController.Builder(context, session.token).buildAsync())
     private val projection get() = ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection")
     private lateinit var before: RemoteConnect.Projection
+    private lateinit var policy: AutoCloseable
+    /** What the speaker is told, as it leaves. */
+    private val told = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     @Before fun open() {
         SpotifyNetworkPolicy.setManual(false)
+        policy = SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}
+        WatchSelectionTest.Speaker.send = { device, body ->
+            told += device + " " + org.json.JSONObject(body).getJSONObject("command").getString("endpoint")
+        }
         before = projection.value
-        onTheSpeaker()
+        // An app that has just started: the engine has a queue of nobody, and no word of the account yet.
+        projection.value = RemoteConnect.Projection(null, RemoteQueue(), null)
         car; shade; settle()
     }
     @After fun close() {
         projection.value = before
+        policy.close()
         car.release(); shade.release(); session.release(); player.release(); scope.cancel()
         settle()
     }
@@ -95,6 +105,14 @@ class SpokenOnASpeakerTest {
             playing = true, shuffle = false, repeatContext = false, repeatTrack = false)
         projection.value = RemoteConnect.Projection(there, RemoteQueue(), SpotifyNetworkPolicy.capture(), elsewhere = true, activeDeviceId = "speaker")
         phone.showRemote(there)
+        settle()
+    }
+    /** The speaker is told from a thread of its own. */
+    private fun hears(vararg commands: String) {
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (told.size < commands.size && System.nanoTime() < until) settle()
+        assertEquals(commands.map { "speaker $it" }, told.toList())
+        told.clear()
     }
     private fun settle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS); Thread.sleep(2) }
     private fun <T> await(future: ListenableFuture<T>): T {
@@ -119,6 +137,7 @@ class SpokenOnASpeakerTest {
     }
 
     @Test fun gettingATitleReadyLeavesTheMusicOnTheSpeakerUntilPlay() {
+        onTheSpeaker()
         say("Marea"); car.prepare(); settle()
         staysThere("only got ready")
         car.play(); settle()
@@ -126,6 +145,7 @@ class SpokenOnASpeakerTest {
     }
 
     @Test fun aTitleToPlayComesToThePhone() {
+        onTheSpeaker()
         found = CompletableDeferred()
         say("Marea"); car.prepare(); car.play(); settle()
         staysThere("still being looked for")
@@ -134,16 +154,53 @@ class SpokenOnASpeakerTest {
     }
 
     /** The buttons go on being the speaker's for anybody else, and for the same car once something else was decided, or later. */
-    @Test fun anotherPlayIsForTheSpeaker() {
+    @Test @Config(shadows = [WatchSelectionTest.Speaker::class])
+    fun anotherPlayIsForTheSpeaker() {
+        onTheSpeaker()
         say("Marea"); car.prepare(); settle()
-        shade.play(); settle()
+        shade.play(); hears("resume")
         staysThere("somebody else's")
-        shade.pause(); settle(); car.play(); settle()
+        car.play(); hears("resume")
+        staysThere("and the title was let go of")
+        say("Marea once more"); car.prepare(); settle()
+        shade.pause(); hears("pause")
+        car.play(); hears("resume")
         staysThere("after a pause")
         say("Marea again"); car.prepare(); settle()
         shadowOf(Looper.getMainLooper()).idleFor(31, TimeUnit.SECONDS)
-        car.play(); settle()
+        car.play(); hears("resume")
         staysThere("much later")
+    }
+
+    /** A title only to be got ready, and a pause: what waited behind the title was taken for the Play that it needed. */
+    @Test @Config(shadows = [WatchSelectionTest.Speaker::class])
+    fun aPauseBehindATitleToGetReadyIsForTheSpeakerAndIsNotAPlay() {
+        onTheSpeaker()
+        found = CompletableDeferred()
+        say("Marea"); car.prepare(); car.pause()
+        hears("pause") // With the title still being looked for.
+        found.complete(Unit); settle()
+        staysThere("nobody has pressed Play")
+        car.play(); hears("resume")
+        staysThere("and the title was let go of")
+    }
+
+    /** The first seconds of an app that a car has started: the speaker is not known yet, and its music was taken all the same. */
+    @Test fun aTitleGotReadyBeforeTheSpeakerIsHeardOfWaitsForPlayToo() {
+        say("Marea"); car.prepare(); settle()
+        assertEquals(0, takenBack)
+        assertTrue("$loads", loads.isEmpty())
+        assertEquals(0, player.mediaItemCount)
+        onTheSpeaker()
+        staysThere("heard of now")
+        car.play(); settle()
+        playsHere()
+    }
+
+    /** And a Play that is there already is one, with nothing in the queue for Media3 to play. */
+    @Test fun aTitleToPlayComesToAPhoneThatHasJustStarted() {
+        say("Marea"); car.prepare(); car.play(); settle()
+        playsHere()
     }
 
     private companion object { const val THERE = "spotify:track:there" }

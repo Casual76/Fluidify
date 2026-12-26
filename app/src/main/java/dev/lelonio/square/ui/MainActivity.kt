@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(AIRPODS_USER_OPENING, airPodsOpening.saveUserOpening())
         outState.putString(WAITING_LINK, link?.uri)
         outState.putBoolean(WAITING_PLAYER, playerWaiting)
-        if (isChangingConfigurations) outState.putParcelable(WAITING_PLAY, playWaiting)
+        if (isChangingConfigurations && wordsWaiting?.stands != false) outState.putParcelable(WAITING_PLAY, playWaiting)
         super.onSaveInstanceState(outState)
     }
 
@@ -209,6 +209,9 @@ class MainActivity : ComponentActivity() {
     /** Words said to an assistant, or «Resume», wait for the player to be connected, and the words for an answer too. */
     private var playWaiting: android.content.Intent? = null
 
+    /** And for the words, whether they still stand: a pause pressed since is not to be forgotten with the activity. */
+    private var wordsWaiting: SpokenRequest? = null
+
     /**
      * The tab a launcher shortcut asked for, and how many times it has asked.
      *
@@ -249,6 +252,7 @@ class MainActivity : ComponentActivity() {
                 playbackOwner()?.let { owner ->
                     connectController()
                     playWaiting = request
+                    wordsWaiting = null
                     playbackIntents.submit(owner, replacesQueue = true, onFinished = { played(request, it) }) { player, current ->
                         if (current()) playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
                             if (!player.playWhenReady) player.play()
@@ -524,6 +528,7 @@ class MainActivity : ComponentActivity() {
         val spoken = SpokenRequest()
         connectController()
         playWaiting = request
+        wordsWaiting = spoken
         playbackIntents.submit(owner, replacesQueue = true, onFinished = { played(request, it) }) { player, current ->
             if (query.isEmpty()) {
                 if (player.mediaItemCount > 0) {

@@ -139,6 +139,17 @@ class PlaybackService : MediaLibraryService() {
         session?.setMediaButtonPreferences(browseTree?.layoutFor(player) ?: return)
     }
 
+    /** The headphones taken off are a pause, and a title still being looked for would come out of the loudspeaker. */
+    private val headphonesOff = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) = SpokenRequest.decided()
+    }
+
+    private fun hearHeadphones() {
+        androidx.core.content.ContextCompat.registerReceiver(this, headphonesOff,
+            android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
     private var idleObservedPlayer: androidx.media3.common.Player? = null
     private val nativeConnectJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
     private var idleStopRequested = false
@@ -247,7 +258,7 @@ class PlaybackService : MediaLibraryService() {
         val bridge = PlaybackAirPodsProvider(this, player,
             if (player is LibrespotPlayer) audioOutput else null,
             { mediaAccountEpoch }, { sleepFadeActive ||
-                (player as? LibrespotPlayer)?.airPodsForeignDuckActive == true }, onGesture = ::waitAnew)
+                (player as? LibrespotPlayer)?.airPodsForeignDuckActive == true }, onGesture = { SpokenRequest.decided(); waitAnew() })
         airPodsPlayerAttachment = PlaybackAirPodsMediaBridge.attach(bridge)
         return I05PlaybackIntentPlayer(bridge.sessionPlayer, { transportIntent(); waitAnew() }) { volumeRevision++ }
     }
@@ -611,6 +622,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         val browseTree = MediaBrowseTree(this, scope, ::ensurePlayerFor).also { this.browseTree = it }
+        hearHeadphones()
         videoSelectionBinding = SpotifyVideoMode.bindSelection(::videoSelection)
         session = MediaLibrarySession.Builder(this, attachAirPodsPlayer(), browseTree)
             // Without this the notification is inert to a tap: Media3 has no way
@@ -3648,6 +3660,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(headphonesOff) }
         stillWidget()
         abortSoloistTrial()
         soloistChanges.close()
@@ -3763,6 +3776,7 @@ class PlaybackService : MediaLibraryService() {
 
         /** Process-local API; no exported action or caller-controlled Intent. Main thread only. */
         internal fun disconnectAccount(): Deferred<Unit> {
+            SpokenRequest.decided()
             activeService?.closeNativePolicyBinding()
             accountLifecycle.invalidate()
             // The song it was about goes with the account.

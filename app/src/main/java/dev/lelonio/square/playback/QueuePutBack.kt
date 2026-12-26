@@ -27,12 +27,16 @@ internal enum class QueuePutBack {
     GONE,
 }
 
-/**
- * Which queue is up: it moves on whenever a list is chosen, by whoever. The same playlist opened again has the same
- * songs side by side, and a song put back into it was there twice (CB-6). One for the process, as there is one session.
- */
+/** Two counts of the lists that are chosen, by whoever. One for the process, as there is one session. */
 internal object QueueSelection {
+    /** It moves on whenever one is asked for, found or not: of two, the last one asked for is played. */
     @Volatile var revision = 0L
+
+    /**
+     * Which queue is up: it moves on when another takes its place, and not for a title nobody has found. The same
+     * playlist opened again has the same songs side by side, and a song put back into it was there twice (CB-6).
+     */
+    @Volatile var queue = 0L
 }
 
 /** A row taken out of the queue: the song, and where it stood. */
@@ -41,7 +45,7 @@ internal data class QueueRow(
     val index: Int,
     val before: String?,
     val after: String?,
-    val selection: Long = QueueSelection.revision,
+    val selection: Long = QueueSelection.queue,
     val epoch: Long = PlaybackService.mediaAccountEpoch,
     /** How many of that song the queue had, this one too: with as many again, it was never let go. */
     val copies: Int = Int.MAX_VALUE,
@@ -62,7 +66,7 @@ internal data class QueueRow(
     suspend fun awaitRemoval(player: () -> Player): Boolean {
         if (device == null) return true
         return withTimeoutOrNull(2_500L) {
-            while (sameOutput() && selection == QueueSelection.revision && epoch == PlaybackService.mediaAccountEpoch) {
+            while (sameOutput() && selection == QueueSelection.queue && epoch == PlaybackService.mediaAccountEpoch) {
                 if (missingOnSpeaker() && !neverLeft(player(), this@QueueRow)) break
                 // Only a failed send of this swipe, with the original copies still in place, settles Undo early.
                 if (RemoteConnect.removalFailed(device, uid, item.mediaId, removedAt) &&
@@ -123,7 +127,7 @@ internal fun putBackInto(
     /** The song in another device's queue, when that is what the player shows; null when it is not. */
     onRemote: (LibrespotPlayer) -> (suspend () -> Boolean)? = { null },
 ): suspend () -> QueuePutBack {
-    if (row.selection != QueueSelection.revision || !row.sameOutput()) return { QueuePutBack.GONE }
+    if (row.selection != QueueSelection.queue || !row.sameOutput()) return { QueuePutBack.GONE }
     val at = placeAgain(player, row) ?: return { QueuePutBack.GONE }
     if (neverLeft(player, row)) return { QueuePutBack.IN_PLACE }
     var backend = player

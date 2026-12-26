@@ -82,6 +82,7 @@ class I06MediaBrowseIngressTest {
             .setMediaMetadata(MediaMetadata.Builder().setTitle("Chosen").build()).build()
         fun set(items: List<MediaItem>, index: Int = 0, position: Long = 0) =
             tree.onSetMediaItems(session, controller, items.toMutableList(), index, position)
+        fun queue() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
         fun add(items: List<MediaItem>) = tree.onAddMediaItems(session, controller, items.toMutableList())
         fun addConfirmed(item: MediaItem, destination: MediaLibrarySession = session) = addConfirmed(listOf(item), destination)
         fun addConfirmed(items: List<MediaItem>, destination: MediaLibrarySession = session) = tree.onCustomCommand(
@@ -453,20 +454,28 @@ class I06MediaBrowseIngressTest {
     @Test fun aSpokenTitlePlaysWhatItFindsWithTheOthersBehindIt() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         val searched = mutableListOf<String>()
+        dev.lelonio.square.data.RemoteConnect.clear() // Nobody knows yet where the music is.
         Harness(this, fixture, tracks = { node ->
             searched += node
             if (node.endsWith("Marea")) listOf(track("spotify:track:marea"), track("spotify:track:marea-live")) else emptyList()
         }).use { h ->
             h.player.setMediaItem(item("spotify:track:before"))
             val request = h.set(listOf(spoken(" Marea ")), androidx.media3.common.C.INDEX_UNSET, androidx.media3.common.C.TIME_UNSET)
+            assertTrue("the car does not wait, and its next commands neither", request.get().mediaItems.isQueueAsItIs)
             runCurrent()
-            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), request.get().mediaItems.map { it.mediaId })
-            assertEquals(0, request.get().startIndex)
+            assertEquals("nobody has pressed Play", listOf("spotify:track:before"), h.queue())
+            assertTrue(SpokenRequest.plays()) // What the service's player does with the car's Play.
+            runCurrent()
+            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), h.queue())
+            assertEquals(0, h.player.currentMediaItemIndex)
+            assertEquals(1, h.plays)
             // Nothing by that name: what is playing is left alone.
-            val nothing = h.set(listOf(spoken("zzz")), androidx.media3.common.C.INDEX_UNSET)
+            h.set(listOf(spoken("zzz")), androidx.media3.common.C.INDEX_UNSET)
             runCurrent()
-            assertTrue(failure(nothing) is UnsupportedOperationException)
-            assertEquals("spotify:track:before", h.player.currentMediaItem!!.mediaId)
+            assertTrue(SpokenRequest.plays())
+            runCurrent()
+            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), h.queue())
+            assertEquals(1, h.plays)
             assertEquals("the words, without the spaces around", listOf("sq/q/Marea", "sq/q/zzz"), searched)
         }
     }
@@ -476,13 +485,35 @@ class I06MediaBrowseIngressTest {
         val barrier = CompletableDeferred<Unit>()
         val backends = mutableListOf<String?>()
         Harness(this, fixture, { backends += it }, { barrier.await(); listOf(track("spotify:track:marea")) }).use { h ->
-            val request = h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
             runCurrent()
-            assertFalse(request.isDone)
+            assertTrue(SpokenRequest.plays())
             fixture.logout(); fixture.connect("account-b")
             barrier.complete(Unit); runCurrent()
-            assertTrue(failure(request) is kotlinx.coroutines.CancellationException)
+            assertEquals(emptyList<String>(), h.queue())
+            assertEquals(0, h.plays)
             assertTrue(backends.isEmpty())
+        }
+    }
+
+    /** The widget's Play starts what there is, and the title comes over it; its other buttons decide. */
+    @Test fun aTitleOutlivesTheWidgetsPlayAndNotItsPause() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        dev.lelonio.square.data.RemoteConnect.clear()
+        Harness(this, fixture, tracks = { listOf(track("spotify:track:marea")) }).use { h ->
+            h.player.setMediaItems(listOf(item("spotify:track:a"), item("spotify:track:b")))
+            val app = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "dev.pampa.fluidify", Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, true)
+            for ((action, playing, stands) in listOf(Triple("play", false, true), Triple("toggle", false, true),
+                Triple("toggle", true, false), Triple("pause", true, false), Triple("next", true, false))) {
+                h.player.seekTo(0, 0); h.player.playWhenReady = playing
+                val words = SpokenRequest(from = "a car")
+                h.widget(action, who = app)
+                runCurrent()
+                assertEquals("$action, playing: $playing", stands, words.stands)
+                assertEquals("$action, playing: $playing", stands || action == "next", h.player.playWhenReady)
+                words.end()
+            }
         }
     }
 
@@ -504,12 +535,13 @@ class I06MediaBrowseIngressTest {
     @Test fun aTitleSaidBeforeSpotifyIsThereWaitsForIt() = runTest {
         val fixture = justStarted()
         Harness(this, fixture, tracks = { listOf(track("spotify:track:marea"), track("spotify:track:marea-live")) }).use { h ->
-            val request = h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            assertTrue(SpokenRequest.plays())
             advanceTimeBy(500); runCurrent()
-            assertFalse("the first title of the drive was lost", request.isDone)
+            assertEquals(emptyList<String>(), h.queue())
             fixture.spotifyComes()
             advanceTimeBy(300); runCurrent()
-            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), request.get().mediaItems.map { it.mediaId })
+            assertEquals("the first title of the drive was lost", listOf("spotify:track:marea", "spotify:track:marea-live"), h.queue())
         }
     }
 

@@ -41,6 +41,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -196,6 +197,36 @@ class AutoShelvesTest {
         car.setMediaItem(rows[1])
         phone.until("it comes from Spotify") { player.currentMediaItem?.mediaId == old.uri(2) }
         assertEquals(1, said.size)
+    }
+
+    /** Whose the songs are is in a file, and it was read again for every one of them: two thousand kept the music waiting. */
+    @Test fun aLongShelfDoesNotAskWhoseItIsForEverySong() {
+        val long = "spotify:playlist:long"
+        old.twoPointZero(mapOf(trip to (1..5).toList(), long to (1..300).toList()))
+        phone.signIn("alba"); phone.drop()
+        carComes()
+        open("sq/d/$trip") // From the first shelf on the downloads are followed: that is asked once.
+        fun reads(work: () -> Unit): Int {
+            phone.settle()
+            val before = phone.account.identityReads.get()
+            work()
+            return phone.account.identityReads.get() - before
+        }
+        for ((list, songs) in listOf(trip to 5, long to 300)) {
+            val shown = reads { assertEquals(minOf(songs, 20), titles(await(car.getChildren(shelf("sq/d/$list"), 0, 20, null))).size) }
+            assertTrue("$shown for a page of $songs songs", shown < 30)
+            val row = await(ask("sq/d/$list")).value!![1]
+            val tapped = reads { car.setMediaItem(row); phone.until("the music") { player.mediaItemCount == songs } }
+            assertTrue("$tapped for a tap among $songs songs", tapped < 60)
+            assertEquals(old.uri(2), player.currentMediaItem?.mediaId)
+        }
+        // A tap looks at the file of its own song, and not at all of them.
+        val row = await(ask("sq/d/$long")).value!![1]
+        assertTrue(old.audio(250).delete())
+        player.clearMediaItems()
+        car.setMediaItem(row)
+        phone.until("the music") { player.mediaItemCount == 300 }
+        assertTrue(old.uri(250) in app.downloads.files.value)
     }
 
     /** By the app's own search, stopped at the door of the network: neither said to be nothing, nor left unanswered. */

@@ -124,13 +124,14 @@ class ConnectCommandTest {
         assertNull(model.devices.value.error)
     }
 
-    /** A title asked for by voice and still being looked for: the pause came later, wherever the music is, and it counts. */
-    @Test fun aPauseForTheSpeakerWinsOverATitleStillBeingLookedFor() {
-        val spoken = SpokenRequest()
-        model.setRemotePlaying("living-room", true)
-        assertTrue("a Play is what the words asked for too", spoken.stands)
-        model.setRemotePlaying("living-room", false)
-        assertFalse(spoken.stands)
+    /** A title asked for by voice and still being looked for: what is pressed for the speaker came later, and it counts. */
+    @Test fun aButtonForTheSpeakerWinsOverATitleStillBeingLookedFor() {
+        for (playing in listOf(true, false)) {
+            val spoken = SpokenRequest()
+            assertTrue(spoken.stands)
+            model.setRemotePlaying("living-room", playing)
+            assertFalse("Play: $playing", spoken.stands)
+        }
     }
 
     @Test fun aRefusedPauseIsSaidOnThePhone() {

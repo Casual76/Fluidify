@@ -808,6 +808,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setRemotePlaying(deviceId: String, playing: Boolean) {
+        dev.lelonio.square.playback.SpokenRequest.decided()
         val accounts = container.accountLocalData
         val access = accounts.capture() ?: return
         fun unconfirmed() = AppNotices.say(getApplication(), string(R.string.wf_i11_command_unconfirmed),
