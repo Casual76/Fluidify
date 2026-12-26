@@ -430,6 +430,35 @@ class LocalQueueTest {
         assertTrue(errors.isEmpty())
     }
 
+    /** The first of two songs picked is still being looked for when the second plays: found, it does not stop it. */
+    @Test fun ofTwoSongsPickedInARowTheLastOnePlays() {
+        playTheList(at = "a")
+        reading = CompletableDeferred()
+        local.playContext("spotify:playlist:p", "spotify:track:slow", label = "Lista")
+        settle { "spotify:track:slow" in asked }
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { player.now == "c" }
+        reading.complete(Unit)
+        settle()
+        assertEquals("c", player.now)
+        assertEquals(list, player.names())
+        assertTrue(player.playing)
+    }
+
+    /** Nor is it said that it could not be had: nobody is waiting for it. The queue is a choice like the list. */
+    @Test fun aSongGivenUpForAnotherSaysNothingWhenItFails() {
+        playTheList(at = "a")
+        reading = CompletableDeferred()
+        local.playContext("spotify:playlist:p", "spotify:track:slow", label = "Lista")
+        settle { "spotify:track:slow" in asked }
+        local.playQueueIndex(3, "spotify:track:d")
+        settle { player.now == "d" }
+        reading.completeExceptionally(IllegalStateException("no answer"))
+        settle()
+        assertEquals("d", player.now)
+        assertTrue(errors.isEmpty())
+    }
+
     /** Asked for with the two minutes nearly over, and answered after them: it still plays. */
     @Test fun aListAskedForJustBeforeTheRestIsNotDropped() {
         // The watch as the output, with nothing playing: an empty queue, which has nothing to come back to.

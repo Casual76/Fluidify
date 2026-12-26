@@ -140,6 +140,12 @@ class LocalControls(
     private var tenure = 0
     private fun stillMine(asked: Int) = asked == tenure
 
+    /**
+     * Bumped at every list or song picked here. A list takes its time to be read, more with the engine to wake: one that
+     * comes after something else was picked has nothing to play any more, and nothing to say.
+     */
+    private var picks = 0
+
     private var seq = 0L
     private var sleepJob: Job? = null
     private var sleepInfo: SleepInfo? = null
@@ -437,10 +443,11 @@ class LocalControls(
         }
         noteAsked()
         val asked = tenure
+        val pick = ++picks
         scope.launch {
             val loaded = loadTracks(contextUri)
-            // The phone took the music back while the list was being read: it is not this player's turn.
-            if (!stillMine(asked)) return@launch
+            // The phone took the music back while the list was being read, or another was picked: not this one's turn.
+            if (!stillMine(asked) || pick != picks) return@launch
             val tracks = loaded ?: run {
                 Log.w(TAG, "cannot read $contextUri, and nothing of it is kept here")
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
@@ -452,7 +459,7 @@ class LocalControls(
             // By itself where it can still be had, and else what was playing goes on.
             val songs = if (startTrackUri == null || at != -1) tracks else {
                 val alone = if (hasNetwork()) loadTracks(startTrackUri) else null
-                if (!stillMine(asked)) return@launch
+                if (!stillMine(asked) || pick != picks) return@launch
                 alone ?: run {
                     Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
                     _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
@@ -510,8 +517,11 @@ class LocalControls(
         playContext(uri, label = prefs.lastContextLabel)
     }
 
-    override fun playQueueIndex(index: Int, uri: String) = withController {
-        if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
+    override fun playQueueIndex(index: Int, uri: String) {
+        picks++
+        withController {
+            if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
+        }
     }
 
     /**
