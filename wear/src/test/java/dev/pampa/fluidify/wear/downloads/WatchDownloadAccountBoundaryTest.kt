@@ -83,6 +83,26 @@ class WatchDownloadAccountBoundaryTest {
         assertFalse(f.authority.isCurrent(access))
     }
 
+    /** The disk does not give the lists: a removal said to be done would come back with them, and the phone would not ask again. */
+    @Test fun aRemovalIsNotConfirmedWhileTheListsCannotBeRead() = runTest {
+        val f = Fixture(backgroundScope)
+        val phone = f.phone("synthetic-A", "a-1")
+        fun asks(keep: Boolean, id: String) = f.downloads.onRequest(DownloadRequest(owner, "A", keep = keep, requestId = id,
+            accountSession = phone.session, accountNamespace = phone.namespace))
+        assertTrue(asks(keep = true, id = "keep"))
+        f.native("synthetic-A")
+        val list = File(f.context.filesDir, "downloads/accounts/${phone.namespace}/owners.json")
+        val before = list.readBytes()
+        list.setReadable(false)
+        org.junit.Assume.assumeFalse("root reads everything", list.canRead())
+        assertFalse("not done", asks(keep = false, id = "drop"))
+        list.setReadable(true)
+        assertArrayEquals(before, list.readBytes())
+        assertTrue("the same request, asked again", asks(keep = false, id = "drop"))
+        assertTrue(f.downloads.store.owners.value.isEmpty())
+        assertFalse(owner in list.readText())
+    }
+
     @Test fun aToBToARetainsFilesAndDatesAndOfflineRestartNeedsNoPhoneCorrelation() = runTest {
         val f = Fixture(backgroundScope)
         f.phone("synthetic-A", "a-1")

@@ -96,6 +96,8 @@ class WatchDownloadFiles internal constructor(
 
     /** Stops keeping [uri], and deletes the tracks no other kept owner has. */
     private fun dropImpl(uri: String) {
+        // The disk did not give the list, so nobody can say that it is not in it: refused, as every writing is.
+        if (shared.unread) save(_owners.value)
         val leaving = _owners.value.firstOrNull { it.uri == uri } ?: return
         val remaining = _owners.value - leaving
         val stillWanted = remaining.flatMap { it.tracks }.toSet()
