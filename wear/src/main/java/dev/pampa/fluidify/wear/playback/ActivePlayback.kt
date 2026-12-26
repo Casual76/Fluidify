@@ -76,6 +76,7 @@ class ActivePlayback(
 
     init {
         decisions.onDecided = ::decidedOtherwise
+        decisions.onHeadphonesGone = ::headphonesGone
         scope.launch {
             _mode.flatMapLatest { mode ->
                 if (mode == PlaybackMode.WATCH) merge(remote.errors, local.errors) else remote.errors
@@ -86,7 +87,10 @@ class ActivePlayback(
                 if (_mode.value != PlaybackMode.WATCH) return@collect
                 if (moveJob?.isActive == true || holdWatchAfterHandback) {
                     // Snapshots received during the explicit handoff belong to that move.
-                    watchSelectionSeq = maxOf(watchSelectionSeq, phone.snapshot?.seq ?: Long.MIN_VALUE)
+                    val news = phone.snapshot?.takeIf { it.seq > watchSelectionSeq } ?: return@collect
+                    watchSelectionSeq = news.seq
+                    if (news.source == PlaybackSource.PHONE) pausedThere.value = !phone.plays
+                    else if (phone.plays) pausedThere.value = false
                     return@collect
                 }
                 if (PhonePlaybackPriority.shouldFollow(phone, standalone().prefs.deviceId, watchSelectionSeq, System.currentTimeMillis())) {
@@ -111,6 +115,15 @@ class ActivePlayback(
     /** [listenHere], while it waits for the headphones. */
     private var listening: Job? = null
     private var watchSelectionSeq = Long.MIN_VALUE
+
+    /**
+     * What the phone last said of its own player since the move here was asked for: that it is paused. Only by its word,
+     * for one that has gone out of range is shown paused too, once its song would be over. A phone that has just given
+     * the music away can say so as well, and then that another device plays: so it is looked at before the music is asked
+     * for and when the time for it to come has passed, and not as it is said.
+     */
+    private val pausedThere = MutableStateFlow(false)
+
     // An unconfirmed handback may finish in non-interruptible JNI later. Its snapshots cannot
     // authorize stopping the watch. A new explicit output choice or confirmed handback can.
     private var holdWatchAfterHandback = false
@@ -122,18 +135,46 @@ class ActivePlayback(
      */
     private fun decidedOtherwise(silence: Boolean) {
         listening?.cancel()
-        val coming = arriving?.takeIf { it.isActive } ?: return
-        arriving = null
-        coming.cancel()
-        _moving.value = false
+        if (!comesNoMore()) return
         if (!silence) {
             // Other music, for this same player: once it plays the phone's stops, and until then it is not news.
             moveJob = scope.launch { if (playingHere()) pausePhone() }
-        } else if (local.nowPlaying.value.snapshot?.track == null) {
+        } else if (nothingHere()) {
             // The music is still the phone's, or the phone is just sending it: it is paused wherever it is.
             backToPhone()
             if (remote.nowPlaying.value.plays) remote.pause()
         }
+    }
+
+    /**
+     * The headphones the phone's music was coming to have gone, for a moment or for good: it does not come, and nobody has
+     * asked the phone for silence, so there it goes on. Music that has just come is paused by the player, as at any time.
+     */
+    private fun headphonesGone() {
+        if (!comesNoMore() || playingNow()) return
+        // Nor does the same song, if it was being begun here by hand. It is no pause for the phone: nothing is coming now.
+        decisions.silence()
+        if (nothingHere()) backToPhone()
+        _errors.tryEmit(NO_OUTPUT)
+    }
+
+    /** Gives up the phone's music that was on its way here; false when none was. */
+    private fun comesNoMore(): Boolean {
+        val coming = arriving?.takeIf { it.isActive } ?: return false
+        arriving = null
+        coming.cancel()
+        _moving.value = false
+        return true
+    }
+
+    private fun nothingHere(): Boolean = local.nowPlaying.value.snapshot?.track == null
+
+    /** Paused on the phone while its music was coming: there is none to bring any more. What has come of it stays, paused. */
+    private fun overOnThePhone(): Boolean {
+        if (!pausedThere.value) return false
+        Log.i(TAG, "paused on the phone meanwhile; not moved")
+        if (nothingHere()) backToPhone()
+        return true
     }
 
     /**
@@ -228,6 +269,7 @@ class ActivePlayback(
         parts.engine.requestRetry()
         // The last move first: it is this one that takes its place, and not a choice against it.
         moveJob?.cancel()
+        pausedThere.value = false
         val asked = decisions.chosen()
         moveJob = scope.launch {
             val wait = if (parts.engine.firstSignIn) FIRST_SIGN_IN_WAIT_MS else ENGINE_WAIT_MS
@@ -244,6 +286,7 @@ class ActivePlayback(
             _moving.value = true
             try {
                 if (!parts.engine.awaitConnected(CONNECT_WAIT_MS)) Log.w(TAG, "watch not in Connect yet; trying anyway")
+                if (overOnThePhone()) return@launch
                 val watchId = parts.prefs.deviceId
                 val phoneWas = remote.account()
                 val transfer = remote.prepareTransfer(watchId)
@@ -257,7 +300,7 @@ class ActivePlayback(
                     return@launch
                 }
                 // A transfer that landed late counts too: every step first looks.
-                if (playingNow()) return@launch
+                if (playingNow() || overOnThePhone()) return@launch
                 Log.i(TAG, "the phone's transfer did not start the watch; pulling")
                 try {
                     withContext(Dispatchers.IO) { NativeBridge.pullPlayback() }
@@ -266,9 +309,13 @@ class ActivePlayback(
                 } catch (refused: Exception) {
                     Log.i(TAG, "pull refused: ${refused.message}")
                 }
-                if (playingHere()) return@launch
+                if (playingHere() || overOnThePhone()) return@launch
                 Log.i(TAG, "pull did not start the watch; starting the same song here")
-                if (startHere(asked, wasPlaying, resumePosition(phone)) && playingHere()) {
+                // The phone gives nothing away any more: a pause there is the listener's, and the song being read falls with it.
+                val pause = launch { pausedThere.first { it }; decisions.silence() }
+                val started = startHere(asked, wasPlaying, resumePosition(phone)) && playingHere()
+                pause.cancel()
+                if (started) {
                     pausePhone()
                     return@launch
                 }

@@ -394,8 +394,18 @@ class LocalControls(
     override fun togglePlay() = setPlaying(nowPlaying.value.snapshot?.let { !it.isPlaying && !it.playWhenReady } ?: true)
 
     override fun setPlaying(playing: Boolean) {
-        if (!playing) decisions.silence()
-        withController { if (playing) it.play() else it.pause() }
+        if (playing) decisions.played() else decisions.silence()
+        withController { if (playing) begin(it) else it.pause() }
+    }
+
+    /** Plays, unless the headphones there were at the tap have gone while [player] came up or a list was read: said then. */
+    private fun begin(player: MediaController) {
+        if (decisions.withoutHeadphones()) {
+            player.pause()
+            _errors.tryEmit(ActivePlayback.NO_OUTPUT)
+        } else {
+            player.play()
+        }
     }
 
     override fun next() = withController { it.seekToNext() }
@@ -547,7 +557,7 @@ class LocalControls(
                 it.setMediaItems(items, start, 0)
                 it.prepare()
                 // The player can take its time to come up. Silence asked for meanwhile finds the list there, and paused.
-                if (decisions.stands(pick)) it.play() else it.pause()
+                if (decisions.stands(pick)) begin(it) else it.pause()
             }
         }
     }

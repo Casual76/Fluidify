@@ -81,6 +81,16 @@ class OutputRouter(private val context: Context, private val prefs: StandalonePr
     }
 
     /**
+     * Whether music asked for with [asked] in use may begin now. Asked for on headphones, it does not come out of the
+     * speaker in their place, unless the speaker is what has been picked since.
+     */
+    fun stillThereFor(asked: LocalOutput?): Boolean {
+        if (asked?.kind != LocalOutput.Kind.HEADPHONES) return true
+        val now = best ?: return false
+        return now.kind == LocalOutput.Kind.HEADPHONES || now == chosen.value
+    }
+
+    /**
      * The headphones connected now, waited for up to [waitMs]: their Bluetooth link is announced a moment before
      * Android has them as somewhere to play. Null when none come. Main thread.
      */

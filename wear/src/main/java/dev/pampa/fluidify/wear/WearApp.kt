@@ -151,7 +151,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
     val remote: PhoneRemote by lazy { PhoneRemote(scope, state, link) }
 
     /** What the listener decides about the music here, for the app's controls, the player's service and the moves alike. */
-    val decisions = dev.pampa.fluidify.wear.standalone.WatchDecisions()
+    val decisions = dev.pampa.fluidify.wear.standalone.WatchDecisions { standalone.router }
 
     /** Playing on the watch itself: engine, network, outputs, sign-in. Built only when used. */
     val standalone: dev.pampa.fluidify.wear.standalone.Standalone by lazy {

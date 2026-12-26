@@ -88,12 +88,12 @@ class WatchPlaybackService : MediaSessionService() {
     }
 
     /**
-     * The headphones taken off. The player pauses by itself, if it plays; here it is only counted, because it can be
-     * silent and the music chosen still on its way, to come out of the speaker.
+     * The headphones taken off. The player pauses by itself, if it plays; here it is only noted, for the music still on
+     * its way: Android says so a moment before it takes them off its list, and that moment is enough to begin.
      */
     private val headphonesOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) app.decisions.silence()
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) app.decisions.headphonesOff()
         }
     }
 
@@ -178,13 +178,12 @@ class WatchPlaybackService : MediaSessionService() {
             kotlinx.coroutines.flow.combine(router.chosen, router.outputs, router.speakerAllowed) { _, _, _ -> }
                 .collect {
                     nameTheOutput()
+                    // The phone's music on its way here learns from this that they are gone, also from before the player was up.
+                    app.decisions.outputsChanged()
                     // The headphones went and there is nowhere the listener allows instead (the
                     // speaker is off in the settings): pause, rather than let the system's default
                     // — the speaker — carry on out loud.
-                    if (router.best == null && player.isPlaying) {
-                        app.decisions.silence()
-                        player.pause()
-                    }
+                    if (router.best == null && player.isPlaying) player.pause()
                 }
         }
         // Before the session is up, so that whoever binds finds the queue already there.
