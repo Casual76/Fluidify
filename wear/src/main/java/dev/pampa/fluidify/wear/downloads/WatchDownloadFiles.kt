@@ -123,9 +123,12 @@ class WatchDownloadFiles internal constructor(
         failures.edit().remove("whole/$uri").apply()
     }
 
-    /** The owner's list as the phone gives it: a song with no more than an address stays if it is on the disk, and is not looked for. */
+    /**
+     * The owner's list as the phone gives it: a song with no more than an address stays if it is on the disk, whichever
+     * list brought it there, and is not looked for.
+     */
     private fun followImpl(uri: String, list: CompleteTrackList.Read) {
-        val here = _owners.value.firstOrNull { it.uri == uri }?.tracks.orEmpty().filter(::hasImpl)
+        val here = list.tracks.filter(::hasImpl)
         setTracksImpl(uri, list.after(here), list.title, list.whole)
     }
 

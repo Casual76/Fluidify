@@ -125,6 +125,19 @@ class VecchiDownloadOrologioTest {
         assertEquals("the one that is here stays, name or no name", songs.map(::song).sorted(), disk.kept())
     }
 
+    /** Gone from Spotify, and on the watch all the same, because another list brought it: it is in this one too, and outlives the other. */
+    @Test fun aSongGoneFromSpotifyThatAnotherListBroughtIsInThisOneToo() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        val store = disk.open()
+        val files = store.forAccount(store.authority.capture()!!)
+        val gone = songs[9] // of «Casa» alone
+        files.follow(run, CompleteTrackList.Read("Corsa", songs.take(6) + gone, whole = true, nameless = setOf(gone)))
+        assertEquals(songs.take(6) + gone, files.owners.value.first { it.uri == run }.tracks)
+        assertTrue(files.pending().isEmpty() && files.isComplete(run))
+        files.drop(home)
+        assertEquals((songs.take(6) + gone).map(::song).sorted(), disk.kept())
+    }
+
     @Test fun switchedOffAnywhereItIsAllThereAfterwards() {
         for (merging in listOf(false, true)) {
             var steps = 0
