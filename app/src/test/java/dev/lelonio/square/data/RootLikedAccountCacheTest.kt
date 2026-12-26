@@ -23,21 +23,61 @@ class RootLikedAccountCacheTest {
     @Test fun anOldListKeepsBothNewWritesAndOnlyReplacesUnchangedHearts() = runTest {
         val fixture = AccountLocalDataFixture()
         val owner = fixture.connect()
-        val cache = LikedTracks(gateway(), fixture.accounts) { error("No lookup") }
+        var now = 0L
+        val cache = LikedTracks(gateway(), fixture.accounts, now = { now }) { error("No lookup") }
         val added = "spotify:track:added"
         val gone = "spotify:track:gone"
         val other = "spotify:track:other"
         cache.recordConfirmed(gone, true)
+        now += 120_000L
         val read = cache.beginRead(owner)
         cache.recordConfirmed(added, true)
         cache.recordConfirmed(uri, false)
-        val list = TrackList(listOf(TrackRow(uri, null), TrackRow(other, null)), whole = true, atOnce = false)
+        val list = TrackList(listOf(TrackRow(uri, null), TrackRow(other, null)), whole = true)
+        now += 120_000L // Even after the grace period the read still predates both writes.
         cache.remember(read, list)
         assertEquals(setOf(added, other), cache.state.value)
         assertEquals(false, cache.isLiked(uri))
         assertEquals(false, cache.isLiked(gone))
         cache.remember(cache.beginRead(owner), list)
         assertEquals(setOf(uri, other), cache.state.value)
+    }
+
+    @Test fun aReadStartedJustAfterATapStillGivesBothWritesTwoMinutes() = runTest {
+        val fixture = AccountLocalDataFixture()
+        val owner = fixture.connect()
+        var now = 0L
+        val cache = LikedTracks(gateway(), fixture.accounts, now = { now })
+        val removed = "spotify:track:removed"
+        cache.recordConfirmed(uri, true)
+        cache.recordConfirmed(removed, false)
+        val stale = TrackList(listOf(TrackRow(removed, null)), whole = true)
+        now = 119_999
+        val pending = cache.beginRead(owner)
+        now = 120_001
+        cache.remember(pending, stale)
+        assertEquals(setOf(uri), cache.state.value)
+        cache.remember(cache.beginRead(owner), stale)
+        assertEquals(setOf(removed), cache.state.value)
+    }
+
+    @Test fun onlyTwoMatchingPagedReadsCanRemoveAndANegativeExpiresAfterSixHours() = runTest {
+        SpotifyNetworkPolicy.setManual(false)
+        val fixture = AccountLocalDataFixture()
+        val owner = fixture.connect()
+        var now = 0L
+        val cache = LikedTracks(gateway(), fixture.accounts, now = { now }) { listOf(true) }
+        cache.rememberCopy(owner, listOf(CatalogTrack(uri, "Title", "Artist")))
+        fun read(id: String) = cache.remember(cache.beginRead(owner),
+            TrackList(listOf(TrackRow(id, null)), whole = true, atOnce = false))
+        read("spotify:track:a")
+        read("spotify:track:b")
+        assertEquals(true, cache.isLiked(uri))
+        read("spotify:track:b")
+        now = LikedTracks.TRUSTED_MS - 1
+        assertEquals(false, cache.isLiked(uri))
+        now++
+        assertEquals(true, cache.isLiked(uri))
     }
 
     @Test fun partialEmptyAndCachedListsCannotEraseOrContradictConfirmedAnswers() = runTest {

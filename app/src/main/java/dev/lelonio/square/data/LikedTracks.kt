@@ -15,27 +15,38 @@ import kotlinx.coroutines.withContext
 class LikedTracks(
     private val gateway: Gateway,
     private val accounts: AccountLocalDataCoordinator? = null,
+    private val now: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val lookup: suspend (List<String>) -> List<Boolean>? = gateway::inLibrary,
 ) {
+    internal companion object {
+        const val TRUSTED_MS = 6L * 60 * 60 * 1000
+        private const val WRITE_GRACE_MS = 2L * 60 * 1000
+    }
+
     private val saved = MutableStateFlow<Set<String>>(emptySet())
     val state: StateFlow<Set<String>> = saved.asStateFlow()
     val known get() = state
     private val gate = Any()
     private val asked = mutableMapOf<String, Any>()
-    private val notSaved = mutableSetOf<String>()
+    private val negativeUntil = mutableMapOf<String, Long>()
     // Order reads and writes under the same lock, even within one millisecond.
     private var revision = 0L
-    private var lastWhole = 0L
-    private val written = mutableMapOf<String, Long>()
+    private var lastRead = 0L
+    private var trustedUntil = 0L
+    private var lastPrint: String? = null
+    private data class Write(val revision: Long, val until: Long)
+    private val written = mutableMapOf<String, Write>()
     private val controllers = java.util.concurrent.CopyOnWriteArrayList<(AccountLocalDataCoordinator.Access, String, Boolean) -> Unit>()
     private var binding: LocalSpotifyAuthority.Binding? = accounts?.capture()?.binding
     private val observation = accounts?.observe { access -> synchronized(gate) {
         if (binding != access?.binding) {
             binding = access?.binding
             asked.clear()
-            notSaved.clear()
+            negativeUntil.clear()
             written.clear()
-            lastWhole = 0L
+            lastRead = 0L
+            trustedUntil = 0L
+            lastPrint = null
             saved.value = emptySet()
         }
     } }
@@ -45,28 +56,25 @@ class LikedTracks(
         else accounts.use(checkNotNull(owner)) { synchronized(gate) { block() } }
 
     internal fun cached(uri: String): Boolean? = synchronized(gate) {
-        when (uri) {
-            in saved.value -> true
-            in notSaved -> false
-            else -> if (lastWhole != 0L) false else null
+        when {
+            uri in saved.value -> true
+            now() < maxOf(trustedUntil, negativeUntil[uri] ?: 0L) -> false
+            else -> null
         }
     }
 
     /** A disk copy can fill gaps before the first full read, never contradict an answer. */
     internal fun rememberCopy(owner: AccountLocalDataCoordinator.Access, tracks: List<CatalogTrack>) = use(owner) {
-        if (lastWhole == 0L) addLocked(tracks.map { it.uri })
-    }
-
-    private fun addLocked(uris: Collection<String>) {
-        val additions = uris.filter { it !in notSaved && it !in saved.value }
-        if (additions.isEmpty()) return
+        if (trustedUntil != 0L) return@use
+        val additions = tracks.map { it.uri }.filter { it !in negativeUntil && it !in saved.value }
+        if (additions.isEmpty()) return@use
         additions.forEach { asked.remove(it) }
         saved.value = saved.value + additions
     }
 
-    internal class Reading(val owner: AccountLocalDataCoordinator.Access, val start: Long)
+    internal class Reading(val owner: AccountLocalDataCoordinator.Access, val start: Long, val startedAt: Long)
 
-    internal fun beginRead(owner: AccountLocalDataCoordinator.Access) = use(owner) { Reading(owner, ++revision) }
+    internal fun beginRead(owner: AccountLocalDataCoordinator.Access) = use(owner) { Reading(owner, ++revision, now()) }
 
     /** Membership is by address, even for an unavailable song or one playable under another address. */
     internal fun remember(read: Reading, list: TrackList) {
@@ -76,20 +84,27 @@ class LikedTracks(
                 row.also?.let { add(it) }
             }
         }
-        if (found.isEmpty()) return
+        val print = if (list.whole && !list.atOnce && found.isNotEmpty()) list.print else null
         use(read.owner) {
-            if (read.start <= lastWhole) return@use
-            if (!list.whole) return@use addLocked(found)
-            val next = found.toMutableSet()
-            for ((uri, whenWritten) in written) if (whenWritten > read.start) {
+            if (read.start <= lastRead) return@use
+            lastRead = read.start
+            // Same rule as TrackList.sure: a moving page boundary can hide a song even at the right count.
+            val sure = list.whole && (list.atOnce || print != null && print == lastPrint)
+            lastPrint = print
+            if (found.isEmpty()) return@use
+            val next = if (sure) found.toMutableSet() else (saved.value + found).toMutableSet()
+            // A partial answer proves presence too. Only a newer or still-settling write can contradict it.
+            written.entries.removeAll { it.value.revision <= read.start && it.value.until <= read.startedAt }
+            for (uri in written.keys) {
                 if (uri in saved.value) next += uri else next -= uri
             }
-            lastWhole = read.start
-            written.entries.removeAll { it.value <= read.start }
-            notSaved += saved.value - next
-            notSaved += asked.keys - next
-            notSaved.removeAll(next)
-            asked.clear()
+            if (sure) {
+                trustedUntil = now() + TRUSTED_MS
+                negativeUntil.clear()
+                asked.clear()
+            } else {
+                next.forEach { negativeUntil.remove(it); asked.remove(it) }
+            }
             saved.value = next
         }
     }
@@ -130,7 +145,7 @@ class LikedTracks(
                 missing.forEachIndexed { index, uri ->
                     if (asked[uri] === ticket) {
                         val answer = result[index]
-                        if (reread) written[uri] = ++revision
+                        if (reread) written[uri] = Write(++revision, now() + WRITE_GRACE_MS)
                         updateLocked(uri, answer)
                         answers[uri] = answer
                     }
@@ -181,7 +196,7 @@ class LikedTracks(
 
     private fun confirm(owner: AccountLocalDataCoordinator.Access?, uri: String, liked: Boolean, fromController: Boolean) {
         use(owner) {
-            written[uri] = ++revision
+            written[uri] = Write(++revision, now() + WRITE_GRACE_MS)
             updateLocked(uri, liked)
         }
         if (fromController && owner != null) controllers.forEach { it(owner, uri, liked) }
@@ -191,7 +206,7 @@ class LikedTracks(
         // Whoever was asking meanwhile, the watch or the car, was asking about before (B-15): that answer, coming
         // after this one, emptied a heart the account had just taken.
         asked -= uri
-        if (liked) notSaved -= uri else notSaved += uri
+        if (liked) negativeUntil.remove(uri) else negativeUntil[uri] = now() + TRUSTED_MS
         saved.value = if (liked) saved.value + uri else saved.value - uri
     }
 }

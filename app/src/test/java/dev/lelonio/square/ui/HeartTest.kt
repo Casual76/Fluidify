@@ -199,6 +199,29 @@ class HeartTest {
     private fun page(tracks: List<CatalogTrack>) = GatewayPage(tracks, null, tracks.size)
     private fun withSong() = listOf(CatalogTrack(song, title, "Aurora Viola")) + old
 
+    @Test fun aPartialListCanCorrectAnOldNoOnScreenAndDisk() {
+        library()
+        truth = false
+        assertEquals(false, runBlocking { SignedInApp.likedTracks.isLiked(song) })
+        SavedSongs.read = { GatewayPage(withSong(), null, withSong().size + 1) }
+        model.openPlaylist(collection)
+        until("the partial page corrects the old answer") {
+            lit && model.playlist.value.tracks == withSong() && kept()?.tracks == withSong()
+        }
+    }
+
+    @Test fun aStaleListAskedForAfterTheLikeKeepsTheSongInTheCopy() {
+        library(withSong())
+        SignedInApp.likedTracks.recordConfirmed(song, true)
+        val extra = CatalogTrack("spotify:track:new", "New", "Artist")
+        SavedSongs.read = { page(old + extra) }
+        model.openPlaylist(collection)
+        until("the later read landed") { kept()?.tracks?.lastOrNull()?.uri == extra.uri }
+        assertTrue(lit)
+        assertTrue(model.playlist.value.tracks.any { it.uri == song })
+        assertTrue(kept()!!.tracks.any { it.uri == song })
+    }
+
     @Test fun aWholeRereadTakesAnExternalUnlikeOffThePlayerAndTheOpenPicker() {
         library(withSong())
         val answer = CompletableDeferred<GatewayPage>()

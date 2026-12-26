@@ -2376,7 +2376,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _inPlaylists.value = emptySet()
         keptAlbums.clear()
         keptArtists.clear()
-        likedListTrusted = false
+        likedCopyTrustedUntil = 0L
         likedPending.clear()
         creditsFor = null
         artistFor = null
@@ -3434,13 +3434,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * is nothing to ask. When it is not — an old copy, or none — a miss is a
      * question, because the listener may have saved it somewhere else since.
      */
-    private var likedListTrusted = false
+    private var likedCopyTrustedUntil = 0L
 
     fun checkLiked(uri: String?) {
         if (uri == null || !uri.startsWith("spotify:track:")) return
         viewModelScope.launch {
             seedMembership()
-            if (likedListTrusted || container.likedTracks.cached(uri) != null) return@launch
+            if (System.currentTimeMillis() < likedCopyTrustedUntil || container.likedTracks.cached(uri) != null) return@launch
 
             likedPending += uri
             // A skip is not an answer worth having: while the listener is
@@ -3478,7 +3478,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { contextCache[playlistContextCaches.memoryKey(it, access)] ?: playlistContextCaches.read(it, access) }
         if (liked != null) container.accountLocalData.use(access) {
             container.likedTracks.rememberCopy(access, liked.tracks)
-            likedListTrusted = System.currentTimeMillis() - liked.savedAt < LIKED_TRUSTED_MS
+            likedCopyTrustedUntil = liked.savedAt + LIKED_TRUSTED_MS
         }
 
         val inPlaylists = runCatching { diskCache.tracksInPlaylists() }
@@ -4545,10 +4545,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (likedRead != null) container.likedTracks.remember(likedRead, list)
             // A late page must not put a removed song back on screen or disk. Downloads still get the source as read.
             val hearts = likedRead?.let { likedTracks.value }
-            val tracks = list.rows.mapNotNull { row ->
+            val readTracks = list.rows.mapNotNull { row ->
                 if (hearts != null && row.uri !in hearts) return@mapNotNull null
                 // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
                 row.track ?: container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri)
+            }
+
+            // Keep the names we already have for hearts protected against a stale or incomplete list.
+            val tracks = if (hearts == null) readTracks else {
+                val listed = list.rows.mapTo(mutableSetOf()) { it.uri }
+                list.rows.mapNotNullTo(listed) { it.also }
+                val kept = _playlist.value.takeIf { it.uri == uri }?.tracks.orEmpty()
+                    .filter { it.uri in hearts && it.uri !in listed }
+                kept + readTracks
             }
 
             ensurePlaylistRequest(ticket)
@@ -5547,7 +5556,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 searchAccess = null
                 contextCache.clear()
                 membershipSeeded = false
-                likedListTrusted = false
+                likedCopyTrustedUntil = 0L
                 likedBatch?.cancel()
                 likedPending.clear()
                 _search.value = SearchState()
@@ -5754,7 +5763,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * Long enough that a listening session costs nothing, short enough
          * that a track saved on another device is not denied all day.
          */
-        const val LIKED_TRUSTED_MS = 6L * 60 * 60 * 1000
+        const val LIKED_TRUSTED_MS = dev.lelonio.square.data.LikedTracks.TRUSTED_MS
 
         /** How long a question about a track waits for the next one. */
         const val LIKED_BATCH_WAIT_MS = 400L
