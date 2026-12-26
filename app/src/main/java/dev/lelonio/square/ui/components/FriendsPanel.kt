@@ -85,7 +85,9 @@ fun FriendsPanel(
             // and engine 4.0.1's single-line clearable field throws if left with less than 40 dp.
             val whole = lowWindow || friends.isEmpty() ||
                 maxHeight < 280.dp || maxHeight / LocalDensity.current.fontScale < 280.dp
-            Column((if (whole) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(vertical = 22.dp)) {
+            val columnScroll = rememberScrollState()
+            val fieldScroll = rememberScrollState()
+            Column((if (whole) Modifier.verticalScroll(columnScroll) else Modifier).padding(vertical = 22.dp)) {
                 Text(
                     stringResource(R.string.friends_listening),
                     style = MaterialTheme.typography.titleMedium,
@@ -120,9 +122,9 @@ fun FriendsPanel(
                 }
 
                 // When the outer column does not scroll, give the field its own scroll container so a
-                // tight bounded height can never leave FluidTextField below its 40 dp minimum.
-                if (whole) AddFriendField(addState, onAddFriend)
-                else Box(Modifier.verticalScroll(rememberScrollState())) {
+                // tight bounded height can never leave FluidTextField below its 40 dp minimum. One
+                // call site keeps typed text and focus when `whole` flips as the keyboard rises.
+                Box(if (whole) Modifier else Modifier.verticalScroll(fieldScroll)) {
                     AddFriendField(addState, onAddFriend)
                 }
             }

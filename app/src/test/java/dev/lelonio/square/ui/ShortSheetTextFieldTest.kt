@@ -10,9 +10,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -95,19 +98,21 @@ class ShortSheetTextFieldTest {
         return root
     }
 
-    private fun openKeyboard(root: View, heightDp: Int) {
+    private fun setKeyboard(root: View, heightDp: Int) {
         compose.runOnIdle {
             val imePx = (heightDp * root.resources.displayMetrics.density).toInt()
             ViewCompat.dispatchApplyWindowInsets(
                 root,
                 WindowInsetsCompat.Builder()
                     .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imePx))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .setVisible(WindowInsetsCompat.Type.ime(), heightDp > 0)
                     .build(),
             )
         }
         compose.waitForIdle()
     }
+
+    private fun openKeyboard(root: View, heightDp: Int) = setKeyboard(root, heightDp)
 
     /**
      * `FriendsPanel` with friends present on a 480 dp window (`lowWindow == false`) at 200% font
@@ -125,6 +130,71 @@ class ShortSheetTextFieldTest {
         }
         openKeyboard(root, heightDp = 280)
         compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("marta")
+    }
+
+    /**
+     * At 800 dp and 200% font scale, `FriendsPanel` starts with `whole == false` (~592 dp / 2 >= 280 dp)
+     * and flips to `whole == true` when the keyboard rises (~358 dp / 2 < 280 dp), then back to `false`
+     * when the keyboard closes. Keeping one call site for `AddFriendField` preserves both text and focus.
+     */
+    @Test
+    @Config(qualifiers = "it-rIT-w360dp-h800dp-mdpi")
+    fun friendsPanelKeepsTextAndFocusWhenKeyboardTogglesWholeScroll() {
+        val root = mount(fontScale = 2f) {
+            FriendsPanel(
+                visible = true,
+                friends = friends,
+                onOpenTrack = {},
+                onDismiss = {},
+                addState = MainViewModel.AddFriend.IDLE,
+            )
+        }
+        compose.onNode(hasSetTextAction()).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("marta")
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextContains("marta")
+
+        setKeyboard(root, heightDp = 300)
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextContains("marta")
+
+        setKeyboard(root, heightDp = 0)
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextContains("marta")
+    }
+
+    /**
+     * Same threshold crossing on `AddToPlaylistSheet` at 800 dp and 200% font scale: `scrollWhole`
+     * flips `false -> true -> false` across keyboard open and close without losing query text or focus.
+     */
+    @Test
+    @Config(qualifiers = "it-rIT-w360dp-h800dp-mdpi")
+    fun addToPlaylistSheetKeepsTextAndFocusWhenKeyboardTogglesWholeScroll() {
+        val root = mount(fontScale = 2f) {
+            AddToPlaylistSheet(
+                state = MainViewModel.AddToPlaylistState(
+                    open = true,
+                    trackUri = "spotify:track:1",
+                    trackTitle = "Una canzone dal titolo molto lungo",
+                    playlists = playlists,
+                ),
+                onSelect = {},
+                onDismiss = {},
+                onCreate = {},
+            )
+        }
+        compose.onNode(hasSetTextAction()).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("3")
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextContains("3")
+        compose.onNodeWithText("Playlist 3").assertExists()
+        compose.onNodeWithText("Playlist 0").assertDoesNotExist()
+
+        setKeyboard(root, heightDp = 360)
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextContains("3")
+        compose.onNodeWithText("Playlist 3").assertExists()
+        compose.onNodeWithText("Playlist 0").assertDoesNotExist()
+
+        setKeyboard(root, heightDp = 0)
+        compose.onNode(hasSetTextAction()).assertIsFocused().assertTextContains("3")
+        compose.onNodeWithText("Playlist 3").assertExists()
+        compose.onNodeWithText("Playlist 0").assertDoesNotExist()
     }
 
     /**
