@@ -559,7 +559,7 @@ Fisse nel progetto ora ce ne sono **110** della coda, un paio di minuti: le 83 d
 **Restano, dal suo elenco:**
 
 - **Un codice vuoto** non è trattato: se il registro dice `empty`, va corretto. Se Soloist li dà, brani diversi aggiunti insieme possono confondersi.
-- **Con un'altra app che suona**, la musica passata dal PC che non si carica non prende l'audio: cuffie tolte in quel momento non la mettono in pausa. È il prezzo di D-1. *Chiuso il 26/12: le cuffie si ascoltano anche senza l'audio (`AudioFocusController.hearHeadphonesWithoutFocus`).*
+- **Con un'altra app che suona**, la musica passata dal PC che non si carica non prende l'audio: cuffie tolte in quel momento non la mettono in pausa. È il prezzo di D-1. *Dal 26/12 le cuffie si ascoltano anche senza l'audio (`AudioFocusController.hearHeadphonesWithoutFocus`). Resta che una chiamata o un'altra app, senza l'audio, non la mettono in pausa.*
 - **Lista dell'app con più di 78 brani in coda:** la musica passa all'integrato, e l'app non lo dice. Scelta di prima.
 - I suoi tre minori: «Annulla» su un brano che sta anche più avanti nella playlist, quattro copie uguali e due Avanti in un secondo, PC e telefono che cambiano la coda insieme. Nel primo può restare una copia in più; negli altri il suono è giusto e lo schermo si corregge al brano dopo.
 
@@ -647,7 +647,7 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Notifica o voce del navigatore, durante la sfumatura del timer | Due livelli separati | Due livelli separati | Sì |
 | Smart Shuffle | Non c'è. Ereditando la coda resta il casuale | C'è | Quasi |
 | Timer a minuti | Sfuma in 6 s | Uguale, tranne in «bit-perfect» | Sì |
-| Timer a fine brano | Alla fine. Dal 26/12 anche con la dissolvenza: prima il motore passava al brano dopo sei secondi prima, e il timer con lui | Uguale, anche nei Mix | Da vedere sul telefono |
+| Timer a fine brano | Alla fine. Dal 26/12 anche con la dissolvenza, che col timer acceso si spegne e poi torna | Uguale, anche nei Mix | Da vedere sul telefono |
 | Fine dell'ultimo brano | Si sente intero anche con la dissolvenza | Uguale | Sì |
 | Buco breve | Continua dalla memoria | Uguale, senza limite di tempo | Sì |
 | Pausa e Play, o una chiamata breve, durante il buco con musica in memoria | Riprende dalla memoria | Uguale | Sì |
@@ -703,6 +703,10 @@ Con una build di prova, e dopo ogni punto da 2 a 7 il registro di Soloist (righe
 
 ## Che cosa resta
 
+- **Dalle correzioni del 26/12 per la 3.0.2**, scritte ma mai compilate né provate:
+  - Se Android nega l'audio alla musica mandata dal PC (app in secondo piano), la musica suona e si ferma solo togliendo le cuffie: non per una chiamata né per un'altra app.
+  - Dopo una telefonata oltre i 10 minuti la ripresa non è sicura: Media3 toglie il servizio dal primo piano e Android può fermare l'app.
+  - Un salto chiesto dal PC vale solo per i brani che l'account mostra, 80 al massimo. Per gli altri è rifiutato e la musica continua.
 - **Musica passata qui in pausa proprio mentre cade la rete** può partire da sola quando la rete torna: è l'unica strada rimasta contro la regola «una pausa voluta non riparte». Rara. Il rimedio è pronto da fare: [La parola che manca dal motore](#la-parola-che-manca-dal-motore).
 - **Il buco di 1,5–2,5 s** fra la fine della memoria di Soloist e la copia. Per toglierlo servirebbe sapere quanta musica Soloist ha da parte, e non lo dice.
 - **Una pausa dal PC premuta durante un silenzio** va ripetuta se l'account tarda più di 2 s, se la rete è cambiata da quando è cominciato il brano o se il silenzio dura da più di 5 s. È una scelta: sbagliare così costa un tocco, sbagliare al contrario costava la musica (D-1).
