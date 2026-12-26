@@ -58,6 +58,7 @@ internal class PlaylistEdits(
     private val logFailure: (Exception) -> Unit = {},
     private val networkService: ((AccountLocalDataCoordinator.Access, SpotifyNetworkPolicy.Permit) -> PlaylistEditService)? = null,
     private val currentDetail: () -> MutableStateFlow<MainViewModel.PlaylistState> = { detail },
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val detail get() = currentDetail()
     private val mutableFeedback = MutableStateFlow<List<PlaylistEditFeedback>>(emptyList())
@@ -82,6 +83,13 @@ internal class PlaylistEdits(
     /** What was let go, and where it stood, for «Undo». */
     private val letGo = mutableMapOf<String, CatalogPlaylist>()
     private val order = RowOrder()
+    /**
+     * Each playlist as it was before a removal was sent, and until when that is remembered. Spotify may go on giving
+     * it for a while, to the page and to the check alike, and they would agree on places that are no more. It is
+     * forgotten because a song put back can make the playlist that again.
+     */
+    private val gone = mutableMapOf<String, List<Pair<List<String>, Long>>>()
+    private fun gone(uri: String) = gone[uri].orEmpty().filter { it.second > clock() }
 
     init {
         scope.launch { accounts.access.collect { syncAccount() } }
@@ -93,6 +101,7 @@ internal class PlaylistEdits(
         session = current
         changes.clear()
         letGo.clear()
+        gone.clear()
         order.clear()
         latest.clear()
         revision++
@@ -261,10 +270,16 @@ internal class PlaylistEdits(
                 when {
                     now?.inFull == null -> throw Refused(PlaylistEditFeedback.Reason.UNCHECKED)
                     now.inFull == false -> throw Refused(PlaylistEditFeedback.Reason.HIDDEN_ENTRIES)
+                    gone(uri).any { (rows, _) -> rows == now.rows.map { it.uri } } ->
+                        throw Refused(PlaylistEditFeedback.Reason.UNCHECKED)
                     now.rows.map { it.uri } != page.tracks.map { it.uri } -> throw Refused(oldCopy = true)
                 }
             },
-            action = { it.remove(uri, track.uri, at) },
+            action = {
+                // Without an answer too: it may have been done all the same.
+                try { it.remove(uri, track.uri, at) }
+                finally { gone[uri] = gone(uri) + (page.tracks.map { row -> row.uri } to clock() + OLD_LIST_MS) }
+            },
         ) {
             if (generation == detailGeneration && detail.value.uri == uri) {
                 if (detail.value.tracks === page.tracks) {
@@ -376,4 +391,6 @@ internal class PlaylistEdits(
             }
         }
     }
+
+    private companion object { const val OLD_LIST_MS = 2 * 60_000L }
 }

@@ -59,11 +59,13 @@ class PlaylistEditsTest {
         /** What Spotify has: the same as the page, unless a test says otherwise. */
         var remote: suspend () -> TrackList? = { listOfAll(detail.value.tracks) }
         var reads = 0
+        var time = 0L
         val edits = PlaylistEdits(scope, account.accounts, library, detail, { service },
             invalidate = { uri, _ -> invalidated += uri },
             stopDetailRead = { readers.invalidate() }, onlineAllowed = { !dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value },
             reloadDetail = { reloaded++; reopen() },
             readAgain = { uri -> assertEquals(a.uri, uri); reads++; remote() },
+            clock = { time },
         )
         /** As the real one does: opening the page clears what was said before. */
         private fun reopen() { edits.detailOpened() }
@@ -534,6 +536,85 @@ class PlaylistEditsTest {
         assertEquals(listOf(first), h.detail.value.tracks)
         assertTrue(h.edits.feedback.value.isEmpty())
         assertEquals(0, h.reloaded)
+    }
+
+    private val songs = listOf("a", "b", "c").map { first.copy(uri = "spotify:track:$it") }
+
+    /** [songs] on the page, the first of them taken out, and Spotify still giving the list as it was. */
+    private suspend fun TestScope.firstTakenOut(confirmed: Boolean = true): Harness = harness().also { h ->
+        h.detail.value = h.detail.value.copy(tracks = songs)
+        h.remote = { listOfAll(songs) }
+        h.edits.remove(songs[0], 0)
+        runCurrent()
+        h.service.calls.single().let { if (confirmed) it.success() else it.fail() }
+        runCurrent()
+        assertEquals(if (confirmed) songs.drop(1) else songs, h.detail.value.tracks)
+    }
+
+    /** The page opened again from the same late answer. */
+    private fun Harness.openedAgain(tracks: List<CatalogTrack>) {
+        edits.detailOpened()
+        detail.value = detail.value.copy(tracks = tracks)
+    }
+
+    @Test fun theListFromBeforeARemovalIsNeverTakenForThePlaylist() = runTest {
+        val h = firstTakenOut()
+        h.edits.remove(songs[1], 0)
+        runCurrent()
+        assertEquals(PlaylistEditFeedback.Reason.UNCHECKED, h.edits.feedback.value.single().reason)
+        assertEquals("the page is right: it stays", 0, h.reloaded)
+        assertEquals(songs.drop(1), h.detail.value.tracks)
+
+        h.openedAgain(songs) // page and check now agree, and both are late: the first place is B's
+        h.edits.remove(songs[0], 0)
+        runCurrent()
+        assertEquals(PlaylistEditFeedback.Reason.UNCHECKED, h.edits.feedback.value.single().reason)
+        assertEquals(3, h.reads)
+        assertEquals("only the first removal was ever sent", 1, h.service.calls.size)
+    }
+
+    @Test fun aRemovalWithNoAnswerMayHaveBeenDone() = runTest {
+        val h = firstTakenOut(confirmed = false)
+        h.edits.remove(songs[0], 0)
+        runCurrent()
+        assertEquals(1, h.service.calls.size)
+        assertEquals(PlaylistEditFeedback.Reason.UNCHECKED, h.edits.feedback.value.single().reason)
+    }
+
+    @Test fun everyRemovalIsRememberedAndNotOnlyTheLast() = runTest {
+        val h = firstTakenOut()
+        h.remote = { listOfAll(songs.drop(1)) }
+        h.edits.remove(songs[1], 0)
+        runCurrent()
+        h.service.calls.last().success()
+        runCurrent()
+        for (late in listOf(songs, songs.drop(1))) {
+            h.remote = { listOfAll(late) }
+            h.openedAgain(late)
+            h.edits.remove(late[0], 0)
+            runCurrent()
+            assertEquals(2, h.service.calls.size)
+        }
+    }
+
+    @Test fun removalsGoOnWhenSpotifyIsUpToDateOrTheOldListIsForgotten() = runTest {
+        val upToDate = firstTakenOut()
+        upToDate.remote = { listOfAll(songs.drop(1)) }
+        upToDate.edits.remove(songs[1], 0)
+        runCurrent()
+        assertEquals(Call("remove", a.uri, songs[1].uri, 0), upToDate.service.calls.last())
+        assertEquals(2, upToDate.service.calls.size)
+
+        val putBack = firstTakenOut()
+        putBack.openedAgain(songs)
+        putBack.time = 2 * 60_000L - 1
+        putBack.edits.remove(songs[0], 0)
+        runCurrent()
+        assertEquals(1, putBack.service.calls.size)
+        putBack.time++
+        putBack.edits.remove(songs[0], 0)
+        runCurrent()
+        assertEquals(2, putBack.service.calls.size)
     }
 
     @Test fun onlyARemovalReadsThePlaylistAgain() = runTest {
