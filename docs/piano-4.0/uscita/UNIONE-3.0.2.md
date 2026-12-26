@@ -1,0 +1,35 @@
+# Fluidify 3.0.2 · Come si uniscono i nove rami
+
+Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punta della 3.0.1. Tutti i rami sono su `origin`, scritti e letti, **mai compilati**.
+
+| Ramo `t3/fluidify-302-…` | Punta | Stato |
+|---|---|---|
+| `orologio-brani` | `02a61373` | chiuso |
+| `in-attesa` | `7591b84e` | chiuso |
+| `rientro` | `d022fe96` | chiuso |
+| `preferiti-pulizia` (contiene `indice-download`) | da aggiornare | ultimi ritocchi |
+| `riproduzione` | da aggiornare | ultimi due ritocchi |
+| `playlist-giuste` | da aggiornare | ultimi quattro casi |
+| `coda-jam` (contiene `cuori-casse`) | `71c4f0ca` | ultima lettura |
+| `uso-quotidiano` | `b75b687b` | seconda lettura |
+| `fuori-schermata` | da aggiornare | otto casi in correzione |
+
+## Conflitti e punti da tenere insieme
+
+- **`in-attesa` con `playlist-giuste`, `LocalControls.addToPlaylist`:** da `in-attesa` `val asked = tenure`, `engineReady(asked)` e `change(asked) { … }`; da `playlist-giuste` il messaggio `"unsent: the engine did not start"` e la scelta fra `PLAYLIST` e `PLAYLIST_UNCONFIRMED`.
+- **`in-attesa` con `riproduzione`, costruttore di `LocalControls` e chiamata in `WearApp`:** tenere tutti e quattro i parametri, `held`, `owner`, `songEnds`, `heldByACall`.
+- **`in-attesa` con `riproduzione`, `moveToWatch`:** Git unisce senza dire niente ma **non compila**: la funzione restituisce un `Boolean`, il `return` dopo `phoneIsAnothers` diventa `return false`.
+- **`preferiti-pulizia` con `rientro`, `AppNotices.sayOnReturn`:** tenere sia `awaitReturn()` sia `stillCurrent`.
+- **`playlist-giuste`:** toglie il freno della 3.0.1 (rilettura dal gateway, `inFull`, memoria degli elenchi vecchi, testo sugli elementi nascosti). Creare, rinominare e togliere playlist usano `onlyFor(access)` di `in-attesa`.
+- **`uso-quotidiano` con `fuori-schermata`:** `MainActivity` e `SquareApp`, consegna di link, voce e notifiche.
+- **`coda-jam` con `riproduzione` e `fuori-schermata`:** `LibrespotPlayer`, `MediaBrowseTree`; i salti dal widget verso le casse possono usare l'esito vero di `coda-jam`.
+
+## Da aggiungere all'unione
+
+- `WatchDownloadFiles.kt:128`: `val here = list.tracks.filter(::hasImpl)`, con la prova (brano ritirato da Spotify che un'altra raccolta contiene).
+
+## Dopo l'unione
+
+1. Una lettura dell'unione, soprattutto `MainViewModel`, `LocalControls`, `WearApp`, `MediaBrowseTree`, `engine.rs`.
+2. La libreria nativa va ricompilata: cambiano Rust e librespot in casa in `playlist-giuste`, `riproduzione`, `coda-jam`, `rientro`, `in-attesa`, `preferiti-pulizia`. `sha2` è una dipendenza nuova con una riga a mano nel `Cargo.lock`.
+3. Una sola serie sulla VM, dopo l'uscita della 3.0.1. Poi le [prove sui dispositivi](PROVE-3.0.2.md).
