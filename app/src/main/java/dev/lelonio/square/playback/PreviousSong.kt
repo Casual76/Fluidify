@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package dev.lelonio.square.playback
 
 import androidx.media3.common.Player
@@ -27,7 +29,28 @@ internal object PreviousSong {
     }
 
     private fun command(player: Player): Int? =
-        (if (player.hasPreviousMediaItem()) listOf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        (if (player.hasPreviousMediaItem() || player.showsAnotherDevice) listOf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         else listOf(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_DEFAULT_POSITION))
             .firstOrNull(player::isCommandAvailable)
+}
+
+/** «Next», with the same answer for whoever draws it and whoever presses it. */
+internal object NextSong {
+    fun available(player: Player): Boolean = player.mediaItemCount > 0 &&
+        player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) &&
+        (player.hasNextMediaItem() || player.showsAnotherDevice)
+
+    /** False when there was nothing to go on to, and nothing was asked. */
+    fun go(player: Player): Boolean = available(player).also { if (it) player.seekToNextMediaItem() }
+}
+
+/**
+ * The music is on another device, a speaker or a PC, and this player only shows it. What comes before and after is that
+ * device's to know: some publish the song they are on and no list, and the two buttons went by the list. The app's own
+ * always ask the device ([PlaybackTransport]), and so does the player here, with or without a song to go to.
+ */
+private val Player.showsAnotherDevice: Boolean get() {
+    var player = this
+    while (player is androidx.media3.common.ForwardingPlayer) player = player.wrappedPlayer
+    return (player as? LibrespotPlayer)?.isRemotePlayback == true
 }

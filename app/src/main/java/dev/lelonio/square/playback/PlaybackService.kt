@@ -110,7 +110,7 @@ class PlaybackService : MediaLibraryService() {
     private fun pushWidget(anyway: Boolean = false) {
         val key = listOf(player.currentMediaItem?.mediaId, player.mediaMetadata.title, player.mediaMetadata.artist,
             player.mediaMetadata.artworkUri, player.playWhenReady, player.isPlaying, player.playbackState,
-            player.hasNextMediaItem(), PreviousSong.available(player), player.duration, player.playbackParameters.speed,
+            NextSong.available(player), PreviousSong.available(player), player.duration, player.playbackParameters.speed,
             player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
             player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM), NetworkWait.line.value)
         if (!anyway && key == widgetKey) return
