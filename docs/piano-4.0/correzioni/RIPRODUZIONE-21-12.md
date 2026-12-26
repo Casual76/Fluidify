@@ -559,7 +559,7 @@ Fisse nel progetto ora ce ne sono **110** della coda, un paio di minuti: le 83 d
 **Restano, dal suo elenco:**
 
 - **Un codice vuoto** non è trattato: se il registro dice `empty`, va corretto. Se Soloist li dà, brani diversi aggiunti insieme possono confondersi.
-- **Con un'altra app che suona**, la musica passata dal PC che non si carica non prende l'audio: cuffie tolte in quel momento non la mettono in pausa. È il prezzo di D-1.
+- **Con un'altra app che suona**, la musica passata dal PC che non si carica non prende l'audio: cuffie tolte in quel momento non la mettono in pausa. È il prezzo di D-1. *Chiuso il 26/12: le cuffie si ascoltano anche senza l'audio (`AudioFocusController.hearHeadphonesWithoutFocus`).*
 - **Lista dell'app con più di 78 brani in coda:** la musica passa all'integrato, e l'app non lo dice. Scelta di prima.
 - I suoi tre minori: «Annulla» su un brano che sta anche più avanti nella playlist, quattro copie uguali e due Avanti in un secondo, PC e telefono che cambiano la coda insieme. Nel primo può restare una copia in più; negli altri il suono è giusto e lo schermo si corregge al brano dopo.
 
@@ -647,7 +647,7 @@ Solo le righe di [R.md](../revisioni/APP-21-12/R.md#mappa-degli-eventi) che camb
 | Notifica o voce del navigatore, durante la sfumatura del timer | Due livelli separati | Due livelli separati | Sì |
 | Smart Shuffle | Non c'è. Ereditando la coda resta il casuale | C'è | Quasi |
 | Timer a minuti | Sfuma in 6 s | Uguale, tranne in «bit-perfect» | Sì |
-| Timer a fine brano | Alla fine | Uguale, anche nei Mix | Da vedere sul telefono |
+| Timer a fine brano | Alla fine. Dal 26/12 anche con la dissolvenza: prima il motore passava al brano dopo sei secondi prima, e il timer con lui | Uguale, anche nei Mix | Da vedere sul telefono |
 | Fine dell'ultimo brano | Si sente intero anche con la dissolvenza | Uguale | Sì |
 | Buco breve | Continua dalla memoria | Uguale, senza limite di tempo | Sì |
 | Pausa e Play, o una chiamata breve, durante il buco con musica in memoria | Riprende dalla memoria | Uguale | Sì |
