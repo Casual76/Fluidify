@@ -1874,7 +1874,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _addFriend = MutableStateFlow(AddFriend.IDLE)
     val addFriendState: StateFlow<AddFriend> = _addFriend.asStateFlow()
 
+    /** The last asked for: the panel closed, or another name sent, and the answer to the one before is not for it. */
+    private var addFriendAsked = 0
+
     fun clearAddFriend() {
+        addFriendAsked++
         _addFriend.value = AddFriend.IDLE
     }
 
@@ -1891,6 +1895,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * followed and have chosen to share what they play.
      */
     fun addFriend(input: String) = viewModelScope.launch {
+        val asked = ++addFriendAsked
         val id = friendIdOf(input)
         if (id == null) {
             _addFriend.value = AddFriend.FAILED
@@ -1905,16 +1910,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // C2: the gateway's followUsers first, as the web player adds a friend,
         // which needs no application of the listener's own; me/library and the
         // old me/following after it (see SpotifyLibraryWrites).
-        runCatching { libraryWrites(access).set("spotify:user:$id", keep = true) }
-            .onSuccess {
-                container.accountLocalData.use(access) { _addFriend.value = AddFriend.DONE; loadFriends() }
+        val failure = runCatching { libraryWrites(access).set("spotify:user:$id", keep = true) }.exceptionOrNull()
+        // A cancellation may be the connection's, which makes another access of the same account: it is still waiting
+        // for an answer, and the button stayed busy until the panel was closed. Only the model's own end is silent.
+        currentCoroutineContext().ensureActive()
+        if (failure != null) android.util.Log.w(TAG, "could not follow: ${describe(failure)}")
+        container.accountLocalData.locked {
+            val same = container.accountLocalData.capture()?.let(I07RequestProof::ownerOf) == I07RequestProof.ownerOf(access)
+            if (same && failure == null) loadFriends()
+            if (asked == addFriendAsked) {
+                _addFriend.value = when {
+                    !same -> AddFriend.IDLE
+                    failure == null -> AddFriend.DONE
+                    else -> addFriendFailure(failure)
+                }
             }
-            .onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-                container.accountLocalData.requireOnline(access)
-                android.util.Log.w(TAG, "could not follow $id: ${describe(it)}")
-                _addFriend.value = addFriendFailure(it)
-            }
+        }
     }
 
     /**

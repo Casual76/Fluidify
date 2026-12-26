@@ -9,6 +9,7 @@ import dev.lelonio.square.testing.GatewayPages
 import dev.lelonio.square.testing.MadeUpSpotify
 import dev.lelonio.square.testing.SignedInApp
 import dev.lelonio.square.testing.StillKeys
+import dev.lelonio.square.ui.MainViewModel.AddFriend
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
@@ -103,5 +104,52 @@ class ChangesOfWhoAskedTest {
         assertEquals("bruno is in", "bruno", MadeUpSpotify.session)
         assertEquals(theirs, of("bruno").playlists.toList())
         assertTrue("it is where it was asked for", of("alba").playlists.any { it.uri.endsWith(":new") })
+    }
+
+    // ------------------------------------------------ «Add a friend»
+
+    private fun answered() = phone.until("an answer: ${model.addFriendState.value}") { model.addFriendState.value != AddFriend.WORKING }
+
+    /** The connection drops and is back, with the same account: the button is not left turning. */
+    @Test fun afterAReconnectionAFriendCanBeAskedForAgain() {
+        loaded()
+        waiting({ model.addFriend("carla") }) {
+            assertEquals(AddFriend.WORKING, model.addFriendState.value)
+            phone.drop(); phone.connect()
+        }
+        answered()
+        assertEquals("it did not get through, and is said", AddFriend.ERROR, model.addFriendState.value)
+        assertEquals(emptyList<String>(), of("alba").friends.toList())
+        model.addFriend("carla")
+        phone.settle(); answered()
+        assertEquals(AddFriend.DONE, model.addFriendState.value)
+        assertEquals(listOf("carla"), of("alba").friends.toList())
+    }
+
+    @Test fun aFriendTakenAsTheConnectionGoesIsAdded() {
+        loaded()
+        MadeUpSpotify.written = { phone.account.nativeReady = false; phone.account.accounts.capture() }
+        model.addFriend("carla")
+        phone.settle(); answered()
+        assertEquals(AddFriend.DONE, model.addFriendState.value)
+        assertEquals(listOf("carla"), of("alba").friends.toList())
+    }
+
+    @Test fun aFriendOfWhoeverHasGoneIsNotAddedToTheNext() {
+        loaded()
+        waiting({ model.addFriend("carla") }) { phone.signOut(); phone.signIn("bruno") }
+        answered()
+        assertEquals("nothing to tell who is in now", AddFriend.IDLE, model.addFriendState.value)
+        assertEquals(0, MadeUpSpotify.changes.get())
+        assertEquals(emptyList<String>(), of("bruno").friends.toList())
+    }
+
+    /** Closed and opened again, the panel does not say how the one before went. */
+    @Test fun theAnswerToAClosedPanelIsNotSaidInTheNextOne() {
+        loaded()
+        waiting({ model.addFriend("carla") }) { model.clearAddFriend() }
+        phone.until("the friend") { "carla" in of("alba").friends }
+        phone.settle()
+        assertEquals(AddFriend.IDLE, model.addFriendState.value)
     }
 }
