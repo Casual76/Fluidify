@@ -58,7 +58,7 @@ class VecchiDownloadOrologioTest {
             return WatchDownloadStore(context, WatchDownloadAuthority(receipt, credential), onStep = { if (left-- <= 0) throw Off() })
         }
         /** Every song's bytes on the disk, however many times, by content. */
-        fun kept(): List<String> = downloads.walkTopDown().filter { it.isFile && "/audio/" in it.path && !it.name.contains(".part") }
+        fun kept(): List<String> = downloads.walkTopDown().filter { it.isFile && "/audio/" in it.invariantSeparatorsPath && !it.name.contains(".part") }
             .map { it.readText() }.sorted().toList()
     }
     private fun song(uri: String) = "suono di $uri " + "x".repeat(200)
@@ -215,7 +215,7 @@ class VecchiDownloadOrologioTest {
     @Test fun anyDoubtAboutTheCopyKeepsTheOriginal() {
         val disk = Disk(); val account = File(disk.downloads, "accounts/${disk.assignedByTheBeta()}")
         fun audio(root: File, uri: String) = vecchia.v201.SpotifyIds.trackHex(uri)!!.let { File(root, "audio/${it.take(2)}/${it.drop(2)}") }
-        fun meta(root: File, uri: String) = File(audio(root, uri).path.replace("/audio/", "/meta/") + ".json")
+        fun meta(root: File, uri: String) = File(audio(root, uri).invariantSeparatorsPath.replace("/audio/", "/meta/") + ".json")
         audio(account, songs[0]).writeText(song(songs[0]).dropLast(1)) // cut short
         audio(account, songs[1]).writeText(song(songs[1]).replaceFirst('s', 'z')) // as long, and not the same
         audio(account, songs[2]).delete()
@@ -247,8 +247,8 @@ class VecchiDownloadOrologioTest {
         File(disk.downloads, "legacy-claimed").delete()
         val copies = File(account, "meta").walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
         copies.take(4).forEach { it.delete() }
-        copies[0].let { File(it.path.replace("/meta/", "/audio/").removeSuffix(".json")).delete() }
-        File(copies[6].path.replace("/meta/", "/audio/").removeSuffix(".json") + ".legacy.tmp").writeText("mez")
+        copies[0].let { File(it.invariantSeparatorsPath.replace("/meta/", "/audio/").removeSuffix(".json")).delete() }
+        File(copies[6].invariantSeparatorsPath.replace("/meta/", "/audio/").removeSuffix(".json") + ".legacy.tmp").writeText("mez")
         copies[5].writeText(copies[5].readText().replace("160", "320"))
         val store = disk.open()
         store.isAllThere()

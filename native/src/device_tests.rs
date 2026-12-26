@@ -123,25 +123,30 @@ fn a_song_followed_by_another_ends_early_for_the_crossfade() {
 #[test]
 fn a_song_whose_crossfade_is_taken_away_plays_to_its_end() {
     let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
-    let mut r = Rig::new(3_000);
-    let rt = engine::runtime_handle().unwrap();
-    let mut device = device(&rt);
-    engine::set_quality(160, 1_000).unwrap();
-    engine::load_queue(vec![URI.into(), OTHER.into()], 0, true, 0, String::new(), false).unwrap();
-    rt.block_on(device.drain());
-    r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
-    engine::set_crossfade(0).unwrap();
-    let mut ends = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while device.current_uri() == URI {
-        assert!(Instant::now() < deadline, "not over: {ends:?}");
-        for event in device.listen() {
-            if let PlayerEvent::EndOfTrack { early, .. } = event { ends.push(early); }
+    // The same song both times, as long as it says it is: declared longer, it came to its end by itself before the
+    // crossfade was due, and the test passed with nothing taken away.
+    for (taken_away, early_end) in [(false, true), (true, false)] {
+        let mut r = Rig::new(1_200);
+        let rt = engine::runtime_handle().unwrap();
+        let mut device = device(&rt);
+        engine::set_quality(160, 1_000).unwrap();
+        engine::load_queue(vec![URI.into(), OTHER.into()], 0, true, 0, String::new(), false).unwrap();
+        rt.block_on(device.drain());
+        r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        // It is due 200 ms into the song, some eight packets from here.
+        if taken_away { r.before_the_next_packet(|| engine::set_crossfade(0).unwrap()); }
+        let mut ends = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while device.current_uri() == URI {
+            assert!(Instant::now() < deadline, "not over: {ends:?}");
+            for event in device.listen() {
+                if let PlayerEvent::EndOfTrack { early, .. } = event { ends.push(early); }
+            }
+            std::thread::sleep(Duration::from_millis(5));
         }
-        std::thread::sleep(Duration::from_millis(5));
+        r.settled();
+        assert_eq!(ends, [early_end], "taken away: {taken_away}");
     }
-    r.settled();
-    assert_eq!(ends, [false]);
 }
 
 /// R-16: the queue goes past a song the account cannot play, and stays on one that only did not load.

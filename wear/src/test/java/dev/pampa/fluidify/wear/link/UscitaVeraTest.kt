@@ -17,13 +17,16 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [36], application = WearApp::class)
 class UscitaVeraTest {
     private val app get() = ApplicationProvider.getApplicationContext<WearApp>()
-    private fun closes(oldPhone: Boolean, news: AccountState) {
+    private fun signedIn(oldPhone: Boolean = false) {
         File(app.filesDir, "librespot/reusable/credentials.json").apply { parentFile!!.mkdirs() }
             .writeText("""{"auth_type":1,"username":"alba","auth_data":"AQID"}""")
         app.standalone.prefs.username = "alba"
         app.link.accountSessions.phoneSays(if (oldPhone) 24 else 40)
         app.onPhoneAccount(if (oldPhone) AccountState(true, "alba", 50) else AccountState(true, "alba", 50, "s", WatchDownloadAuthority.namespace("alba")))
         assertNotNull(app.downloads.authority.capture()); assertTrue(app.standalone.auth.hasCredential)
+    }
+    private fun closes(oldPhone: Boolean, news: AccountState) { signedIn(oldPhone); leaves(news) }
+    private fun leaves(news: AccountState) {
         app.onPhoneAccount(news)
         assertNull("the downloads close at once", app.downloads.authority.access.value)
         val end = System.currentTimeMillis() + 5_000
@@ -32,7 +35,8 @@ class UscitaVeraTest {
     }
     @Test fun signedOut() = closes(false, AccountState(false, null, 100))
     @Test fun signedOutOnAnOldPhone() = closes(true, AccountState(false, null, 100))
-    @Test fun anotherAccount() = closes(false, AccountState(true, "bruno", 100, "s2", WatchDownloadAuthority.namespace("bruno")))
+    private val bruno get() = AccountState(true, "bruno", 100, "s2", WatchDownloadAuthority.namespace("bruno"))
+    @Test fun anotherAccount() = closes(false, bruno)
     @Test fun anotherAccountOnAnOldPhone() = closes(true, AccountState(true, "bruno", 100))
 
     /** The phone has said whose it is now, and "Continue on the watch" comes before the watch has signed out. */
@@ -53,11 +57,13 @@ class UscitaVeraTest {
             @Suppress("UNCHECKED_CAST")
             return owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner) as T
         }
+        // Before the player is made: made first, it writes down that the watch is nobody's, and that stands.
+        signedIn()
         val own = of<Lazy<dev.pampa.fluidify.wear.standalone.LocalControls>>(app.playback, "local\$delegate").value
         own.sleep(minutes = 20)
         val timer = of<kotlinx.coroutines.Job>(own, "sleepJob")
         assertTrue(timer.isActive)
-        anotherAccount()
+        leaves(bruno)
         assertFalse(timer.isActive)
         assertNull(of<Any?>(own, "sleepInfo"))
     }

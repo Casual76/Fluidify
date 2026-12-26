@@ -139,6 +139,13 @@ impl Rig {
         }
     }
 
+    /// `act` with the player's thread held at its next packet: whatever it asks of the player is read before the one after.
+    pub(crate) fn before_the_next_packet(&self, act: impl FnOnce()) {
+        self.output.hold();
+        act();
+        self.output.release();
+    }
+
     /// The tone loaded and playing, its request id; the device holds it.
     pub(crate) fn playing(&mut self) -> u64 {
         self.player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
