@@ -234,6 +234,29 @@ async fn a_song_that_only_did_not_load_is_not_called_unplayable() {
 }
 
 #[test]
+fn scoped_lookup_checks_the_song_and_its_id_together() {
+    let _serial = SOURCE_TEST.lock().unwrap();
+    let temp = Temp::new();
+    temp.seed();
+    let other = "spotify:track:0000000000000000000002";
+    let uri = SpotifyUri::from_uri(URI).unwrap();
+    let id = (&uri).try_into().unwrap();
+    crate::downloads::bind_source(crate::downloads::SourceBinding {
+        owner: "A".into(), namespace: "namespace-A".into(), root: temp.0.clone(),
+        records: HashMap::from([(other.into(), ID.into())]),
+    }).unwrap();
+    let lookup = crate::downloads::scoped_lookup();
+    assert!(lookup(&id).is_none());
+    temp.bind("A", "namespace-A");
+    assert!(lookup(&id).is_some());
+    let card = std::fs::read_to_string(temp.meta()).unwrap();
+    std::fs::write(temp.meta(), card.replace(URI, other)).unwrap();
+    assert!(lookup(&id).is_none());
+    assert!(temp.audio().is_file());
+    crate::downloads::clear_source();
+}
+
+#[test]
 fn source_binding_rejects_another_account_same_root_and_late_decoded_results() {
     let _serial = SOURCE_TEST.lock().unwrap();
     let temp = Temp::new(); temp.seed(); temp.bind("A", "namespace-A");

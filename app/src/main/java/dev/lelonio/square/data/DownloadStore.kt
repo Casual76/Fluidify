@@ -393,8 +393,10 @@ class DownloadStore internal constructor(
             val fields = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonObject ?: return null
             fun field(name: String) = (fields[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
             if (field("trackId") != id || field("key")?.matches(AUDIO_KEY) != true) return null
+            val duration = fields["durationMs"] as? JsonPrimitive ?: return null
             json.decodeFromJsonElement(Card.serializer(), fields).takeIf {
-                SpotifyIds.trackHex(it.uri) == id && it.format in AUDIO_FORMATS && it.bytes == size
+                !duration.isString && it.durationMs in 0L..0xffff_ffffL &&
+                    SpotifyIds.trackHex(it.uri) == id && it.format in AUDIO_FORMATS && it.bytes == size
             }
         } catch (_: IllegalArgumentException) {
             null

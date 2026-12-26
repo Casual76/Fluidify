@@ -484,7 +484,7 @@ class DownloadQueue internal constructor(
             }
         }.onFailure {
             if (it is CancellationException) throw it
-            android.util.Log.i("SquareDownloads", "extras for $trackUri: $it")
+            android.util.Log.i("SquareDownloads", "download extras unavailable")
         }
     }
 

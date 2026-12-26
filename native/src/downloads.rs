@@ -271,6 +271,23 @@ fn read_sidecar(path: &Path) -> Option<Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
+fn matches_song(value: &Value, uri: &str, id: &str) -> bool {
+    value.get("uri").and_then(Value::as_str) == Some(uri)
+        && value.get("trackId").and_then(Value::as_str) == Some(id)
+}
+
+// Asking for a hidden song again must not put an incomplete or mismatched copy back in the index.
+fn reusable(value: &Value, uri: &str, id: &str, audio: &Path, wanted: u32) -> bool {
+    matches_song(value, uri, id)
+        && value.get("format").and_then(Value::as_str).and_then(format_from_name)
+            .is_some_and(|format| format_rank(format) >= wanted)
+        && value.get("durationMs").and_then(Value::as_u64).is_some()
+        && value.get("key").and_then(Value::as_str)
+            .is_some_and(|key| key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+        && fs::metadata(audio).is_ok_and(|file| file.is_file() && file.len() > 0
+            && value.get("bytes").and_then(Value::as_u64) == Some(file.len()))
+}
+
 /// Writes the sidecar through a temporary file, so it is either the old one or
 /// the new one and never half of either.
 fn write_sidecar(path: &Path, value: &Value) -> Result<(), String> {
@@ -287,12 +304,22 @@ fn write_sidecar(path: &Path, value: &Value) -> Result<(), String> {
 ///
 /// Deliberately reads from disk on every call. See `DownloadLookup` in
 /// `librespot-playback`'s `config.rs` for why a cached map would be worse.
-fn lookup_track_at(root: &Path, track_id: &SpotifyId) -> Option<DownloadedTrack> {
+fn lookup_track_at(root: &Path, track_id: &SpotifyId, source: Option<&SourceBinding>) -> Option<DownloadedTrack> {
     let id = track_id.to_base16().ok()?;
     let meta = meta_path(&root, &id)?;
     let path = audio_path(&root, &id)?;
 
     let value = read_sidecar(&meta)?;
+    if let Some(binding) = source {
+        // Check the exact account entry on the same read that supplies playback metadata.
+        let uri = value.get("uri")?.as_str()?;
+        if binding.records.get(uri) != Some(&id)
+            || value.get("trackId")?.as_str()? != id
+            || track_key(&SpotifyUri::from_uri(uri).ok()?).ok()? != id
+        {
+            return None;
+        }
+    }
     let format = format_from_name(value.get("format")?.as_str()?)?;
 
     let key = value
@@ -343,7 +370,7 @@ fn lookup_track_at(root: &Path, track_id: &SpotifyId) -> Option<DownloadedTrack>
 
 /// The lookup handed to `PlayerConfig` when the engine is built.
 pub fn lookup() -> DownloadLookup {
-    Arc::new(move |id| lookup_track_at(&root()?, id))
+    Arc::new(move |id| lookup_track_at(&root()?, id, None))
 }
 
 /// A phone player only reads records authorized by its current local account binding.
@@ -385,9 +412,7 @@ pub fn scoped_lookup() -> DownloadLookup {
         drop(expected);
         let id = track.to_base16().ok()?;
         if !binding.records.values().any(|record| record == &id) { return None; }
-        let value = read_sidecar(&meta_path(&binding.root, &id)?)?;
-        if value.get("trackId")?.as_str()? != id { return None; }
-        let mut result = lookup_track_at(&binding.root, track)?;
+        let mut result = lookup_track_at(&binding.root, track, Some(binding.as_ref()))?;
         if result.key.is_none() { return None; }
         // An account/root/index change during file/key lookup cannot publish to the new owner.
         let current = SOURCE.lock().ok()?.clone()?;
@@ -412,8 +437,8 @@ pub fn stored(uri: &str) -> EngineResult<String> {
         return Ok("null".to_string());
     };
     match read_sidecar(&meta) {
-        Some(value) => Ok(value.to_string()),
-        None => Ok("null".to_string()),
+        Some(value) if matches_song(&value, uri, &id) => Ok(value.to_string()),
+        _ => Ok("null".to_string()),
     }
 }
 
@@ -631,13 +656,7 @@ async fn fetch_known(session: Session, mut sidecar: Value, root: PathBuf) -> Res
 
     // Already here at least as good: nothing to do, as with an ordinary download.
     if let Some(existing) = read_sidecar(&meta) {
-        let good = existing
-            .get("format")
-            .and_then(Value::as_str)
-            .and_then(format_from_name)
-            .map(|have| format_rank(have) >= format_rank(format))
-            .unwrap_or(false);
-        if good && audio.exists() {
+        if reusable(&existing, &uri_text, &id, &audio, format_rank(format)) {
             return Ok(existing.to_string());
         }
     }
@@ -653,7 +672,7 @@ async fn fetch_known(session: Session, mut sidecar: Value, root: PathBuf) -> Res
     }
     session.network().check().map_err(|e| e.to_string())?;
     write_sidecar(&meta, &sidecar)?;
-    log::debug!("downloaded <{uri_text}> with a key it was given ({done} bytes)");
+    log::debug!("downloaded with a supplied sidecar");
     engine::emit_online(session.network(), "download_done", &uri_text, done as i64);
     Ok(sidecar.to_string())
 }
@@ -674,13 +693,7 @@ async fn fetch(session: Session, uri_text: String, kbps: i32, root: PathBuf) -> 
     // the queue can re-add a playlist, or two playlists can share a track, and
     // neither costs anything.
     if let Some(existing) = read_sidecar(&meta) {
-        let good = existing
-            .get("format")
-            .and_then(Value::as_str)
-            .and_then(format_from_name)
-            .map(|format| format_rank(format) >= wanted)
-            .unwrap_or(false);
-        if good && audio.exists() {
+        if reusable(&existing, &uri_text, &id, &audio, wanted) {
             return Ok(existing.to_string());
         }
     }
@@ -787,12 +800,7 @@ async fn fetch(session: Session, uri_text: String, kbps: i32, root: PathBuf) -> 
     session.network().check().map_err(|e| e.to_string())?;
     write_sidecar(&meta, &sidecar)?;
 
-    log::info!(
-        "downloaded <{}> as {} ({} bytes)",
-        item.name,
-        format_name(format),
-        done
-    );
+    log::info!("download completed");
     engine::emit_online(session.network(), "download_done", &uri_text, done as i64);
 
     Ok(sidecar.to_string())
@@ -886,7 +894,7 @@ async fn fetch_file(
                 return Err(last);
             }
             session.network().check().map_err(|e| e.to_string())?;
-            log::warn!("a download stumbled at {done}: {last}; asking again");
+            log::warn!("download interrupted, retrying");
             // A fresh set of URLs, not a fresh wait: a signed URL that expired
             // while the queue worked through a long playlist is the common
             // failure here, and sleeping does not fix it.
@@ -951,6 +959,20 @@ fn now_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_request_cannot_reuse_a_different_or_incomplete_song() {
+        let audio = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/manual-offline/tone.mp3.aes");
+        let uri = "spotify:track:0000000000000000000001";
+        let id = "00000000000000000000000000000001";
+        let mut card = json!({"uri":uri, "trackId":id, "format":"MP3_160", "durationMs":1200,
+            "key":"00112233445566778899aabbccddeeff", "bytes":fs::metadata(&audio).unwrap().len()});
+        assert!(reusable(&card, uri, id, &audio, 0));
+        assert!(!reusable(&card, uri, "other", &audio, 0));
+        assert!(!reusable(&card, "other", id, &audio, 0));
+        card["bytes"] = json!(1);
+        assert!(!reusable(&card, uri, id, &audio, 0));
+    }
 
     #[test]
     fn hex_to_bytes_refuses_what_is_not_hex_instead_of_panicking() {
