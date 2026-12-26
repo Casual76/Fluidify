@@ -390,7 +390,7 @@ class SoloistQueueRoadTest {
             rig.says(PLAYING)
             rig.itsOwnList((1..6).map { "c$it" })
             rig.takes = takes
-            assertEquals(if (takes == 0) QueuePutBack.NOT_NOW else QueuePutBack.ELSEWHERE, rig.undo(RemovedQueueItem("X") {
+            assertEquals(if (takes == 0) QueuePutBack.NOT_NOW else QueuePutBack.ELSEWHERE, rig.undo(RemovedQueueItem("X", remote = false) {
                 rig.controller.putBack(QueueRow(song("x"), 2, before = "spotify:track:c1", after = "spotify:track:c2", copies = 1))
             }))
             assertEquals(List(takes) { "x" }, rig.added())
