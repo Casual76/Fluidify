@@ -371,7 +371,7 @@ class I06MediaBrowseIngressTest {
     @Test fun aDownloadedShelfHasOnlyTheSongsThatAreHere() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         val here = mutableSetOf("spotify:track:a")
-        val asked = listOf("a", "waiting", "failed", "a", "waiting").map { track("spotify:track:$it") }
+        var asked = listOf("a", "waiting", "failed", "a", "waiting").map { track("spotify:track:$it") }
         Harness(this, fixture, tracks = { asked }, downloaded = { it in here }).use { h ->
             val shelf = "sq/account/${fixture.accounts.capture()!!.requestSession}/sq/d/spotify:playlist:trip"
             fun rows() = h.tree.onGetChildren(h.session, h.controller, shelf, 0, 20, null).also { runCurrent() }.get().value!!
@@ -387,6 +387,16 @@ class I06MediaBrowseIngressTest {
             assertEquals(listOf("a", "waiting", "a", "waiting"), tapped().mediaItems.map { it.mediaId.substringAfterLast(':') })
             assertEquals(2, tapped().startIndex)
             assertEquals(listOf("a", "waiting", "a", "waiting"), titles())
+            // One more asked for, at the top as in Liked Songs, and waiting for the Wi-Fi: the shelf is as it was, and so
+            // is the row. It is the song that was tapped, and not the other time it comes.
+            asked = listOf(track("spotify:track:new")) + asked
+            assertEquals(listOf("a", "waiting", "a", "waiting"), titles())
+            assertEquals(2, tapped().startIndex)
+            assertEquals("spotify:track:a", tapped().run { mediaItems[startIndex].mediaId })
+            // Taken out of the collection it is not there to be played.
+            asked = asked.filter { it.uri != "spotify:track:a" }
+            val gone = h.set(listOf(second)); runCurrent()
+            assertTrue(failure(gone) is IllegalArgumentException)
         }
     }
 

@@ -17,9 +17,17 @@ internal class I05PlaybackIntentPlayer(
     /** What the listener does to the music itself, and that music still being looked for must not undo; see [SpokenRequest]. */
     private fun decided() { SpokenRequest.decided(); transport() }
 
-    override fun play() { transport(); super.play() }
-    override fun pause() { decided(); super.pause() }
-    override fun setPlayWhenReady(value: Boolean) { if (value) transport() else decided(); super.setPlayWhenReady(value) }
+    // The Play that came with a title nobody wants any more goes nowhere, and neither does what Media3 does to make it
+    // possible: see [SpokenRequest.letGo]. The one that a title got ready was waiting for is not for what is here either.
+    override fun play() { if (SpokenRequest.turn() || SpokenRequest.starts()) return; transport(); super.play() }
+    override fun pause() { SpokenRequest.turn(); decided(); super.pause() }
+    override fun setPlayWhenReady(value: Boolean) {
+        val late = SpokenRequest.turn()
+        if (value && (late || SpokenRequest.starts())) return
+        if (value) transport() else decided()
+        super.setPlayWhenReady(value)
+    }
+    override fun prepare() { if (!SpokenRequest.leftOver) super.prepare() }
     override fun stop() { decided(); super.stop() }
     override fun setVolume(value: Float) { volume(); super.setVolume(value) }
     override fun seekTo(positionMs: Long) { decided(); super.seekTo(positionMs) }
@@ -27,7 +35,7 @@ internal class I05PlaybackIntentPlayer(
     override fun seekBack() { decided(); super.seekBack() }
     override fun seekForward() { decided(); super.seekForward() }
     // Not a decision: a Play at the end of the queue goes through here, and it is what the words asked for too.
-    override fun seekToDefaultPosition() { transport(); super.seekToDefaultPosition() }
+    override fun seekToDefaultPosition() { if (SpokenRequest.leftOver) return; transport(); super.seekToDefaultPosition() }
     override fun seekToDefaultPosition(index: Int) { decided(); super.seekToDefaultPosition(index) }
     override fun seekToNext() { decided(); super.seekToNext() }
     override fun seekToPrevious() { decided(); super.seekToPrevious() }

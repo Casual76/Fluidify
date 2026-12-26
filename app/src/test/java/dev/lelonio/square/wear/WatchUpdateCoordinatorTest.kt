@@ -13,8 +13,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -160,6 +163,8 @@ class WatchUpdateCoordinatorTest {
                 fetch = { _, progress -> progress(.5f); here.await(); coming })
             val job = async { updates.downloadAndOffer(newBuild, "watch", false, line.word) }
             updates.state.first { it is WatchUpdateCoordinator.State.Downloading }
+            delay(1) // the shade follows the state, a step behind
+            assertNotNull(what, shown())
             chosen = chosenThen
             if (chosenThen != line) updates.onChannelChanged()
             here.complete(Unit)
@@ -168,6 +173,8 @@ class WatchUpdateCoordinatorTest {
             assertEquals(what, if (goesOn) WatchUpdateCoordinator.State.Failed("checksum") else WatchUpdateCoordinator.State.Idle, updates.state.value)
             assertFalse(what, coming.exists())
             assertFalse(what, prefs.contains("offer"))
+            delay(1)
+            if (!goesOn) assertNull("«downloading» stayed in the shade", shown())
         }
     }
     @Test fun aBetaWaitingForTheWifiIsNotEvenDownloadedOnStable() = runTest(UnconfinedTestDispatcher()) {
@@ -181,14 +188,33 @@ class WatchUpdateCoordinatorTest {
         assertFalse(updates.downloadAndOffer(newBuild, "watch", false, UpdateChannels.STABLE))
         assertEquals(WatchUpdateCoordinator.State.Failed("downloaded"), updates.state.value)
     }
+    private fun shown() = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        .getNotification(WatchUpdateNotifications.ID)
+
     @Test fun aDownloadThatIsCalledOffIsNotShownAsGoingOn() = runTest(UnconfinedTestDispatcher()) {
         prefs.edit().clear().commit()
         val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope,
             fetch = { _, progress -> progress(.5f); awaitCancellation() })
         val job = launch { updates.downloadAndOffer(newBuild, "watch", false, UpdateChannels.STABLE) }
         updates.state.first { it is WatchUpdateCoordinator.State.Downloading }
+        delay(1)
+        assertNotNull(shown())
         job.cancelAndJoin()
         assertTrue(updates.state.value is WatchUpdateCoordinator.State.Idle)
+        delay(1)
+        assertNull(shown())
+    }
+    /** The file is here, and is still to be looked through: called off then, it was «downloading» until the app was closed. */
+    @Test fun aDownloadCalledOffWhileItsFileIsLookedThroughIsOverToo() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().commit()
+        val coming = File(context.cacheDir, "coming.apk").apply { writeText("a build") }
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope,
+            fetch = { _, progress -> progress(1f); currentCoroutineContext().cancel(); coming })
+        launch { updates.downloadAndOffer(newBuild, "watch", false, UpdateChannels.STABLE) }.join()
+        assertTrue("${updates.state.value}", updates.state.value is WatchUpdateCoordinator.State.Idle)
+        assertFalse(coming.exists())
+        delay(1)
+        assertNull(shown())
     }
     /** The line is the one the build was found on, whatever is chosen by the time the job runs. */
     @Test fun theDownloadCarriesTheLineItsBuildWasFoundOn() = runBlocking {

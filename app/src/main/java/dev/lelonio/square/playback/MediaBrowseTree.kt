@@ -125,6 +125,8 @@ class MediaBrowseTree private constructor(
     private val accounts get() = localAccounts ?: app.accountLocalData
     private fun <T> accountFuture(
         validateAtCompletion: Boolean = true,
+        /** How to say no to what is not wanted any more, for whoever has more to do about it than to say it. */
+        superseded: (refuse: () -> Unit) -> Unit = { it() },
         block: suspend (Access) -> T,
     ): ListenableFuture<T> {
         val access = accounts.capture() ?: return Futures.immediateFailedFuture(
@@ -135,7 +137,8 @@ class MediaBrowseTree private constructor(
                 val value = block(current(access))
                 if (validateAtCompletion) accounts.use(current(access)) { result.set(value) }
                 else result.set(value)
-            } catch (failure: Exception) { result.setException(failure) }
+            } catch (failure: kotlinx.coroutines.CancellationException) { superseded { result.setException(failure) } }
+            catch (failure: Exception) { result.setException(failure) }
         }
         job.invokeOnCompletion { failure -> if (failure != null && !result.isDone) result.setException(failure) }
         result.addListener({ if (result.isCancelled) job.cancel() },
@@ -561,6 +564,8 @@ class MediaBrowseTree private constructor(
         isForPlayback: Boolean,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         if (isForPlayback) {
+            // With nothing in the queue a Play comes here first. Refused, it goes on to the player, that stops it.
+            if (SpokenRequest.leftOver) return Futures.immediateFailedFuture(UnsupportedOperationException("not wanted any more"))
             android.util.Log.i("SquarePlayer", "session requested playback resumption")
             return resumePlayback()
         }
@@ -626,7 +631,7 @@ class MediaBrowseTree private constructor(
             mediaId.startsWith(TRACK_PREFIX) -> {
                 val selected = splitTrackId(mediaId) ?: return@accountFuture notFound()
                 val tracks = tracksOf(access, selected.first)
-                val index = selected.resolve(tracks.map { it.uri }) ?: return@accountFuture notFound()
+                val index = rowOf(selected, tracks) ?: return@accountFuture notFound()
                 playables(access, selected.first, tracks)[index]
             }
             else -> browsable(access, mediaId, nodeLabels.get(access, mediaId).orEmpty(), MediaMetadata.MEDIA_TYPE_PLAYLIST)
@@ -911,6 +916,24 @@ class MediaBrowseTree private constructor(
 
     // --- Playback -----------------------------------------------------------
 
+    /** The last item that has arrived to be played, and who sent it. The Play sent with it can be here before its turn. */
+    private class Arrived(val from: MediaSession.ControllerInfo) {
+        var early = 0
+        var request: SpokenRequest? = null
+    }
+    private var arrived: Arrived? = null
+
+    /** Everything goes through. It is only here that a command is heard as it arrives, and not when its turn comes. */
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
+        val last = arrived?.takeIf { it.from == controller }
+        when (playerCommand) {
+            androidx.media3.common.Player.COMMAND_SET_MEDIA_ITEM -> if (last?.request != null || last == null) arrived = Arrived(controller)
+            androidx.media3.common.Player.COMMAND_PLAY_PAUSE -> last?.run { request?.pressed() ?: early++ }
+        }
+        return SessionResult.RESULT_SUCCESS
+    }
+
     /**
      * Expands the single item a browser plays back into its whole list.
      *
@@ -931,10 +954,12 @@ class MediaBrowseTree private constructor(
         android.util.Log.i("SquarePlayer",
             "session selection by ${controller.packageName}: ${mediaItems.size} items at $startIndex")
         val requested = mediaItems.toList()
+        val here = arrived?.takeIf { it.from == controller && it.request == null }
+        val spoken = SpokenRequest(here?.early ?: 0).also { here?.request = it }
         // «Play X», as an assistant or a car hands it over: Media3 puts the words in the one item it sends, which has
         // no id. Taken for a song it was refused, and nobody was told: the music simply did not come.
         requested.singleOrNull()?.takeIf { it.mediaId.isEmpty() }?.requestMetadata?.searchQuery
-            ?.let { return playSpoken(mediaSession, controller, it.trim(), startPositionMs) }
+            ?.let { return playSpoken(mediaSession, controller, it.trim(), startPositionMs, spoken) }
         val revision = ++playbackSelectionRevision
         return accountFuture { access ->
             requirePlaybackRequest(access, requested, revision)
@@ -953,7 +978,7 @@ class MediaBrowseTree private constructor(
                 if (downloaded) dropVanished(access)
                 val tracks = tracksOf(access, parentId)
                 requirePlaybackRequest(access, requested, revision)
-                val index = parts.resolve(tracks.map { it.uri })
+                val index = rowOf(parts, tracks)
                 require(index != null || parts.index == null) { "Selected shelf changed" }
                 if (index != null) {
                     // Looked at before the queue is touched. Gone from the phone it can still come from Spotify; with no
@@ -981,15 +1006,14 @@ class MediaBrowseTree private constructor(
      * knows which of the two was asked, and does it after this.
      */
     private fun playSpoken(session: MediaSession, controller: MediaSession.ControllerInfo, words: String,
-        positionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        positionMs: Long, spoken: SpokenRequest): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         if (words.isEmpty()) {
             if (session.player.mediaItemCount == 0) return resumePlayback()
             SpokenRequest.decided() // A title said before this one is not wanted any more.
             return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(QueueAsItIs, 0, positionMs))
         }
         val revision = ++playbackSelectionRevision
-        val spoken = SpokenRequest()
-        return accountFuture { access ->
+        return accountFuture(superseded = spoken::letGo) { access ->
             val answer = runCatching { search(access, words, SPOKEN_MS) }
             // Before anything is said of it as well: whoever has decided otherwise is not waiting for this any more.
             requirePlaybackRequest(access, emptyList(), revision)
@@ -1002,8 +1026,30 @@ class MediaBrowseTree private constructor(
                 tell(session, controller, strings.getString(R.string.no_results_for, words))
                 throw UnsupportedOperationException("nothing found")
             }
-            resolvePlayback(access, found.map { queueItem(access, it, searchNode(words)) }, 0, positionMs, revision)
-                .also { spoken.requireStanding() }
+            val songs = found.map { queueItem(access, it, searchNode(words)) }
+            if (spoken.waitsForPlay && session.player.mediaItemCount > 0) {
+                // The words are the same whether they are to play or to get ready, and only the Play that follows tells.
+                spoken.waitForPlay(ours = {
+                    session.controllerForCurrentRequest == controller && revision == playbackSelectionRevision &&
+                        accounts.captureRequest(access.requestSession) != null
+                }) { startReady(session, access, songs, positionMs, revision, spoken) }
+                return@accountFuture MediaSession.MediaItemsWithStartPosition(QueueAsItIs, 0, positionMs)
+            }
+            resolvePlayback(access, songs, 0, positionMs, revision).also { spoken.requireStanding() }
+        }
+    }
+
+    /** What Media3 does with an answer that is to play, for one that waited for its Play: see [SpokenRequest.waitForPlay]. */
+    private fun startReady(session: MediaSession, access: Access, songs: List<MediaItem>, positionMs: Long, revision: Long,
+        spoken: SpokenRequest) {
+        scope.launch {
+            try {
+                val queue = resolvePlayback(access, songs, 0, positionMs, revision).also { spoken.requireStanding() }
+                session.player.run { setMediaItems(queue.mediaItems, queue.startIndex, queue.startPositionMs); prepare(); play() }
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                android.util.Log.w(TAG, "what was got ready did not start: $failure")
+            }
         }
     }
 
@@ -1235,6 +1281,14 @@ class MediaBrowseTree private constructor(
     /** Legacy IDs remain readable when their URI identifies exactly one row. */
     private fun splitTrackId(mediaId: String): BrowseOccurrence? =
         BrowseOccurrence.parse(mediaId, TRACK_PREFIX)
+
+    /**
+     * The row a handle is for. Among the downloads it is the song that counts: another one asked for, still waiting for
+     * the Wi-Fi, changes the collection and not the shelf, and the car went on showing rows that did nothing.
+     */
+    private fun rowOf(row: BrowseOccurrence, tracks: List<CatalogTrack>): Int? = tracks.map { it.uri }.let {
+        if (row.first.startsWith(DOWNLOAD_PREFIX)) row.follow(it) else row.resolve(it)
+    }
 
     private fun notFound(): LibraryResult<MediaItem> =
         LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE)

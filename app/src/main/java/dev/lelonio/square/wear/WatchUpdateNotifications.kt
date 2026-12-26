@@ -142,11 +142,16 @@ internal object WatchUpdateNotifications {
      * update by itself, or it waits for its music to end. «Waiting for the watch» is over all the same, and it stayed
      * in the shade for good, as something going on. «Watch updated» is left there to go by itself, and so is a send in
      * the foreground, which Android does not let anybody take down.
+     *
+     * And nothing is going on any more: a download that has been called off, or an offer that was not made after all.
      */
     private fun withdraw(context: Context, state: WatchUpdateCoordinator.State) {
+        val shown = lastShown?.state
         val answered = state is WatchUpdateCoordinator.State.UpToDate ||
             state is WatchUpdateCoordinator.State.WaitingForPlayback || state is WatchUpdateCoordinator.State.AutoUpdateOff
-        if (!answered || lastShown?.state == WatchUpdateCoordinator.State.Installed::class.java) return
+        val calledOff = state is WatchUpdateCoordinator.State.Idle &&
+            (shown == WatchUpdateCoordinator.State.Downloading::class.java || shown == WatchUpdateCoordinator.State.Offered::class.java)
+        if (!calledOff && (!answered || shown == WatchUpdateCoordinator.State.Installed::class.java)) return
         lastShown = null
         runCatching { context.getSystemService(NotificationManager::class.java).cancel(ID) }
     }

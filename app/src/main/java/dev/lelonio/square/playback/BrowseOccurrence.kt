@@ -11,6 +11,14 @@ internal data class BrowseOccurrence(val first: String, val second: String,
         }
         return uris.indices.singleOrNull { uris[it] == second }
     }
+
+    /**
+     * The same, in a shelf that may have changed around the row: the song, where it is now, and the nearest to where it
+     * was when it is there more than once. For a list whose songs are all here to be played whatever is beside them.
+     */
+    fun follow(uris: List<String>): Int? = resolve(uris) ?: index?.let { was ->
+        uris.indices.filter { uris[it] == second }.minByOrNull { kotlin.math.abs(it - was) }
+    }
     companion object {
         fun digest(uris: List<String>): String = MessageDigest.getInstance("SHA-256")
             .digest(uris.joinToString("\u0000").toByteArray(Charsets.UTF_8))
