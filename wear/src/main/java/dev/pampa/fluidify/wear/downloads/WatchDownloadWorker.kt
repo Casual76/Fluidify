@@ -3,6 +3,7 @@ package dev.pampa.fluidify.wear.downloads
 import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
+import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.pampa.fluidify.wear.WearApp
@@ -79,12 +80,8 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         store.invalidateAll()
         if (phone != null && phoneCurrent()) refreshTrackLists(store, phoneAccount!!)
         downloads.store.removeOrphans(account)
-        var pending = store.pending()
-        if (pending.isEmpty()) {
-            downloads.changed(schedule = false, expected = account)
-            downloads.publish(final = true)
-            return if (store.cleanupFailed.value) Result.retry() else Result.success()
-        }
+        val pending = store.pending()
+        if (pending.isEmpty()) return downloads.finishPass(account, pending)
         if (store.bytesFree() < WatchDownloads.RESERVE_BYTES) {
             downloads.changed(schedule = false, paused = WatchDownloads.PAUSED_STORAGE, expected = account)
             downloads.publish(final = true)
@@ -172,10 +169,7 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         }
 
         if (!current()) return Result.success()
-        pending = store.pending()
-        downloads.changed(schedule = false, paused = if (pending.isNotEmpty() && phone == null && route != Route.WIFI) WatchDownloads.PAUSED_OFFLINE else null, expected = account)
-        downloads.publish(final = true)
-        return if (pending.isEmpty() && !store.cleanupFailed.value) Result.success() else Result.retry()
+        return downloads.finishPass(account, store.pending(), offline = phone == null && route != Route.WIFI)
     }
 
     /** Each kept owner's tracks as the phone reads them now. */
@@ -219,6 +213,19 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         /** native/src/downloads.rs KEY_THROTTLED. */
         const val KEY_THROTTLED = "audio keys are being refused"
     }
+}
+
+/** Backoff holds up the next keep in the chain. Only downloads can ask for it.
+ * Files that would not go are tried again on the next pass or on the charger. */
+internal suspend fun WatchDownloads.finishPass(
+    account: WatchDownloadAuthority.Access,
+    pending: List<String>,
+    offline: Boolean = false,
+): ListenableWorker.Result {
+    val paused = WatchDownloads.PAUSED_OFFLINE.takeIf { offline && pending.isNotEmpty() }
+    changed(schedule = false, paused = paused, expected = account)
+    publish(final = true)
+    return if (pending.isEmpty()) ListenableWorker.Result.success() else ListenableWorker.Result.retry()
 }
 
 /** Covers all transports, including a failed call which wrote only part of a track. */

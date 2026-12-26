@@ -161,6 +161,7 @@ class WatchDownloadStore(
     /** Only the watch's live identity can authorise a sweep. A phone plan alone cannot. */
     internal fun removeOrphans(access: WatchDownloadAuthority.Access) = authority.use(access) {
         val files = forAccount(access)
+        files.retryRemovals()
         if (legacySettled(access.namespace)) files.removeOrphans()
     }
 

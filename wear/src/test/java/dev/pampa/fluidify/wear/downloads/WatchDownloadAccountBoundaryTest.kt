@@ -414,6 +414,65 @@ class WatchDownloadAccountBoundaryTest {
         assertFalse(f.downloads.store.cleanupFailed.value)
     }
 
+    @Test fun aDifferentPartialCollectionCanClaimASongBeforeTheRetry() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        files.keep(owner, "A")
+        files.setTracks(owner, listOf(track), whole = true)
+        arrive(files)
+        files.removeFile = { false }
+        files.drop(owner)
+        assertTrue(f.downloads.store.cleanupFailed.value)
+        val album = "spotify:album:other"
+        files.keep(album, "Other")
+        files.setTracks(album, listOf(track), whole = false)
+        files.removeFile = File::delete
+        f.downloads.store.removeOrphans(a)
+        assertTrue(files.isComplete(album))
+        assertFalse("nothing is owed any more", f.downloads.store.cleanupFailed.value)
+    }
+
+    @Test fun aDeletionFailureDoesNotHoldUpTheNextDownloadOrNeedWholeListsToRetry() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val next = "spotify:track:0000000000000000000001"
+        val album = "spotify:album:next"
+        files.keep(owner, "A")
+        files.setTracks(owner, listOf(track), whole = true)
+        arrive(files)
+        val stuck = files.audioFile(track)!!
+        files.removeFile = { it != stuck && it.delete() }
+        f.downloads.drop(a, owner)
+        assertTrue(f.downloads.store.cleanupFailed.value)
+        val success = androidx.work.ListenableWorker.Result.success()
+        assertEquals(success, f.downloads.finishPass(a, files.pending()))
+        val queued = f.queued.size
+        f.downloads.keep(a, album, "Next")
+        assertEquals(queued + 1, f.queued.size)
+        files.setTracks(album, listOf(next), whole = false)
+        f.downloads.store.removeOrphans(a)
+        assertTrue(stuck.exists())
+        assertEquals(listOf(next), files.pending())
+        files.transferWhileWanted(next, f.authority, a, null) {
+            files.partFile(next)!!.apply { parentFile!!.mkdirs(); writeText("next") }
+            assertTrue(files.adopt(next, """{"uri":"$next"}"""))
+        }
+        assertTrue(files.isComplete(album))
+        assertEquals(success, f.downloads.finishPass(a, files.pending()))
+        assertTrue(f.downloads.store.cleanupFailed.value)
+        files.removeFile = File::delete
+        WatchDownloadFiles.readLists = { throw java.io.IOException("no answer") }
+        f.downloads.syncOnCharger()
+        assertTrue("unread", stuck.exists())
+        WatchDownloadFiles.readLists = { it.readText() }
+        f.downloads.syncOnCharger()
+        assertFalse("explicit retry despite partial album", stuck.exists())
+        assertFalse(f.downloads.store.cleanupFailed.value)
+        assertTrue(files.isComplete(album))
+    }
+
     @Test fun lostPowerAfterThePlanCommitLeavesOnlyRecognisableUnwantedFilesToRemove() = runTest {
         val f = Fixture(backgroundScope)
         val a = f.native("synthetic-A")
@@ -423,7 +482,7 @@ class WatchDownloadAccountBoundaryTest {
         files.keep(owner, "A")
         files.setTracks(owner, listOf(track, other), whole = true)
         files.keep(album, "B")
-        files.setTracks(album, listOf(other), whole = true)
+        files.setTracks(album, listOf(other), whole = false)
         arrive(files)
         val audio = files.audioFile(track)!!
         val tmp = File(files.metaFile(track)!!.path + ".tmp").apply { writeText("{") }

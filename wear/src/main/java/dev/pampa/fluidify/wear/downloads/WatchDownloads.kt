@@ -119,7 +119,7 @@ class WatchDownloads internal constructor(
         catch (failed: IllegalStateException) { Log.w(TAG, "download plan not persisted", failed) }
         if (!authority.isCurrent(access)) return
         measureStorage()
-        changed(schedule = store.cleanupFailed.value, expected = access)
+        changed(schedule = false, expected = access)
         scope.launch { publish(final = true) }
     }
     fun claimLegacy(access: WatchDownloadAuthority.Access) {
