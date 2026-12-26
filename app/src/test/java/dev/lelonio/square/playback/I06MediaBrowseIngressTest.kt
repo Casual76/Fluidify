@@ -58,10 +58,11 @@ class I06MediaBrowseIngressTest {
     private inner class Harness(scope: CoroutineScope, val fixture: AccountLocalDataFixture,
         ensure: suspend (String?) -> Unit = {},
         tracks: suspend (String) -> List<CatalogTrack> = { emptyList() },
+        downloaded: ((String) -> Boolean)? = null,
     ) : AutoCloseable {
         val context = dev.lelonio.square.data.accountDataTestContext()
         val player = ExoPlayer.Builder(context).build()
-        val tree = MediaBrowseTree(context, scope, sink, fixture.accounts, ensure) { _, node -> tracks(node) }
+        val tree = MediaBrowseTree(context, scope, sink, fixture.accounts, ensure, downloaded) { _, node -> tracks(node) }
         var preparations = 0
         var plays = 0
         var interceptAdd: ((List<MediaItem>) -> Unit)? = null
@@ -363,6 +364,29 @@ class I06MediaBrowseIngressTest {
             val stale = h.set(listOf(rows[2]))
             runCurrent()
             assertTrue(failure(stale) is IllegalArgumentException)
+        }
+    }
+
+    /** Two songs asked for in the garage and one of them here: the other was a row like any other, with nothing to play. */
+    @Test fun aDownloadedShelfHasOnlyTheSongsThatAreHere() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val here = mutableSetOf("spotify:track:a")
+        val asked = listOf("a", "waiting", "failed", "a", "waiting").map { track("spotify:track:$it") }
+        Harness(this, fixture, tracks = { asked }, downloaded = { it in here }).use { h ->
+            val shelf = "sq/account/${fixture.accounts.capture()!!.requestSession}/sq/d/spotify:playlist:trip"
+            fun rows() = h.tree.onGetChildren(h.session, h.controller, shelf, 0, 20, null).also { runCurrent() }.get().value!!
+            fun titles() = rows().map { it.mediaMetadata.title.toString().substringAfterLast(':') }
+            assertEquals(listOf("a", "a"), titles())
+            // The second time it comes, and not the first: the queue is what the shelf shows.
+            val second = rows()[1]
+            fun tapped() = h.set(listOf(second)).also { runCurrent() }.get()
+            assertEquals(listOf("spotify:track:a", "spotify:track:a"), tapped().mediaItems.map { it.mediaId })
+            assertEquals(1, tapped().startIndex)
+            // Another arrives with the shelf open: the row tapped is still the one that was read.
+            here += "spotify:track:waiting"
+            assertEquals(listOf("a", "waiting", "a", "waiting"), tapped().mediaItems.map { it.mediaId.substringAfterLast(':') })
+            assertEquals(2, tapped().startIndex)
+            assertEquals(listOf("a", "waiting", "a", "waiting"), titles())
         }
     }
 
