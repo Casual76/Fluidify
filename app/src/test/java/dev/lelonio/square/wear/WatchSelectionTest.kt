@@ -22,11 +22,13 @@ import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.playback.CoreHost
 import dev.lelonio.square.playback.MediaBrowseTree
 import dev.lelonio.square.playback.SessionLikedTracks
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.playback.toQueueItem
 import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.CommandAck
 import dev.pampa.fluidify.wear.protocol.CommandEnvelope
+import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.WearCodec
 import dev.pampa.fluidify.wear.protocol.WearPaths
 import java.util.concurrent.CountDownLatch
@@ -290,6 +292,54 @@ class WatchSelectionTest {
             assertTrue(sent.isEmpty())
         } finally {
             transfer.cancel()
+            phone.bridge.detach()
+            RemoteConnect.clear()
+        }
+    }
+
+    /**
+     * A title asked for by voice is still being looked for. What is pressed on the wrist is a decision from when it is
+     * pressed, and not from when the speaker has let it through: in both directions.
+     */
+    @Test @Config(shadows = [Speaker::class])
+    fun theWristCountsFromWhenItIsPressed() {
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Speaker.send = { _, body ->
+            entered.countDown()
+            check(release.await(8, TimeUnit.SECONDS))
+            sent.add(org.json.JSONObject(body).getJSONObject("command").getString("endpoint"))
+        }
+        player.setMediaItem(MediaItem.fromUri("file:///synthetic"))
+        phone.bridge.attach(session.player)
+        playingOn("speaker")
+        fun press(id: Long, command: Command) = scope.async {
+            phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire))
+        }.answer()
+        try {
+            press(1, Command.Play)
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            for ((id, later) in listOf(Command.SetShuffle(true), Command.SetRepeat(RepeatMode.ALL)).withIndex()) {
+                val words = SpokenRequest()
+                press(10L + id, later)
+                assertTrue("$later is nothing against a title", words.stands)
+            }
+            val before = SpokenRequest()
+            press(2, Command.Pause)
+            assertFalse("it waits behind the first, and the title does not", before.stands)
+            assertTrue(sent.isEmpty())
+            val after = SpokenRequest()
+            release.countDown()
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while ("pause" !in sent && System.nanoTime() < until) { settle(); Thread.sleep(5) }
+            repeat(20) { settle(); Thread.sleep(5) }
+            assertEquals("pause", sent.last())
+            assertTrue("sent after these words, and pressed before them", after.stands)
+        } finally {
+            release.countDown()
             phone.bridge.detach()
             RemoteConnect.clear()
         }

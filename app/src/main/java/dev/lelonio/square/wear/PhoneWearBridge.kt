@@ -15,6 +15,7 @@ import dev.lelonio.square.BuildConfig
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.playback.PlaybackService
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.playback.toQueueItem
 import dev.lelonio.square.update.word
 import dev.pampa.fluidify.wear.protocol.AckErrors
@@ -744,6 +745,8 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             return
         }
         val session = I11WearRequestSession(app.accountLocalData, access)
+        // Counted as it comes: its turn may be seconds away, behind a speaker that does not answer.
+        if (isDecision(command)) withContext(Dispatchers.Main.immediate) { SpokenRequest.decided() }
         if (remote == null && !followOutput) return handleCommand(nodeId, envelope, session, null, null)
         val turn = speakerCommands.next(replaceable = isPlayPause(command),
             changesOutput = command is Command.Transfer || command is Command.PlayContext || command is Command.StartRadio)
@@ -762,7 +765,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             catchingNonCancel {
                 i11WearCommandResult(envelope.command, COMMAND_WAIT_MS) {
                     suspend fun perform() = withPlaybackUse {
-                        withContext(Dispatchers.Main.immediate) {
+                        withContext(Dispatchers.Main.immediate + SpokenRequest.Heard) {
                             val target = if (followOutput) remoteTransport(envelope.command) else remote
                             apply(envelope.command, session, target) { requestedPlaying = it }
                         }
@@ -847,6 +850,10 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         is Command.SeekTo, is Command.SetShuffle, is Command.SetRepeat, is Command.Transfer -> true
         else -> false
     }
+
+    /** What the listener does to the music itself: see [SpokenRequest]. */
+    private fun isDecision(command: Command) = isTransport(command) &&
+        command !is Command.AddToQueue && command !is Command.SetShuffle && command !is Command.SetRepeat
 
     private fun remoteTransport(command: Command) = RemoteConnect.projection.value.takeIf {
         isTransport(command) && (it.elsewhere || command is Command.Transfer)

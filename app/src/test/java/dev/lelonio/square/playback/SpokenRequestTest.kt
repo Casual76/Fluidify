@@ -83,7 +83,16 @@ class SpokenRequestTest {
     private val projection get() = ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection")
     private lateinit var before: RemoteConnect.Projection
 
-    @Before fun open() { SpotifyNetworkPolicy.setManual(false); before = projection.value; car; shade; settle() }
+    /** The account's music, by its own word: on a device, or on none that is not this phone. */
+    private fun music(on: String? = null) = RemoteConnect.Projection(null, RemoteQueue(), SpotifyNetworkPolicy.capture(),
+        elsewhere = on != null, activeDeviceId = on)
+
+    @Before fun open() {
+        SpotifyNetworkPolicy.setManual(false)
+        before = projection.value
+        projection.value = music()
+        car; shade; settle()
+    }
     @After fun close() {
         projection.value = before
         car.release(); shade.release(); session.release(); player.release(); scope.cancel()
@@ -105,6 +114,8 @@ class SpokenRequestTest {
     /** As a car that speaks Media3 does it: all together, and the last two wait for the first to be answered. */
     private fun playATitle() { sayATitle(); car.prepare(); car.play() }
     private var titles = 0
+    /** The words still being looked for, and with them whatever they hold on to. */
+    private fun words() = ReflectionHelpers.getStaticField<SpokenRequest?>(SpokenRequest::class.java, "current")
     private fun queue() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId.substringAfterLast(':') }
 
     /** The queue that is there, on its second song, seven seconds in. */
@@ -135,6 +146,42 @@ class SpokenRequestTest {
         assertEquals("the music is left alone", listOf("a", "b"), queue())
     }
 
+    /** The Play that comes with a title is for the title. With none to play, it started whatever had been left on pause. */
+    @Test fun theOldMusicDoesNotStartForATitleThatDoesNotCome() {
+        val nothing = mapOf<String, () -> List<CatalogTrack>>("none by that name" to { emptyList<CatalogTrack>() },
+            "no network" to { throw java.io.IOException("Synthetic network failure") })
+        fun leftAlone(why: String) {
+            assertEquals(why, listOf("a", "b"), queue())
+            assertEquals(why, 1, player.currentMediaItemIndex)
+            assertFalse(why, player.playWhenReady)
+        }
+        for ((why, answer) in nothing) for (slow in listOf(false, true)) {
+            player.pause(); something()
+            songs = answer
+            found = if (slow) CompletableDeferred() else CompletableDeferred(Unit)
+            playATitle(); settle()
+            found.complete(Unit); settle()
+            leftAlone("$why, slow: $slow")
+            assertEquals("$why, slow: $slow: $told", 1, told.size)
+            told.clear()
+            car.play(); settle()
+            assertTrue("$why, slow: $slow: pressed again it is another Play", player.playWhenReady)
+        }
+        // Nor for one that nobody answers about.
+        player.pause(); something()
+        found = CompletableDeferred()
+        playATitle(); settle()
+        shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.SECONDS); settle()
+        leftAlone("no answer")
+        assertEquals(listOf(context.getString(R.string.cannot_connect)), told)
+        // Asked only to get it ready, a Play of a while later is the listener's own.
+        found = CompletableDeferred(Unit); songs = { emptyList() }
+        sayATitle(); car.prepare(); settle()
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        car.play(); settle()
+        assertTrue(player.playWhenReady)
+    }
+
     /** The search of a car's own screen is two questions, one behind the other, and Android Auto counts ten seconds in all. */
     @Test fun aSearchOnTheScreenIsAnsweredInTime() {
         found = CompletableDeferred()
@@ -142,7 +189,11 @@ class SpokenRequestTest {
         try {
             fun now() = android.os.SystemClock.elapsedRealtime()
             fun <T> answer(future: ListenableFuture<T>): T {
-                while (!future.isDone) shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+                while (!future.isDone) {
+                    check(System.nanoTime() < until) { "the car is never answered" }
+                    shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                }
                 return future.get()
             }
             val asked = now()
@@ -172,8 +223,9 @@ class SpokenRequestTest {
 
     /** Pressed while the title was still being looked for: the music came back over it. */
     @Test fun whatIsDecidedAfterTheWordsWins() {
-        val later = mapOf<String, () -> Unit>("pause" to { shade.pause() }, "another song" to { shade.seekToPreviousMediaItem() },
-            "stop" to { shade.stop() }, "«play some music»" to { shade.setMediaItem(MediaItem.Builder().setRequestMetadata(
+        val later = mapOf<String, () -> Unit>("pause" to { shade.pause() }, "Play" to { shade.play() },
+            "another song" to { shade.seekToPreviousMediaItem() }, "another place in it" to { shade.seekTo(3_000) },
+            "stop" to { shade.stop() }, "the car's own pause" to { car.pause() }, "«play some music»" to { shade.setMediaItem(MediaItem.Builder().setRequestMetadata(
                 MediaItem.RequestMetadata.Builder().setSearchQuery("").build()).build()) })
         for ((what, decide) in later) {
             found = CompletableDeferred()
@@ -194,12 +246,74 @@ class SpokenRequestTest {
         found.complete(Unit); settle()
         assertEquals(listOf("a", "b"), queue())
         assertFalse(player.playWhenReady)
-        // And Play is not against it: it is what the words were for.
+        // Another list is one too, and so is another title.
         found = CompletableDeferred()
-        sayATitle(); settle()
-        shade.play(); settle()
+        playATitle(); settle()
+        shade.setMediaItem(track("c").toQueueItem()); shade.play(); settle()
+        found.complete(Unit); settle()
+        assertEquals(listOf("c"), queue())
+    }
+
+    /** Anybody else's Play is for the music that is there; from whoever said the words, it is for what they asked for. */
+    @Test fun aPlayIsForTheTitleOnlyFromWhoeverAskedForIt() {
+        for (theirs in listOf(true, false)) {
+            player.pause(); something()
+            found = CompletableDeferred()
+            sayATitle(); car.prepare(); settle()
+            (if (theirs) car else shade).play(); settle()
+            assertEquals("the old music", !theirs, player.playWhenReady)
+            found.complete(Unit); settle()
+            assertEquals(if (theirs) listOf("marea", "marea-live") else listOf("a", "b"), queue())
+            assertTrue(player.playWhenReady)
+        }
+        // On Android 12 Media3 lets a Play through a moment later, when the session does not know any more whose it is.
+        player.pause(); something()
+        found = CompletableDeferred()
+        sayATitle(); car.prepare(); settle()
+        player.play(); settle()
+        assertFalse(player.playWhenReady)
         found.complete(Unit); settle()
         assertEquals(listOf("marea", "marea-live"), queue())
+        assertTrue(player.playWhenReady)
+    }
+
+    /** Kept behind the title, the car's pause stopped the music when it was found, or not at all. */
+    @Test fun whatTheSameCarAsksForIsDoneAtOnce() {
+        found = CompletableDeferred()
+        something(playing = true)
+        playATitle(); settle()
+        assertTrue(player.playWhenReady)
+        car.pause(); settle()
+        assertFalse("the title is still being looked for", player.playWhenReady)
+        found.complete(Unit); settle()
+        assertEquals(listOf("a", "b"), queue())
+        assertFalse(player.playWhenReady)
+    }
+
+    /** What was asked for before the words and is done only now does not take them back. */
+    @Test fun aPauseOfBeforeTheWordsIsNotAgainstThem() {
+        something()
+        val words = SpokenRequest(from = "the car")
+        runBlocking(SpokenRequest.Heard) { player.pause(); player.play() }
+        assertTrue(words.stands)
+        assertFalse("a Play of before the words is not for them", words.play.isCompleted)
+        assertTrue(player.playWhenReady)
+        player.pause()
+        assertFalse(words.stands)
+    }
+
+    /** Nothing is kept for a Play that does not come: not past its time, nor by a service that is closed. */
+    @Test fun aTitleGotReadyIsLetGoOf() {
+        projection.value = music("speaker")
+        something()
+        sayATitle(); car.prepare(); settle()
+        assertTrue(words()!!.stands)
+        shadowOf(Looper.getMainLooper()).idleFor(31, TimeUnit.SECONDS); settle()
+        assertEquals(null, words())
+        sayATitle(); car.prepare(); settle()
+        assertTrue(words()!!.stands)
+        scope.cancel(); settle()
+        assertEquals(null, words())
     }
 
     /** The Play that came with the words is not to start the old music; one given after the pause is. */
@@ -225,6 +339,15 @@ class SpokenRequestTest {
             found.complete(Unit); settle()
             assertEquals(emptyList<String>(), queue())
             assertFalse(player.playWhenReady)
+            // Nor for a title that is not there; and one that is comes in its place.
+            found = CompletableDeferred(Unit); songs = { emptyList() }
+            playATitle(); settle()
+            assertEquals(emptyList<String>(), queue())
+            assertFalse(player.playWhenReady)
+            songs = { listOf(track("marea")) }
+            playATitle(); settle()
+            assertEquals(listOf("marea"), queue())
+            assertTrue(player.playWhenReady)
         } finally { PlaybackStore(context).clear() }
     }
 
@@ -238,8 +361,6 @@ class SpokenRequestTest {
 
     /** A speaker chosen meanwhile, from here or from another phone, keeps its music; one only heard of now does not count. */
     @Test fun aSpeakerChosenAfterTheWordsKeepsTheMusic() {
-        val permit = SpotifyNetworkPolicy.capture()
-        fun music(on: String?) = RemoteConnect.Projection(null, RemoteQueue(), permit, elsewhere = on != null, activeDeviceId = on)
         for ((start, then, plays) in listOf(Triple(music(null), music("speaker"), false),
             Triple(music("speaker"), music("speaker"), true), Triple(music("speaker"), music("kitchen"), false),
             Triple(RemoteConnect.Projection(null, RemoteQueue(), null), music("speaker"), true))) {
@@ -253,6 +374,7 @@ class SpokenRequestTest {
             assertEquals("$start, and then $then", plays, player.playWhenReady)
         }
         // Chosen here, it is known before the speaker has it.
+        projection.value = music()
         player.pause(); something()
         found = CompletableDeferred()
         playATitle(); settle()

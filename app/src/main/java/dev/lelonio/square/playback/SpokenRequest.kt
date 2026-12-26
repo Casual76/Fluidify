@@ -1,91 +1,65 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback
 
-import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import dev.lelonio.square.data.RemoteConnect
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asContextElement
 
 /**
- * Music asked for by name, from an assistant or a car: it has to be looked for first, and the listener may decide
- * something else before it is found. A pause, a skip, another device for the music: whatever it is came later, and it
- * is what counts. Another list chosen meanwhile is [QueueSelection]'s to tell.
+ * Music asked for by name, from an assistant or a car, that has to be looked for first. There is one rule: the words
+ * stand until the listener decides something else. A pause, a Play, a skip, another place in the song, another list,
+ * another device, the headphones taken off: from anywhere, and from when it is asked for, whenever it is then done. A
+ * call that interrupts the music is nobody's decision.
  *
- * Made when the words arrive, and asked again before the music is touched. On the main thread, as the session is.
+ * One at a time, as there is one listener. On the main thread.
  */
 internal class SpokenRequest(
-    /** The Play and Pause that whoever said the words sent behind them, before anything else was decided. */
-    private var behind: Int = 0,
+    /** Who gave the words to the session: the Play they send behind them is for what is found. Null when nobody will. */
+    private val from: Any? = null,
 ) {
-    private val said = decisions
     private val known = RemoteConnect.projection.value.permit != null
     private val device = elsewhere()
+
+    /** That Play. Until it comes the songs are only to be got ready. */
+    val play = CompletableDeferred<Unit>()
+
+    init { current?.end(); current = this }
 
     /**
      * The device counts only for whoever knew it when the words came: in an app that has just started, a speaker left
      * on at home is heard of a moment later, and nobody has chosen it now.
      */
-    val stands: Boolean get() = said == decisions && (!known || elsewhere().let { it == null || it == device })
+    val stands: Boolean get() = current === this && (!known || elsewhere().let { it == null || it == device })
 
     fun requireStanding() {
         if (!stands) throw CancellationException("The listener has decided otherwise since")
     }
 
-    /** Another of [behind], as it arrives: it waits for its turn. */
-    fun pressed() { if (stands) behind++ }
-
-    /**
-     * Whether what was found has to wait for Play. The music is on another device, and the songs, put in the player,
-     * would take it away from there; and all that has been asked for is, as far as anybody knows, to get ready.
-     */
-    val waitsForPlay: Boolean get() = behind == 0 && RemoteConnect.projection.value.elsewhere
-
-    /** It waits, for a while: [play] is what the Play starts, when it is [ours]. Whatever is decided meanwhile ends it. */
-    fun waitForPlay(ours: () -> Boolean, play: () -> Unit) {
-        ready = Ready(this, SystemClock.elapsedRealtime() + READY_MS, ours, play)
-    }
-
-    private class Ready(val request: SpokenRequest, val until: Long, val ours: () -> Boolean, val play: () -> Unit)
-
-    /**
-     * Lets go of words that are not wanted any more, by [refuse]. A controller of Media3's sends the title, «get ready»
-     * and Play all together, and the last two wait for the first to be answered: it was refused, they went on all the
-     * same, and the music that had just been paused started again. They have their turn inside [refuse], and there the
-     * Play that came with the words goes nowhere. One pressed after the decision is another thing, and plays.
-     */
-    fun letGo(refuse: () -> Unit) {
-        leaving = this
-        try { refuse() } finally { leaving = null }
+    fun end() {
+        if (current === this) current = null
+        play.cancel()
     }
 
     companion object {
-        private var leaving: SpokenRequest? = null
+        private var current: SpokenRequest? = null
+        private val heard = ThreadLocal<Boolean>()
 
-        /** Whether what the player is being asked for came with words that are being let go of. */
-        val leftOver: Boolean get() = leaving.let { it != null && it.behind > 0 }
+        /** For what is done now and was asked for before, like what waited its turn behind a slow speaker: it has counted. */
+        val Heard: CoroutineContext = heard.asContextElement(true)
 
-        /** A Play or a Pause has its turn: whether it was one of those. */
-        fun turn(): Boolean = leftOver.also { if (it) leaving!!.behind-- }
-
-        private var ready: Ready? = null
-
-        /** Nothing on the screen says what has been got ready: a Play of much later is for the music that is there. */
-        private const val READY_MS = 30_000L
-
-        /** A Play: whether it is the one that songs got ready were waiting for. If so it has started them. */
-        fun starts(): Boolean {
-            val songs = ready ?: return false
-            val good = songs.request.stands && SystemClock.elapsedRealtime() < songs.until
-            if (good && !songs.ours()) return false
-            ready = null
-            if (good) songs.play()
-            return good
+        /** Something else is decided. [by] is said where it may be whoever gave the words: their Play is not against them. */
+        fun decided(by: Any? = null) {
+            if (heard.get() != true) current?.takeIf { by == null || by != it.from }?.end()
         }
 
-        @Volatile private var decisions = 0L
+        /** Whether what reaches the player now is for words still being looked for, and not for the music that is there. */
+        val waiting: Boolean get() = current?.let { it.from != null && it.stands } == true && heard.get() != true
 
-        /** Told by the session's own player, for what is pressed anywhere, and by whoever sends the music to a device. */
-        fun decided() { decisions++ }
+        /** A Play: whether it is for them. Nobody else's gets as far as this with the words still standing. */
+        fun plays(): Boolean = waiting.also { if (it) current?.play?.complete(Unit) }
 
         private fun elsewhere(): String? = RemoteConnect.projection.value.takeIf { it.elsewhere }?.activeDeviceId
     }
@@ -94,9 +68,9 @@ internal class SpokenRequest(
 private const val QUEUE_AS_IT_IS = "sq/queue-as-it-is"
 
 /**
- * «Play some music», with a queue already there: the answer is that very queue, untouched. Handed back song by song it
- * would be loaded again, and taken from the device it is playing on. [I05PlaybackIntentPlayer] lets this one go by, and
- * Media3, that knows whether it was asked to play or only to get ready, does the rest.
+ * What the session answers to words: the queue that is there, untouched. Handed back song by song it would be loaded
+ * again, and taken from the device it is playing on. [I05PlaybackIntentPlayer] lets this one go by, and Media3, that
+ * knows whether it was asked to play or only to get ready, does the rest.
  */
 internal val QueueAsItIs: List<MediaItem> = listOf(MediaItem.Builder().setMediaId(QUEUE_AS_IT_IS).build())
 

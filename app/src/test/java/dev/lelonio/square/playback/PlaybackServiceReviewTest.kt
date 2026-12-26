@@ -5245,6 +5245,29 @@ class PlaybackServiceReviewTest {
         assertPausedForGood()
     }
 
+    /** Taken off with a title still being looked for, it came out of the loudspeaker. A call decides nothing. */
+    @Test fun theHeadphonesTakenOffAreADecisionForATitleAskedForByVoiceAndACallIsNot() {
+        playingOnLibrespot()
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "hearHeadphones")
+        val words = SpokenRequest()
+        val listener = focusListener
+        for (change in listOf(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_GAIN)) {
+            listener.onAudioFocusChange(change)
+            main.idle()
+            assertTrue("$change", words.stands)
+        }
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse(words.stands)
+        // Nor does it take music of this app's: with none, nobody here has Android's focus.
+        local.stop()
+        main.idle()
+        val more = SpokenRequest()
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse(more.stands)
+    }
+
     @Test fun anotherAppsMusicWhileTheSongIsLoadingIsAPause() {
         playingOnLibrespot()
         theNextIsLoading()

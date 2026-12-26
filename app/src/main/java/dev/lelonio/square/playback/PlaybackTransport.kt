@@ -72,8 +72,6 @@ object PlaybackTransport {
         playing: Boolean,
         lease: ConnectCommandLease,
     ): Boolean {
-        // It does not go through the session's own player, which says so of every other pause; a Play is no change of mind.
-        if (!playing) SpokenRequest.decided()
         val send = scope.async(Dispatchers.IO) {
             RemoteConnect.setPlaying(deviceId, playing, lease) {
                 val target = RemoteConnect.projection.value

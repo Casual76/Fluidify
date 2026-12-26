@@ -518,6 +518,7 @@ fun SquareApp(
     // had a pair of their own that did not know about a video: with one playing and the player shut,
     // Next was out and Previous could only start it over, while in the player both worked.
     val onNextAction: () -> Unit = {
+        dev.lelonio.square.playback.SpokenRequest.decided()
         viewModel.cancelRadio()
         when {
             remote != null -> onRemote(RemoteConnect::next)
@@ -529,6 +530,7 @@ fun SquareApp(
         }
     }
     val onPreviousAction: () -> Unit = {
+        dev.lelonio.square.playback.SpokenRequest.decided()
         viewModel.cancelRadio()
         when {
             remote != null -> onRemote(RemoteConnect::previous)
@@ -2365,6 +2367,7 @@ fun SquareApp(
                 // The transport's other three verbs, shared between the panel
                 // and the window: one place that knows about Connect.
                 val onSeekAction: (Long) -> Unit = { target ->
+                    dev.lelonio.square.playback.SpokenRequest.decided()
                     if (remote != null) {
                         onRemote { id -> RemoteConnect.seek(id, target) }
                     } else {
