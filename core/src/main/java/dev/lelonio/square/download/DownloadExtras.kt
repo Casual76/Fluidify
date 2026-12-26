@@ -247,10 +247,18 @@ object DownloadExtras {
             if (Files.isSymbolicLink(extras.toPath()) || Files.isSymbolicLink(dir.toPath())) throw java.io.IOException()
             dir.listFiles()?.toList() ?: if (Files.notExists(dir.toPath())) emptyList() else throw java.io.IOException()
         }
+        // Snapshot candidates before reading any response. A clip published while the
+        // Canvas links are being resolved must not become a candidate in this pass.
+        val videos = entries("video")
+        val covers = if (coverUrls == null) emptyList() else entries("art")
+        val canvas = entries("canvas")
+        val pages = artists.flatMapTo(mutableSetOf()) { names(it, "json") }
+        val excess = entries("artist").filter { it.isFile && it.name !in pages }
+            .sortedByDescending { it.lastModified() }.drop(128)
+        val files = entries("lyrics") + canvas + videos + covers + excess
         val tracks = trackUris.flatMapTo(mutableSetOf()) { names(it, "json") }
         val art = mutableSetOf<String>()
         val video = mutableSetOf<String>()
-        val canvas = entries("canvas")
         for (file in canvas) if (file.name in tracks) {
             val raw = file.readText()
             if (raw.trim() == "null") continue
@@ -258,26 +266,28 @@ object DownloadExtras {
             val url = clip.getString("url").takeIf { it.isNotBlank() } ?: return 0L
             if (clip.optBoolean("isVideo", true)) video += names(url, "mp4") else art += artNames(url)
         }
+        val existing = covers.mapTo(mutableSetOf()) { it.name }
         for (url in coverUrls.orEmpty()) {
             if (url.startsWith("file:")) art += url.substringAfterLast('/')
             else {
-                if (delete) artFile(url)
-                art += artNames(url)
+                val names = artNames(url)
+                if (delete && names.last() in existing && names.first() !in existing) artFile(url, notify = false)
+                art += names
             }
         }
-        val pages = artists.flatMapTo(mutableSetOf()) { names(it, "json") }
-        val excess = entries("artist").filter { it.isFile && it.name !in pages }
-            .sortedByDescending { it.lastModified() }.drop(128)
-        val covers = if (coverUrls == null) emptyList() else entries("art")
-        val files = entries("lyrics") + canvas + entries("video") + covers + excess
         val keep = tracks + art + video
         // A queue may hold one of two hard links. Count the bytes once, only if both names go.
         val sizes = mutableMapOf<Any, Long>()
         val retained = mutableSetOf<Any>()
         val coversBySize = mutableMapOf<Long, MutableList<File>>()
+        var removed = false
+        var removedArt = false
         for (file in files) {
             if (delete) {
-                if (file.name !in keep && file.isFile) file.delete()
+                if (file.name !in keep && file.isFile && file.delete()) {
+                    removed = true
+                    if (file.parentFile?.name == "art") removedArt = true
+                }
             } else {
                 val info = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
                 val key = info.fileKey() ?: if (file.extension != "jpg") file else {
@@ -288,10 +298,8 @@ object DownloadExtras {
                 if (file.name in keep) retained += key else if (info.isRegularFile) sizes[key] = info.size()
             }
         }
-        if (delete) {
-            forgetArtAnswers()
-            _spaceRevision.value++
-        }
+        if (removedArt) forgetArtAnswers()
+        if (removed) _spaceRevision.value++
         return (sizes - retained).values.sum()
     }
 
@@ -339,7 +347,7 @@ object DownloadExtras {
      * good. A cover that build renamed is linked back under the old name, and keeps the new one
      * as well, since a queue saved by that build points there; [sweep] keeps both.
      */
-    private fun artFile(url: String): File? {
+    private fun artFile(url: String, notify: Boolean = true): File? {
         val root = root ?: return null
         val dir = File(root, "art")
         val (original, hashed) = artNames(url).map { File(dir, it) }
@@ -351,7 +359,7 @@ object DownloadExtras {
             // Not the answers' cache: this can run while that cache is computing the answer for
             // this very cover, and that answer will now be the file. The screens that showed
             // a broken address are told through the revision.
-            if (linked) _artRevision.value++
+            if (linked && notify) _artRevision.value++
         }
         return original
     }

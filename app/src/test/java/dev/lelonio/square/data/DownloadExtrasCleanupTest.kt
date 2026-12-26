@@ -200,6 +200,31 @@ class DownloadExtrasCleanupTest {
         assertFalse(old.audio(1).exists() || old.card(1).exists())
     }
 
+    @Test fun reconnectsDoNotSweepAgainButRemovingAnOwnerDoes() = runBlocking {
+        old.betaLost(mapOf("a" to mapOf("first" to listOf(1))))
+        val kept = art("https://i.scdn.co/image/1")
+        fixture.connect("a")
+        val space = DownloadExtras.spaceRevision.value
+        val covers = DownloadExtras.artRevision.value
+        assertEquals(0L, store.removableBytes(access) - bytes())
+        store.pruneOrphans(access) { fail("unexpected audio removal") }
+        assertTrue(kept.isFile)
+        assertEquals(space, DownloadExtras.spaceRevision.value)
+        assertEquals(covers, DownloadExtras.artRevision.value)
+        val later = art("appeared later")
+        repeat(3) {
+            fixture.connect("a")
+            store.pruneOrphans(access) { fail("unexpected audio removal") }
+        }
+        assertTrue("no second startup sweep", later.isFile)
+        assertEquals(space, DownloadExtras.spaceRevision.value)
+        store.removeOwner(access, "first")
+        store.pruneOrphans(access, old::remove)
+        assertFalse(later.exists() || kept.exists())
+        assertEquals(space + 1, DownloadExtras.spaceRevision.value)
+        assertEquals(covers + 1, DownloadExtras.artRevision.value)
+    }
+
     @Test fun noAutomaticSweepAfterRepairAndNoGuessingWhenTheQueueCannotBeRead() = runBlocking {
         fixture.connect()
         old.song(1)

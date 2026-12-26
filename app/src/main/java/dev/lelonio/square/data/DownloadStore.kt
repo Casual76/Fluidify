@@ -206,6 +206,7 @@ class DownloadStore internal constructor(
     private val damaged = DamagedDownloadIndexes(appContext, indexFile)
     private var repaired = false
     private var justRepaired = false
+    private var checkedExtras = false
     internal enum class Recovery { REBUILT, HIDDEN_SONGS }
     internal data class RecoveryNotice(val namespace: String, val kind: Recovery)
     private var recipients: RecoveryRecipients? = null
@@ -1247,7 +1248,10 @@ class DownloadStore internal constructor(
     suspend fun pruneOrphans(
         access: AccountLocalDataCoordinator.Access,
         deleteAudio: (String) -> Unit,
-    ) = mutate(access) { pruneLocked(access, deleteAudio) }.also { sweepExtras(access, explicit = false) }
+    ) {
+        val removed = mutate(access) { pruneLocked(access, deleteAudio) }
+        sweepExtras(access, explicit = false, removedReferences = removed)
+    }
 
     /** Clear this account and the unassigned songs covered by the confirmation in Settings. */
     suspend fun clearAll(
@@ -1292,13 +1296,17 @@ class DownloadStore internal constructor(
         if (ready()) sweepExtras(access, explicit = true, measure = true) else 0L
 
     // Keep the index stable while walking the disk, without holding the account monitor during I/O.
-    private suspend fun sweepExtras(access: AccountLocalDataCoordinator.Access, explicit: Boolean, measure: Boolean = false) =
+    private suspend fun sweepExtras(access: AccountLocalDataCoordinator.Access, explicit: Boolean,
+        measure: Boolean = false, removedReferences: Boolean = false) =
         withContext(ioDispatcher) {
             writeLock.withLock {
                 var bytes = 0L
                 val extras = File(root, "extras")
-                if (!accounts.isCurrent(access) || !explicit && (justRepaired || oldUnreadable) ||
-                    !measure && !extras.isDirectory) return@withLock bytes
+                if (!accounts.isCurrent(access)) return@withLock bytes
+                // A network change can resume the queue repeatedly. One startup pass per store,
+                // then only when a reference was removed. A preview never consumes the pass.
+                if (!explicit && (oldUnreadable || !removedReferences && (checkedExtras || justRepaired))) return@withLock bytes
+                if (!measure) checkedExtras = true
                 try {
                     val remaining = book.accounts.filterKeys { !measure || it != access.namespace }.values + listOfNotNull(book.legacy)
                     val kept = protectedIds(remaining)
@@ -1387,7 +1395,7 @@ class DownloadStore internal constructor(
         _progress.value = emptyMap()
     }
 
-    private fun pruneLocked(access: AccountLocalDataCoordinator.Access, deleteAudio: (String) -> Unit) {
+    private fun pruneLocked(access: AccountLocalDataCoordinator.Access, deleteAudio: (String) -> Unit): Boolean {
         val current = _index.value
         val claimed = current.owners.values.flatten().toSet()
         val orphaned = current.files.keys.filterNot(claimed::contains).toSet()
@@ -1415,9 +1423,10 @@ class DownloadStore internal constructor(
             }
         }
         val stranded = current.tracks.keys.filterNot(claimed::contains).toSet()
-        if (orphaned.isEmpty() && stranded.isEmpty() && retired.isEmpty()) return
+        if (orphaned.isEmpty() && stranded.isEmpty() && retired.isEmpty()) return false
         commit(current.copy(files = current.files - orphaned, tracks = current.tracks - stranded,
             failures = current.failures - stranded), retired)
+        return true
     }
 
     /**
