@@ -389,20 +389,26 @@ class Lettore2112WidgetTest {
         val open = context.getString(R.string.widget_v2_open)
         val waiting = song().copy(wait = NetworkWait.Line.NETWORK, playbackSpeed = 0f)
         val words = context.getString(R.string.rete_in_attesa)
-        // As most phones have it: everything is written.
+        // As most phones have it: everything is written, and the wait is where the artist was.
         val written = inflate(waiting, 344, 176)
         assertTrue(written.writes(R.id.media_widget_title) && written.writes(R.id.media_widget_artist))
-        assertEquals(open, read(written))
+        assertEquals(words, written.findViewById<TextView>(R.id.media_widget_artist).text.toString())
+        assertEquals("Luma, $open", read(written))
+        assertEquals(open, read(inflate(song(), 344, 176)))
+        // With a line of its own for the wait, the artist keeps theirs.
+        val tall = inflate(waiting, 344, 344)
+        assertEquals("Luma", tall.findViewById<TextView>(R.id.media_widget_artist).text.toString())
+        assertEquals(open, read(tall))
         // One row high: only the buttons.
         val low = inflate(waiting, 344, 110)
         assertFalse(low.writes(R.id.media_widget_title))
-        assertEquals("Marea, $words, $open", read(low))
+        assertEquals("Marea, Luma, $words, $open", read(low))
         assertEquals("Marea, Luma, $open", read(inflate(song(), 344, 110)))
         // The title fits and the line under it does not.
         val halfway = inflate(waiting, 344, 150)
         assertTrue(halfway.writes(R.id.media_widget_title))
         assertFalse(halfway.writes(R.id.media_widget_artist))
-        assertEquals("$words, $open", read(halfway))
+        assertEquals("Luma, $words, $open", read(halfway))
     }
 
     /** G2-29: the picker and the first instant, by day and by night. */
