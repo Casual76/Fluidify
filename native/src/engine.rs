@@ -2229,6 +2229,8 @@ struct History {
 
 struct Playing {
     uri: String,
+    /** The player's number for the load it plays from. */
+    request: u64,
     hex: String,
     playback_id: String,
     start_ms: u32,
@@ -2354,9 +2356,9 @@ impl History {
 
             PlayerEvent::Playing {
                 track_id,
+                play_request_id,
                 position_ms,
-                ..
-            } => self.start(uri_string(track_id), *position_ms),
+            } => self.start(uri_string(track_id), *play_request_id, *position_ms),
 
             PlayerEvent::PositionChanged { position_ms, .. }
             | PlayerEvent::Seeked { position_ms, .. } => {
@@ -2422,13 +2424,17 @@ impl History {
         }
     }
 
-    fn start(&mut self, uri: String, position_ms: u32) {
+    fn start(&mut self, uri: String, request: u64, position_ms: u32) {
         if let Some(playing) = self.current.as_ref() {
             // Un-pausing and seeking both arrive as `Playing` on a track that is
             // already open, and neither is a new listen.
-            // Unless its end had been said and it starts over.
-            if playing.uri == uri && !(playing.ending && position_ms < playing.position_ms) {
+            // Unless its end had been said and it starts over, or it was loaded
+            // again from its beginning: that is the next copy of it in the list.
+            // Loaded where it was, it is the same one put back on.
+            let over = playing.ending || playing.request != request && position_ms < MIN_LISTEN_MS;
+            if playing.uri == uri && !(over && position_ms < playing.position_ms) {
                 if let Some(playing) = self.current.as_mut() {
+                    playing.request = request;
                     playing.position_ms = position_ms;
                 }
                 return;
@@ -2466,6 +2472,7 @@ impl History {
         let duration_ms = self.durations.get(&uri).copied().unwrap_or(0);
         self.current = Some(Playing {
             uri,
+            request,
             hex,
             playback_id,
             start_ms: position_ms,
@@ -4241,6 +4248,27 @@ mod tests {
             PlayerEvent::Seeked { play_request_id: 1, track_id: id(song), position_ms: 30_000 }, at(song, 40_000),
             PlayerEvent::Paused { play_request_id: 1, track_id: id(song), position_ms: 40_000 },
         ]), [(0, 40_000, "endplay".to_string())], "sought back");
+    }
+
+    /// A, A, B: skipped from the first copy to the second, only the second was a listen.
+    #[tokio::test]
+    async fn each_copy_of_a_song_twice_in_a_row_is_a_listen() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        CONNECTED.store(false, Ordering::SeqCst);
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        // The song from 0 to a minute, and then `Playing` once more: by which request, and from where.
+        let again = |request: u64, from: u32| listens(|song| {
+            let id = || SpotifyUri::from_uri(song).unwrap();
+            let playing = |request, at| PlayerEvent::Playing { play_request_id: request, track_id: id(), position_ms: at };
+            let at = |request, at| PlayerEvent::PositionChanged { play_request_id: request, track_id: id(), position_ms: at };
+            vec![
+                playing(1, 0), at(1, 60_000), playing(request, from), at(request, from + 40_000),
+                PlayerEvent::Paused { play_request_id: request, track_id: id(), position_ms: from + 40_000 },
+            ]
+        });
+        assert_eq!(again(2, 0), [(0, 60_000, "fwdbtn".to_string()), (0, 40_000, "endplay".to_string())]);
+        assert_eq!(again(2, 60_000), [(0, 100_000, "endplay".to_string())], "put back on where it was");
+        assert_eq!(again(1, 0), [(0, 40_000, "endplay".to_string())], "taken back to its beginning");
     }
 
     #[test]
