@@ -32,6 +32,11 @@ class NightlySyncWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         val downloads = app.downloads
+        // Even after the last removal, and even with too little space to start the download worker.
+        downloads.capture()?.let { account ->
+            downloads.store.removeOrphans(account)
+            downloads.publish(final = true)
+        }
         if (downloads.store.owners.value.isNotEmpty()) downloads.schedule()
         reportOfflineListens()
         return Result.success()

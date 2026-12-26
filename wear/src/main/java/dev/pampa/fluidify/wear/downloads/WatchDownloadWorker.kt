@@ -78,11 +78,12 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         // remembered of the last pass may be old.
         store.invalidateAll()
         if (phone != null && phoneCurrent()) refreshTrackLists(store, phoneAccount!!)
+        downloads.store.removeOrphans(account)
         var pending = store.pending()
         if (pending.isEmpty()) {
             downloads.changed(schedule = false, expected = account)
             downloads.publish(final = true)
-            return Result.success()
+            return if (store.cleanupFailed.value) Result.retry() else Result.success()
         }
         if (store.bytesFree() < WatchDownloads.RESERVE_BYTES) {
             downloads.changed(schedule = false, paused = WatchDownloads.PAUSED_STORAGE, expected = account)
@@ -174,7 +175,7 @@ class WatchDownloadWorker(context: Context, params: WorkerParameters) : Coroutin
         pending = store.pending()
         downloads.changed(schedule = false, paused = if (pending.isNotEmpty() && phone == null && route != Route.WIFI) WatchDownloads.PAUSED_OFFLINE else null, expected = account)
         downloads.publish(final = true)
-        return if (pending.isEmpty()) Result.success() else Result.retry()
+        return if (pending.isEmpty() && !store.cleanupFailed.value) Result.success() else Result.retry()
     }
 
     /** Each kept owner's tracks as the phone reads them now. */

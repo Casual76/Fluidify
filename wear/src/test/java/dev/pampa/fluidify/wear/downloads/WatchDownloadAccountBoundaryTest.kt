@@ -336,6 +336,110 @@ class WatchDownloadAccountBoundaryTest {
         assertTrue(f.files().has(track))
     }
 
+    @Test fun aFailedRemovalKeepsItsBytesAndIsRetriedEvenWithNoListsAfterRestart() = runTest {
+        val f = Fixture(backgroundScope)
+        f.phone("synthetic-A", "a-1")
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val next = "spotify:track:0000000000000000000001"
+        f.downloads.keep(a, owner, "A")
+        files.setTracks(owner, listOf(track, next), whole = true)
+        arrive(files)
+        val audio = files.audioFile(track)!!
+        val other = files.audioFile(next)!!.apply { parentFile!!.mkdirs(); writeText("other") }
+        files.removeFile = { if (it == audio) throw java.io.IOException("busy") else it.delete() }
+        f.downloads.drop(a, owner)
+        assertTrue(f.downloads.store.cleanupFailed.value)
+        assertFalse(other.exists())
+        assertTrue(files.has(track))
+        assertEquals(files.bytesUsed(), f.downloads.status.value.bytesUsed)
+        f.downloads.publish(final = true)
+        assertEquals(files.bytesUsed(), f.sent.last().bytesUsed)
+        val authority = WatchDownloadAuthority(f.receipt, f.credential)
+        val restarted = WatchDownloadStore(f.context, authority)
+        assertTrue(restarted.owners.value.isEmpty())
+        assertTrue("looking is not cleaning", restarted.has(track))
+        restarted.removeOrphans(authority.capture()!!)
+        assertFalse(audio.exists())
+        assertFalse(files.metaFile(track)!!.exists())
+        assertFalse(restarted.cleanupFailed.value)
+    }
+
+    @Test fun aNewKeepBeforeTheRetryCanStillUseTheSong() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        files.keep(owner, "A")
+        files.setTracks(owner, listOf(track), whole = true)
+        arrive(files)
+        files.removeFile = { false }
+        files.drop(owner)
+        files.removeFile = File::delete
+        files.keep(owner, "A again")
+        f.downloads.store.removeOrphans(a)
+        assertTrue("the new list has not been read", files.has(track))
+        files.setTracks(owner, listOf(track), whole = true)
+        f.downloads.store.removeOrphans(a)
+        assertTrue(files.isComplete(owner))
+        assertFalse(f.downloads.store.cleanupFailed.value)
+    }
+
+    @Test fun lostPowerAfterThePlanCommitLeavesOnlyRecognisableUnwantedFilesToRemove() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val album = "spotify:album:other"
+        val other = "spotify:track:0000000000000000000001"
+        files.keep(owner, "A")
+        files.setTracks(owner, listOf(track, other), whole = true)
+        files.keep(album, "B")
+        files.setTracks(album, listOf(other), whole = true)
+        arrive(files)
+        val audio = files.audioFile(track)!!
+        val tmp = File(files.metaFile(track)!!.path + ".tmp").apply { writeText("{") }
+        val part = files.partFile(track)!!.apply { writeText("partial") }
+        val id = files.partIdentityFile(track)!!.apply { writeText("id") }
+        val unknown = File(audio.path + ".other").apply { writeText("unrelated") }
+        val kept = files.partFile(other)!!.apply { parentFile!!.mkdirs(); writeText("kept") }
+        class Off : Error()
+        files.removeFile = { throw Off() }
+        assertThrows(Off::class.java) { files.drop(owner) }
+        val restarted = WatchDownloadStore(f.context, f.authority)
+        assertEquals(album, restarted.owners.value.single().uri)
+        assertTrue(restarted.has(track))
+        restarted.removeOrphans(a)
+        for (file in listOf(audio, files.metaFile(track)!!, tmp, part, id)) assertFalse(file.name, file.exists())
+        assertTrue(unknown.exists())
+        assertTrue(kept.exists())
+    }
+
+    @Test fun anAbsentUnreadableDamagedOrUnconfirmedListNeverAuthorisesASweep() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val list = File(files.root, "owners.json")
+        val part = files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeText("partial") }
+        fun stays() {
+            f.downloads.store.removeOrphans(a)
+            assertEquals("partial", part.readText())
+        }
+        stays()
+        list.writeText("[]")
+        WatchDownloadFiles.readLists = { throw java.io.IOException("no answer") }
+        stays()
+        WatchDownloadFiles.readLists = { it.readText() }
+        list.writeText("[{")
+        stays()
+        list.writeText("[]")
+        val aside = File(files.root, "owners.json.damaged-2").apply { writeText("[{") }
+        stays()
+        assertTrue(aside.delete())
+        f.native("synthetic-B")
+        assertThrows(CancellationException::class.java) { f.downloads.store.removeOrphans(a) }
+        f.downloads.store.removeOrphans(f.authority.capture()!!)
+        assertEquals("partial", part.readText())
+    }
+
     @Test fun publishedInventoryUsesOnlyMatchingLocalIdentityAndCurrentPhoneSession() = runTest {
         val f = Fixture(backgroundScope)
         f.phone("synthetic-A", "a-1")

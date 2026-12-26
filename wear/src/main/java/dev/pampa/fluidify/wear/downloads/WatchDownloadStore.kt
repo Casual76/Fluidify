@@ -31,6 +31,8 @@ class WatchDownloadStore(
     val owners = mutableOwners.asStateFlow()
     private val mutableFailed = MutableStateFlow(false)
     val saveFailed = mutableFailed.asStateFlow()
+    private val mutableCleanupFailed = MutableStateFlow(false)
+    val cleanupFailed = mutableCleanupFailed.asStateFlow()
     private var pinned: Pair<WatchDownloadAuthority.Access, WatchDownloadFiles>? = null
     /** Tried once in a process: what would not move then is for the next start, or for the person. */
     private var settled = false
@@ -41,10 +43,15 @@ class WatchDownloadStore(
             override fun <T> use(block: () -> T): T = authority.use(captured, block)
         }) }
         if (access != null) settleLegacy(access)
-        mutableOwners.value = pinned?.second?.owners?.value.orEmpty()
         val files = pinned?.second
-        mutableFailed.value = files?.saveFailed?.value == true
-        files?.onChanged = { mutableOwners.value = files.owners.value; mutableFailed.value = files.saveFailed.value }
+        fun update() {
+            if (pinned?.first !== access) return
+            mutableOwners.value = files?.owners?.value.orEmpty()
+            mutableFailed.value = files?.saveFailed?.value == true
+            mutableCleanupFailed.value = files?.cleanupFailed?.value == true
+        }
+        files?.onChanged = ::update
+        update()
     }
     fun forAccount(access: WatchDownloadAuthority.Access): WatchDownloadFiles = authority.use(access) {
         if (pinned?.first !== access || pinned?.second?.unread == true) reload(access)
@@ -143,6 +150,20 @@ class WatchDownloadStore(
     fun lostLists(): Boolean = pinned?.second?.lostLists == true || marked("legacy-claimed").let { it != null && it == authority.capture()?.namespace } &&
         try { read(File(base, "owners.json")); false } catch (_: SerializationException) { true } catch (_: java.io.IOException) { false }
 
+    /** A cut-short import, or songs imported without their old lists, are not orphans. */
+    private fun legacySettled(namespace: String): Boolean {
+        val names = base.list() ?: return false
+        if ("legacy-claimed" !in names) return names.none { it.startsWith("owners.json") || it.startsWith("legacy-") }
+        val claimed = runCatching { marked("legacy-claimed") }.getOrNull() ?: return false
+        return claimed != namespace || WatchDownloadFiles.confirmedLists(base) != null
+    }
+
+    /** Only the watch's live identity can authorise a sweep. A phone plan alone cannot. */
+    internal fun removeOrphans(access: WatchDownloadAuthority.Access) = authority.use(access) {
+        val files = forAccount(access)
+        if (legacySettled(access.namespace)) files.removeOrphans()
+    }
+
     /** False when something is still where it was and should not be. */
     private fun moveLegacy(root: File): Boolean {
         val audio = File(base, "audio"); val meta = File(base, "meta")
@@ -198,40 +219,52 @@ class WatchDownloadStore(
     fun dropLegacyDuplicates(goOn: () -> Boolean = { true }): Unit = synchronized(tidying) {
         val owner = marked("legacy-claimed") ?: return@synchronized
         if (marked("legacy-tidied") == owner) return@synchronized
-        val root = File(base, "accounts/$owner")
-        val lists = runCatching { read(File(root, "owners.json")) }.getOrNull() ?: return@synchronized
-        val wanted = lists.flatMap { it.tracks }.mapNotNull(SpotifyIds::trackHex).toSet()
-        // A list never read yet may have any song, and so may one that was damaged.
-        val allRead = lists.all { it.tracks.isNotEmpty() } && root.list().orEmpty().none { it.startsWith("owners.json.damaged") }
+        val access = authority.capture()?.takeIf { it.namespace == owner } ?: return@synchronized
+        val files = forAccount(access)
+        val root = files.root
+        val lists = files.owners.value
+        if (!legacySettled(owner)) return@synchronized
+        val wanted = files.confirmedTracks()?.mapNotNull(SpotifyIds::trackHex)?.toSet() ?: return@synchronized
         var waiting = false
         for (track in tracksIn(File(base, "meta"), ".json")) {
-            if (!goOn()) return@synchronized
+            if (!goOn() || !authority.isCurrent(access)) return@synchronized
+            if (!track.matches(TRACK_PATH)) continue
             val old = File(base, "audio/$track"); val oldSidecar = File(base, "meta/$track.json")
             val own = File(root, "audio/$track"); val ownSidecar = File(root, "meta/$track.json")
             if (!ownSidecar.isFile && old.isFile != own.isFile) {
-                // Moved without its sidecar: a switch-off between the two, just below.
-                if (own.isFile || track.replace("/", "") in wanted) {
-                    own.parentFile!!.mkdirs(); ownSidecar.parentFile!!.mkdirs()
-                    if (own.isFile || old.renameTo(own).also { onStep() }) oldSidecar.renameTo(ownSidecar)
-                } else if (!allRead) waiting = true
-                else if (old.delete()) oldSidecar.delete()
+                val current = files.ifUnchanged(lists) {
+                    // Moved without its sidecar: a switch-off between the two, just below.
+                    if (own.isFile || track.replace("/", "") in wanted) {
+                        own.parentFile!!.mkdirs(); ownSidecar.parentFile!!.mkdirs()
+                        if ((!own.isFile && !old.renameTo(own).also { onStep() }) || !oldSidecar.renameTo(ownSidecar)) waiting = true
+                    } else if (!old.delete() || !oldSidecar.delete()) waiting = true
+                }
+                if (!current) return@synchronized
                 continue
             }
             if (!own.isFile || !same(oldSidecar, ownSidecar)) continue
             if (old.exists() && !same(old, own)) continue
             // The song first: cut short here, its sidecar is still what leads back to it.
-            val gone = !old.exists() || old.delete()
-            onStep()
-            if (gone) oldSidecar.delete()
+            val current = files.ifUnchanged(lists) {
+                val gone = java.nio.file.Files.notExists(old.toPath()) || old.delete()
+                onStep()
+                if (!gone || !oldSidecar.delete()) waiting = true
+            }
+            if (!current) return@synchronized
         }
         // A copy the beta was in the middle of, whose song is whole elsewhere.
         for (kind in listOf("audio", "meta")) File(root, kind).walkTopDown()
             .filter { it.isFile && it.name.endsWith(HALF_COPY) }.toList().forEach { half ->
                 val name = half.relativeTo(root).invariantSeparatorsPath.removeSuffix(HALF_COPY)
-                if (File(root, name).isFile || File(base, name).isFile) half.delete()
+                if (!files.ifUnchanged(lists) {
+                    if ((File(root, name).isFile || File(base, name).isFile) && !half.delete()) waiting = true
+                }) return@synchronized
             }
-        if (!waiting) mark("legacy-tidied", owner)
-        authority.capture()?.takeIf { it.namespace == owner }?.let { runCatching { forAccount(it).invalidateAll() } }
+        files.ifUnchanged(lists) {
+            if (!waiting) mark("legacy-tidied", owner)
+            files.invalidateAll()
+        }
+        Unit
     }
     private fun same(one: File, other: File): Boolean = runCatching {
         if (!one.isFile || !other.isFile || one.length() != other.length()) return false
@@ -251,6 +284,7 @@ class WatchDownloadStore(
         private const val TAG = "WatchDownloadStore"
         private const val HALF_COPY = ".legacy.tmp"
         private val NAMESPACE = Regex("[a-f0-9]{64}")
+        private val TRACK_PATH = Regex("[a-f0-9]{2}/[a-f0-9]{30}")
         private val tidying = Any()
         const val MAX_FAILURES = WatchDownloadFiles.MAX_FAILURES
         fun formatKbps(format: String?) = WatchDownloadFiles.formatKbps(format)

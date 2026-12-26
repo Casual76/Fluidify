@@ -117,7 +117,10 @@ class WatchDownloads internal constructor(
         try { store.forAccount(access).drop(uri) }
         catch (failed: java.io.IOException) { Log.w(TAG, "download plan not persisted", failed) }
         catch (failed: IllegalStateException) { Log.w(TAG, "download plan not persisted", failed) }
-        changed(schedule = false, expected = access)
+        if (!authority.isCurrent(access)) return
+        measureStorage()
+        changed(schedule = store.cleanupFailed.value, expected = access)
+        scope.launch { publish(final = true) }
     }
     fun claimLegacy(access: WatchDownloadAuthority.Access) {
         try {
@@ -157,6 +160,7 @@ class WatchDownloads internal constructor(
             changed(schedule = false)
             return false
         }
+        if (request.owner != null && !request.keep && authority.capture()?.namespace == phone.namespace) measureStorage()
         changed(schedule = false)
         schedule(phone, afterCurrent = kept)
         return true
@@ -250,7 +254,7 @@ class WatchDownloads internal constructor(
         bytesUsed = usedBytes.takeIf { measuredNamespace == account.namespace } ?: 0L,
         bytesFree = freeBytes.takeIf { measuredNamespace == account.namespace } ?: 0L,
         waiting = store.forAccount(account).pending().size,
-        active = active,
+        active = active?.takeIf { store.forAccount(account).wants(it) },
         // A kept list the disk would not take says "storage", like a disk that is nearly full.
         paused = paused ?: PAUSED_STORAGE.takeIf { store.forAccount(account).saveFailed.value },
         qualityKbps = qualityKbps,
