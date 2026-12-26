@@ -3,6 +3,8 @@ package dev.lelonio.square.ui.playlist
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.TrackList
+import dev.lelonio.square.data.TrackRow
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.requests.RequestOwnership
 import java.io.IOException
@@ -54,12 +56,20 @@ class PlaylistEditsTest {
         val invalidated = mutableListOf<String>()
         val readers = RequestOwnership()
         var reloaded = 0
+        /** What Spotify has: the same as the page, unless a test says otherwise. */
+        var remote: suspend () -> TrackList? = { listOfAll(detail.value.tracks) }
+        var reads = 0
         val edits = PlaylistEdits(scope, account.accounts, library, detail, { service },
             invalidate = { uri, _ -> invalidated += uri },
-            stopDetailRead = { readers.invalidate() }, reloadDetail = { reloaded++ },
+            stopDetailRead = { readers.invalidate() }, onlineAllowed = { !dev.lelonio.square.data.SpotifyNetworkPolicy.manual.value },
+            reloadDetail = { reloaded++; reopen() },
+            readAgain = { uri -> assertEquals(a.uri, uri); reads++; remote() },
         )
+        /** As the real one does: opening the page clears what was said before. */
+        private fun reopen() { edits.detailOpened() }
         fun rows() = (library.value as MainViewModel.UiState.Ready).playlists
     }
+    private fun listOfAll(tracks: List<CatalogTrack>) = TrackList(tracks.map { TrackRow(it.uri, it) }, whole = true, inFull = true)
     private suspend fun TestScope.harness(): Harness =
         Harness(AccountLocalDataFixture().also { it.connect() }, backgroundScope).also { runCurrent() }
 
@@ -406,6 +416,135 @@ class PlaylistEditsTest {
         assertEquals(false, h.edits.mergeDetailRead(oldDetail, version).saved)
         assertEquals(listOf(b), h.rows())
         assertEquals(1, h.service.calls.size)
+    }
+
+    // ------------------------------------------------- a song goes only if its place is proven
+
+    private fun Harness.refused(reason: PlaylistEditFeedback.Reason) {
+        assertTrue("nothing may be sent", service.calls.isEmpty())
+        assertEquals(listOf(first, second), detail.value.tracks)
+        assertEquals(reason, edits.feedback.value.single().reason)
+        assertEquals(1, reads)
+    }
+
+    @Test fun somethingHiddenInThePlaylistStopsTheRemoval() = runTest {
+        val song = listOf(TrackRow(first.uri, first), TrackRow(second.uri, second))
+        for (rows in listOf(song /* a podcast, which is no row */, song + TrackRow("spotify:track:gone", null))) {
+            val h = harness()
+            h.remote = { TrackList(rows, whole = true, inFull = false) }
+            h.edits.remove(second, 1)
+            runCurrent()
+            h.refused(PlaylistEditFeedback.Reason.HIDDEN_ENTRIES)
+            assertTrue(h.invalidated.isEmpty())
+            assertEquals(0, h.reloaded)
+        }
+    }
+
+    @Test fun anOldCopyIsNotEditedAndIsReadAgain() = runTest {
+        val other = first.copy(uri = "spotify:track:other")
+        for (now in listOf(listOf(other, first, second), listOf(first), listOf(first, second, other), listOf(first, other))) {
+            val h = harness()
+            h.remote = { listOfAll(now) }
+            h.edits.remove(second, 1)
+            runCurrent()
+            h.refused(PlaylistEditFeedback.Reason.SELECTION_CHANGED) // still there after the page was opened again
+            assertEquals(1, h.reloaded)
+            assertEquals(listOf(a.uri), h.invalidated)
+        }
+    }
+
+    @Test fun sameSongsInAnotherOrderAreAnOldCopy() = runTest {
+        val h = harness()
+        val other = first.copy(uri = "spotify:track:other")
+        val page = listOf(first, other)
+        h.detail.value = h.detail.value.copy(tracks = page)
+        h.remote = { listOfAll(page.reversed()) }
+        h.edits.remove(other, 1)
+        runCurrent()
+        assertTrue(h.service.calls.isEmpty())
+        assertEquals(1, h.reloaded)
+    }
+
+    @Test fun whatCannotBeCheckedIsNotTouched() = runTest {
+        val answers = listOf<suspend () -> TrackList?>({ null }, { throw IOException("Synthetic read failure") },
+            { TrackList.some(listOf(first, second)) }, { TrackList(listOfAll(listOf(first, second)).rows, whole = true) })
+        for (answer in answers) {
+            val h = harness()
+            h.remote = answer
+            h.edits.remove(second, 1)
+            runCurrent()
+            h.refused(PlaylistEditFeedback.Reason.UNCHECKED)
+            assertEquals(0, h.reloaded)
+        }
+    }
+
+    @Test fun whatChangesDuringTheReadingStopsTheRemoval() = runTest {
+        val changes = listOf<suspend (Harness) -> Unit>(
+            { it.edits.detailOpened(); it.detail.value = it.detail.value.copy(uri = b.uri, name = b.name) },
+            { it.edits.detailOpened() }, // the same playlist, opened again
+            { it.account.connect("account-b") },
+            { it.account.connect("account-b"); it.account.connect("account-a") },
+            { it.detail.value = it.detail.value.copy(tracks = listOf(second, first)) },
+            { it.library.value = MainViewModel.UiState.Ready("Account", listOf(a.copy(editable = false), b)) },
+        )
+        for ((index, change) in changes.withIndex()) {
+            val h = harness()
+            val answer = CompletableDeferred<TrackList?>()
+            h.remote = { answer.await() }
+            h.edits.remove(second, 1)
+            runCurrent()
+            assertTrue("nothing goes before the answer", h.service.calls.isEmpty())
+            change(h)
+            answer.complete(listOfAll(listOf(first, second)))
+            runCurrent()
+            assertEquals("case $index", 1, h.reads)
+            assertTrue("case $index", h.service.calls.isEmpty())
+            assertEquals("case $index", 0, h.reloaded)
+        }
+    }
+
+    @Test fun goingOfflineDuringTheReadingSendsNothingAndDoesNotTalkOfDoubt() = runTest {
+        // The real reading gives nothing once offline; one that had just ended gives its list.
+        for ((read, reason) in listOf(null to PlaylistEditFeedback.Reason.UNCHECKED,
+            listOfAll(listOf(first, second)) to PlaylistEditFeedback.Reason.UNAVAILABLE)) {
+            val h = harness()
+            val answer = CompletableDeferred<TrackList?>()
+            h.remote = { answer.await() }
+            try {
+                h.edits.remove(second, 1)
+                runCurrent()
+                dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(true)
+                answer.complete(read)
+                runCurrent()
+                h.refused(reason)
+            } finally { dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(false) }
+        }
+    }
+
+    @Test fun aPlaylistTheSameAsThePageLosesTheChosenCopyAfterOneReading() = runTest {
+        val h = harness()
+        // Read again, the same songs carry other details: only their addresses count.
+        h.remote = { listOfAll(listOf(first.copy(addedAt = null), second.copy(name = "Renamed"))) }
+        h.edits.remove(second, 1)
+        runCurrent()
+        assertEquals(1, h.reads)
+        assertEquals(Call("remove", a.uri, second.uri, 1), h.service.calls.single())
+        h.service.calls.single().success()
+        runCurrent()
+        assertEquals(listOf(first), h.detail.value.tracks)
+        assertTrue(h.edits.feedback.value.isEmpty())
+        assertEquals(0, h.reloaded)
+    }
+
+    @Test fun onlyARemovalReadsThePlaylistAgain() = runTest {
+        val h = harness()
+        h.edits.rename(a.uri, "New")
+        runCurrent()
+        h.service.calls.single().success()
+        h.edits.delete(a.uri)
+        runCurrent()
+        assertEquals(2, h.service.calls.size)
+        assertEquals(0, h.reads)
     }
 
     @Test fun changingItemEditPermissionAfterOpeningTheMenuBlocksTheWrite() = runTest {

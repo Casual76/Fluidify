@@ -35,7 +35,7 @@ class PlaylistNameReceiptTest {
                 override suspend fun rename(uri: String, name: String) { writes++ }
                 override suspend fun delete(uri: String) = Unit
                 override suspend fun remove(uri: String, trackUri: String, index: Int) = Unit
-            } }, invalidate = { _, _ -> }, stopDetailRead = { ownership.invalidate() }, reloadDetail = {})
+            } }, invalidate = { _, _ -> }, stopDetailRead = { ownership.invalidate() }, reloadDetail = {}, readAgain = { error("Not used") })
         // This is the production callback called by MainViewModel when nameOf completes.
         val ticket = PlaylistReadTicket(ownership.begin(), account.accounts,
             account.accounts.captureOnline(), edits.readVersion(), page)

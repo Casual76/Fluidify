@@ -65,6 +65,22 @@ class TrackListTest {
         assertNull("a page that never came", read(playlist(4, 0, song(1), song(2)), null))
     }
 
+    /** Where a song is in the list, for taking it out: only when what is seen is all there is. */
+    @Test fun aPlaceIsAPlaceOnlyWhenEveryEntryIsASongWithItsName() {
+        assertEquals(true, read(playlist(3, 0, song(1), song(2)), playlist(3, 2, song(1)))!!.inFull)
+        for ((what, entry) in listOf("a podcast" to podcast, "one that is gone" to goneTalk, "a file" to file, "not here" to notHere,
+            "no title" to untitled, "an address and no more" to addressOnly, "nothing in it" to nothing, "not even an entry" to null)) {
+            assertEquals("$what above", false, read(playlist(2, 0, entry, song(1)))!!.inFull)
+            assertEquals("$what below", false, read(playlist(2, 0, song(1), entry))!!.inFull)
+            assertEquals("$what on another page", false, read(playlist(2, 0, song(1)), playlist(2, 1, entry))!!.inFull)
+        }
+        assertNull("fewer than it says", read(playlist(3, 0, song(1), song(2)), playlist(3, 2))!!.inFull)
+        assertNull("it does not say", read(playlist(null, 0, song(1)))!!.inFull)
+        assertNull("changed while it was read", read(playlist(3, 0, song(1)), playlist(2, 1, song(2)))!!.inFull)
+        assertNull("filled in from elsewhere", read(playlist(2, 0, song(1), nothing), addresses = { listOf(uri(1), uri(5)) })!!.inFull)
+        assertNull("a source that cannot tell", TrackList.some(listOf(CatalogTrack(uri(1), "Song", "Band"))).inFull)
+    }
+
     /** The engine has the addresses with no names: as many songs, and the ones that are known among them, and it says which are missing. */
     @Test fun theAddressesFromTheEngineFillTheHolesOnlyIfTheyAddUp() {
         val holes = playlist(5, 0, song(1), nothing, podcast, song(2), nothing)

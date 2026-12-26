@@ -36,7 +36,7 @@ class PlaylistManualOfflineQueueTest {
             override suspend fun remove(uri: String, trackUri: String, index: Int) = error("unused")
         }
         val edits = PlaylistEdits(backgroundScope, account.accounts, library, detail, { service },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {}, readAgain = { error("Not used") })
         edits.rename(row.uri, "Old receipt"); runCurrent()
         edits.rename(row.uri, "Queued old write"); runCurrent()
         assertEquals(1, receipts.size)

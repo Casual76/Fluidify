@@ -49,7 +49,7 @@ class PlaylistEntriesTest {
                     override suspend fun delete(uri: String) = Unit
                     override suspend fun remove(uri: String, trackUri: String, index: Int) { removals++ }
                 } }, invalidate = { uri, _ -> entries.invalidate(uri) },
-                stopDetailRead = { ownership.invalidate() }, reloadDetail = {},
+                stopDetailRead = { ownership.invalidate() }, reloadDetail = {}, readAgain = { error("Not used") },
                 currentDetail = { entries.activeState },
             )
         }

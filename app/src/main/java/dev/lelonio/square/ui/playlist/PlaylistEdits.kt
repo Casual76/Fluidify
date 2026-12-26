@@ -4,6 +4,7 @@ import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.TrackList
 import dev.lelonio.square.ui.MainViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +26,7 @@ data class PlaylistEditFeedback(
     val reason: Reason,
 ) {
     enum class Operation { CREATE, RENAME, DELETE, REMOVE }
-    enum class Reason { UNCONFIRMED, UNAVAILABLE, SELECTION_CHANGED }
+    enum class Reason { UNCONFIRMED, UNAVAILABLE, SELECTION_CHANGED, HIDDEN_ENTRIES, UNCHECKED }
 }
 
 internal interface PlaylistEditService {
@@ -49,6 +50,8 @@ internal class PlaylistEdits(
     private val invalidate: (String, AccountLocalDataCoordinator.Access) -> Unit,
     private val stopDetailRead: (String) -> Unit,
     private val reloadDetail: (String) -> Unit,
+    /** The playlist as Spotify has it now, null when it could not be read. A song is taken out by its place in it. */
+    private val readAgain: suspend (String) -> TrackList?,
     private val onlineAllowed: () -> Boolean = { true },
     /** A change was sent and its answer did not come; true when nobody knows how it went, and that has been said. */
     private val inDoubt: (AccountLocalDataCoordinator.Access, uri: String?) -> Boolean = { _, _ -> false },
@@ -237,16 +240,29 @@ internal class PlaylistEdits(
         return write(PlaylistEditFeedback.Operation.REMOVE, uri, track.name,
             valid = uri.startsWith("spotify:playlist:"),
             prepare = {
-                if (access == null || !accounts.isOnlineCurrent(access)) throw CancellationException("Replaced account")
-                val current = detail.value
-                val row = (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }
-                if (generation != detailGeneration || current.uri != uri ||
-                    page.editable != true || current.editable != true || row?.editable == false ||
-                    page.mine != true || current.mine != true ||
-                    current.tracks !== page.tracks || current.loading || current.loadingMore || page.loading || page.loadingMore ||
-                    at < 0 || page.tracks.getOrNull(at)?.uri != track.uri) throw SelectionChanged()
-                // No pre-write reader may put its old rows back after the receipt.
-                stopDetailRead(uri)
+                fun check() {
+                    if (access == null || !accounts.isOnlineCurrent(access)) throw CancellationException("Replaced account")
+                    val current = detail.value
+                    val row = (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }
+                    if (generation != detailGeneration || current.uri != uri ||
+                        page.editable != true || current.editable != true || row?.editable == false ||
+                        page.mine != true || current.mine != true ||
+                        current.tracks !== page.tracks || current.loading || current.loadingMore || page.loading || page.loadingMore ||
+                        at < 0 || page.tracks.getOrNull(at)?.uri != track.uri) throw Refused()
+                    // No pre-write reader may put its old rows back after the receipt.
+                    stopDetailRead(uri)
+                }
+                check()
+                // The page leaves out podcasts, local files and songs not to be had here, and may be an old copy:
+                // the place of a row in it is its place in the playlist only if the two are the same, row by row.
+                val now = try { readAgain(uri) } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { logFailure(failure); null }
+                check() // it took a while: the page, the account or the songs may be others by now
+                when {
+                    now?.inFull == null -> throw Refused(PlaylistEditFeedback.Reason.UNCHECKED)
+                    now.inFull == false -> throw Refused(PlaylistEditFeedback.Reason.HIDDEN_ENTRIES)
+                    now.rows.map { it.uri } != page.tracks.map { it.uri } -> throw Refused(oldCopy = true)
+                }
             },
             action = { it.remove(uri, track.uri, at) },
         ) {
@@ -270,14 +286,16 @@ internal class PlaylistEdits(
         (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }?.name
             ?: detail.value.takeIf { it.uri == uri }?.name.orEmpty()
 
-    private class SelectionChanged : Exception()
+    /** Nothing was sent. [oldCopy]: the page is not what Spotify has, and is to be read again. */
+    private class Refused(val reason: PlaylistEditFeedback.Reason = PlaylistEditFeedback.Reason.SELECTION_CHANGED,
+        val oldCopy: Boolean = false) : Exception()
 
     private fun <T> write(
         operation: PlaylistEditFeedback.Operation,
         uri: String?,
         name: String,
         valid: Boolean = true,
-        prepare: () -> Unit = {},
+        prepare: suspend () -> Unit = {},
         action: suspend (PlaylistEditService) -> T,
         commit: (T) -> Unit,
     ): Job {
@@ -286,7 +304,7 @@ internal class PlaylistEdits(
         val access = session?.takeIf { accounts.isOnlineCurrent(it) }
         val id = ++sequence
         val key = uri ?: "create:$id"
-        val shownAt = presentation
+        var shownAt = presentation
         val startedAt = revision
         val target = if (access != null && network != null) {
             networkService?.invoke(access, network) ?: service(access)
@@ -304,15 +322,19 @@ internal class PlaylistEdits(
                 report(PlaylistEditFeedback.Reason.UNAVAILABLE)
                 return@launch
             }
+            suspend fun ensureAllowed() {
+                currentCoroutineContext().ensureActive()
+                network.check()
+                accounts.requireOnline(access)
+                if (!onlineAllowed()) throw CancellationException("Offline source")
+            }
             lock.withLock {
                 var dispatched = false
                 try {
-                    currentCoroutineContext().ensureActive()
-                    network.check()
-                    accounts.requireOnline(access)
-                    if (!onlineAllowed()) throw CancellationException("Offline source")
-                    if (changes[uri]?.let { it.deleted && it.revision > startedAt } == true) throw SelectionChanged()
+                    ensureAllowed()
+                    if (changes[uri]?.let { it.deleted && it.revision > startedAt } == true) throw Refused()
                     prepare()
+                    ensureAllowed() // preparing may have waited for an answer
                     if (uri != null) invalidate(uri, access)
                     dispatched = true
                     val result = action(checkNotNull(target))
@@ -334,10 +356,18 @@ internal class PlaylistEdits(
                     throw cancelled
                 } catch (failure: Exception) {
                     currentCoroutineContext().ensureActive()
-                    if (!(dispatched && inDoubt(access, uri)) && accounts.isOnlineCurrent(access) && (dispatched || onlineAllowed())) {
-                        if (failure !is SelectionChanged) logFailure(failure)
-                        report(if (failure is SelectionChanged) PlaylistEditFeedback.Reason.SELECTION_CHANGED
-                            else PlaylistEditFeedback.Reason.UNCONFIRMED)
+                    val refused = failure as? Refused
+                    if (!(dispatched && inDoubt(access, uri)) && accounts.isOnlineCurrent(access) &&
+                        (dispatched || refused != null || onlineAllowed())) {
+                        if (refused == null) logFailure(failure)
+                        // Opening the page again clears what was said of it: first that, then the reason.
+                        val seen = shownAt == presentation && latest[key] == id
+                        if (seen && refused?.oldCopy == true && uri != null) {
+                            invalidate(uri, access)
+                            reloadDetail(uri)
+                            shownAt = presentation
+                        }
+                        report(refused?.reason ?: PlaylistEditFeedback.Reason.UNCONFIRMED)
                     }
                 } finally {
                     // Even a timeout/cancellation can have reached Spotify. Invalidate, never retry.

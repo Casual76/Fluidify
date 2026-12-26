@@ -1453,6 +1453,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val page = _playlist.value
                 if (page.uri == uri) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
             },
+            // The gateway only: it counts its entries and says what each of them is.
+            readAgain = { uri -> container.gateway.readAll { offset -> container.gateway.playlistTracks(uri, offset) } },
             // A slow network is no reason to refuse a rename.
             onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             inDoubt = { access, _ -> changeInDoubt(access, null) },

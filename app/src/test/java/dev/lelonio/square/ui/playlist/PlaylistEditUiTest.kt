@@ -17,6 +17,8 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.TrackList
+import dev.lelonio.square.data.TrackRow
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.library.PlaylistScreen
 import dev.lelonio.square.ui.library.TrackSort
@@ -68,7 +70,8 @@ class PlaylistEditUiTest {
     private fun mount(sort: TrackSort = TrackSort.ORIGINAL) {
         runTest { account.connect() }
         edits = PlaylistEdits(writes.backgroundScope, account.accounts, library, detail, { service },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {},
+            readAgain = { TrackList(detail.value.tracks.map { TrackRow(it.uri, it) }, whole = true, inFull = true) })
         writes.runCurrent()
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {

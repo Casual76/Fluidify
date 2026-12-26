@@ -7,4 +7,6 @@
     <string name="playlist_edit_check_before_retry">Spotify didn’t confirm. Look in your Library before trying again.</string>
     <string name="playlist_edit_unavailable">Playlist editing is unavailable. Check the connection and the signed-in account before trying again.</string>
     <string name="playlist_edit_selection_changed">The playlist changed. Choose the song again.</string>
+    <string name="playlist_edit_hidden_entries">This playlist holds items that aren’t shown here. To remove the song, use the Spotify app.</string>
+    <string name="playlist_edit_unchecked">The playlist can’t be checked, so nothing was removed. Try again in a little while or use the Spotify app.</string>
 </resources>
