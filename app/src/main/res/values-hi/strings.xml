@@ -528,6 +528,8 @@
     <string name="batch_stopped">रोका गया: %2$d में से %1$d %3$s में जोड़े गए।</string>
     <string name="batch_stop">रोकें</string>
     <string name="batch_continue">जारी रखें</string>
+    <string name="batch_restart">शुरू से करें</string>
+    <string name="batch_restart_all">शुरू से करने पर सभी गाने “%1$s” में फिर से जुड़ेंगे, वे भी जो पहले से वहाँ हैं।</string>
     <plurals name="batch_done">
         <item quantity="one">%2$s में %1$d गाना जोड़ा गया</item>
         <item quantity="other">%2$s में %1$d गाने जोड़े गए</item>

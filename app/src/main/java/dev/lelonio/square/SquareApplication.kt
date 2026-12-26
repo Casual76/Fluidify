@@ -428,7 +428,7 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
             },
             describe = { _, batch -> dev.lelonio.square.ui.library.batchFailureText(words.resources, batch) },
             onFinished = { batch ->
-                if (!collectionBatch.watched) {
+                if (!collectionBatch.seen(batch)) {
                     android.widget.Toast.makeText(
                         this,
                         words.resources.getQuantityString(R.plurals.batch_done, batch.added, batch.added, batch.destination.name),

@@ -513,6 +513,8 @@
     <string name="batch_stopped">Angehalten: %1$d von %2$d zu %3$s hinzugefügt.</string>
     <string name="batch_stop">Anhalten</string>
     <string name="batch_continue">Fortsetzen</string>
+    <string name="batch_restart">Von vorn beginnen</string>
+    <string name="batch_restart_all">Wenn du von vorn beginnst, kommen alle Titel noch einmal in „%1$s“, auch die schon vorhandenen.</string>
     <plurals name="batch_done">
         <item quantity="one">%1$d Song zu %2$s hinzugefügt</item>
         <item quantity="other">%1$d Songs zu %2$s hinzugefügt</item>

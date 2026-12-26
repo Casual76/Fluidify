@@ -60,9 +60,9 @@ class L5CollectionBatchAddTest {
 
     @Test fun closingTheSheetLetsItFinishAndSaySo() = runTest {
         val fake = Fake(this)
-        fake.controller.watched = true
+        fake.controller.watched = songs
         assertTrue(fake.controller.start(target, songs, "s1"))
-        fake.controller.watched = false // the sheet is closed: nothing is cancelled
+        fake.controller.watched = null // the sheet is closed: nothing is cancelled
         advanceUntilIdle()
         assertEquals(listOf(100, 100, 50), fake.chunks.map { it.size })
         assertEquals(songs, fake.confirmed)
@@ -217,7 +217,7 @@ class L5CollectionBatchAddTest {
         spotify.controller.start(target, album, "s1")
         advanceUntilIdle()
         assertEquals(100, spotify.controller.state.value!!.added)
-        // Closed and opened again in between, the sheet still has it.
+        // Closed and opened again in between, it is still that one.
         spotify.controller.dismiss()
         assertTrue(spotify.controller.start(target.copy(name = "Renamed"), album.toList(), "s1"))
         advanceUntilIdle()
@@ -230,18 +230,80 @@ class L5CollectionBatchAddTest {
         assertEquals(1 + 300, spotify.rows.size)
     }
 
-    /** Where it cannot be told how far it got nothing is sent, until the listener has read that and closed the sheet. */
+    /** P stopped after a hundred, then Q, then P again: it was the last copy that was remembered, and P got 250. */
+    @Test fun aCopyIntoAnotherPlaylistDoesNotMakeTheFirstOneForgotten() = runTest {
+        val album = songs.take(150)
+        val rows = mutableMapOf<String, List<String>>()
+        lateinit var controller: CollectionBatchController
+        var stopping = true
+        controller = CollectionBatchController(
+            scope = this,
+            write = { list, chunk, _, _ ->
+                rows[list] = rows[list].orEmpty() + chunk
+                if (stopping) { stopping = false; controller.stop() }
+                chunk.size
+            },
+            ended = ::chunkEnd, confirm = { _, _ -> }, describe = { _, batch -> "${batch.added} of ${batch.total}" },
+        )
+        val other = CatalogPlaylist("spotify:playlist:Q", "Q")
+        controller.start(target, album, "s1")
+        advanceUntilIdle()
+        val stopped = controller.state.value!!
+        assertTrue(stopped.stopped && stopped.added == 100)
+        controller.start(other, album, "s1")
+        advanceUntilIdle()
+        assertEquals(album, rows[other.uri])
+        controller.dismiss()
+        assertTrue(controller.start(target, album, "s1"))
+        advanceUntilIdle()
+        assertEquals(album, rows[target.uri])
+        assertTrue(controller.state.value!!.finished)
+        // All in by now: a «Try again» left on the screen from before has nothing to carry on with.
+        assertFalse(controller.resume(stopped))
+        advanceUntilIdle()
+        assertEquals(album, rows[target.uri])
+    }
+
+    /** «Try again» is of the copy it was said of, whatever was copied since. */
+    @Test fun tryingAgainIsForTheCopyThatFailed() = runTest {
+        val spotify = Playlist(this)
+        val (one, two) = songs.take(3) to songs.drop(3).take(3)
+        spotify.next.addLast { spotify.lost(0, "refused: 500 songs") }
+        spotify.controller.start(target, one, "s1")
+        advanceUntilIdle()
+        val failed = spotify.controller.state.value!!
+        spotify.controller.watched = two
+        assertFalse("the sheet of the other songs does not say it", spotify.controller.seen(failed))
+        spotify.controller.start(target, two, "s1")
+        advanceUntilIdle()
+        assertTrue(spotify.controller.seen(spotify.controller.state.value!!))
+        assertTrue(spotify.controller.resume(failed))
+        advanceUntilIdle()
+        assertEquals(listOf("spotify:track:before") + two + one, spotify.rows)
+    }
+
+    /** Where it cannot be told how far it got nothing is sent until the listener asks for all of it again, closed sheet or not. */
     @Test fun aBatchNobodyCanTellAboutDoesNotStartOverByItself() = runTest {
         val spotify = Playlist(this)
         spotify.next.addLast { spotify.lost(0, "the playlist has changed since") }
         spotify.controller.start(target, songs.take(3), "s1")
         advanceUntilIdle()
         assertFalse(spotify.controller.start(target, songs.take(3), "s1"))
-        assertTrue(spotify.sends.isEmpty())
         // Other songs, or another playlist, are another matter.
         assertTrue(spotify.controller.start(target, songs.take(2), "s1"))
         advanceUntilIdle()
         assertEquals(listOf(2), spotify.sends.map { it.size })
+        assertFalse("that one is all in: there is nothing to start over", spotify.controller.restart())
+        spotify.controller.dismiss()
+
+        assertFalse(spotify.controller.start(target, songs.take(3), "s1"))
+        assertEquals(1, spotify.sends.size)
+        assertTrue("and it says why", spotify.controller.state.value!!.lost)
+        assertFalse(spotify.controller.resume())
+        assertTrue(spotify.controller.restart())
+        advanceUntilIdle()
+        assertEquals(songs.take(3), spotify.sends.last())
+        assertTrue(spotify.controller.state.value!!.finished)
     }
 
     /** The account or the connection going away is a cancellation too: «Stopped», with a hundred songs already in. */
@@ -291,6 +353,7 @@ class L5CollectionBatchAddTest {
         assertTrue(fake.controller.running)
         fake.controller.revoke("s2")
         assertNull(fake.controller.state.value)
+        assertFalse(fake.controller.restart())
         fake.gate!!.complete(Unit)
         advanceUntilIdle()
         assertNull(fake.controller.state.value)

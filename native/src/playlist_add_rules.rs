@@ -28,11 +28,12 @@ pub fn landed(place: usize, chunk: &[&str], length: Option<usize>, pos: usize, i
 }
 
 /// Where `chunk` will be told by, once sent to the end of a list of `length`
-/// rows: `None` when these are its last rows already. Then a list pushed down by
-/// somebody else's songs shows them in that place just as well.
+/// rows: `None` when these are its last rows already, or when those are not
+/// among `items` and may be. Then a list pushed down by somebody else's songs
+/// shows them in that place just as well.
 pub fn place(length: usize, chunk: &[&str], pos: usize, items: &[&str]) -> Option<usize> {
-    let there_already = length.checked_sub(chunk.len()).is_some_and(|last| at(last, chunk.len(), pos, items) == Some(chunk));
-    (!there_already).then_some(length)
+    let Some(last) = length.checked_sub(chunk.len()) else { return Some(length) };
+    at(last, chunk.len(), pos, items).filter(|end| *end != chunk).map(|_| length)
 }
 
 /// The list a chunk nobody answered for was sent to, and its [`place`] there.
@@ -157,6 +158,15 @@ mod tests {
         assert_eq!(place(4, &["A", "B"], 0, &["A", "B", "P", "Q"]), Some(4));
         assert_eq!(place(1, &["A", "B"], 0, &["B"]), Some(1));
         assert_eq!(place(0, &["A"], 0, &[]), Some(0));
+    }
+
+    #[test]
+    fn an_end_that_was_not_seen_is_not_another_end() {
+        // The top of a list of four, as a long one comes: [A, B] may be under it.
+        assert_eq!(place(4, &["A", "B"], 0, &["P", "Q"]), None);
+        assert_eq!(place(4, &["A", "B"], 0, &["P", "Q", "A"]), None);
+        assert_eq!(place(4, &["A", "B"], 0, &[]), None);
+        assert_eq!(place(4, &["A", "B"], 2, &["R", "S"]), Some(4));
     }
 
     #[test]

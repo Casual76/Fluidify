@@ -347,6 +347,7 @@ internal fun RootAddToPlaylist(menus: RootMenus, viewModel: MainViewModel) {
         batch = batch,
         onStopBatch = viewModel::stopCollectionBatch,
         onResumeBatch = viewModel::resumeCollectionBatch,
+        onRestartBatch = viewModel::restartCollectionBatch,
         onCreate = if (!viewModel.canEditPlaylists) null else { { menus.askNewPlaylist(viewModel, context) } },
     )
 }

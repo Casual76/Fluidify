@@ -526,6 +526,8 @@
     <string name="batch_stopped">Stopped: %1$d of %2$d added to %3$s.</string>
     <string name="batch_stop">Stop</string>
     <string name="batch_continue">Continue</string>
+    <string name="batch_restart">Start over</string>
+    <string name="batch_restart_all">Starting over adds all the songs to “%1$s” again, including the ones already there.</string>
     <plurals name="batch_done">
         <item quantity="one">Added %1$d song to %2$s</item>
         <item quantity="other">Added %1$d songs to %2$s</item>

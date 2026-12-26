@@ -892,6 +892,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openAddToPlaylist(trackUri: String?, trackTitle: String, asSheet: Boolean = true) {
       container.accountLocalData.locked {
         val account = container.accountLocalData.capture()
+        container.collectionBatch.watched = null
         _addToPlaylist.update { previous -> AddToPlaylistState(
             revision = previous.revision + 1,
             accountSession = account?.requestSession,
@@ -929,6 +930,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
       container.accountLocalData.locked {
         val account = container.accountLocalData.capture()
         val uris = dev.lelonio.square.ui.library.batchTrackUris(tracks)
+        // One of other songs already on its way is shown in the sheet too, but how it ends is not.
+        container.collectionBatch.watched = uris
         _addToPlaylist.update { previous -> AddToPlaylistState(
             revision = previous.revision + 1,
             accountSession = account?.requestSession,
@@ -944,8 +947,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = if (uris.isEmpty()) string(R.string.track_cannot_be_added) else withoutNetwork()?.let { string(it) },
         ) }
       }
-      // A batch already on its way is shown in the sheet rather than replaced.
-      container.collectionBatch.watched = true
     }
 
     /**
@@ -962,7 +963,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
             return
         }
-        container.collectionBatch.watched = current.open
         container.collectionBatch.start(playlist, uris, session)
     }
 
@@ -970,12 +970,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun stopCollectionBatch() = container.collectionBatch.stop()
 
     /** The sheet's Continue: from the songs already in, not from the start. */
-    fun resumeCollectionBatch() {
-        val batch = container.collectionBatch.state.value ?: return
-        if (batch.accountSession != container.accountLocalData.captureOnline()?.requestSession) return
-        container.collectionBatch.watched = _addToPlaylist.value.open
-        container.collectionBatch.resume()
-    }
+    fun resumeCollectionBatch() { collectionBatch.value?.takeIf(::ofThisSignIn)?.let(container.collectionBatch::resume) }
+
+    /** The sheet's way on for a batch nobody can tell about: all of it, again. */
+    fun restartCollectionBatch() { if (collectionBatch.value?.let(::ofThisSignIn) == true) container.collectionBatch.restart() }
+
+    private fun ofThisSignIn(batch: dev.lelonio.square.ui.library.BatchAdd) =
+        batch.accountSession == container.accountLocalData.capture()?.requestSession
+
+    /** Where a batch with no sheet of its own stopped. «Try again» is for that one, and not for whatever was copied since. */
+    private fun sayStopped(batch: dev.lelonio.square.ui.library.BatchAdd): Unit = AppNotices.say(getApplication(),
+        batch.error ?: string(R.string.batch_stopped, batch.added, batch.total, batch.destination.name),
+        dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error, group = "not-added",
+        retry = if (!batch.resumable) null else { {
+            // With another on its way it has to wait, and is still there to be asked for.
+            if (container.collectionBatch.running) sayStopped(batch)
+            else if (ofThisSignIn(batch)) container.collectionBatch.resume(batch)
+        } })
 
     /**
      * Follows the batch for what this model shows: the "in a playlist" marks
@@ -988,11 +999,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!batch.destination.uri.endsWith(":collection") && batch.added > 0) {
                 _inPlaylists.value = _inPlaylists.value + batch.uris.take(batch.added)
             }
-            // With the sheet closed its end is said by the app, and so is stopping half way (D5).
-            if (!container.collectionBatch.watched) batch.error?.let { why ->
-                AppNotices.say(getApplication(), why, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error,
-                    group = "not-added", retry = if (batch.resumable) { { resumeCollectionBatch() } } else null)
-            }
+            // With its sheet closed its end is said by the app, and so is stopping half way (D5).
+            if (!batch.running && !batch.finished && !container.collectionBatch.seen(batch)) sayStopped(batch)
             val key = batch.destination.uri to batch.added
             if (!batch.running && settled != key) {
                 settled = key
@@ -1006,7 +1014,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _addToPlaylist.update { it.copy(open = false, busy = null, revision = it.revision + 1) }
         // L5: a batch carries on without the sheet and says when it is done; one
         // that is over has been seen, and is forgotten.
-        container.collectionBatch.watched = false
+        container.collectionBatch.watched = null
         container.collectionBatch.dismiss()
     }
 

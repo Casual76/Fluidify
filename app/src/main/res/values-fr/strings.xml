@@ -524,6 +524,8 @@
     <string name="batch_stopped">Arrêté : %1$d sur %2$d ajoutés à %3$s.</string>
     <string name="batch_stop">Arrêter</string>
     <string name="batch_continue">Continuer</string>
+    <string name="batch_restart">Recommencer</string>
+    <string name="batch_restart_all">Si vous recommencez, tous les titres sont ajoutés à nouveau à « %1$s », même ceux qui y sont déjà.</string>
     <plurals name="batch_done">
         <item quantity="one">%1$d titre ajouté à %2$s</item>
         <item quantity="other">%1$d titres ajoutés à %2$s</item>

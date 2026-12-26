@@ -206,6 +206,36 @@ class NewPlaylistTest {
         assertEquals(listOf<String?>("7-0a1b"), marks.toList())
     }
 
+    /** The sheet of another album is open as it fails: that one did not say it, and nobody else did either. */
+    @Test fun anAlbumThatFailsUnderAnotherAlbumsSheetIsSaidToo() {
+        val on = CountDownLatch(1); val go = CountDownLatch(1)
+        val album = List(3) { CatalogTrack("spotify:track:$it", "Song $it", "Artist") }
+        NativeAccount.add = { _, _ -> on.countDown(); check(go.await(8, TimeUnit.SECONDS)); throw IllegalStateException("refused: 403") }
+        model.openAddAllToPlaylist(album, "Ore piccole", null)
+        model.addToPlaylist(other)
+        until("on its way") { on.count == 0L }
+        model.closeAddToPlaylist()
+        model.openAddAllToPlaylist(List(2) { CatalogTrack("spotify:track:x$it", "X $it", "Artist") }, "Un altro disco", null)
+        go.countDown()
+        until("said") { said.isNotEmpty() }
+        assertTrue(said.single().text, app.getString(R.string.batch_partial, 0, 3, other.name) in said.single().text)
+        // The other album is copied, and «Try again» is still about the first.
+        NativeAccount.add = { list, songs -> sent += list to songs }
+        model.addToPlaylist(made)
+        until("the other album is in") { sent.size == 1 && model.collectionBatch.value?.finished == true }
+        said.single().retry!!()
+        until("the first one too") { sent.size == 2 }
+        assertEquals(other.uri to album.map { it.uri }, sent[1])
+        // While its own sheet is open it is said there, and only there.
+        settle(); said.clear()
+        NativeAccount.add = { _, _ -> throw IllegalStateException("refused: 403") }
+        model.openAddAllToPlaylist(album.take(1), "Una sola", null)
+        model.addToPlaylist(other)
+        until("stopped") { model.collectionBatch.value?.error != null }
+        settle()
+        assertEquals(emptyList<String>(), said.map { it.text })
+    }
+
     /** With no way to look for them, trying again is not offered: it says to open the playlist. */
     @Test fun anAlbumNobodyCanTellAboutIsNotSentAgain() {
         model.openAddAllToPlaylist(List(3) { CatalogTrack("spotify:track:$it", "Song $it", "Artist") }, "Ore piccole", null)

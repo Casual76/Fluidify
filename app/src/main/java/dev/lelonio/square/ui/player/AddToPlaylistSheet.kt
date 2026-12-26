@@ -79,6 +79,7 @@ fun AddToPlaylistSheet(
     batch: dev.lelonio.square.ui.library.BatchAdd? = null,
     onStopBatch: () -> Unit = {},
     onResumeBatch: () -> Unit = {},
+    onRestartBatch: () -> Unit = {},
     /** Asks for the name of a playlist that does not exist yet, and puts the song in it (M2). */
     onCreate: (() -> Unit)? = null,
 ) {
@@ -94,7 +95,8 @@ fun AddToPlaylistSheet(
     ) {
         PlaylistPicker(
             state = state, onSelect = onSelect,
-            batch = batch, onStopBatch = onStopBatch, onResumeBatch = onResumeBatch, onCreate = onCreate,
+            batch = batch, onStopBatch = onStopBatch, onResumeBatch = onResumeBatch, onRestartBatch = onRestartBatch,
+            onCreate = onCreate,
             // The sheet's column is as tall as the sheet at its detent: the list takes what is left of it, and
             // pulled up to Large it fills the sheet (ricontrollo dei componenti, minore) instead of stopping at
             // 360 dp with half the sheet empty under it.
@@ -117,6 +119,7 @@ fun PlaylistPicker(
     batch: dev.lelonio.square.ui.library.BatchAdd? = null,
     onStopBatch: () -> Unit = {},
     onResumeBatch: () -> Unit = {},
+    onRestartBatch: () -> Unit = {},
     /**
      * In a container of a given height (the sheet): the list takes all the height left, instead of the 360 dp it
      * keeps in the player's panel, where the panel itself scrolls and has no height to give.
@@ -224,7 +227,7 @@ fun PlaylistPicker(
             }
 
             if (shownBatch != null) {
-                BatchProgress(shownBatch, onStopBatch, onResumeBatch)
+                BatchProgress(shownBatch, onStopBatch, onResumeBatch, onRestartBatch)
             }
 
             if (state.done != null || state.removed != null) {
@@ -267,13 +270,15 @@ private fun NewPlaylistRow(enabled: Boolean, onClick: () -> Unit) = CollectionRo
 
 /**
  * Where a whole album or playlist is (L5): how many of how many, a bar, and
- * Stop while it runs; how it ended, and Continue from where it stopped.
+ * Stop while it runs; how it ended, and Continue from where it stopped, or
+ * from the start again when nobody can tell where that is.
  */
 @Composable
 private fun BatchProgress(
     batch: dev.lelonio.square.ui.library.BatchAdd,
     onStop: () -> Unit,
     onResume: () -> Unit,
+    onRestart: () -> Unit,
 ) {
     Column(
         Modifier
@@ -313,6 +318,19 @@ private fun BatchProgress(
             FluidButton(
                 text = stringResource(R.string.batch_continue),
                 onClick = onResume,
+                style = FluidButtonStyle.Plain,
+            )
+        } else if (batch.lost) {
+            // What it does is said before it is asked for: those already in go in again.
+            Text(
+                stringResource(R.string.batch_restart_all, batch.destination.name),
+                style = MaterialTheme.typography.bodyMedium,
+                color = GlassInkDim,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            FluidButton(
+                text = stringResource(R.string.batch_restart),
+                onClick = onRestart,
                 style = FluidButtonStyle.Plain,
             )
         }

@@ -528,6 +528,8 @@
     <string name="batch_stopped">Durduruldu: %2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
     <string name="batch_stop">Durdur</string>
     <string name="batch_continue">Devam et</string>
+    <string name="batch_restart">Baştan başla</string>
+    <string name="batch_restart_all">Baştan başlarsan, zaten orada olanlar da dahil tüm şarkılar “%1$s” listesine yeniden eklenir.</string>
     <plurals name="batch_done">
         <item quantity="one">%2$s listesine %1$d şarkı eklendi</item>
         <item quantity="other">%2$s listesine %1$d şarkı eklendi</item>

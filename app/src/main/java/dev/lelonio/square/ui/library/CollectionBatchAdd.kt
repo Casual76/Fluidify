@@ -94,6 +94,9 @@ data class BatchAdd(
      * first whether they are there: sent again blind, they would be there twice.
      */
     val resumable: Boolean get() = !running && (error != null || stopped) && added < total && (!inDoubt || mark != null)
+
+    /** It stopped half way, and nobody can tell any more how far it got: only from the start again, if the listener says so. */
+    val lost: Boolean get() = !running && !finished && !resumable
 }
 
 /**
@@ -105,6 +108,8 @@ data class BatchAdd(
  * failure part-way keeps the count of what is in, and [resume] carries on from
  * there rather than from the start. A chunk nobody answered for is neither in
  * nor out: [resume] hands its mark back, and it is looked for before being sent.
+ * What stopped half way is remembered for as long as the sign-in lasts, whatever
+ * is copied after it.
  *
  * @param write adds one chunk to a destination, for the account the batch was
  *   started for, and answers how many went in; the mark is of a chunk in doubt,
@@ -123,32 +128,43 @@ class CollectionBatchController(
 ) {
     private val _state = MutableStateFlow<BatchAdd?>(null)
 
-    /** A sheet is showing the batch, so its end is said there rather than by [onFinished]. */
-    @Volatile var watched: Boolean = false
+    /** The songs whose sheet is open, if any: how their batch ends is said there, and of any other by the app. */
+    @Volatile var watched: List<String>? = null
+    fun seen(batch: BatchAdd): Boolean = watched == batch.uris
     val state: StateFlow<BatchAdd?> = _state.asStateFlow()
     private var job: Job? = null
+    /** Those that stopped half way, by playlist and songs. Another account's go from another thread ([revoke]). */
+    private val halfway = java.util.concurrent.ConcurrentHashMap<Pair<String, List<String>>, BatchAdd>()
+    private fun leftOf(batch: BatchAdd) = halfway[batch.destination.uri to batch.uris]?.takeIf { it.accountSession == batch.accountSession }
 
     val running: Boolean get() = _state.value?.running == true
 
     /**
      * Starts a batch; false (and nothing sent) while another one runs.
      *
-     * The same songs for the same playlist, when they stopped half way, are that very batch: it carries on, or stays
-     * where it is if it can no longer be told how far it got. From the start again, those already in were there twice.
+     * The same songs for the same playlist, when they stopped half way, are that very batch: it carries on, or is shown
+     * as it is if it can no longer be told how far it got ([restart]). From the start again, those already in were
+     * there twice.
      */
     fun start(destination: CatalogPlaylist, uris: List<String>, accountSession: String?): Boolean {
         if (running || uris.isEmpty()) return false
-        val left = _state.value?.takeIf { !it.finished && it.accountSession == accountSession }
-        if (left != null && left.destination.uri == destination.uri && left.uris == uris) return resume()
-        run(BatchAdd(destination, uris, accountSession = accountSession))
+        val asked = BatchAdd(destination, uris, accountSession = accountSession)
+        val left = leftOf(asked)
+        if (left == null) run(asked) else if (!resume(asked)) _state.value = left
+        return running
+    }
+
+    /** Carries on with [batch] from the songs already in, after a failure or a stop, whatever was copied since. */
+    fun resume(batch: BatchAdd? = _state.value): Boolean {
+        val left = batch?.let(::leftOf)?.takeIf { it.resumable && !running } ?: return false
+        run(left.copy(destination = batch.destination, running = true, error = null, stopped = false))
         return true
     }
 
-    /** Carries on from the songs already in, after a failure or a stop. */
-    fun resume(): Boolean {
-        val current = _state.value ?: return false
-        if (!current.resumable) return false
-        run(current.copy(running = true, error = null, stopped = false))
+    /** From the first song, those already in included: for one that is [BatchAdd.lost], and has been said to be. */
+    fun restart(): Boolean {
+        val left = _state.value?.takeIf { it.lost } ?: return false
+        run(BatchAdd(left.destination, left.uris, accountSession = left.accountSession))
         return true
     }
 
@@ -157,13 +173,14 @@ class CollectionBatchController(
         if (running) job?.cancel()
     }
 
-    /** Forgets a batch that is over, once the listener has seen how it ended. One that can carry on is kept for that. */
+    /** No more to show of a batch that is over, once the listener has seen how it ended. */
     fun dismiss() {
-        if (!running && _state.value?.resumable != true) _state.value = null
+        if (!running) _state.value = null
     }
 
     /** Another account, or none: the batch stops and is forgotten. */
     fun revoke(session: String?) {
+        halfway.values.removeAll { it.accountSession != session }
         val current = _state.value ?: return
         if (current.accountSession == session) return
         job?.cancel()
@@ -205,13 +222,13 @@ class CollectionBatchController(
                     }
                     if (failure != null) throw failure
                 }
-                publish(self) { it.copy(added = added, running = false) }
+                end(self) { it.copy(added = added, running = false) }
                 _state.value?.takeIf { it.finished && job === self }?.let(onFinished)
             } catch (failure: Throwable) {
                 // Stopped by the listener, and only then: the account or the connection going away is a cancellation
                 // too, and "stopped" would be said of songs that were sent and may be in.
                 val stopped = failure is CancellationException && self.isCancelled && !last.inDoubt
-                publish(self) {
+                end(self) {
                     // An error first, for whether it can carry on is part of what is said.
                     val now = it.copy(added = added, running = false, stopped = stopped, error = if (stopped) null else "")
                     if (stopped) now else now.copy(error = describe(failure, now))
@@ -227,5 +244,13 @@ class CollectionBatchController(
     private fun publish(owner: Job, change: (BatchAdd) -> BatchAdd) {
         if (job !== owner) return
         _state.update { current -> current?.let(change) }
+    }
+
+    /** The last word on this run, which is remembered if songs are left. */
+    private fun end(owner: Job, change: (BatchAdd) -> BatchAdd) {
+        publish(owner, change)
+        val over = _state.value?.takeIf { job === owner } ?: return
+        val key = over.destination.uri to over.uris
+        if (over.finished) halfway.remove(key) else halfway[key] = over
     }
 }
