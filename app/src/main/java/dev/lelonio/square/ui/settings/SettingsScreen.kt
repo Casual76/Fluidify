@@ -1100,6 +1100,10 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     var cleared by remember { mutableStateOf(0) }
     var clearAccount by remember { mutableStateOf<dev.lelonio.square.data.AccountLocalDataCoordinator.Access?>(null) }
     val scope = rememberCoroutineScope()
+    fun chooseLiked(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access, value: Boolean) {
+        if (!store.isCurrent(access)) return
+        try { settings.setLiked(access, value) } catch (_: Exception) { sayFailed(context) }
+    }
 
     // The collapsed notice has room for only two lines. Keep the full instructions here as well.
     Section(
@@ -1155,15 +1159,15 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             title = stringResource(R.string.download_liked_songs),
             subtitle = stringResource(if (askLiked) R.string.download_liked_unknown else R.string.download_liked_songs_note),
             checked = likedChoice == true,
-            onCheckedChange = { value -> somebody?.takeIf(store::isCurrent)?.let { settings.setLiked(it, value) } },
+            onCheckedChange = { value -> access?.let { chooseLiked(it, value) } },
         )
-        if (askLiked) somebody?.let { access -> androidx.compose.runtime.key(access) {
+        if (askLiked && access != null) androidx.compose.runtime.key(access) {
             FluidListDivider()
             AskedActionRow(stringResource(R.string.remove_download), stringResource(R.string.download_removal_title),
                 stringResource(R.string.download_removal_message, stringResource(R.string.liked_songs))) {
-                if (store.isCurrent(access)) settings.setLiked(access, false)
+                chooseLiked(access, false)
             }
-        } }
+        }
 
         FluidListDivider()
         FluidToggleRow(

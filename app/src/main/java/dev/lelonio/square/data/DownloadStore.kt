@@ -707,7 +707,7 @@ class DownloadStore internal constructor(
             DownloadState.Running(_progress.value.getValue(trackUri))
         _failures.value.containsKey(trackUri) ->
             DownloadState.Failed(_failures.value.getValue(trackUri).reason)
-        isWanted(trackUri) -> DownloadState.Queued
+        _owners.value.any { (owner, songs) -> activeOwner(owner) && trackUri in songs } -> DownloadState.Queued
         else -> DownloadState.None
     } }
 
@@ -736,7 +736,7 @@ class DownloadStore internal constructor(
         if (done == wanted.size) return if (ownerUri in _index.value.incompleteOwners) {
             OwnerState.Partial(done, wanted.size)
         } else OwnerState.Complete
-        if (ownerUri.startsWith("downloads:legacy:")) return OwnerState.Partial(done, wanted.size)
+        if (!activeOwner(ownerUri)) return OwnerState.Partial(done, wanted.size)
 
         val running = wanted.filter(progress::containsKey)
         val outstanding = wanted.filterNot(files::containsKey)

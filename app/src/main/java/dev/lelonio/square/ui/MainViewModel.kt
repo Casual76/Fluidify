@@ -2219,9 +2219,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .drop(1)
                 .collect {
                     val access = container.accountLocalData.capture() ?: return@collect
-                    syncLikedSongs(access)
-                    if (container.downloads.pending().isNotEmpty()) {
-                        DownloadService.start(getApplication())
+                    try {
+                        syncLikedSongs(access)
+                        if (container.downloads.isCurrent(access) && container.downloads.pending().isNotEmpty()) {
+                            DownloadService.start(getApplication())
+                        }
+                    } catch (_: kotlinx.coroutines.CancellationException) {
+                        // A revoked access cancels that change, not the next account's observer.
+                        currentCoroutineContext().ensureActive()
+                    } catch (_: Exception) {
+                        // Remove all can have committed the preference but run out of space for the index.
+                        android.util.Log.w(TAG, "Liked Songs sync deferred")
                     }
                 }
         }

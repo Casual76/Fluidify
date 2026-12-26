@@ -114,10 +114,13 @@ class OldDownloadsTest {
             assertTrue(ready())
             assertNull(settings.likedChoice.value)
             assertTrue(store.pending().isEmpty())
+            assertEquals(OwnerState.Partial(4, 5), store.ownerStates.value[LIKED])
+            assertEquals(DownloadState.None, store.stateOf(old.uri(9)))
             assertTrue(sweep().isEmpty())
             assertTrue(old.audio(8).isFile)
             settings.setDownloadLikedSongs(true)
             assertEquals(uris(9), store.pending())
+            assertTrue(store.ownerState(LIKED) is OwnerState.Running)
         }
     }
 

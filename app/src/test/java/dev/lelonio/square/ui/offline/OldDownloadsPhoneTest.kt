@@ -175,6 +175,44 @@ class OldDownloadsPhoneTest {
         assertTrue("also in the playlist", old.audio(10).isFile)
     }
 
+    @Test fun fullDiskDuringRemoveAllDoesNotEndTheLikedSongsObserver() {
+        old.twoPointZero(lists)
+        MadeUpSpotify.removed = old::remove
+        val full = java.util.concurrent.atomic.AtomicBoolean()
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        phone.signIn("alba"); phone.drop()
+        phone.newProcess { file, text ->
+            if (full.get()) {
+                failures.incrementAndGet()
+                throw java.io.IOException("no space")
+            }
+            dev.lelonio.square.data.writeDownloadIndexAtomically(file, text)
+        }
+        runBlocking { assertTrue(app.downloads.ready()) }
+        phone.open(); phone.settle(40)
+        assertTrue(app.downloadSettings.downloadLikedSongs.value)
+        val before = old.accounts.readBytes()
+        full.set(true)
+        val failure = runCatching {
+            runBlocking {
+                dev.lelonio.square.download.removeAllDownloads(app.accountLocalData.capture()!!, app.downloads,
+                    app.downloadSettings, stopQueue = { error("index was never published") }, deleteAudio = old::remove)
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+        phone.until("failed writes from Remove all and the observer") { failures.get() >= 2 }
+        phone.settle()
+        assertTrue(before.contentEquals(old.accounts.readBytes()))
+        assertTrue(old.audio(19).isFile)
+        assertEquals(false, app.downloadSettings.likedChoice.value)
+        full.set(false)
+        app.downloadSettings.setDownloadLikedSongs(true)
+        phone.settle(20)
+        app.downloadSettings.setDownloadLikedSongs(false)
+        phone.until("the observer still handles the next choice") { !old.audio(19).exists() }
+        assertTrue(old.audio(10).isFile)
+    }
+
     @Test fun withTheNetworkThePlaylistGoesOnFollowingSpotify() {
         old.twoPointZero(lists); onSpotify("alba", 1..13)
         phone.signIn("alba"); phone.open(); phone.settle(40); phone.pass(8_000)
