@@ -87,11 +87,11 @@ Ripetuti dopo queste correzioni.
 
 - Nessun segno di conflitto rimasto, nessun import doppio o ambiguo, nessuna risorsa `R.*` che manca.
 - Testi nelle 8 lingue: nessuno mancante, nessuno doppio, segnaposto uguali.
-- Ogni riga aggiunta da ciascun ramo c'è ancora, tranne quelle fuse apposta nei conflitti.
+- Ogni riga aggiunta da ciascun ramo c'è ancora, tranne quelle fuse nei conflitti e quelle sostituite dalle correzioni dopo le due letture.
 - 97 funzioni in `NativeBridge.kt` e 97 in Rust, con gli stessi nomi e parametri.
 - `Cargo.lock` ha un solo `sha2`, 0.10.9: la riga scritta a mano è giusta.
 - Chiamate alle 311 firme cambiate: 17 sospette, rilette, tutte a posto.
-- Nessun nome tolto ancora usato, parentesi in pari in 225 file.
+- Nessun nome tolto ancora usato, parentesi in pari in 226 file.
 
 Il compilatore può comunque trovare errori di tipo che questi controlli non vedono.
 
