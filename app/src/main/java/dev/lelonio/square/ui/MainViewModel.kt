@@ -2302,7 +2302,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (container.accountLocalData.capture()?.binding != binding || tokens.generation != generation) return@launch
+                currentCoroutineContext().ensureActive()
+                if (container.accountLocalData.capture()?.binding != binding) return@launch
                 val message = when (error) {
                     is SpotifyOAuth.AuthorizationDenied -> R.string.wf_i10_login_denied
                     is SpotifyOAuth.BrowserDismissed -> R.string.wf_i10_login_cancelled

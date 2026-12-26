@@ -119,9 +119,7 @@ class TokenStore internal constructor(
         binding: LocalSpotifyAuthority.Binding,
         expected: Long,
         permit: SpotifyNetworkPolicy.Permit,
-        identify: suspend (String, SpotifyNetworkPolicy.Permit) -> String = { token, permission ->
-            SpotifyOAuth.candidateAccountId(token, permission)
-        },
+        identify: suspend (String, SpotifyNetworkPolicy.Permit) -> String,
         authorize: suspend (SpotifyNetworkPolicy.Permit) -> SpotifyOAuth.Tokens,
     ): Renewal {
         val authority = localAuthority ?: return Renewal.STALE
@@ -141,6 +139,10 @@ class TokenStore internal constructor(
             if (!current() || attempt != control.renewal) return@withIdentityLock Renewal.STALE
             check(owner.isNotBlank() && clock() < answer.expiresAtMillis - SKEW_MILLIS)
             if (owner != binding.canonical) return@withIdentityLock Renewal.DIFFERENT_ACCOUNT
+            // Reading the native credential can take time. Recheck after the read, without
+            // holding the network policy's monitor through a preferences commit.
+            caller.ensureActive()
+            permit.check()
             control.generation++
             write(answer, replace = true)
             Renewal.SAVED

@@ -10,7 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.*
@@ -74,6 +76,35 @@ class PlaybackRenewalTest {
         assertTrue(runCatching { renew { candidate.copy(expiresAtMillis = 99L) } }.isFailure)
         assertEquals(generation, tokens.generation)
         assertTrue(prefs.all.isEmpty())
+        assertSame(playing, account.accounts.captureOnline())
+    }
+
+    @Test fun aNativeCredentialRewrittenDuringVerificationCannotReceiveTheAnswer() = runBlocking {
+        account.connect()
+        assertEquals(Renewal.STALE, renew(identify = {
+            account.kept = checkNotNull(account.kept).copy(fingerprint = "replacement")
+            "account-a"
+        }))
+        assertTrue(prefs.all.isEmpty())
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun settingsFollowExpiryAndTheNextSignInWithoutReopeningThePage() = runTest {
+        val store = TokenStore(prefs, key, { SpotifyOAuth.CLIENT_ID }, { _, _ -> error("no refresh") },
+            { testScheduler.currentTime }, account.authority)
+        store.save(candidate.copy(refreshToken = null, expiresAtMillis = 61_000L))
+        val available = mutableListOf<Boolean>()
+        backgroundScope.launch { store.availability.collect { available += it } }
+        testScheduler.runCurrent()
+        assertEquals(listOf(true), available)
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+        assertEquals(listOf(true, false), available)
+        val playing = account.connect()
+        assertEquals(Renewal.SAVED, store.renewForPlayback(playing.binding, store.generation,
+            SpotifyNetworkPolicy.capture(), { _, _ -> playing.account.id }) { candidate })
+        testScheduler.runCurrent()
+        assertEquals(listOf(true, false, true), available)
         assertSame(playing, account.accounts.captureOnline())
     }
 
