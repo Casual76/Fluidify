@@ -258,6 +258,9 @@ object SpotifyOAuth {
         http.newCall(request).execute().use { response ->
             permit.check()
             if (response.code in 400..499 && response.code != 408 && response.code != 429) throw IdentityRefused(response.code)
+            if (response.code == 408 || response.code == 429 || response.code in 500..599) {
+                throw java.io.IOException("Spotify identity unavailable (${response.code})")
+            }
             check(response.isSuccessful) { "Spotify identity verification failed (${response.code})" }
             val body = response.body?.string().orEmpty()
             // Android's getString also accepts null, numbers and objects by coercion.

@@ -565,6 +565,30 @@ object NativeBridge {
     /** Logged-in account name. */
     fun username(): String = nativeUsername()
 
+    /** A separate, cancellable AP handshake, including when there is no active player. */
+    suspend fun identifyGrant(token: String, permit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            permit.check()
+            val id = nativeOpenIdentityCheck(permit.revision)
+            try {
+                dev.lelonio.square.data.SpotifyNetworkPolicy.bindNative { state ->
+                    if (state.manual || state.revision != permit.revision) nativeCloseIdentityCheck(id)
+                }.use {
+                    kotlinx.coroutines.suspendCancellableCoroutine<String> { reply ->
+                        reply.invokeOnCancellation { nativeCloseIdentityCheck(id) }
+                        reply.resumeWith(runCatching {
+                            permit.check()
+                            nativeIdentifyGrant(id, token).also { permit.check() }
+                        })
+                    }
+                }
+            } finally { nativeCloseIdentityCheck(id) }
+        }
+
+    private external fun nativeOpenIdentityCheck(revision: Long): Long
+    private external fun nativeCloseIdentityCheck(id: Long)
+    private external fun nativeIdentifyGrant(id: Long, token: String): String
+
     /**
      * A Web API access token belonging to the session that is playing.
      *

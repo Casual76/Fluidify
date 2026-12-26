@@ -2291,7 +2291,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _renewingSpotify.value = true
         renewalJob = viewModelScope.launch {
             try {
-                when (tokens.renewForPlayback(binding, generation, SpotifyNetworkPolicy.capture(), identify, authorize)) {
+                when (tokens.renewForPlayback(binding, generation, SpotifyNetworkPolicy.capture(), identify, authorize = authorize)) {
                     TokenStore.Renewal.SAVED -> {
                         container.wearBridge.refreshWatchAccount()
                         AppNotices.sayOnReturn(container, string(R.string.onboarding_login_done), FluidNotificationTone.Success)

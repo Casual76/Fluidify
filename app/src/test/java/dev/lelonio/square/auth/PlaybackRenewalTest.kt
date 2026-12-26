@@ -35,6 +35,7 @@ class PlaybackRenewalTest {
 
     private suspend fun renew(
         identify: suspend (String) -> String = { "account-a" },
+        atLogin: suspend (String) -> String = { throw IOException("no native network in this test") },
         authorize: suspend () -> SpotifyOAuth.Tokens = { candidate },
     ): Renewal {
         val binding = checkNotNull(account.accounts.capture()).binding
@@ -42,10 +43,64 @@ class PlaybackRenewalTest {
         return tokens.renewForPlayback(binding, tokens.generation, permit, { token, permission ->
             assertSame(permit, permission)
             identify(token)
+        }, { token, permission ->
+            assertSame(permit, permission)
+            atLogin(token)
         }) { permission ->
             assertSame(permit, permission)
             authorize()
         }
+    }
+
+    @Test fun anIdentityFromMeIsFinalAndAnUncertainOneCannotBeSaved() = runBlocking {
+        val playing = account.connect()
+        var calls = 0
+        val fallback: suspend (String) -> String = { calls++; playing.account.id }
+        assertEquals(Renewal.DIFFERENT_ACCOUNT, renew({ "account-b" }, fallback))
+        assertTrue(runCatching { renew({ error("invalid profile") }, fallback) }.isFailure)
+        assertTrue(runCatching { renew({ throw CancellationException() }, fallback) }.exceptionOrNull() is CancellationException)
+        assertTrue(runCatching { renew({ throw SpotifyNetworkPolicy.Offline() }, fallback) }.isFailure)
+        assertEquals(0, calls)
+        assertTrue(prefs.all.isEmpty())
+        assertEquals(Renewal.SAVED, renew({ playing.account.id }, fallback))
+        assertEquals(0, calls)
+    }
+
+    @Test fun fallbackAlsoRequiresAnExactCurrentIdentityBeforeSaving() = runBlocking {
+        val playing = account.connect()
+        val timeout: suspend (String) -> String = { throw java.net.SocketTimeoutException() }
+        assertEquals(Renewal.DIFFERENT_ACCOUNT, renew(timeout, { "account-b" }))
+        assertTrue(runCatching { renew(timeout, { " " }) }.isFailure)
+        assertTrue(runCatching { renew(timeout, { throw IOException() }) }.isFailure)
+        assertTrue(prefs.all.isEmpty())
+        assertSame(playing, account.accounts.captureOnline())
+        assertEquals(Renewal.SAVED, renew(timeout, { token ->
+            assertEquals(candidate.accessToken, token)
+            assertTrue(prefs.all.isEmpty())
+            playing.account.id
+        }))
+        assertSame(playing, account.accounts.captureOnline())
+        assertEquals(candidate.accessToken, tokens.validAccessToken())
+    }
+
+    @Test fun noHandshakeAfterLogoutAndNoCommitIfLogoutOrOfflineOvertakesIt() = runBlocking {
+        account.connect()
+        assertEquals(Renewal.STALE, renew({
+            store().clear()
+            throw SpotifyOAuth.IdentityRefused(403)
+        }, { error("must not start") }))
+        account.connect()
+        assertEquals(Renewal.STALE, renew({ throw IOException() }, {
+            account.logout()
+            account.connect()
+            "account-a"
+        }))
+        assertTrue(runCatching { renew({ throw IOException() }, {
+            SpotifyNetworkPolicy.setManual(true)
+            SpotifyNetworkPolicy.setManual(false)
+            "account-a"
+        }) }.exceptionOrNull() is SpotifyNetworkPolicy.Offline)
+        assertTrue(prefs.all.isEmpty())
     }
 
     @Test fun onlyOAuthChangesAfterTheCandidateItselfHasBeenIdentified() = runBlocking {

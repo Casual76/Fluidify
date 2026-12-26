@@ -111,8 +111,8 @@ class TokenStore internal constructor(
     internal enum class Renewal { SAVED, DIFFERENT_ACCOUNT, STALE }
 
     /**
-     * Only the primary store has a playback identity. Check the browser's own grant with /me
-     * before it can enter that store. Neither a name from the UI nor a previous token is proof.
+     * Only the primary store has a playback identity. Verify the browser's own grant with /me
+     * or, if unavailable, the canonical identity from its own access-point handshake.
      * Replacing OAuth here fences older refreshes without revoking the native session.
      */
     internal suspend fun renewForPlayback(
@@ -120,6 +120,9 @@ class TokenStore internal constructor(
         expected: Long,
         permit: SpotifyNetworkPolicy.Permit,
         identify: suspend (String, SpotifyNetworkPolicy.Permit) -> String,
+        identifyAtLogin: suspend (String, SpotifyNetworkPolicy.Permit) -> String = { token, permission ->
+            dev.lelonio.square.nativecore.NativeBridge.identifyGrant(token, permission)
+        },
         authorize: suspend (SpotifyNetworkPolicy.Permit) -> SpotifyOAuth.Tokens,
     ): Renewal {
         val authority = localAuthority ?: return Renewal.STALE
@@ -134,7 +137,16 @@ class TokenStore internal constructor(
         val answer = authorize(permit)
         if (!withIdentityLock { current() && attempt == control.renewal }) return Renewal.STALE
         check(answer.accessToken.isNotBlank())
-        val owner = identify(answer.accessToken, permit)
+        // Never second-guess an identity returned by /me, including a different account.
+        val owner = try {
+            identify(answer.accessToken, permit)
+        } catch (failure: Exception) {
+            if (failure is SpotifyNetworkPolicy.Offline ||
+                failure !is SpotifyOAuth.IdentityRefused && failure !is java.io.IOException) throw failure
+            if (!withIdentityLock { current() && attempt == control.renewal }) return Renewal.STALE
+            check(clock() < answer.expiresAtMillis - SKEW_MILLIS)
+            identifyAtLogin(answer.accessToken, permit)
+        }
         return withIdentityLock {
             if (!current() || attempt != control.renewal) return@withIdentityLock Renewal.STALE
             check(owner.isNotBlank() && clock() < answer.expiresAtMillis - SKEW_MILLIS)
