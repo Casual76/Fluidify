@@ -292,7 +292,7 @@ class WatchDownloadFiles internal constructor(
 
     /** Explicit maintenance only. Neither opening the store nor counting its contents removes a file. */
     internal fun removeOrphans() = use {
-        val wanted = confirmedTracks()?.mapNotNull(SpotifyIds::trackHex)?.toSet() ?: return@use
+        if (shared.unread || shared.damaged) return@use
         val found = mutableSetOf<String>()
         var failed = false
         for ((kind, pattern) in TRACK_FILES) {
@@ -310,6 +310,8 @@ class WatchDownloadFiles internal constructor(
                 }
             }
         }
+        // Check the authority and the disk list after enumeration, immediately before the first edit.
+        val wanted = confirmedTracks()?.mapNotNull(SpotifyIds::trackHex)?.toSet() ?: return@use
         found.removeAll(wanted)
         for (hex in found) if (!removeTrack(hex)) failed = true
         if (found.isNotEmpty()) presence.clear()

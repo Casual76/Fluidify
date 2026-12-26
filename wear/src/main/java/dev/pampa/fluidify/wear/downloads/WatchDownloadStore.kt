@@ -5,6 +5,8 @@ import android.util.Log
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
@@ -209,6 +211,9 @@ class WatchDownloadStore(
         folder.walkTopDown().filter { it.isFile && !it.name.contains(".part") && it.name.endsWith(suffix) }
             .map { it.relativeTo(folder).invariantSeparatorsPath.removeSuffix(suffix) }.toSet()
 
+    private fun File.absent() = Files.notExists(toPath(), NOFOLLOW_LINKS)
+    private fun File.removeOldCopy() = absent() || (Files.isRegularFile(toPath(), NOFOLLOW_LINKS) && delete())
+
     /**
      * The beta copied instead of moving, and left every song on the watch twice. An original goes only
      * when the account's copy, song and sidecar, is the same byte for byte; any doubt and it stays. One
@@ -231,24 +236,31 @@ class WatchDownloadStore(
             if (!track.matches(TRACK_PATH)) continue
             val old = File(base, "audio/$track"); val oldSidecar = File(base, "meta/$track.json")
             val own = File(root, "audio/$track"); val ownSidecar = File(root, "meta/$track.json")
-            if (!ownSidecar.isFile && old.isFile != own.isFile) {
+            if (ownSidecar.absent() && own.absent() && track.replace("/", "") !in wanted) {
+                // This covers the next start even if only the old sidecar failed to go.
                 val current = files.ifUnchanged(lists) {
-                    // Moved without its sidecar: a switch-off between the two, just below.
-                    if (own.isFile || track.replace("/", "") in wanted) {
-                        own.parentFile!!.mkdirs(); ownSidecar.parentFile!!.mkdirs()
-                        if ((!own.isFile && !old.renameTo(own).also { onStep() }) || !oldSidecar.renameTo(ownSidecar)) waiting = true
-                    } else if (!old.delete() || !oldSidecar.delete()) waiting = true
+                    if (!old.removeOldCopy() || !oldSidecar.removeOldCopy()) waiting = true
+                }
+                if (!current) return@synchronized
+                continue
+            }
+            if (ownSidecar.absent() && ((own.isFile && old.absent()) || (old.isFile && own.absent()))) {
+                // Moved without its sidecar: a switch-off between the two, just below.
+                val current = files.ifUnchanged(lists) {
+                    own.parentFile!!.mkdirs(); ownSidecar.parentFile!!.mkdirs()
+                    val moved = own.isFile || old.renameTo(own).also { onStep() }
+                    if (!moved || !oldSidecar.renameTo(ownSidecar)) waiting = true
                 }
                 if (!current) return@synchronized
                 continue
             }
             if (!own.isFile || !same(oldSidecar, ownSidecar)) continue
-            if (old.exists() && !same(old, own)) continue
+            if (!old.absent() && !same(old, own)) continue
             // The song first: cut short here, its sidecar is still what leads back to it.
             val current = files.ifUnchanged(lists) {
-                val gone = java.nio.file.Files.notExists(old.toPath()) || old.delete()
+                val gone = old.removeOldCopy()
                 onStep()
-                if (!gone || !oldSidecar.delete()) waiting = true
+                if (!gone || !oldSidecar.removeOldCopy()) waiting = true
             }
             if (!current) return@synchronized
         }
