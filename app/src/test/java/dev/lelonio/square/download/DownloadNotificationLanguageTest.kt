@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.testing.SignedInApp
+import dev.lelonio.square.wear.WatchUpdateCoordinator
+import dev.lelonio.square.wear.WatchUpdateNotifications
 import dev.lelonio.square.R
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -39,6 +41,20 @@ class DownloadNotificationLanguageTest {
         assertEquals("Cancel" to "Downloads", button() to channel())
         app.language.set("it")
         assertEquals("Annulla" to "Download", button() to channel())
+    }
+
+    /** And so is what is said of the watch's update: the bridge and the worker both ask for it with the plain application. */
+    @Test fun whatIsSaidOfTheWatchIsToo() {
+        val app = ApplicationProvider.getApplicationContext<SquareApplication>()
+        SignedInApp.account = AccountLocalDataFixture()
+        app.language.set("it")
+        val words = app.language.wrap(app)
+        val waiting = WatchUpdateNotifications.notification(app, WatchUpdateCoordinator.State.Offered("9.0.0"))
+        assertEquals(words.getString(R.string.watch_update_offered, "9.0.0"),
+            waiting.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        val failed = WatchUpdateNotifications.notification(app, WatchUpdateCoordinator.State.Failed("install"))
+        assertEquals(words.getString(R.string.retry), failed.actions.single().title.toString())
+        assertFalse("they were other words", app.getString(R.string.retry) == words.getString(R.string.retry))
     }
 
     /** N-7: and so are the two buttons of the music's own, while the service goes on. */

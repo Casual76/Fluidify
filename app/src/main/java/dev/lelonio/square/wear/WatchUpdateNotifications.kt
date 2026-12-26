@@ -48,7 +48,10 @@ internal object WatchUpdateNotifications {
         channelCreated = true
     }
 
-    fun notification(context: Context, state: WatchUpdateCoordinator.State): Notification {
+    fun notification(app: Context, state: WatchUpdateCoordinator.State): Notification {
+        // In the app's language: both who asks for it here and the worker have the plain application, which below
+        // Android 13 reads in the phone's.
+        val context = (app.applicationContext as? dev.lelonio.square.SquareApplication)?.words ?: app
         ensureChannel(context)
         val text = context.getString(when (state) {
             WatchUpdateCoordinator.State.Idle -> R.string.watch_update_idle
