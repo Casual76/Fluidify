@@ -288,7 +288,7 @@ class ActivePlayback(
 
     override fun transfer(deviceId: String) {
         when {
-            deviceId == LocalControls.WATCH_DEVICE_ID -> moveToWatch(standalone().router.best)
+            deviceId == LocalControls.WATCH_DEVICE_ID -> moveToWatch(standalone().router.bestNow())
             _mode.value == PlaybackMode.WATCH -> moveToPhone(deviceId)
             else -> remote.transfer(deviceId)
         }
@@ -312,7 +312,7 @@ class ActivePlayback(
         if (_mode.value == PlaybackMode.PHONE && phoneAway && keptOnWatch(contextUri)) {
             // What was picked, not a handoff: the phone's last word (stale, or music still going
             // at home) must not be pulled over the playlist the listener just chose.
-            if (moveToWatch(standalone().router.best, handoff = false)) local.playContext(contextUri, startTrackUri, shuffle, label)
+            if (moveToWatch(standalone().router.bestNow(), handoff = false)) local.playContext(contextUri, startTrackUri, shuffle, label)
             return
         }
         front.playContext(contextUri, startTrackUri, shuffle, label)

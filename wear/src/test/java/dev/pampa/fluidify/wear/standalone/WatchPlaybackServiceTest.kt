@@ -74,10 +74,15 @@ class WatchPlaybackServiceTest {
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
+    private fun output(type: Int) = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+
+    /** What the watch has to play from, with nobody told that it changed. */
+    private fun outputsAre(vararg types: Int) =
+        shadowOf(app.getSystemService(AudioManager::class.java)).setOutputDevices(types.map(::output))
+
     @Before fun setUp() {
         NativeBridgeShadow.reset()
-        val audio = app.getSystemService(AudioManager::class.java)
-        shadowOf(audio).setOutputDevices(listOf(AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER).build()))
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         // Signed in before: a stored credential's shape, no real account or blob.
         app.standalone.auth.credentialsDir.resolve("reusable").resolve("credentials.json").apply { parentFile!!.mkdirs() }
             .writeText("""{"auth_type":1,"username":"synthetic","auth_data":"AQ=="}""")
@@ -482,9 +487,7 @@ class WatchPlaybackServiceTest {
         settle()
         settle { shown?.isPlaying == false }
 
-        val audio = app.getSystemService(AudioManager::class.java)
-        shadowOf(audio).setOutputDevices(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
-            .map { AudioDeviceInfoBuilder.newBuilder().setType(it).build() })
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
         router.refresh()
         assertEquals(LocalOutput.Kind.HEADPHONES, router.best?.kind)
         local.setPlaying(true)
@@ -493,15 +496,40 @@ class WatchPlaybackServiceTest {
         assertTrue(shown!!.isPlaying)
     }
 
-    /** A playlist kept here, the phone away: with nowhere to play it the player is not woken; with the speaker it plays. */
-    @Test fun aKeptPlaylistWakesThePlayerOnlyWithSomewhereToPlayIt() {
+    /** The watch's own controls, the phone out of reach and every list kept here. */
+    private fun withThePhoneAway(): ActivePlayback {
         val phone = I12CommandHarness().apply { status.value = LinkStatus.UNREACHABLE }
         val remote = PhoneRemote(scope, WatchState(File.createTempFile("away-", ".json").apply { delete() }), phone)
-        val active = ActivePlayback(scope, remote, { local }, { app.standalone }, keptOnWatch = { true })
+        return ActivePlayback(scope, remote, { local }, { app.standalone }, keptOnWatch = { true })
+    }
+
+    /**
+     * The headphones connected with the watch not playing, when nobody keeps its list of outputs: they were not in it,
+     * and the playlist was refused with the headphones on, or sent to the speaker.
+     */
+    @Test fun headphonesConnectedMeanwhileAreWhereAKeptPlaylistPlays() {
+        for (speaker in listOf(false, true)) {
+            outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            app.standalone.router.refresh()
+            app.standalone.router.allowSpeaker(speaker)
+            val active = withThePhoneAway()
+            val said = mutableListOf<String>()
+            scope.launch { active.errors.collect { said += it } }
+            outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+            val picked = if (speaker) "d" else "c"
+            active.playContext("spotify:playlist:p", "spotify:track:$picked")
+            settle { shown?.isPlaying == true && song() == picked }
+            assertEquals("speaker=$speaker", emptyList<String>(), said)
+            assertEquals("speaker=$speaker", LocalOutput.Kind.HEADPHONES, app.standalone.router.chosen.value?.kind)
+        }
+    }
+
+    /** A playlist kept here, the phone away: with nowhere to play it the player is not woken; with the speaker it plays. */
+    @Test fun aKeptPlaylistWakesThePlayerOnlyWithSomewhereToPlayIt() {
+        val active = withThePhoneAway()
         val said = mutableListOf<String>()
         scope.launch { active.errors.collect { said += it } }
         app.standalone.prefs.speakerAllowed = false
-        app.standalone.router.refresh()
         main.idle()
         active.playContext("spotify:playlist:p")
         repeat(3) { settle() }

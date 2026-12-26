@@ -68,6 +68,16 @@ class OutputRouter(private val context: Context, private val prefs: StandalonePr
                 ?: usable.firstOrNull()
         }
 
+    /**
+     * [best], looked for now. The list follows the system only while somebody holds the router
+     * ([acquire]): with the watch not playing it can be from before the headphones were connected,
+     * and the music was refused, or sent to the speaker, with the headphones on.
+     */
+    fun bestNow(): LocalOutput? {
+        refresh()
+        return best
+    }
+
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
             _outputs.value = read()
