@@ -23,6 +23,7 @@ import dev.pampa.fluidify.wear.screenshots.Watch44
 import dev.pampa.fluidify.wear.screenshots.WatchFrame
 import dev.pampa.fluidify.wear.ui.browse.ContextScreen
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -125,6 +126,37 @@ class OrologioLongListTest {
         scrollTo("Brano numero 99")
         assertEquals(1, compose.onAllNodesWithText("Brano numero 99").fetchSemanticsNodes().size)
         assertEquals(1, compose.onAllNodesWithText("Brano numero 98").fetchSemanticsNodes().size)
+    }
+
+    /** The song the page was found by, there twice: taken out here, the other copy is not where the list goes on. */
+    @Test fun theOtherCopyOfTheLastSongIsNotItsPlace() {
+        onPhone = songs(200).toMutableList().also { it[150] = it[99] }
+        open()
+        onPhone = onPhone.filterIndexed { index, _ -> index != 99 }
+        reachTheEnd(99)
+        assertEquals(listOf(90), asked)
+        isThere(100)
+        isThere(149)
+    }
+
+    /** So many taken out that the page begins after the last song here: nobody knows where it goes on. */
+    @Test fun withNoPlaceToGoOnFromNothingIsLeftOut() {
+        onPhone = songs(200).toMutableList().also { it[150] = it[99] }
+        open()
+        onPhone = onPhone.drop(12)
+        reachTheEnd(99)
+        assertEquals(listOf(90), asked)
+        isThere(99)
+        assertThrows("the songs from the hundredth to there are left out", AssertionError::class.java) { scrollTo("Brano numero 151") }
+    }
+
+    /** A list that has not changed goes on, whatever it has twice. */
+    @Test fun aSongThereTwiceDoesNotStopAListThatIsTheSame() {
+        onPhone = songs(100) + songs(100).takeLast(10) + songs(130).drop(100)
+        open()
+        reachTheEnd(99)
+        assertEquals(listOf(90), asked)
+        isThere(129)
     }
 
     @Test fun songsThatDoNotComeAreSaidAndWaitForTheRetry() {

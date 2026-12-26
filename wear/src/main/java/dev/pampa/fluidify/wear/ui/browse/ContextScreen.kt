@@ -237,7 +237,7 @@ private fun TransformingLazyColumnState.endInSight(): Boolean {
  *
  * Each page is asked for from a little before the end of what is here. The phone's list may have changed since: with a
  * song taken out further up all the others are a place earlier, and going on by the number skipped one. The last songs
- * here are found again in the page, wherever they are by now, and it goes on after them.
+ * here are found again in the page, wherever they are by now, and it goes on after them; see [placeAfter].
  */
 private class FollowingSongs(
     private val first: ContextPage?,
@@ -280,35 +280,44 @@ private class FollowingSongs(
                 return@launch
             }
             val page = answer.tracks
-            val at = goesOnAt(page, from)
-            if (at == null) {
+            val place = placeAfter(held.takeLast(next - from).map { it.uri }, page.map { it.uri })
+            if (place == null) {
                 held.clear()
                 held.addAll(first?.tracks.orEmpty())
                 next = held.size
                 startOver()
                 return@launch
             }
-            held.addAll(page.subList(at, page.size))
+            if (place.gone > 0) held.removeRange(held.size - place.gone, held.size)
+            held.addAll(page.subList(place.at, page.size))
             next = from + page.size
             // Nothing after them is the end, whatever is counted.
-            total = if (at < page.size) countOf(answer) else next
+            total = if (place.at < page.size) countOf(answer) else next
         }
-    }
-
-    /** The place in [page] after the last of the songs here that it has; null when it has none of them. */
-    private fun goesOnAt(page: List<LibraryItem>, from: Int): Int? {
-        for (back in 1..minOf(Overlap, held.size)) {
-            val uri = held[held.size - back].uri
-            val expected = next - back - from
-            // The same song can be there twice: the copy nearest to where it was.
-            val at = page.indices.filter { page[it].uri == uri }.minByOrNull { kotlin.math.abs(it - expected) } ?: continue
-            return at + 1
-        }
-        return null
     }
 
     /** A phone of before 3.0 says it in the total. */
     private fun countOf(page: ContextPage) = page.rows ?: page.total
+}
+
+/** A page goes on from [at]; the last [gone] of the songs before it are not in the list any more. */
+internal data class PagePlace(val at: Int, val gone: Int)
+
+/**
+ * Where [page] goes on after the songs [here], which are the last ones read; it was asked for from the first of these.
+ *
+ * They are at its beginning, if nothing has changed. If something has, a few of them in a row say where they are by now,
+ * and one by itself does not: a song can be in the list twice, and going on after its other copy left out all there was
+ * between the two. Null when they are nowhere, or in more places than one: the list is then to be read from the top.
+ */
+internal fun placeAfter(here: List<String>, page: List<String>): PagePlace? {
+    if (page.take(here.size) == here) return PagePlace(here.size, gone = 0)
+    for (gone in 0..here.size - InARow) {
+        val row = here.subList(here.size - gone - InARow, here.size - gone)
+        val places = (0..page.size - InARow).filter { page.subList(it, it + InARow) == row }
+        if (places.isNotEmpty()) return places.singleOrNull()?.let { PagePlace(it + InARow, gone) }
+    }
+    return null
 }
 
 /** "3 of 24", or that the list of songs has not been read yet: "0 of 0" said neither. */
@@ -358,6 +367,9 @@ private fun RowScope.PlayPill(icon: ImageVector, label: String, enabled: Boolean
 
 /** How many songs a page has in common with what is here; see [FollowingSongs]. */
 private const val Overlap = 10
+
+/** How many songs one after the other tell a place of the list from another; see [placeAfter]. */
+private const val InARow = 3
 
 /** Rows from the bottom at which the end of the songs is in sight. */
 private const val EndRows = 4
