@@ -100,10 +100,10 @@ class WatchSelectionTest {
 
     private fun songs(vararg names: String) = names.map { CatalogTrack("spotify:track:$it", it, "Artist") }
 
-    private fun watchAsksFor(playlist: String, shuffle: Boolean = false) =
+    private fun watchAsksFor(playlist: String, shuffle: Boolean = false, song: String? = null) =
         CompletableDeferred<List<CatalogTrack>>().also { lists[playlist] = it }.let {
             val asked = I11WearRequestSession(account.accounts, checkNotNull(account.accounts.capture()), requireNativeScope = false)
-            scope.async { runCatching { bridge.apply(Command.PlayContext(playlist, shuffle = shuffle), asked) } }
+            scope.async { runCatching { bridge.apply(Command.PlayContext(playlist, song, shuffle = shuffle), asked) } }
         }
 
     private fun <T> kotlinx.coroutines.Deferred<T>.answer(): T {
@@ -137,6 +137,20 @@ class WatchSelectionTest {
         assertEquals("the player that can play it is asked for first", listOf("spotify:track:one"), chosen)
         assertTrue(player.playWhenReady)
         assertTrue(player.shuffleModeEnabled)
+    }
+
+    /** The watch shows the list it had read before: a song taken out since does not start another in its place. */
+    @Test fun aSongNoLongerInTheListDoesNotStartAnother() {
+        phoneChooses("playing", "after")
+        val gone = watchAsksFor("spotify:playlist:watch", song = "spotify:track:gone")
+        lists.getValue("spotify:playlist:watch").complete(songs("one", "two"))
+        assertEquals(AckErrors.NOT_FOUND, gone.answer().getOrThrow())
+        assertEquals(listOf("playing", "after"), playing())
+
+        val there = watchAsksFor("spotify:playlist:watch", song = "spotify:track:two")
+        lists.getValue("spotify:playlist:watch").complete(songs("one", "two"))
+        assertNull(there.answer().getOrThrow())
+        assertEquals("spotify:track:two", player.currentMediaItem?.mediaId)
     }
 
     /** A-11: the watch's list is still being read when another is chosen on the phone: the phone's is newer. */

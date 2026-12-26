@@ -399,6 +399,37 @@ class LocalQueueTest {
         assertEquals(listOf("a", "kept") + list.drop(1), player.names())
     }
 
+    private fun network(there: Boolean) {
+        val manager = shadowOf(context.getSystemService(android.net.ConnectivityManager::class.java))
+        manager.setDefaultNetworkActive(there)
+    }
+
+    /** The phone's list on screen has a song that has not come to the watch yet: with no network, the first one played. */
+    @Test fun aSongThatIsNotOnTheWatchDoesNotStartAnotherInItsPlace() {
+        playTheList(at = "c")
+        network(there = false)
+        try {
+            local.playContext("spotify:playlist:p", "spotify:track:stillToCome", label = "Lista")
+            settle { errors.isNotEmpty() }
+            settle()
+            assertEquals(listOf(AckErrors.NOT_FOUND), errors)
+            assertEquals("c", player.now)
+            assertEquals(list, player.names())
+            assertTrue(player.playing)
+        } finally {
+            network(there = true)
+        }
+    }
+
+    /** With a network the song can still be had, whatever the kept list says: it is the one that plays. */
+    @Test fun aSongTheKeptListIsWithoutPlaysByItselfWhereItCanBeHad() {
+        playTheList(at = "c")
+        local.playContext("spotify:playlist:p", "spotify:track:stillToCome", label = "Lista")
+        settle { player.now == "stillToCome" }
+        assertEquals(listOf("stillToCome"), player.names())
+        assertTrue(errors.isEmpty())
+    }
+
     /** Asked for with the two minutes nearly over, and answered after them: it still plays. */
     @Test fun aListAskedForJustBeforeTheRestIsNotDropped() {
         // The watch as the output, with nothing playing: an empty queue, which has nothing to come back to.

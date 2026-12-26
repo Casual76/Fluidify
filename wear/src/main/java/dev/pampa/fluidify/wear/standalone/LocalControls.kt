@@ -446,9 +446,22 @@ class LocalControls(
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
                 return@launch
             }
-            val items = tracks.map { it.toQueueItem(contextUri = contextUri, asContext = true, contextLabel = label) }
-            val start = startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 }
-                ?: if (shuffle) tracks.indices.random() else 0
+            // Null: no song was asked for. Below zero: it is not in the list.
+            val at = startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }
+            // Never another in its place: what is kept here can be without it, and the first of the list used to play.
+            // By itself where it can still be had, and else what was playing goes on.
+            val songs = if (startTrackUri == null || at != -1) tracks else {
+                val alone = if (hasNetwork()) loadTracks(startTrackUri) else null
+                if (!stillMine(asked)) return@launch
+                alone ?: run {
+                    Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
+                    _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
+                    return@launch
+                }
+            }
+            val from = if (at != -1) contextUri else startTrackUri
+            val items = songs.map { it.toQueueItem(contextUri = from, asContext = true, contextLabel = label) }
+            val start = at?.coerceAtLeast(0) ?: if (shuffle) songs.indices.random() else 0
             // Something new to play: what was left before a rest is not coming back.
             memory.forget()
             withController {
