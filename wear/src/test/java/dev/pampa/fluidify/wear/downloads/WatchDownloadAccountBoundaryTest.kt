@@ -13,6 +13,8 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.*
@@ -266,6 +268,34 @@ class WatchDownloadAccountBoundaryTest {
         files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
         assertFalse(commit.adopt(track, header))
         assertFalse(files.has(track))
+        assertFalse(files.partFile(track)!!.exists())
+    }
+
+    @Test fun simultaneousPhoneAndWristRemovalsLeaveTheSharedSongUntilTheLastOwnerGoes() = runTest {
+        val f = Fixture(backgroundScope)
+        val phone = f.phone("synthetic-A", "a-1")
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val album = "spotify:album:b"
+        for (list in listOf(owner, album)) {
+            files.keep(list, list)
+            files.setTracks(list, listOf(track), whole = true)
+        }
+        arrive(files)
+        val start = CompletableDeferred<Unit>()
+        val wrist = async(Dispatchers.IO) { start.await(); f.downloads.drop(a, owner) }
+        val handset = async(Dispatchers.IO) {
+            start.await()
+            f.downloads.onRequest(DownloadRequest(owner, keep = false,
+                accountSession = phone.session, accountNamespace = phone.namespace))
+        }
+        start.complete(Unit)
+        wrist.await()
+        assertTrue(handset.await())
+        assertEquals(album, files.owners.value.single().uri)
+        assertTrue(files.isComplete(album))
+        f.downloads.drop(a, album)
+        assertFalse(files.has(track))
     }
 
     @Test fun droppingDuringTheFirstTrackStopsItCleansALateWriteAndSkipsTheRest() = runTest {
@@ -411,6 +441,23 @@ class WatchDownloadAccountBoundaryTest {
         for (file in listOf(audio, files.metaFile(track)!!, tmp, part, id)) assertFalse(file.name, file.exists())
         assertTrue(unknown.exists())
         assertTrue(kept.exists())
+    }
+
+    @Test fun aPartialPhoneReadingIsStillPartialAfterRestart() = runTest {
+        val f = Fixture(backgroundScope)
+        f.native("synthetic-A")
+        val files = f.files()
+        val other = "spotify:track:0000000000000000000001"
+        val part = files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeText("partial") }
+        files.keep(owner, "A")
+        files.setTracks(owner, listOf(other), whole = false)
+        val restarted = WatchDownloadStore(f.context, WatchDownloadAuthority(f.receipt, f.credential))
+        val access = restarted.authority.capture()!!
+        restarted.removeOrphans(access)
+        assertTrue(part.isFile)
+        restarted.forAccount(access).setTracks(owner, listOf(other), whole = true)
+        restarted.removeOrphans(access)
+        assertFalse(part.exists())
     }
 
     @Test fun anAbsentUnreadableDamagedOrUnconfirmedListNeverAuthorisesASweep() = runTest {

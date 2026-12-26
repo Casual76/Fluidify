@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -90,13 +90,9 @@ class PhoneFileTransfer(
         val channel = runCatching { channels.openChannel(nodeId, WearPaths.DOWNLOAD_FILE).await() }
             .getOrElse { return@withContext Result.failure(it) }
         val observer = launch {
-            accounts.scope.collect { current -> if (current != account) channels.close(channel).await() }
-        }
-        val localObserver = launch {
-            authority.access.collect { current -> if (current !== local) channels.close(channel).await() }
-        }
-        val removal = launch {
-            store.owners.first { lists -> lists.none { trackUri in it.tracks } }
+            combine(accounts.scope, authority.access, store.owners) { phone, watch, lists ->
+                phone != account || watch !== local || lists.none { trackUri in it.tracks }
+            }.first { it }
             // A read may be blocked waiting for the phone to stage the song.
             runCatching { channels.close(channel).await() }
         }
@@ -163,8 +159,6 @@ class PhoneFileTransfer(
             Result.failure(error)
         } finally {
             observer.cancel()
-            localObserver.cancel()
-            removal.cancel()
             withContext(NonCancellable) { runCatching { channels.close(channel).await() } }
         }
     }
