@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,6 +122,11 @@ import dev.lelonio.square.ui.components.TileCorner
 import dev.lelonio.square.ui.components.TileShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+
+/** What is typed in the library's search. In memory only, as in a playlist's; see PlaylistPageMemory. */
+class LibraryPageMemory : androidx.lifecycle.ViewModel() {
+    var query by mutableStateOf("")
+}
 
 /** How long one filter dissolves into the next. */
 private const val FILTER_FADE_MS = 180
@@ -242,9 +248,12 @@ fun LibraryScreen(
     onLeaveOffline: () -> Unit = {},
     /** False when the phone has no network that works: signing in would only fail. */
     network: Boolean = true,
+    /** What was being looked for; the page's own entry keeps it, see [LibraryPageMemory]. */
+    pageMemory: LibraryPageMemory = remember { LibraryPageMemory() },
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
+            LaunchedEffect(pageMemory) { pageMemory.query = "" }
             // The name large and the line under it centred, as the page around them
             // is. A `FluidEmptyState` with no illustration set both flush left.
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayLarge)
@@ -304,15 +313,18 @@ fun LibraryScreen(
             var order by remember {
                 mutableStateOf(Order.entries.firstOrNull { it.key == view.order } ?: Order.RECENT)
             }
-            var filter by remember { mutableStateOf(Filter.ALL) }
+            // Kept with the page, like how far it had scrolled: an album opened from an artist takes the library off
+            // the composition, and coming back found «All» and nothing in the search.
+            var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
             // The downloads' notification asks for this page of the library; see DownloadsPageRequest.
             val downloadsAsked by dev.lelonio.square.ui.downloads.DownloadsPageRequest.pending.collectAsStateWithLifecycle()
             LaunchedEffect(downloadsAsked) {
                 if (!downloadsAsked) return@LaunchedEffect
                 filter = Filter.DOWNLOADS
+                pageMemory.query = ""
                 dev.lelonio.square.ui.downloads.DownloadsPageRequest.consume()
             }
-            var query by remember { mutableStateOf("") }
+            var query by pageMemory::query
             val matchingArtists = remember(artists, query) {
                 // C14 (Square 2993ad55): a followed artist listed twice would
                 // give the shelf below two rows with one key, and that crashes.
