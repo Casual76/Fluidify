@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.playback
 
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import dev.lelonio.square.data.RemoteConnect
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,19 @@ internal class SpokenRequest(
     fun pressed() { if (stands) behind++ }
 
     /**
+     * Whether what was found has to wait for Play. The music is on another device, and the songs, put in the player,
+     * would take it away from there; and all that has been asked for is, as far as anybody knows, to get ready.
+     */
+    val waitsForPlay: Boolean get() = behind == 0 && RemoteConnect.projection.value.elsewhere
+
+    /** It waits, for a while: [play] is what the Play starts, when it is [ours]. Whatever is decided meanwhile ends it. */
+    fun waitForPlay(ours: () -> Boolean, play: () -> Unit) {
+        ready = Ready(this, SystemClock.elapsedRealtime() + READY_MS, ours, play)
+    }
+
+    private class Ready(val request: SpokenRequest, val until: Long, val ours: () -> Boolean, val play: () -> Unit)
+
+    /**
      * Lets go of words that are not wanted any more, by [refuse]. A controller of Media3's sends the title, «get ready»
      * and Play all together, and the last two wait for the first to be answered: it was refused, they went on all the
      * same, and the music that had just been paused started again. They have their turn inside [refuse], and there the
@@ -52,6 +66,21 @@ internal class SpokenRequest(
 
         /** A Play or a Pause has its turn: whether it was one of those. */
         fun turn(): Boolean = leftOver.also { if (it) leaving!!.behind-- }
+
+        private var ready: Ready? = null
+
+        /** Nothing on the screen says what has been got ready: a Play of much later is for the music that is there. */
+        private const val READY_MS = 30_000L
+
+        /** A Play: whether it is the one that songs got ready were waiting for. If so it has started them. */
+        fun starts(): Boolean {
+            val songs = ready ?: return false
+            val good = songs.request.stands && SystemClock.elapsedRealtime() < songs.until
+            if (good && !songs.ours()) return false
+            ready = null
+            if (good) songs.play()
+            return good
+        }
 
         @Volatile private var decisions = 0L
 

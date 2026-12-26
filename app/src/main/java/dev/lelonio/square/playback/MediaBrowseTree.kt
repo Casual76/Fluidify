@@ -1026,8 +1026,30 @@ class MediaBrowseTree private constructor(
                 tell(session, controller, strings.getString(R.string.no_results_for, words))
                 throw UnsupportedOperationException("nothing found")
             }
-            resolvePlayback(access, found.map { queueItem(access, it, searchNode(words)) }, 0, positionMs, revision)
-                .also { spoken.requireStanding() }
+            val songs = found.map { queueItem(access, it, searchNode(words)) }
+            if (spoken.waitsForPlay && session.player.mediaItemCount > 0) {
+                // The words are the same whether they are to play or to get ready, and only the Play that follows tells.
+                spoken.waitForPlay(ours = {
+                    session.controllerForCurrentRequest == controller && revision == playbackSelectionRevision &&
+                        accounts.captureRequest(access.requestSession) != null
+                }) { startReady(session, access, songs, positionMs, revision, spoken) }
+                return@accountFuture MediaSession.MediaItemsWithStartPosition(QueueAsItIs, 0, positionMs)
+            }
+            resolvePlayback(access, songs, 0, positionMs, revision).also { spoken.requireStanding() }
+        }
+    }
+
+    /** What Media3 does with an answer that is to play, for one that waited for its Play: see [SpokenRequest.waitForPlay]. */
+    private fun startReady(session: MediaSession, access: Access, songs: List<MediaItem>, positionMs: Long, revision: Long,
+        spoken: SpokenRequest) {
+        scope.launch {
+            try {
+                val queue = resolvePlayback(access, songs, 0, positionMs, revision).also { spoken.requireStanding() }
+                session.player.run { setMediaItems(queue.mediaItems, queue.startIndex, queue.startPositionMs); prepare(); play() }
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                android.util.Log.w(TAG, "what was got ready did not start: $failure")
+            }
         }
     }
 
