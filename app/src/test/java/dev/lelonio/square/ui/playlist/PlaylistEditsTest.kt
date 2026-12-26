@@ -574,11 +574,24 @@ class PlaylistEditsTest {
     }
 
     @Test fun aRemovalWithNoAnswerMayHaveBeenDone() = runTest {
-        val h = firstTakenOut(confirmed = false)
-        h.edits.remove(songs[0], 0)
-        runCurrent()
-        assertEquals(1, h.service.calls.size)
-        assertEquals(PlaylistEditFeedback.Reason.UNCHECKED, h.edits.feedback.value.single().reason)
+        for (reconnected in listOf(false, true)) {
+            val h = firstTakenOut(confirmed = false)
+            if (reconnected) { // the same account, with another access
+                val before = h.account.accounts.capture()
+                h.account.nativeReady = false
+                h.account.accounts.capture()
+                runCurrent()
+                h.account.nativeReady = true
+                assertTrue(h.account.accounts.verifyNativeAccount())
+                runCurrent()
+                assertNotSame(before, h.account.accounts.capture())
+            }
+            h.edits.remove(songs[0], 0)
+            runCurrent()
+            assertEquals("reconnected: $reconnected", 1, h.service.calls.size)
+            assertEquals(2, h.reads)
+            assertEquals(PlaylistEditFeedback.Reason.UNCHECKED, h.edits.feedback.value.single().reason)
+        }
     }
 
     @Test fun everyRemovalIsRememberedAndNotOnlyTheLast() = runTest {

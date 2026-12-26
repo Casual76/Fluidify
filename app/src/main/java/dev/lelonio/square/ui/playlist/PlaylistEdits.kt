@@ -86,7 +86,8 @@ internal class PlaylistEdits(
     /**
      * Each playlist as it was before a removal was sent, and until when that is remembered. Spotify may go on giving
      * it for a while, to the page and to the check alike, and they would agree on places that are no more. It is
-     * forgotten because a song put back can make the playlist that again.
+     * forgotten because a song put back can make the playlist that again, and by time alone: the connection that
+     * falls before the answer comes back with another access, and that is when this is needed.
      */
     private val gone = mutableMapOf<String, List<Pair<List<String>, Long>>>()
     private fun gone(uri: String) = gone[uri].orEmpty().filter { it.second > clock() }
@@ -101,7 +102,6 @@ internal class PlaylistEdits(
         session = current
         changes.clear()
         letGo.clear()
-        gone.clear()
         order.clear()
         latest.clear()
         revision++
