@@ -8,6 +8,8 @@ import android.os.Looper
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.SessionError
@@ -33,6 +35,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -130,6 +133,25 @@ class SpokenRequestTest {
         sayATitle(); settle()
         assertEquals(context.getString(R.string.no_results_for, "Marea $titles"), told.last())
         assertEquals("the music is left alone", listOf("a", "b"), queue())
+    }
+
+    /** The search of a car's own screen is two questions, one behind the other, and Android Auto counts ten seconds in all. */
+    @Test fun aSearchOnTheScreenIsAnsweredInTime() {
+        found = CompletableDeferred()
+        val screen = await(MediaBrowser.Builder(context, session.token).buildAsync())
+        try {
+            fun now() = android.os.SystemClock.elapsedRealtime()
+            fun <T> answer(future: ListenableFuture<T>): T {
+                while (!future.isDone) shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+                return future.get()
+            }
+            val asked = now()
+            assertNotEquals(LibraryResult.RESULT_SUCCESS, answer(screen.search("Marea", null)).resultCode)
+            assertNotEquals(LibraryResult.RESULT_SUCCESS, answer(screen.getSearchResult("Marea", 0, 10, null)).resultCode)
+            assertTrue("${now() - asked} ms", now() - asked in 8_000L..9_500L)
+            found.complete(Unit); settle()
+            assertEquals(2, answer(screen.getSearchResult("Marea", 0, 10, null)).value!!.size)
+        } finally { screen.release() }
     }
 
     /** No words at all: the queue that is there. Media3 says whether it is to play, and to get ready is not to play. */

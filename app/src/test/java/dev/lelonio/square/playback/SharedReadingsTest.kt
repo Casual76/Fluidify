@@ -53,6 +53,23 @@ class SharedReadingsTest {
         assertEquals("but not for ever", 2, reads)
     }
 
+    /** A car's search: how many results there are, and right after which. The time is one for the two of them. */
+    @Test fun whoAsksRightAfterDoesNotWaitAllOverAgain() = runTest {
+        val readings = readings()
+        val spotify = CompletableDeferred<String>()
+        suspend fun ask(limitMs: Long = 8_000) = readings.read("search", limitMs) { spotify.await() }
+        assertNull(ask())
+        assertNull(ask())
+        assertEquals("both", 8_000L, testScheduler.currentTime)
+        assertNull("who can wait longer does", ask(10_000))
+        assertEquals(18_000L, testScheduler.currentTime)
+        testScheduler.advanceTimeBy(2_001)
+        val later = async { ask() }
+        runCurrent()
+        spotify.complete("found")
+        assertEquals("and so does who asks again on their own", "found", later.await()?.getOrNull())
+    }
+
     @Test fun aReadingThatFailsIsAnAnswerToo() = runTest {
         val readings = readings { _, _ -> 2_000L }
         var reads = 0
