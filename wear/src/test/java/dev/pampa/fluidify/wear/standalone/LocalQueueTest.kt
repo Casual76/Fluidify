@@ -118,6 +118,10 @@ class LocalQueueTest {
     private var reading = CompletableDeferred(Unit)
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
+    /** A change to the account waits here for its turn on the engine, and what came of each. */
+    private var turn = CompletableDeferred(Unit)
+    private val changes = java.util.concurrent.CopyOnWriteArrayList<Throwable?>()
+
     private val local = LocalControls(context, scope, ArtStore(context),
         offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri == "spotify:track:kept") listOf(track("kept")) else emptyList() },
         fullyKept = { it == "spotify:playlist:p" },
@@ -133,7 +137,11 @@ class LocalQueueTest {
             check(engineUp) { "no session" }
             uris.map { track(it.substringAfterLast(':')) }
         },
-        memory = memory)
+        memory = memory,
+        held = { change ->
+            turn.await()
+            changes += runCatching { change() }.exceptionOrNull()
+        })
     private val errors = mutableListOf<String>()
 
     init { scope.launch { local.errors.collect { errors += it } } }
@@ -481,6 +489,33 @@ class LocalQueueTest {
         assertFalse("the watch's player came back", local.isConnected)
         assertEquals(2, players.size)
         assertTrue(errors.isEmpty())
+    }
+
+    /**
+     * There is no engine under this test: a change that is let through fails for want of one, and only one that is
+     * stopped before it gets there says that whoever asked has gone.
+     */
+    private fun stopped(failure: Throwable?) = failure is IllegalStateException
+
+    @Test fun aHeartAndAPlaylistOfWhoeverHasSignedOutDoNotReachTheEngine() {
+        playTheList(at = "a")
+        turn = CompletableDeferred()
+        local.setLiked(true)
+        val added = scope.async { local.addToPlaylist("spotify:playlist:mine", "spotify:track:a") }
+        settle()
+        assertTrue(changes.isEmpty())
+        // What ActivePlayback does at a sign-out.
+        local.stop()
+        turn.complete(Unit)
+        settle { changes.size == 2 && added.isCompleted }
+        assertTrue("$changes", changes.all(::stopped))
+    }
+
+    @Test fun aHeartOfWhoeverIsStillThereReachesTheEngine() {
+        playTheList(at = "a")
+        local.setLiked(true)
+        settle { changes.size == 1 }
+        assertFalse("$changes", stopped(changes.single()))
     }
 
     @Test fun aListStillBeingReadDoesNotTakeTheMusicBackFromThePhone() {

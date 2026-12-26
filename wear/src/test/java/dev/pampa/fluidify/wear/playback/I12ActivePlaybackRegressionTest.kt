@@ -88,6 +88,37 @@ class I12ActivePlaybackRegressionTest {
         assertTrue(answer.getCompleted())
     }
 
+    /** The watch looks for the song, the phone takes the music back, and it is not the same account's any more. */
+    private fun TestScope.songLeftToThePhone(meanwhile: (I12CommandHarness) -> Unit): Pair<Fixture, kotlinx.coroutines.Deferred<Boolean>> {
+        val f = Fixture(this)
+        f.mode().value = PlaybackMode.PHONE
+        runCurrent()
+        f.mode().value = PlaybackMode.WATCH
+        val answer = backgroundScope.async { f.active.addToQueue("spotify:track:x") }
+        repeat(200) { runCurrent(); if (!f.local.isConnected) Thread.sleep(5) }
+        assertTrue(f.local.isConnected)
+        meanwhile(f.h)
+        f.mode().value = PlaybackMode.PHONE
+        f.local.stop()
+        runCurrent()
+        return f to answer
+    }
+
+    @Test fun aSongAskedBySomebodyWhoHasGoneIsNotPutInTheNextOnesQueue() = runTest {
+        val (f, answer) = songLeftToThePhone { it.account("b", "b-1", 2) }
+        assertTrue(f.h.sent.isEmpty())
+        assertFalse(answer.getCompleted())
+    }
+
+    /** The phone's app has started again: another session, and the same person. */
+    @Test fun aNewSessionOfTheSameAccountStillTakesTheSong() = runTest {
+        val (f, answer) = songLeftToThePhone { it.account("a", "a-2", 2) }
+        assertEquals("a-2", f.h.sent.single().accountSession)
+        f.h.ack()
+        runCurrent()
+        assertTrue(answer.getCompleted())
+    }
+
     @Test fun emissionAndBufferingCannotStopWatchBeforePositiveConsumerConfirmation() = runTest {
         val f = Fixture(this)
         f.active.moveToPhone("phone")

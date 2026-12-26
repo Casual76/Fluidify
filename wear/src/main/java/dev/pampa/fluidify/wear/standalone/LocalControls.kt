@@ -89,6 +89,8 @@ class LocalControls(
     private val memory: WatchQueueMemory = WatchQueueMemory(),
     /** What is said of a song waited for; see [rest]. */
     private val wait: WatchWait = WatchWait(),
+    /** Runs a change to the account with the engine held where it is; see [WatchEngine.held]. */
+    private val held: suspend (() -> Unit) -> Unit = { it() },
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -137,7 +139,7 @@ class LocalControls(
      * and not when it only rests. What was asked of it before and is still waiting — for the engine,
      * for a list — has nowhere to go any more, and must not bind the player again; see [stillMine].
      */
-    private var tenure = 0
+    @Volatile private var tenure = 0
     private fun stillMine(asked: Int) = asked == tenure
 
     private var seq = 0L
@@ -383,8 +385,9 @@ class LocalControls(
 
     override fun setLiked(liked: Boolean) {
         val uri = nowPlaying.value.snapshot?.track?.uri ?: return
+        val asked = tenure
         scope.launch {
-            val ok = engineReady() && withContext(Dispatchers.IO) { runCatching { NativeBridge.setLiked(uri, liked) }.isSuccess }
+            val ok = engineReady(asked) && change(asked) { NativeBridge.setLiked(uri, liked) }.isSuccess
             if (ok) {
                 likedOverride = uri to liked
                 controller?.let(::publish)
@@ -403,9 +406,8 @@ class LocalControls(
      * Whether the engine has a session, waking it for a write when the player is resting: a like
      * or a playlist needs the account, and a rested watch has let its engine go.
      */
-    private suspend fun engineReady(): Boolean {
+    private suspend fun engineReady(asked: Int = tenure): Boolean {
         noteAsked()
-        val asked = tenure
         // Asked of the engine off the main thread, and less and less often while it starts.
         suspend fun connected() = withContext(Dispatchers.IO) { runCatching { engineConnected() }.getOrDefault(false) }
         if (connected()) return true
@@ -418,12 +420,32 @@ class LocalControls(
         } ?: false
     }
 
+    /**
+     * A change to the account's library, for whoever asked it when the player was at [asked] and for nobody after.
+     * Looked at again with the engine held: a change waits its turn, and an engine that has gone down for a sign-out
+     * and come up again is another account's.
+     */
+    private suspend fun change(asked: Int, write: () -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            held {
+                check(stillMine(asked)) { "whoever asked has gone" }
+                write()
+            }
+            Result.success(Unit)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            Result.failure(failure)
+        }
+    }
+
     /** Through the watch's own engine, which is running whenever this is the player in front. */
     override suspend fun addToPlaylist(playlistUri: String, trackUri: String): Boolean {
-        val written = if (!engineReady()) {
+        val asked = tenure
+        val written = if (!engineReady(asked)) {
             Result.failure(IllegalStateException("the engine did not start"))
         } else {
-            withContext(Dispatchers.IO) { runCatching { NativeBridge.addToPlaylist(playlistUri, trackUri) } }
+            change(asked) { NativeBridge.addToPlaylist(playlistUri, trackUri) }
         }
             .onFailure { Log.w(TAG, "not added to the playlist: ${it.message}") }
         if (written.isFailure) _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.PLAYLIST)

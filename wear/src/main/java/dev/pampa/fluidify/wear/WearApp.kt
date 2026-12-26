@@ -162,6 +162,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             likedLookup = { uri -> library.isLiked(uri) },
             memory = standalone.queueMemory,
             wait = standalone.wait,
+            held = { change -> standalone.engine.held(change) },
         )
     }
 

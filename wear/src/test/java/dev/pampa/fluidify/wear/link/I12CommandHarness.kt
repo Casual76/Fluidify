@@ -39,6 +39,8 @@ internal class I12CommandHarness : CommandChannel {
     fun ack(envelope: CommandEnvelope = sent.last(), ok: Boolean = true) =
         delivery.onAck(CommandAck(envelope.id, ok, error = if (ok) null else "transfer"))
 
+    override fun account() = accounts.capture()
+
     override fun prepare(command: Command, timeoutMs: Long): I12CommandRequest {
         timeouts += timeoutMs
         return delivery.prepare(command, timeoutMs)
