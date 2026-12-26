@@ -43,6 +43,13 @@ internal fun playerArrangement(width: Dp, height: Dp, fontScale: Float): PlayerA
 /** Where [PlayerArrangement.Short] has room for a list beside the controls. */
 internal val PlayerTightWidth = 560.dp
 
+/**
+ * From where [PlayerArrangement.Short] has room for the large discs: with the two toggles they are 296 points, and their
+ * side of a narrower window is less than that. The spread cannot go below nothing, so Repeat hung over the pane's edge,
+ * cut in half with a part of its target.
+ */
+internal val PlayerLargeDiscsWidth = 632.dp
+
 /** What the transport's five controls and the rail under them take, with the pane's own margins. */
 private val ShortControlsWidth = 264.dp
 

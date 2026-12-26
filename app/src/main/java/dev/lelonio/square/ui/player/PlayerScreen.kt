@@ -897,6 +897,7 @@ fun PlayerScreen(
                 val twoPane = arrangement == PlayerArrangement.Beside
                 val short = arrangement == PlayerArrangement.Short
                 val tight = short && maxWidth < PlayerTightWidth
+                val narrow = short && maxWidth < PlayerLargeDiscsWidth
                 Column(
                     Modifier.align(Alignment.Center)
                         .then(Modifier.widthIn(max = if (sideControls) 1240.dp else 600.dp))
@@ -1218,6 +1219,7 @@ fun PlayerScreen(
                             TabletPlayerControls(
                                 compact = short,
                                 tight = tight,
+                                narrow = narrow,
                                 state = state, passes = passes, positionMs = positionMs, panel = panel,
                                 onSelectPanel = { panel = it }, controlsScroll = controlsScroll,
                                 lyrics = lyrics, lyricsLoading = lyricsLoading, immersive = immersive,
@@ -1514,9 +1516,11 @@ private fun TabletPlayerControls(
     compact: Boolean = false,
     /** And in half the width; see [PlayerTightWidth]. */
     tight: Boolean = false,
+    /** With no room for the large discs; see [PlayerLargeDiscsWidth]. */
+    narrow: Boolean = tight,
 ) {
     // Letters half as large again leave the discs a third less.
-    val smallDiscs = compact && (tight || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f)
+    val smallDiscs = compact && (narrow || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f)
     val air = if (compact) 4.dp else 8.dp
     // The finite scroll viewport keeps every action reachable on a short window.
     // No additional surface around title or sung line.
