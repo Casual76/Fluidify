@@ -95,6 +95,7 @@
     <string name="storage">Depolama</string>
     <string name="storage_used_free">%1$s kullanıldı, %2$s boş</string>
     <string name="paused_storage">saat neredeyse dolu</string>
+    <string name="watch_downloads_cleanup_pending">Bazı dosyalar hâlâ yer kaplıyor. Saat bunları silmeyi tekrar deneyecek.</string>
     <string name="paused_offline">telefon ya da Wi-Fi bekleniyor</string>
     <string name="waiting_tracks">%1$d indirilecek</string>
     <string name="download_quality">İndirme kalitesi</string>

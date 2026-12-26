@@ -95,6 +95,7 @@
     <string name="storage">स्टोरेज</string>
     <string name="storage_used_free">%1$s इस्तेमाल, %2$s खाली</string>
     <string name="paused_storage">घड़ी लगभग भरी</string>
+    <string name="watch_downloads_cleanup_pending">कुछ फ़ाइलें अभी भी जगह ले रही हैं। घड़ी उन्हें फिर से हटाने की कोशिश करेगी।</string>
     <string name="paused_offline">फ़ोन या Wi-Fi का इंतज़ार</string>
     <string name="waiting_tracks">%1$d डाउनलोड बाकी</string>
     <string name="download_quality">डाउनलोड क्वालिटी</string>

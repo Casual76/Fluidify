@@ -95,6 +95,7 @@
     <string name="storage">Espaço</string>
     <string name="storage_used_free">%1$s usados, %2$s livres</string>
     <string name="paused_storage">relógio quase cheio</string>
+    <string name="watch_downloads_cleanup_pending">Alguns ficheiros ainda ocupam espaço. O relógio voltará a tentar eliminá-los.</string>
     <string name="paused_offline">esperando o telefone ou o Wi-Fi</string>
     <string name="waiting_tracks">%1$d para baixar</string>
     <string name="download_quality">Qualidade de download</string>

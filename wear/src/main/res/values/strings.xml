@@ -96,6 +96,7 @@
     <string name="storage">Storage</string>
     <string name="storage_used_free">%1$s used, %2$s free</string>
     <string name="paused_storage">watch almost full</string>
+    <string name="watch_downloads_cleanup_pending">Some files are still taking up space. The watch will try to remove them again.</string>
     <string name="paused_offline">waiting for the phone or Wi-Fi</string>
     <string name="waiting_tracks">%1$d to fetch</string>
     <string name="download_quality">Download quality</string>
