@@ -36,7 +36,7 @@ internal fun File.downloadBytes(): ByteArray? {
     }
 }
 
-private fun File.children(required: Boolean = false): Array<File> {
+internal fun File.downloadChildren(required: Boolean = false): Array<File> {
     val attributes = attributesOrNull()
     if (attributes == null && !required) return emptyArray()
     if (attributes?.isDirectory != true) throw IOException("Expected a download directory")
@@ -45,9 +45,9 @@ private fun File.children(required: Boolean = false): Array<File> {
 
 /** A second read on the next ready() must start from scratch if even one shard was unavailable. */
 internal fun downloadedAudio(root: File): Map<String, Long> = buildMap {
-    for (shard in File(root, "audio").children()) {
+    for (shard in File(root, "audio").downloadChildren()) {
         if (shard.name.length != 2) continue
-        for (audio in shard.children(required = true)) {
+        for (audio in shard.downloadChildren(required = true)) {
             if ('.' in audio.name) continue // .part and its identity are not songs
             val size = audio.downloadSize() ?: throw IOException("Audio disappeared during recovery")
             put(shard.name + audio.name, size)
@@ -78,7 +78,7 @@ internal class DamagedDownloadIndexes(context: Context, index: File) {
 
     /** Snapshot the recipients before later downloads can make a previously empty account look affected. */
     fun recipients(restored: () -> Set<String>): RecoveryRecipients {
-        val copies = directory.children().filter { it.extension == "pending" }
+        val copies = directory.downloadChildren().filter { it.extension == "pending" }
         if (copies.isEmpty()) return RecoveryRecipients(
             notices.getStringSet("restored", null).orEmpty(), notices.getStringSet("informed", null).orEmpty())
         val recipients = RecoveryRecipients(restored())

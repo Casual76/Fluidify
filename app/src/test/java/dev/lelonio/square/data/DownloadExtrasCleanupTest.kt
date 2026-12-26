@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.data
 
+import androidx.room.Room
 import dev.lelonio.square.download.DownloadExtras
 import dev.lelonio.square.download.removeAllDownloads
 import dev.lelonio.square.testing.OldDownloads
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -55,6 +57,60 @@ class DownloadExtrasCleanupTest {
         assertTrue(joined)
         assertTrue("something freed", before > bytes())
         assertEquals("the number shown in Settings", expected, before - bytes())
+    }
+
+    @Test fun historyKeepsEveryAccountsLocalCoverEvenWhenTheQueueHasMovedOn() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, ListeningDatabase::class.java).build()
+        try {
+            val history = ListeningRepository(context, db)
+            val downloads = DownloadStore(context, Dispatchers.IO, ::writeDownloadIndexAtomically,
+                fixture.accounts, settings = settings, history = history)
+            val saved = listOf(art("one"), art("two"))
+            saved.forEachIndexed { index, cover ->
+                history.connect(HistoryAccount("account-$index"))
+                val track = old.track(1).copy(artworkUrl = cover.toURI().toString())
+                history.record(history.session.value.access!!, ListeningEvent("play", track, 1000L, 61000L, 60000L, true))
+            }
+            history.disconnect()
+            val orphan = art("unused")
+            fixture.connect("another")
+            assertEquals(orphan.length(), downloads.removableBytes(access))
+            downloads.pruneOrphans(access) { fail("unexpected audio removal") }
+            assertFalse(orphan.exists())
+            downloads.clearAll(access) { fail("unexpected audio removal") }
+            assertTrue(saved.all { it.isFile })
+
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                db.openHelper.writableDatabase.execSQL("UPDATE listens SET trackJson = '{'")
+            }
+            val unknown = art("unknown")
+            assertEquals(0L, downloads.removableBytes(access))
+            downloads.clearAll(access) { fail("unexpected audio removal") }
+            assertTrue(unknown.isFile && saved.all { it.isFile })
+        } finally { db.close() }
+    }
+
+    @Test fun savedPagesSearchAndTheWatchKeepTheirFilesAndAnUnreadablePageProtectsAllArt() = runBlocking {
+        fixture.connect()
+        val page = art("page")
+        val search = art("search")
+        val watch = art("watch")
+        val release = DownloadCoverReferences.sendingToWatch(watch.toURI().toString())
+        try {
+            val pages = KeptPages(KeptPages.VERSION, access.namespace, emptyList(),
+                feed = KeptPages.Feed(tracks = listOf(old.track(1).copy(artworkUrl = page.toURI().toString()))))
+            assertTrue(KeptPagesStore(context).write(fixture.accounts, access, pages))
+            SearchHistoryStore(context, fixture.accounts).record(access, old.track(2).copy(artworkUrl = search.toURI().toString()))
+            val orphan = art("other")
+            clearAndCheckSize()
+            assertFalse(orphan.exists())
+            assertTrue(listOf(page, search, watch).all { it.isFile })
+        } finally { release() }
+        assertEquals(watch.length(), store.removableBytes(access))
+        File(context.noBackupFilesDir, "${KeptPagesStore.DIR_NAME}/${access.namespace}.json").writeText("{")
+        assertEquals(0L, store.removableBytes(access))
+        store.clearAll(access) { fail("unexpected audio removal") }
+        assertTrue(listOf(page, search, watch).all { it.isFile })
     }
 
     @Test fun clearUsesBothAccountsAndTheSavedQueueAndKeepsStillCanvases() = runBlocking {

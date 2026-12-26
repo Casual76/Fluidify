@@ -240,7 +240,7 @@ object DownloadExtras {
      * The same selection measures what Remove all would release without changing the files.
      * Artist pages also come from ordinary browsing. Limit that cache separately.
      */
-    fun sweep(trackUris: Collection<String>, coverUrls: Collection<String>, artists: Set<String> = emptySet(),
+    fun sweep(trackUris: Collection<String>, coverUrls: Collection<String>?, artists: Set<String> = emptySet(),
         delete: Boolean = true, directory: File? = root): Long {
         val extras = directory?.takeIf { it == root } ?: return 0L
         fun entries(kind: String): List<File> = File(extras, kind).let { dir ->
@@ -258,7 +258,7 @@ object DownloadExtras {
             val url = clip.getString("url").takeIf { it.isNotBlank() } ?: return 0L
             if (clip.optBoolean("isVideo", true)) video += names(url, "mp4") else art += artNames(url)
         }
-        for (url in coverUrls) {
+        for (url in coverUrls.orEmpty()) {
             if (url.startsWith("file:")) art += url.substringAfterLast('/')
             else {
                 if (delete) artFile(url)
@@ -268,7 +268,8 @@ object DownloadExtras {
         val pages = artists.flatMapTo(mutableSetOf()) { names(it, "json") }
         val excess = entries("artist").filter { it.isFile && it.name !in pages }
             .sortedByDescending { it.lastModified() }.drop(128)
-        val files = entries("lyrics") + canvas + entries("video") + entries("art") + excess
+        val covers = if (coverUrls == null) emptyList() else entries("art")
+        val files = entries("lyrics") + canvas + entries("video") + covers + excess
         val keep = tracks + art + video
         // A queue may hold one of two hard links. Count the bytes once, only if both names go.
         val sizes = mutableMapOf<Any, Long>()

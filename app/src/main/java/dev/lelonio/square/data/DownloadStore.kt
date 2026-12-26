@@ -61,6 +61,7 @@ class DownloadStore internal constructor(
     private val accounts: AccountLocalDataCoordinator,
     private val clock: () -> Long = System::currentTimeMillis,
     private val settings: DownloadSettingsStore? = null,
+    private val history: ListeningRepository? = null,
 ) {
     constructor(context: Context, accounts: AccountLocalDataCoordinator, settings: DownloadSettingsStore? = null) : this(
         context, Dispatchers.IO, { file, text -> writeDownloadIndexAtomically(file, text) }, accounts,
@@ -1296,6 +1297,7 @@ class DownloadStore internal constructor(
                     if (!extras.isDirectory || audio.keys.any { it !in removed && it !in kept } ||
                         book.strays.any { it in kept }) return@withLock bytes
                     val covers = PlaybackStore(appContext).savedCovers()?.toMutableSet() ?: return@withLock bytes
+                    remaining.forEach { index -> index.labels.values.mapNotNullTo(covers) { it.artworkUrl } }
                     val tracks = remaining.flatMap { it.tracks.values }
                     tracks.mapNotNullTo(covers) { it.artworkUrl }
                     for (id in kept) if (safeShardId(id) && cardFile(id).downloadSize() != null) {
@@ -1304,7 +1306,15 @@ class DownloadStore internal constructor(
                     }
                     val songs = remaining.flatMapTo(mutableSetOf()) { it.files.keys + it.owners.values.flatten() }
                     val artists = tracks.flatMapTo(mutableSetOf()) { listOfNotNull(it.artistUri) + it.artists.mapNotNull { a -> a.uri } }
-                    bytes += dev.lelonio.square.download.DownloadExtras.sweep(songs, covers, artists, !measure, extras)
+                    val safeCovers = try {
+                        val archive = history ?: (appContext as? dev.lelonio.square.SquareApplication)?.listeningHistory
+                        covers + DownloadCoverReferences.local(appContext, archive)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null // The other extras can be checked independently. Leave the entire art directory alone.
+                    }
+                    bytes += dev.lelonio.square.download.DownloadExtras.sweep(songs, safeCovers, artists, !measure, extras)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

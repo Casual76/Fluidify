@@ -137,6 +137,7 @@ object NowPlayingWidgetBridge {
     /** The last thing drawn, so a redraw with no new information does not have to ask the player. */
     @Volatile
     private var last: MediaPlaybackSnapshot? = null
+    internal val displayedArtwork: String? get() = last?.artworkUri
 
     private val renderLock = Any()
     private val artworkEpoch = WidgetArtworkEpoch()
