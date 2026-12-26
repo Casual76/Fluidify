@@ -309,6 +309,13 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
      */
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** The import of the recent listens asked for in the settings, which leaving them does not stop. */
+    internal val historyImport by lazy {
+        dev.lelonio.square.data.HistoryImportRun(appScope) { access ->
+            dev.lelonio.square.data.SpotifyHistoryImport.authenticated(listeningHistory, webApi, access).refresh(access)
+        }
+    }
+
     /** VETRO · The writes of the shared glass slider, for the whole process (see SharedGlassWriter). */
     internal val sharedGlass by lazy {
         dev.lelonio.square.ui.settings.SharedGlassWriter(engineSettingsStore, glassPreference, appScope, glass::choseByHand)
