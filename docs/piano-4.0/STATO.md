@@ -4,6 +4,11 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 ## 24 dicembre 2026 · Grande uscita, primo gruppo
 
+**26/12, 01:55 · Giro con Astra, fino alle 24:00 di oggi** (via libera di Alessio, tramite l'engine; al più 4 insieme, `xhigh` per il codice e `high` per le riletture; niente build; chi scrive non rilegge sé stesso; il codice di LibrePods non si legge). Rapporti in `Documents\Fluidify-prove\astra-26-12`.
+- **Partiti:** (1) rilettura indipendente della 3.0.1; (2) azioni che non si annullano verso Spotify e gli altri dispositivi; (3) dati che stanno solo su telefono e orologio; (4) correzione dell'indice dei download illeggibile, ramo `t3/fluidify-302-indice-download`.
+- **In fila, uno alla volta quando un posto si libera:** rientro con lo stesso account che non azzera nulla e autorizzazione dell'orologio senza token (3.0.2); caccia ai difetti su rotazione, ritorno dopo ore, testo grande e TalkBack, tablet, senza rete, elenchi vuoti ed errori. I ritrovamenti dei giri 2 e 3 li prova a smentire un Opus.
+- **La 3.0.1 non cambia più**, salvo un difetto che la blocca. Aggiunta una correzione a `TokenFile.kt`: `security-crypto` controlla la chiave con `containsAlias`, che da Android 12 con un guasto passeggero può dire «no»; si chiede prima con `getKey`, per non creare una chiave nuova sopra quella buona.
+
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
 - **Tre correzioni dell'orologio: unite** (22:05, `129a5ae6`), con la modifica chiesta in revisione: la ripartenza si decide allo scadere dei 90 secondi, solo se l'orologio ha detto di non avere brani. 79 classi, 514 prove, 0 cadute; [rapporto](correzioni/OROLOGIO-301.md).
 - **E-309 e versione 3.0.1 (42): uniti** (25/12 23:04, `da94fcb1`), letti dall'orchestratore. 68 classi, 722 prove, 0 cadute; [rapporto](correzioni/CONDIZIONI-301.md). Da guardare su un telefono vero: la proposta di aggiornamento coi dati mobili e col risparmio energetico.
