@@ -5565,16 +5565,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { container.downloads.found.collect { if (it > 0) sayDownloadsFound() } }
         viewModelScope.launch {
             // A watch request can repair the index before a screen or even an account is present.
-            container.downloads.recovery.combine(container.accountLocalData.access) { recovery, access ->
-                recovery.takeIf { access != null }
-            }.distinctUntilChanged().collectLatest { recovery ->
-                val message = when (recovery) {
+            val downloads = container.downloads
+            downloads.recovery.collectLatest { notice ->
+                if (notice == null) return@collectLatest
+                val message = when (notice.kind) {
                     DownloadStore.Recovery.REBUILT -> R.string.download_index_rebuilt
                     DownloadStore.Recovery.HIDDEN_SONGS -> R.string.download_index_hidden_songs
-                    null -> return@collectLatest
                 }
-                AppNotices.sayOnReturn(getApplication(), string(message))
-                container.downloads.acknowledgeRecovery()
+                AppNotices.sayOnReturn(getApplication(), string(message)) { downloads.recovery.value == notice }
+                downloads.acknowledgeRecovery(notice)
             }
         }
         viewModelScope.launch {

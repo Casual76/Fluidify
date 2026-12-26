@@ -287,7 +287,7 @@ class AccountLocalDataTest {
         fixture.connect()
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
         assertTrue(store.ready())
-        assertEquals(DownloadStore.Recovery.HIDDEN_SONGS, store.recovery.value)
+        assertEquals(DownloadStore.Recovery.HIDDEN_SONGS, store.recovery.value?.kind)
         assertTrue(store.owners.value.isEmpty())
         assertTrue(store.files.value.isEmpty())
         assertNull(store.beginLegacyAssignment(fixture.accounts.capture()!!, again = true))

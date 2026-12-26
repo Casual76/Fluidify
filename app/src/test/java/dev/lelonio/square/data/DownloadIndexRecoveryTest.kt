@@ -96,15 +96,20 @@ class DownloadIndexRecoveryTest {
         val store = open()
         assertTrue(store.ready())
         assertTrue(store.files.value.isEmpty())
-        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value)
+        assertNull(store.recovery.value)
         assertArrayEquals(torn, archive.listFiles()!!.single().readBytes())
         assertFalse(index.readText().contains(key))
         fixture.connect("account-b")
         store.checkSongs(2, 3)
+        val b = checkNotNull(store.recovery.value)
+        assertEquals(Recovery.HIDDEN_SONGS, b.kind)
+        store.acknowledgeRecovery(b)
+        assertNull(store.recovery.value)
         assertFalse(store.isDownloaded(uri(1)))
         assertFalse(store.isDownloaded(uri(4)))
         fixture.connect()
         store.checkSongs(1, 3)
+        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value?.kind)
         assertEquals(listOf(uri(3), uri(1)), store.owners.value[SINGLES])
         open().checkSongs(1, 3)
         for (n in 1..4) assertTrue(audio(n).isFile && card(n).isFile)
@@ -120,11 +125,11 @@ class DownloadIndexRecoveryTest {
             store.checkSongs()
             assertTrue(archive.listFiles()!!.any { it.readBytes().contentEquals(bad) })
             assertFalse(store.unreadable.value)
-            assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value)
+            assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value?.kind)
             assertNull(store.beginLegacyAssignment(access, again = true))
             assertEquals(1, store.legacy.value.strays)
             assertEquals(5L, store.legacy.value.strayBytes)
-            store.acknowledgeRecovery()
+            store.acknowledgeRecovery(checkNotNull(store.recovery.value))
             store.addSingle(access, track(2))
             assertEquals(listOf(uri(2)), store.pending())
             song(2)
@@ -172,6 +177,7 @@ class DownloadIndexRecoveryTest {
         again.clearAll(access) { fail("No song assigned to the account") }
         assertEquals(0, again.legacy.value.strays)
         assertEquals(0L, again.legacy.value.strayBytes)
+        assertNull(again.recovery.value)
         assertTrue(songs.none { audio(it).exists() || card(it).exists() })
         assertArrayEquals(byteArrayOf(), archive.listFiles()!!.single().readBytes())
     }
@@ -215,7 +221,7 @@ class DownloadIndexRecoveryTest {
         index.writeText(index.readText().substringBefore("${id(7)}\"") + id(7) + "\"")
         val store = open()
         store.checkSongs(1)
-        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value)
+        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value?.kind)
         for (n in 1..7) assertTrue(audio(n).isFile)
     }
 
@@ -230,7 +236,7 @@ class DownloadIndexRecoveryTest {
         fixture.connect("account-b")
         store.checkSongs()
         assertTrue(audio(1).isFile && card(1).isFile)
-        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value)
+        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value?.kind)
     }
 
     @Test fun revocationDuringPublicationDoesNotHandTheResultToTheNextAccount() = runBlocking {
@@ -245,9 +251,10 @@ class DownloadIndexRecoveryTest {
         assertTrue(store.files.value.isEmpty())
         fixture.connect("account-b")
         store.checkSongs()
+        assertNull(store.recovery.value)
         fixture.connect()
         store.checkSongs(1)
-        assertEquals(Recovery.REBUILT, store.recovery.value)
+        assertEquals(Recovery.REBUILT, store.recovery.value?.kind)
     }
 
     @Test fun unreadableIndexOrCardIsRetriedWithoutArchivingOrPublishing() = runBlocking {
@@ -292,7 +299,7 @@ class DownloadIndexRecoveryTest {
         assertArrayEquals(raw, archive.listFiles()!!.single().readBytes())
         full = false
         store.checkSongs(1)
-        assertEquals(Recovery.REBUILT, store.recovery.value)
+        assertEquals(Recovery.REBUILT, store.recovery.value?.kind)
         assertEquals(1, archive.listFiles()!!.size)
     }
 
@@ -318,13 +325,65 @@ class DownloadIndexRecoveryTest {
         }
         val after = open { _, _ -> fail("Repaired twice") }
         after.checkSongs(1)
-        assertEquals(Recovery.HIDDEN_SONGS, after.recovery.value)
-        after.acknowledgeRecovery()
+        assertEquals(Recovery.HIDDEN_SONGS, after.recovery.value?.kind)
+        after.acknowledgeRecovery(checkNotNull(after.recovery.value))
         val again = open()
         again.checkSongs(1)
         assertNull(again.recovery.value)
         assertTrue(audio(2).isFile)
         assertArrayEquals(raw, archive.listFiles()!!.single().readBytes())
+    }
+
+    @Test fun noDownloadsMeansNoNoticeEvenWhenTheFirstSongIsDownloadedLater() = runBlocking {
+        fixture.connect()
+        index.writeText("")
+        val store = open()
+        store.checkSongs()
+        assertNull(store.recovery.value)
+        assertEquals(0, store.legacy.value.strays)
+        assertArrayEquals(byteArrayOf(), archive.listFiles()!!.single().readBytes())
+        store.keep(1)
+        assertNull(store.recovery.value)
+        val later = open()
+        assertTrue(later.ready())
+        assertTrue(later.isDownloaded(uri(1)))
+        assertNull(later.recovery.value)
+    }
+
+    @Test fun eachAffectedAccountIsToldOnceEvenAfterASwitchAndRestart() = runBlocking {
+        fixture.connect()
+        val before = open()
+        before.keep(1)
+        fixture.connect("account-b")
+        before.keep(2)
+        tear()
+        fixture.connect("unrelated")
+        val store = open()
+        store.checkSongs()
+        assertNull(store.recovery.value)
+        fixture.connect()
+        val a = checkNotNull(store.recovery.value)
+        assertEquals(Recovery.REBUILT, a.kind)
+        fixture.connect("account-b")
+        val b = checkNotNull(store.recovery.value)
+        assertEquals(Recovery.REBUILT, b.kind)
+        store.acknowledgeRecovery(a) // a delayed callback cannot consume either notice
+        assertEquals(b, store.recovery.value)
+        store.acknowledgeRecovery(b)
+        assertNull(store.recovery.value)
+        val reopened = open()
+        reopened.checkSongs(2)
+        assertNull(reopened.recovery.value)
+        fixture.connect()
+        reopened.checkSongs(1)
+        assertEquals(a, reopened.recovery.value)
+        reopened.acknowledgeRecovery(a)
+        val last = open()
+        last.checkSongs(1)
+        assertNull(last.recovery.value)
+        fixture.connect("account-b")
+        last.checkSongs(2)
+        assertNull(last.recovery.value)
     }
 
     @Test fun healthyIndexIsByteIdenticalEvenAfterTheStartupSweep() = runBlocking {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.lelonio.square.data
 
+import android.content.Context
 import android.util.JsonReader
 import android.util.JsonToken
 import dev.pampa.fluidify.wear.protocol.SpotifyIds
@@ -54,13 +55,17 @@ internal fun downloadedAudio(root: File): Map<String, Long> = buildMap {
     }
 }
 
+/** Only account namespaces, never names or track metadata. The audience is frozen at repair time. */
+internal data class RecoveryRecipients(val restored: Set<String>, val informed: Set<String> = emptySet())
+
 /**
  * Never rename the live index out of the way. A missing index would mean "import 2.0" to an older app.
  * The copy is synced before publication. Retry after process death or a full disk reuses the same copy.
- * Its suffix is also the receipt for the notice, including when a watch request did the repair first.
+ * The pending suffix survives a crash between index publication and recording who needs a notice.
  */
-internal class DamagedDownloadIndexes(index: File) {
+internal class DamagedDownloadIndexes(context: Context, index: File) {
     private val directory = File(index.parentFile, index.name + ".damaged")
+    private val notices by lazy { context.getSharedPreferences("download_index_notices", Context.MODE_PRIVATE) }
 
     fun present(): Boolean = directory.attributesOrNull() != null
 
@@ -71,14 +76,25 @@ internal class DamagedDownloadIndexes(index: File) {
         if (pending.downloadBytes()?.contentEquals(bytes) != true) writeIndexBytes(pending, bytes)
     }
 
-    fun pending(): List<File> = directory.children().filter { it.extension == "pending" }
-
-    fun acknowledge(copies: List<File>) {
-        for (copy in copies) {
-            val saved = File(directory, copy.nameWithoutExtension + ".json")
-            Files.move(copy.toPath(), saved.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+    /** Snapshot the recipients before later downloads can make a previously empty account look affected. */
+    fun recipients(restored: () -> Set<String>): RecoveryRecipients {
+        val copies = directory.children().filter { it.extension == "pending" }
+        if (copies.isEmpty()) return RecoveryRecipients(
+            notices.getStringSet("restored", null).orEmpty(), notices.getStringSet("informed", null).orEmpty())
+        val recipients = RecoveryRecipients(restored())
+        if (remember(recipients)) try {
+            for (copy in copies) {
+                val saved = File(directory, copy.nameWithoutExtension + ".json")
+                Files.move(copy.toPath(), saved.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            }
+        } catch (_: IOException) {
+            android.util.Log.w("DownloadStore", "recovery notice may be repeated")
         }
+        return recipients
     }
+
+    fun remember(recipients: RecoveryRecipients): Boolean = notices.edit()
+        .putStringSet("restored", recipients.restored).putStringSet("informed", recipients.informed).commit()
 }
 
 /**

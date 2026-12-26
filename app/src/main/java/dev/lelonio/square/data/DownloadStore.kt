@@ -206,10 +206,12 @@ class DownloadStore internal constructor(
     val root: File = File(appContext.filesDir, DIR_NAME)
 
     private val indexFile = File(root, "account-index-v1.json")
-    private val damaged = DamagedDownloadIndexes(indexFile)
+    private val damaged = DamagedDownloadIndexes(appContext, indexFile)
     private var repaired = false
     internal enum class Recovery { REBUILT, HIDDEN_SONGS }
-    private val _recovery = MutableStateFlow<Recovery?>(null)
+    internal data class RecoveryNotice(val namespace: String, val kind: Recovery)
+    private var recipients: RecoveryRecipients? = null
+    private val _recovery = MutableStateFlow<RecoveryNotice?>(null)
     internal val recovery = _recovery.asStateFlow()
     private val legacyFile = File(root, INDEX_NAME)
     private var book = AccountIndex()
@@ -320,7 +322,9 @@ class DownloadStore internal constructor(
                     readOrRepair(bytes)
                 }
             }
-            val notify = !loaded && repaired && damaged.pending().isNotEmpty()
+            val audience = if (!loaded && repaired) damaged.recipients {
+                read.accounts.filterValues { it.files.isNotEmpty() }.keys.toSet()
+            } else null
             while (true) {
                 val access = accounts.capture()
                 if (loaded && (access == null || access.namespace == settledFor)) return@withContext
@@ -336,13 +340,14 @@ class DownloadStore internal constructor(
                 val status = legacyStatus(next)
                 accounts.locked {
                     val first = !loaded
+                    if (first) recipients = audience
                     book = next
                     settledFor = access?.namespace
                     loaded = true
                     _legacy.value = status
                     _found.value = next.found.takeIf { access != null && next.legacyAssignedTo == access.namespace } ?: 0
                     if (first || !same) publish(accounts.capture()?.let { book.accounts[it.namespace] } ?: Index(version = 2))
-                    if (first && notify) _recovery.value = if (next.strays.isEmpty()) Recovery.REBUILT else Recovery.HIDDEN_SONGS
+                    else updateRecoveryNotice()
                 }
                 read = next
                 onDisk = true
@@ -407,13 +412,30 @@ class DownloadStore internal constructor(
         }
     }
 
-    internal suspend fun acknowledgeRecovery() = withContext(ioDispatcher) {
+    /** Under the account monitor. Unassigned files concern anyone who can see and clear them in Settings.
+     * Only accounts whose own files were recovered get the message saying their songs are back. */
+    private fun updateRecoveryNotice() {
+        val audience = recipients
+        val namespace = accounts.capture()?.namespace
+        _recovery.value = when {
+            audience == null || namespace == null || namespace in audience.informed -> null
+            _legacy.value.strays > 0 -> RecoveryNotice(namespace, Recovery.HIDDEN_SONGS)
+            namespace in audience.restored && _files.value.isNotEmpty() -> RecoveryNotice(namespace, Recovery.REBUILT)
+            else -> null
+        }
+    }
+
+    internal suspend fun acknowledgeRecovery(notice: RecoveryNotice): Unit = withContext(ioDispatcher) {
         writeLock.withLock {
-            if (_recovery.value == null) return@withLock
-            try { damaged.acknowledge(damaged.pending()) } catch (_: IOException) {
-                android.util.Log.w("DownloadStore", "recovery notice may be repeated")
-            }
-            _recovery.value = null
+            val next = accounts.locked {
+                if (_recovery.value != notice || accounts.capture()?.namespace != notice.namespace) return@locked null
+                val audience = recipients ?: return@locked null
+                audience.copy(informed = audience.informed + notice.namespace).also {
+                    recipients = it
+                    _recovery.value = null
+                }
+            } ?: return@withLock
+            if (!damaged.remember(next)) android.util.Log.w("DownloadStore", "recovery notice may be repeated")
         }
     }
 
@@ -1247,6 +1269,7 @@ class DownloadStore internal constructor(
         persist(next)
         book = next
         _legacy.value = legacyStatus(next)
+        updateRecoveryNotice()
     }
 
     /**
@@ -1383,6 +1406,7 @@ class DownloadStore internal constructor(
         _failures.value = index.failures
         _incompleteOwners.value = index.incompleteOwners
         updateOwnerStates()
+        updateRecoveryNotice()
     }
 
     private fun updateOwnerStates() {
