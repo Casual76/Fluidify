@@ -24,6 +24,7 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.playback.PlaybackService
 import dev.lelonio.square.playback.I06PlaybackIntents
 import dev.lelonio.square.playback.i06ForRequest
+import dev.lelonio.square.playback.awaitOnline
 import dev.lelonio.square.playback.i06CurrentPlaybackAccess
 import dev.lelonio.square.playback.i06PlaybackSelection
 import dev.lelonio.square.playback.I06_ENQUEUE_CONFIRMED
@@ -472,7 +473,8 @@ class MainActivity : ComponentActivity() {
                         contextLabel = getString(R.string.play_again))
                 }
             } else {
-                playbackApp.accountLocalData.requireOnline(currentPlaybackAccess(owner))
+                // Said with the app closed, the words get here before Spotify does.
+                playbackApp.accountLocalData.awaitOnline { currentPlaybackAccess(owner) } ?: error("Spotify is not connected")
                 val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     backend.search(query, dev.lelonio.square.backend.SearchLabels(
                         artist = getString(R.string.artist), album = getString(R.string.album),

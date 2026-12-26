@@ -16,17 +16,21 @@ import androidx.media3.session.SessionError
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dev.lelonio.square.R
+import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HistoryAccess
+import dev.lelonio.square.data.HistoryAccount
 import dev.lelonio.square.data.RemotePlayback
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.ui.EXTRA_PLAY_NEXT
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -445,6 +449,75 @@ class I06MediaBrowseIngressTest {
             barrier.complete(Unit); runCurrent()
             assertTrue(failure(request) is kotlinx.coroutines.CancellationException)
             assertTrue(backends.isEmpty())
+        }
+    }
+
+    /** The same phone with the app closed and opened again by a car: whose it is is known, and Spotify is not there yet. */
+    private suspend fun justStarted(): AccountLocalDataFixture {
+        val before = AccountLocalDataFixture().also { it.connect() }
+        OfflineMode.setManual(false); OfflineMode.setNoSession(false)
+        return AccountLocalDataFixture(before.receipt, before.kept).also {
+            it.nativeReady = false
+            assertEquals(AccountLocalDataCoordinator.Origin.LOCAL, it.accounts.capture()!!.origin)
+        }
+    }
+
+    private suspend fun AccountLocalDataFixture.spotifyComes() {
+        history = HistoryAccess(HistoryAccount("account-a"), 1); epoch = 1; nativeId = "account-a"; nativeReady = true
+        assertTrue(accounts.verifyNativeAccount())
+    }
+
+    @Test fun aTitleSaidBeforeSpotifyIsThereWaitsForIt() = runTest {
+        val fixture = justStarted()
+        Harness(this, fixture, tracks = { listOf(track("spotify:track:marea"), track("spotify:track:marea-live")) }).use { h ->
+            val request = h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            advanceTimeBy(500); runCurrent()
+            assertFalse("the first title of the drive was lost", request.isDone)
+            fixture.spotifyComes()
+            advanceTimeBy(300); runCurrent()
+            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), request.get().mediaItems.map { it.mediaId })
+        }
+    }
+
+    /** The list of playlists asked for by a car that has just been started: nothing yet is not the same as nothing. */
+    @Test fun aCarThatComesBeforeSpotifyIsNotToldThereAreNoPlaylists() = runTest {
+        val fixture = justStarted()
+        Harness(this, fixture).use { h ->
+            fun playlists() = h.tree.onGetChildren(h.session, h.controller,
+                "sq/account/${fixture.accounts.capture()!!.requestSession}/sq/playlists", 0, 20, null)
+            try {
+                val asked = playlists()
+                advanceTimeBy(500); runCurrent()
+                assertFalse("an empty shelf, that a car keeps", asked.isDone)
+                // The connection has just failed: there is nothing to wait for, and it is said at once.
+                OfflineMode.setNoSession(true)
+                advanceTimeBy(300); runCurrent()
+                assertEquals(0, asked.get().value!!.size)
+                val again = playlists()
+                runCurrent()
+                assertTrue(again.isDone)
+                // And somebody else's account is not waited for on behalf of this one.
+                OfflineMode.setNoSession(false)
+                val stale = playlists()
+                runCurrent()
+                fixture.logout(); fixture.connect("account-b")
+                advanceTimeBy(300); runCurrent()
+                assertTrue(failure(stale) is kotlinx.coroutines.CancellationException)
+            } finally { OfflineMode.setNoSession(false) }
+        }
+    }
+
+    /** What the car is told again for, minutes later: its own account confirmed, and no other. */
+    @Test fun theShelfIsToldAgainOnlyForItsOwnAccount() = runTest {
+        for (mine in listOf(true, false)) {
+            val fixture = justStarted()
+            val asked = fixture.accounts.capture()!!
+            val told = async { fixture.accounts.onceOnline(asked) }
+            advanceTimeBy(60_000); runCurrent()
+            assertFalse(told.isCompleted)
+            if (mine) fixture.spotifyComes() else { fixture.logout(); fixture.connect("account-b") }
+            runCurrent()
+            assertEquals(mine, told.await())
         }
     }
 
