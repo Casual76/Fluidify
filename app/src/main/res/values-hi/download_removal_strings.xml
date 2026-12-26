@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">डाउनलोड मिटाएँ?</string>
     <string name="download_removal_message">इस डिवाइस से “%1$s” की डाउनलोड की गई कॉपी मिटाएँ? ऑफ़लाइन सुनने के लिए इसे फिर से डाउनलोड करना होगा। दूसरे डाउनलोड किए गए संग्रहों के गाने बने रहेंगे।</string>
+    <string name="download_liked_unknown">आपकी सेटिंग नहीं मिली। डाउनलोड फिर शुरू करने के लिए इसे चालू करें या नीचे से सहेजे गए गाने हटाएँ।</string>
 </resources>

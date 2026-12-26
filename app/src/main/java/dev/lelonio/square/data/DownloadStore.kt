@@ -60,18 +60,14 @@ class DownloadStore internal constructor(
     private val persistIndex: (File, String) -> Unit,
     private val accounts: AccountLocalDataCoordinator,
     private val clock: () -> Long = System::currentTimeMillis,
-    /**
-     * Whether Liked Songs are kept offline for this account, once what 2.0 had been told of it is that account's
-     * (see [DownloadSettingsStore.adoptOldConsent]). Asked before [LIKED] is written among its owners: without the
-     * consent the next sync would take that owner away, and its songs with it.
-     */
-    private val likedConsent: (AccountLocalDataCoordinator.Access) -> Boolean = { false },
+    private val settings: DownloadSettingsStore? = null,
 ) {
-    constructor(context: Context, accounts: AccountLocalDataCoordinator,
-        likedConsent: (AccountLocalDataCoordinator.Access) -> Boolean = { false }) : this(
+    constructor(context: Context, accounts: AccountLocalDataCoordinator, settings: DownloadSettingsStore? = null) : this(
         context, Dispatchers.IO, { file, text -> writeDownloadIndexAtomically(file, text) }, accounts,
-        likedConsent = likedConsent,
+        settings = settings,
     )
+
+    private fun likedConsent(access: AccountLocalDataCoordinator.Access) = settings?.adoptOldConsent(access) == true
 
     /**
      * A file that is actually on disk, as the engine reported it.
@@ -754,6 +750,13 @@ class DownloadStore internal constructor(
         return OwnerState.Running(fraction.toFloat().coerceIn(0f, 1f), done, wanted.size)
     }
 
+    // Keep ownership for playback and pruning even when the automatic work must pause.
+    private fun activeOwner(owner: String) = !owner.startsWith("downloads:legacy:") &&
+        (owner != LIKED || settings?.likedChoice?.value == true)
+
+    internal fun filesForExtras() = if (LIKED !in _owners.value || activeOwner(LIKED)) _files.value.keys
+        else _files.value.keys.intersect(_owners.value.filterKeys { it != LIKED }.values.flatten().toSet())
+
     /**
      * Tracks an owner asked for that have no file yet and are worth trying now,
      * in the order their owners list them.
@@ -774,7 +777,7 @@ class DownloadStore internal constructor(
         val failures = _failures.value
         val ordered = LinkedHashSet<String>()
         for ((owner, tracks) in _owners.value) {
-            if (owner.startsWith("downloads:legacy:")) continue // attribution is not ongoing-download consent
+            if (!activeOwner(owner)) continue
             for (uri in tracks) {
                 if (files.containsKey(uri)) continue
                 val failure = failures[uri]
@@ -796,7 +799,7 @@ class DownloadStore internal constructor(
     fun retryAt(): Long? {
         if (accounts.capture() == null) return null
         val files = _files.value
-        val claimed = _owners.value.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten().toSet()
+        val claimed = _owners.value.filterKeys(::activeOwner).values.flatten().toSet()
         return _failures.value
             .filterKeys { it in claimed && !files.containsKey(it) }
             .values
@@ -807,7 +810,7 @@ class DownloadStore internal constructor(
     /** Tracks that will not be tried again unless the listener asks. */
     fun givenUp(): List<String> {
         if (accounts.capture() == null) return emptyList()
-        val claimed = _owners.value.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten().toSet()
+        val claimed = _owners.value.filterKeys(::activeOwner).values.flatten().toSet()
         val files = _files.value
         return _failures.value
             .filter { (uri, failure) ->
@@ -898,7 +901,8 @@ class DownloadStore internal constructor(
         allowCreate: Boolean = false,
         consent: () -> Boolean = { false },
     ): OwnerRefreshToken? = if (!ready()) null else mutate(access) {
-        if ((!allowCreate && ownerUri !in _index.value.owners) ||
+        if ((ownerUri == LIKED && settings != null && !activeOwner(LIKED)) ||
+            (!allowCreate && ownerUri !in _index.value.owners) ||
             (allowCreate && (ownerUri != LIKED || !consent()))) return@mutate null
         val requiredConsent = if (allowCreate) consent else ({ true })
         OwnerRefreshToken(this, ownerUri, ownerRefreshFences.getOrPut(ownerUri) { Any() }, access, requiredConsent)
@@ -1106,7 +1110,9 @@ class DownloadStore internal constructor(
      * stay on disk for good — several hundred megabytes that nothing in the app
      * could ever see again, let alone remove.
      */
-    suspend fun removeOwner(access: AccountLocalDataCoordinator.Access, ownerUri: String) = mutate(access) {
+    suspend fun removeOwner(access: AccountLocalDataCoordinator.Access, ownerUri: String,
+        confirmed: () -> Boolean = { true }) = mutate(access) {
+        if (!confirmed()) return@mutate
         ownerRefreshFences.remove(ownerUri)
         val current = _index.value
         if (ownerUri !in current.owners) return@mutate
@@ -1187,7 +1193,7 @@ class DownloadStore internal constructor(
     /** The network has brought none of them for long enough: what is still missing rests until it changes. */
     suspend fun restOnNetwork(access: AccountLocalDataCoordinator.Access, reason: String) = mutate(access) {
         val current = _index.value
-        val missing = current.owners.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten()
+        val missing = current.owners.filterKeys(::activeOwner).values.flatten()
             .filter { it !in current.files && current.failures[it]?.resting != true }
         commit(current.copy(failures = current.failures +
             missing.associateWith { Failure(reason, MAX_NETWORK_ATTEMPTS, clock(), network = true) }))
@@ -1276,7 +1282,9 @@ class DownloadStore internal constructor(
      * Nothing is wanted any more, and the files are still there: for whoever has to stop the queue before
      * deleting them, and must not have it find more to do meanwhile.
      */
-    suspend fun forgetOwners(access: AccountLocalDataCoordinator.Access) = mutate(access) { forgetOwnersLocked() }
+    suspend fun forgetOwners(access: AccountLocalDataCoordinator.Access, settings: DownloadSettingsStore? = this.settings) = mutate(access) {
+        if (settings == null) forgetOwnersLocked() else settings.setLiked(access, false, ::forgetOwnersLocked)
+    }
 
     private fun forgetOwnersLocked() {
         ownerRefreshFences.clear()

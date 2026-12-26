@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">Excluir os downloads?</string>
     <string name="download_removal_message">Excluir a cópia baixada de “%1$s” deste dispositivo? Para ouvir offline, será preciso baixá-la de novo. As músicas que estão em outras coleções baixadas permanecem.</string>
+    <string name="download_liked_unknown">Sua escolha foi perdida. Ative esta opção para retomar os downloads ou remova abaixo as músicas salvas.</string>
 </resources>

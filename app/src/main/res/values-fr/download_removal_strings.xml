@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">Supprimer les téléchargements ?</string>
     <string name="download_removal_message">Supprimer la copie téléchargée de « %1$s » de cet appareil ? Pour l’écouter hors connexion, il faudra la télécharger à nouveau. Les titres présents dans d’autres collections téléchargées restent.</string>
+    <string name="download_liked_unknown">Votre choix a été perdu. Activez cette option pour reprendre les téléchargements ou supprimez les titres enregistrés ci-dessous.</string>
 </resources>

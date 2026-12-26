@@ -130,7 +130,7 @@ internal class PagesPhone(
         app.downloadQueue.stop()
         val accounts = account.accounts
         val settings = DownloadSettingsStore(app, accounts)
-        val store = DownloadStore(app, accounts, settings::adoptOldConsent)
+        val store = DownloadStore(app, accounts, settings)
         for ((name, value) in listOf("downloadSettings" to settings, "downloads" to store, "downloadQueue" to DownloadQueue(app, store, settings))) {
             SquareApplication::class.java.getDeclaredField("$name\$delegate").run { isAccessible = true; set(app, lazyOf(value)) }
         }

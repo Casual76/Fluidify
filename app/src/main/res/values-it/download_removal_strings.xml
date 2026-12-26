@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">Eliminare i download?</string>
     <string name="download_removal_message">Eliminare la copia scaricata di «%1$s» da questo dispositivo? Per ascoltarla offline servirà scaricarla di nuovo. I brani presenti in altre raccolte scaricate restano.</string>
+    <string name="download_liked_unknown">La scelta è andata persa. Attiva per riprendere i download oppure rimuovi i brani salvati con il comando qui sotto.</string>
 </resources>

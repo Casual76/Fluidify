@@ -2215,7 +2215,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // at the next launch. The first value is dropped because the launch
         // itself already synced; see resumeDownloads.
         viewModelScope.launch {
-            container.downloadSettings.downloadLikedSongs
+            container.downloadSettings.likedChoice
                 .drop(1)
                 .collect {
                     val access = container.accountLocalData.capture() ?: return@collect
@@ -4318,7 +4318,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Whether any downloaded track is missing the cover kept beside it. */
     private fun missingExtras(): Boolean =
-        container.downloads.files.value.keys.any { uri ->
+        container.downloads.filesForExtras().any { uri ->
             val cover = container.downloads.trackOf(uri)?.artworkUrl
             cover != null &&
                 dev.lelonio.square.download.DownloadExtras.fileOf(cover, "art") == null
@@ -4379,11 +4379,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun syncLikedSongs(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access) {
         if (!container.downloads.ready()) return
         container.downloads.read(access) { Unit }
-        val wanted = container.downloadSettings.downloadLikedSongs.value
+        val wanted = container.downloadSettings.likedChoice.value ?: return
         if (!wanted) {
             val existed = container.downloads.owners.value.containsKey(DownloadStore.LIKED)
             // Also invalidate an in-flight first refresh while no owner exists yet.
-            container.downloads.removeOwner(access, DownloadStore.LIKED)
+            container.downloads.removeOwner(access, DownloadStore.LIKED) { container.downloadSettings.likedChoice.value == false }
             if (existed) sweepOrphans(access)
             return
         }

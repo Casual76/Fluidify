@@ -153,6 +153,28 @@ class OldDownloadsPhoneTest {
         assertEquals(all.map(old::uri).toSet(), mine())
     }
 
+    @Test fun losingTheAccountChoicePausesLikedSongsUntilAnExplicitNo() {
+        old.twoPointZero(lists, missing = setOf(20))
+        phone.signIn("alba"); phone.newProcess()
+        runBlocking { assertTrue(app.downloads.ready()) }
+        assertTrue(app.downloadSettings.downloadLikedSongs.value)
+        // A 3.0.x index, restored without its preferences. An unrelated playlist still syncs.
+        app.getSharedPreferences("square_downloads", 0).edit().clear().commit()
+        onSpotify("alba", 1..13)
+        MadeUpSpotify.removed = old::remove
+        phone.newProcess(); phone.open()
+        phone.until("normal playlist sync") { app.downloads.owners.value[trip]?.size == 13 }
+        assertEquals(lists.getValue(liked).map(old::uri), app.downloads.owners.value[liked])
+        assertTrue(old.audio(19).isFile)
+        assertTrue(app.downloads.pending().isEmpty())
+        assertFalse(old.uri(19) in app.downloads.filesForExtras())
+        assertTrue(old.uri(10) in app.downloads.filesForExtras())
+        app.downloadSettings.setDownloadLikedSongs(false)
+        phone.until("explicit removal") { !old.audio(19).exists() }
+        assertFalse(liked in app.downloads.owners.value)
+        assertTrue("also in the playlist", old.audio(10).isFile)
+    }
+
     @Test fun withTheNetworkThePlaylistGoesOnFollowingSpotify() {
         old.twoPointZero(lists); onSpotify("alba", 1..13)
         phone.signIn("alba"); phone.open(); phone.settle(40); phone.pass(8_000)

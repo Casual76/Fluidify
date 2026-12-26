@@ -328,7 +328,7 @@ class DownloadQueue internal constructor(
      * @return true when it did something, so the caller comes back for more.
      */
     private suspend fun backfillCovers(access: AccountLocalDataCoordinator.Access): Boolean {
-        val missing = store.files.value.keys.asSequence()
+        val missing = store.filesForExtras().asSequence()
             .filterNot(coversTried::contains)
             .filter { needsExtras(it) }
             .take(COVER_BATCH)
@@ -370,7 +370,7 @@ class DownloadQueue internal constructor(
      * @return true when it did something, so the caller comes back for more.
      */
     private suspend fun backfillExtras(access: AccountLocalDataCoordinator.Access): Boolean {
-        val missing = store.files.value.keys.asSequence()
+        val missing = store.filesForExtras().asSequence()
             .filterNot(extrasTried::contains)
             .filter { needsExtras(it) }
             .take(EXTRAS_BATCH)

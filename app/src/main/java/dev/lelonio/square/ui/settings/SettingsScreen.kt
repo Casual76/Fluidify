@@ -1077,7 +1077,9 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     val failures by store.failures.collectAsStateWithLifecycle()
     val quality by settings.quality.collectAsStateWithLifecycle()
     val wifiOnly by settings.wifiOnly.collectAsStateWithLifecycle()
-    val likedSongs by settings.downloadLikedSongs.collectAsStateWithLifecycle()
+    val likedChoice by settings.likedChoice.collectAsStateWithLifecycle()
+    val owners by store.owners.collectAsStateWithLifecycle()
+    val askLiked = likedChoice == null && dev.lelonio.square.data.DownloadStore.LIKED in owners
     val offline by settings.offlineMode.collectAsStateWithLifecycle()
     val old by store.legacy.collectAsStateWithLifecycle()
     val somebody by app.accountLocalData.access.collectAsStateWithLifecycle()
@@ -1146,10 +1148,17 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.download_liked_songs),
-            subtitle = stringResource(R.string.download_liked_songs_note),
-            checked = likedSongs,
-            onCheckedChange = settings::setDownloadLikedSongs,
+            subtitle = stringResource(if (askLiked) R.string.download_liked_unknown else R.string.download_liked_songs_note),
+            checked = likedChoice == true,
+            onCheckedChange = { value -> somebody?.takeIf(store::isCurrent)?.let { settings.setLiked(it, value) } },
         )
+        if (askLiked) somebody?.let { access -> androidx.compose.runtime.key(access) {
+            FluidListDivider()
+            AskedActionRow(stringResource(R.string.remove_download), stringResource(R.string.download_removal_title),
+                stringResource(R.string.download_removal_message, stringResource(R.string.liked_songs))) {
+                if (store.isCurrent(access)) settings.setLiked(access, false)
+            }
+        } }
 
         FluidListDivider()
         FluidToggleRow(
@@ -1202,7 +1211,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     val clearMessage = listOfNotNull(
         stringResource(R.string.remove_all_downloads_confirm),
         if (old.strays > 0) stringResource(R.string.download_clear_unassigned) else null,
-        if (likedSongs) stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs)) else null,
+        if (likedChoice == true) stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs)) else null,
     ).joinToString(" ")
     val cancelLabel = stringResource(R.string.cancel)
     FluidAlert(

@@ -195,10 +195,22 @@ class OldDownloadsUiTest {
             .assertIsDisplayed()
     }
 
+    @Test fun onlyAnExistingLikedListNeedsANewChoice() {
+        runBlocking { account.connect("alba") }
+        old.betaLost(mapOf("alba" to mapOf(DownloadStore.LIKED to listOf(1))))
+        settings()
+        assertTrue(reach(word(R.string.download_liked_unknown)))
+        assertTrue(reach(word(R.string.remove_download)))
+        compose.onNodeWithText(word(R.string.remove_download), useUnmergedTree = true).performClick()
+        compose.onNodeWithText(word(R.string.download_removal_title), useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(null, app.downloadSettings.likedChoice.value)
+    }
+
     @Test fun noWarningWhenAllSongsAreAssigned() {
         runBlocking { account.connect("alba") }
         old.twoPointZero(lists)
         settings()
+        assertEquals(false, reach(word(R.string.download_liked_unknown)))
         assertEquals(false, reach(word(R.string.download_index_hidden_songs)))
         openClearConfirmation()
         compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)

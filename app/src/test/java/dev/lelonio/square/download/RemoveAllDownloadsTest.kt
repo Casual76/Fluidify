@@ -30,6 +30,50 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class RemoveAllDownloadsTest {
+    @Test fun stoppingAtTheEmptyIndexCannotRestartLikedSongs() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val access = fixture.connect()
+        val settings = DownloadSettingsStore(context, fixture.accounts)
+        settings.setDownloadLikedSongs(true)
+        var stop = false
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler), { file, text ->
+            file.writeText(text)
+            if (stop) throw java.io.IOException("process stopped after index publication")
+        }, fixture.accounts, settings = settings)
+        store.addSingle(access, CatalogTrack("spotify:track:s", "Song", "Band"))
+        stop = true
+        val error = runCatching { removeAllDownloads(access, store, settings, {}, {}) }.exceptionOrNull()
+        assertTrue(error is java.io.IOException)
+        val restarted = DownloadSettingsStore(context, fixture.accounts)
+        assertEquals(false, restarted.likedChoice.value)
+        val reopened = DownloadStore(context, fixture.accounts, restarted)
+        assertTrue(reopened.ready())
+        assertTrue(reopened.owners.value.isEmpty())
+        assertNull(reopened.beginOwnerRefresh(access, DownloadStore.LIKED, true) { restarted.downloadLikedSongs.value })
+    }
+
+    @Test fun switchingJustAfterOwnersDisappearCannotChangeTheSecondAccountsChoice() = runTest {
+        val context = accountDataTestContext()
+        val fixture = AccountLocalDataFixture()
+        val settings = DownloadSettingsStore(context, fixture.accounts)
+        fixture.connect("b")
+        settings.setDownloadLikedSongs(true)
+        val access = fixture.connect("a")
+        settings.setDownloadLikedSongs(true)
+        val store = DownloadStore(context, StandardTestDispatcher(testScheduler), { file, text -> file.writeText(text) },
+            fixture.accounts, settings = settings)
+        store.addSingle(access, CatalogTrack("spotify:track:s", "Song", "Band"))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            store.owners.drop(1).collect { if (it.isEmpty()) fixture.connect("b") }
+        }
+        try { removeAllDownloads(access, store, settings, {}, {}) } catch (_: kotlinx.coroutines.CancellationException) { }
+        assertEquals("b", fixture.accounts.capture()!!.account.id)
+        assertTrue(settings.downloadLikedSongs.value)
+        fixture.connect("a")
+        assertEquals(false, settings.likedChoice.value)
+    }
+
     @Test fun itAlsoEndsTheStandingOrderForLikedSongs() = runTest {
         val context = accountDataTestContext()
         val fixture = AccountLocalDataFixture()
