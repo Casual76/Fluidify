@@ -328,7 +328,7 @@
     <string name="download_liked_songs">Tieni offline i Brani che ti piacciono</string>
     <string name="download_liked_songs_note">Scarica i Brani che ti piacciono e li tiene aggiornati.</string>
     <string name="download_storage">Spazio</string>
-    <string name="download_storage_used">%1$s usati dai download</string>
+    <string name="download_storage_used">Puoi liberare %1$s</string>
     <string name="remove_all_downloads">Elimina tutti i download</string>
     <string name="remove_all_downloads_confirm">Tutti i download verranno eliminati. Le playlist restano.</string>
     <plurals name="download_artist_confirm">

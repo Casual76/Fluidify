@@ -341,7 +341,7 @@
     <string name="download_liked_songs">Keep Liked Songs offline</string>
     <string name="download_liked_songs_note">Downloads your Liked Songs and keeps them up to date.</string>
     <string name="download_storage">Storage</string>
-    <string name="download_storage_used">%1$s used by downloads</string>
+    <string name="download_storage_used">%1$s can be freed</string>
     <string name="remove_all_downloads">Delete all downloads</string>
     <string name="remove_all_downloads_confirm">All downloads will be deleted. Your playlists stay.</string>
     <plurals name="download_artist_confirm">

@@ -1,9 +1,17 @@
 package dev.lelonio.square.download
 
 import kotlinx.coroutines.Dispatchers
-import org.json.JSONObject
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Everything about a downloaded song that is not the song.
@@ -36,6 +44,8 @@ import java.io.File
 object DownloadExtras {
 
     private var root: File? = null
+    private val _spaceRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val spaceRevision: kotlinx.coroutines.flow.StateFlow<Int> = _spaceRevision
 
     /** Whether a track is downloaded, and therefore worth keeping extras for. */
     private var kept: (String) -> Boolean = { false }
@@ -64,7 +74,7 @@ object DownloadExtras {
      */
     fun rememberArtist(artistUri: String, raw: String) {
         val file = fileFor("artist", artistUri) ?: return
-        runCatching { file.parentFile?.mkdirs(); file.writeText(raw) }
+        runCatching { file.parentFile?.mkdirs(); file.writeText(raw); _spaceRevision.value++ }
     }
 
     fun artist(artistUri: String): String? = recall("artist", artistUri)
@@ -72,7 +82,28 @@ object DownloadExtras {
     private fun remember(kind: String, uri: String, raw: String) {
         if (!kept(uri)) return
         val file = fileFor(kind, uri) ?: return
-        runCatching { file.parentFile?.mkdirs(); file.writeText(raw) }
+        runCatching {
+            file.parentFile?.mkdirs()
+            if (kind == "canvas") publishCanvas(file, raw) else file.writeText(raw)
+            _spaceRevision.value++
+        }
+    }
+
+    // The response is the only link to the clip. A failed write must leave the previous link intact.
+    private val canvasWrites = Any()
+
+    private fun publishCanvas(file: File, raw: String) = synchronized(canvasWrites) {
+        val staged = File.createTempFile("canvas-", ".tmp", file.parentFile)
+        try {
+            staged.outputStream().use { output ->
+                output.write(raw.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            Files.move(staged.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            Unit
+        } finally {
+            staged.delete()
+        }
     }
 
     private fun recall(kind: String, uri: String): String? {
@@ -157,6 +188,7 @@ object DownloadExtras {
                     return@runCatching null
                 }
                 if (kind == "art") forgetArtAnswers()
+                _spaceRevision.value++
                 file
             }.onFailure { part.delete() }.getOrNull()
         }
@@ -231,40 +263,72 @@ object DownloadExtras {
      * ever accounted for — measured on the test phone at a hundred and thirty
      * megabytes for songs that were long gone.
      *
-     * Artist descriptions are left alone: they are keyed by artist rather than
-     * by track, they are a few kilobytes each, and an artist with nothing
-     * downloaded today may well have something tomorrow.
+     * The same selection measures what Remove all would release without changing the files.
+     * Artist pages also come from ordinary browsing. Limit that cache separately.
      */
-    fun sweep(trackUris: Collection<String>, coverUrls: Collection<String>) {
-        if (root == null) return
-
-        val keepLyrics = trackUris.mapNotNullTo(mutableSetOf()) { fileFor("lyrics", it)?.name }
-        val keepCanvas = trackUris.mapNotNullTo(mutableSetOf()) { fileFor("canvas", it)?.name }
-        // Both names of every cover: see [artFile], which also puts back the one a 1.7 build took away.
-        val keepArt = coverUrls.flatMapTo(mutableSetOf()) { url -> artFile(url)?.let { artNames(url) }.orEmpty() }
-
-        // Read before the Canvas answers are pruned: a video is named after the
-        // URL inside the answer that points at it, so the answers are the only
-        // way to know which videos are still wanted.
-        val keepVideo = trackUris.mapNotNullTo(mutableSetOf()) { uri ->
-            recall("canvas", uri)
-                ?.let { raw -> runCatching { JSONObject(raw).optString("url") }.getOrNull() }
-                ?.takeIf { it.isNotBlank() }
-                ?.let { fileFor("video", it)?.name }
+    fun sweep(trackUris: Collection<String>, coverUrls: Collection<String>?, artists: Set<String> = emptySet(),
+        delete: Boolean = true, directory: File? = root): Long {
+        val extras = directory?.takeIf { it == root } ?: return 0L
+        fun entries(kind: String): List<File> = File(extras, kind).let { dir ->
+            if (Files.isSymbolicLink(extras.toPath()) || Files.isSymbolicLink(dir.toPath())) throw java.io.IOException()
+            dir.listFiles()?.toList() ?: if (Files.notExists(dir.toPath())) emptyList() else throw java.io.IOException()
         }
-
-        forgetArtAnswers()
-        prune("lyrics", keepLyrics)
-        prune("canvas", keepCanvas)
-        prune("art", keepArt)
-        prune("video", keepVideo)
-    }
-
-    private fun prune(kind: String, keep: Set<String>) {
-        val dir = root?.let { File(it, kind) } ?: return
-        dir.listFiles()?.forEach { file ->
-            if (file.name !in keep) runCatching { file.delete() }
+        // Snapshot candidates before reading any response. A clip published while the
+        // Canvas links are being resolved must not become a candidate in this pass.
+        val videos = entries("video")
+        val covers = if (coverUrls == null) emptyList() else entries("art")
+        val canvas = synchronized(canvasWrites) { entries("canvas") }
+        val pages = artists.flatMapTo(mutableSetOf()) { names(it, "json") }
+        val excess = entries("artist").filter { it.isFile && it.name !in pages }
+            .sortedByDescending { it.lastModified() }.drop(128)
+        val files = entries("lyrics") + canvas + videos + covers + excess
+        val tracks = trackUris.flatMapTo(mutableSetOf()) { names(it, "json") }
+        val art = mutableSetOf<String>()
+        val video = mutableSetOf<String>()
+        for (file in canvas) if (file.name in tracks) {
+            // Read first: I/O failure aborts before any deletion. A torn JSON response links to no clip.
+            val raw = file.readText()
+            val clip = try { Json.parseToJsonElement(raw) as? JsonObject } catch (_: IllegalArgumentException) { null }
+                ?: continue
+            val url = (clip["url"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: continue
+            val isVideo = (clip["isVideo"] as? JsonPrimitive)?.booleanOrNull ?: true
+            if (isVideo) video += names(url, "mp4") else art += artNames(url)
         }
+        val existing = covers.mapTo(mutableSetOf()) { it.name }
+        for (url in coverUrls.orEmpty()) {
+            if (url.startsWith("file:")) art += url.substringAfterLast('/')
+            else {
+                val names = artNames(url)
+                if (delete && names.last() in existing && names.first() !in existing) artFile(url, notify = false)
+                art += names
+            }
+        }
+        val keep = tracks + art + video
+        // A queue may hold one of two hard links. Count the bytes once, only if both names go.
+        val sizes = mutableMapOf<Any, Long>()
+        val retained = mutableSetOf<Any>()
+        val coversBySize = mutableMapOf<Long, MutableList<File>>()
+        var removed = false
+        var removedArt = false
+        for (file in files) {
+            if (delete) {
+                if (file.name !in keep && file.isFile && file.delete()) {
+                    removed = true
+                    if (file.parentFile?.name == "art") removedArt = true
+                }
+            } else {
+                val info = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                val key = info.fileKey() ?: if (file.extension != "jpg") file else {
+                    // Some filesystems (notably the Windows test host) expose no file key.
+                    val peers = coversBySize.getOrPut(info.size()) { mutableListOf() }
+                    peers.firstOrNull { Files.isSameFile(it.toPath(), file.toPath()) } ?: file.also { peers.add(it) }
+                }
+                if (file.name in keep) retained += key else if (info.isRegularFile) sizes[key] = info.size()
+            }
+        }
+        if (removedArt) forgetArtAnswers()
+        if (removed) _spaceRevision.value++
+        return (sizes - retained).values.sum()
     }
 
     /** Everything goes, when the downloads do. */
@@ -311,7 +375,7 @@ object DownloadExtras {
      * good. A cover that build renamed is linked back under the old name, and keeps the new one
      * as well, since a queue saved by that build points there; [sweep] keeps both.
      */
-    private fun artFile(url: String): File? {
+    private fun artFile(url: String, notify: Boolean = true): File? {
         val root = root ?: return null
         val dir = File(root, "art")
         val (original, hashed) = artNames(url).map { File(dir, it) }
@@ -323,16 +387,16 @@ object DownloadExtras {
             // Not the answers' cache: this can run while that cache is computing the answer for
             // this very cover, and that answer will now be the file. The screens that showed
             // a broken address are told through the revision.
-            if (linked) _artRevision.value++
+            if (linked && notify) _artRevision.value++
         }
         return original
     }
 
     /** The two names a cover has had: the one it keeps, and the one a 1.7 build gave it. */
-    private fun artNames(url: String): List<String> {
-        val subject = coverKey(url)
-        return listOf("${subject.hashCode().toUInt().toString(16)}.jpg", "${sha1(subject)}.jpg")
-    }
+    private fun artNames(url: String) = names(coverKey(url), "jpg")
+
+    private fun names(subject: String, extension: String) =
+        listOf("${subject.hashCode().toUInt().toString(16)}.$extension", "${sha1(subject)}.$extension")
 
     private fun sha1(text: String): String =
         java.security.MessageDigest.getInstance("SHA-1")

@@ -27,6 +27,7 @@ class PendingWatchDownloadsTest {
     private class Fixture(private val scope: TestScope) {
         var account: PendingWatchDownloads.Scope? = PendingWatchDownloads.Scope("a", "a-1")
         var online = true
+        var full = false
         val disk = mutableMapOf<String, String>()
         var encoded: String?
             get() = account?.namespace?.let { disk[it] }
@@ -38,7 +39,10 @@ class PendingWatchDownloadsTest {
 
         fun newQueue() = PendingWatchDownloads(
             read = { disk[it] },
-            write = { namespace, value -> disk[namespace] = value },
+            write = { namespace, value ->
+                if (full) throw java.io.IOException("no space")
+                disk[namespace] = value
+            },
             broadcast = { wire += it; val request = it.copy(accountSession = null, accountNamespace = null, requestId = null); attempted += request; broadcast(request) },
             send = { node, value -> wire += value; val request = value.copy(accountSession = null, accountNamespace = null, requestId = null); attempted += request; send(node, request) },
             capture = { account },
@@ -51,6 +55,24 @@ class PendingWatchDownloadsTest {
         fun stored(): List<DownloadRequest> = encoded?.let {
             WearCodec.json.decodeFromString(ListSerializer(DownloadRequest.serializer()), it).map { value -> value.copy(requestId = null) }
         }.orEmpty()
+    }
+
+    @Test fun thePhoneDoesNotShowAWatchChangeUntilTheRequestWasSaved() = runTest {
+        val f = Fixture(this)
+        val queue = f.newQueue()
+        var updates = 0
+        f.full = true
+        val failure = runCatching { queue.request(a, f.account!!) { updates++ } }.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+        assertEquals(0, updates)
+        assertTrue(f.attempted.isEmpty())
+        f.full = false
+        queue.request(a, f.account!!) {
+            assertEquals(listOf(a), f.stored())
+            assertTrue(f.attempted.isEmpty())
+            updates++
+        }
+        assertEquals(1, updates)
     }
 
     @Test fun accountSwitchAndRestartRetainQueuesButNeverRebindAnotherAccountsRequest() = runTest {

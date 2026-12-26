@@ -10,7 +10,10 @@
         <item quantity="one">%1$d गीत, %2$s</item>
         <item quantity="other">%1$d गीत, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">पुराने डाउनलोड जो पहचाने नहीं गए</string>
+    <string name="old_downloads_strays">पहचाने न गए डाउनलोड</string>
+    <string name="download_clear_unassigned">पहचाने न गए डाउनलोड भी मिट जाएँगे। ये किसी दूसरे खाते के हो सकते हैं।</string>
+    <string name="download_index_rebuilt">डाउनलोड फिर से मिल गए हैं। बहाल किए गए गाने बिना प्लेलिस्ट के ‘डाउनलोड किए गीत’ में हैं।</string>
+    <string name="download_index_hidden_songs">छिपे हुए गाने वापस पाने के लिए अपनी प्लेलिस्ट फिर से डाउनलोड करें। फ़ोन पर सही हालत में मौजूद गाने चुनी हुई क्वालिटी के हों या उससे बेहतर हों तो उन्हें दोबारा डाउनलोड नहीं किया जाएगा। बहाल किए गए गाने ‘डाउनलोड किए गीत’ में हैं। जिन गानों की फ़ाइल या खाते की पुष्टि नहीं हो सकी, वे फ़ोन पर छिपे रहते हैं।</string>
     <plurals name="old_downloads_found">
         <item quantity="one">%1$d डाउनलोड किया गीत फिर मिल गया। वह «डाउनलोड किए गीत» में है।</item>
         <item quantity="other">%1$d डाउनलोड किए गीत फिर मिल गए। वे «डाउनलोड किए गीत» में हैं।</item>

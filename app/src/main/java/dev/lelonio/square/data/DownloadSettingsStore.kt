@@ -41,7 +41,8 @@ class DownloadSettingsStore(
     private val prefs = context.applicationContext
         .getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val _quality = MutableStateFlow(DownloadQuality.from(prefs.getString(KEY_QUALITY, null)))
+    private fun saved(key: String) = runCatching { prefs.all[key] }.getOrNull()
+    private val _quality = MutableStateFlow(DownloadQuality.from(saved(KEY_QUALITY) as? String))
 
     /** Defaults to the best available: a download is kept, so it may as well be good. */
     val quality: StateFlow<DownloadQuality> = _quality.asStateFlow()
@@ -52,7 +53,7 @@ class DownloadSettingsStore(
         prefs.edit().putString(KEY_QUALITY, value.key).apply()
     }
 
-    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, true))
+    private val _wifiOnly = MutableStateFlow(saved(KEY_WIFI_ONLY) as? Boolean ?: true)
 
     /**
      * On by default.
@@ -71,6 +72,14 @@ class DownloadSettingsStore(
     }
 
     private val _likedSongs = MutableStateFlow(false)
+    private val _likedChoice = MutableStateFlow<Boolean?>(null)
+    /** Missing or unreadable is neither a request to download nor permission to delete. */
+    internal val likedChoice = _likedChoice.asStateFlow()
+
+    private fun publishLiked(choice: Boolean?) {
+        _likedSongs.value = choice == true
+        _likedChoice.value = choice
+    }
 
     /** Whether the whole of Liked Songs is kept offline, and kept in step. */
     val downloadLikedSongs: StateFlow<Boolean> = _likedSongs.asStateFlow()
@@ -78,18 +87,20 @@ class DownloadSettingsStore(
     init {
         accounts.observe { access ->
             // The global legacy preference proves neither ownership nor new-account consent.
-            val restored = access?.let { prefs.getBoolean(likedKey(it), false) } ?: false
-            _likedSongs.value = access != null && accounts.isCurrent(access) && restored
+            publishLiked(access?.takeIf(accounts::isCurrent)?.let { saved(likedKey(it)) as? Boolean })
         }
     }
 
     fun setDownloadLikedSongs(value: Boolean) {
-        val access = accounts.capture() ?: return
+        accounts.capture()?.let { setLiked(it, value) }
+    }
+
+    internal fun setLiked(access: AccountLocalDataCoordinator.Access, value: Boolean, beforePublish: () -> Unit = {}) {
         accounts.use(access) {
             check(prefs.edit().putBoolean(likedKey(access), value).commit()) {
                 "Could not persist account download consent"
             }
-            accounts.use(access) { _likedSongs.value = value }
+            try { beforePublish() } finally { if (accounts.isCurrent(access)) publishLiked(value) }
         }
     }
 
@@ -99,20 +110,22 @@ class DownloadSettingsStore(
      * when Liked Songs are kept offline for it.
      */
     internal fun adoptOldConsent(access: AccountLocalDataCoordinator.Access): Boolean = accounts.use(access) {
-        if (prefs.contains(KEY_LIKED)) {
-            val old = prefs.getBoolean(KEY_LIKED, false)
+        val old = saved(KEY_LIKED) as? Boolean
+        if (old != null) {
             val edit = prefs.edit().remove(KEY_LIKED)
             if (old && !prefs.contains(likedKey(access))) edit.putBoolean(likedKey(access), true)
             // On a full disk it holds for now, and is looked at again at the next start.
             if (!edit.commit()) android.util.Log.w("DownloadSettings", "the consent of 2.0 was not written")
-            _likedSongs.value = prefs.getBoolean(likedKey(access), false)
+            publishLiked(saved(likedKey(access)) as? Boolean)
         }
-        prefs.getBoolean(likedKey(access), false)
+        _likedSongs.value
     }
 
     private fun likedKey(access: AccountLocalDataCoordinator.Access) = "$KEY_LIKED:v2:${access.namespace}"
 
-    private val _offline = MutableStateFlow(prefs.getBoolean(KEY_OFFLINE, false))
+    // Independent of square_downloads. Remember an existing manual block on the first upgrade too.
+    private val guard = context.applicationContext.getSharedPreferences("manual_offline_guard", Context.MODE_PRIVATE)
+    private val _offline = MutableStateFlow(saved(KEY_OFFLINE)?.let { it != false } == true || guard.all[KEY_OFFLINE] == true)
 
     /**
      * The listener's own switch, which beats anything the app works out for
@@ -126,6 +139,7 @@ class DownloadSettingsStore(
         // Admission must see the persisted switch before any collector is scheduled.
         dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(_offline.value)
         dev.lelonio.square.playback.OfflineMode.setManual(_offline.value)
+        if (_offline.value && !guard.contains(KEY_OFFLINE)) guard.edit().putBoolean(KEY_OFFLINE, true).commit()
     }
 
     @Synchronized fun setOfflineMode(value: Boolean) {
@@ -133,7 +147,8 @@ class DownloadSettingsStore(
         dev.lelonio.square.data.SpotifyNetworkPolicy.setManual(value)
         dev.lelonio.square.playback.OfflineMode.setManual(value)
         _offline.value = value
-        prefs.edit().putBoolean(KEY_OFFLINE, value).apply()
+        if (value) guard.edit().putBoolean(KEY_OFFLINE, true).commit()
+        if (prefs.edit().putBoolean(KEY_OFFLINE, value).commit() && !value) guard.edit().remove(KEY_OFFLINE).commit()
         onOfflineChanged(value)
     }
 

@@ -286,16 +286,17 @@ class AccountLocalDataTest {
         val fixture = AccountLocalDataFixture()
         fixture.connect()
         val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
-        try { store.load(); fail("Corrupt index was silently accepted") }
-        catch (_: kotlinx.serialization.SerializationException) { }
+        assertTrue(store.ready())
+        assertEquals(DownloadStore.Recovery.HIDDEN_SONGS, store.recovery.value?.kind)
         assertTrue(store.owners.value.isEmpty())
         assertTrue(store.files.value.isEmpty())
-        assertEquals("{broken", File(root, "account-index-v1.json").readText())
+        assertNull(store.beginLegacyAssignment(fixture.accounts.capture()!!, again = true))
+        assertEquals("{broken", File(root, "account-index-v1.json.damaged").listFiles()!!.single().readText())
         assertTrue(File(root, "audio/aa/bb").exists())
     }
 
     /** Whoever can do without goes on; nothing is changed, and it is read as soon as it can be. */
-    @Test fun anIndexThatCannotBeReadIsLeftAloneAndTriedAgain() = runTest {
+    @Test fun aLaterVersionIsLeftAloneAndTriedAgain() = runTest {
         val context = accountDataTestContext()
         val fixture = AccountLocalDataFixture()
         val a = fixture.connect()
@@ -303,7 +304,8 @@ class AccountLocalDataTest {
         before.addSingle(a, t)
         val index = File(before.root, "account-index-v1.json")
         val good = index.readText()
-        for (bad in listOf("{broken", "", good.replaceFirst("{", "{\"version\":9,"))) {
+        for (bad in listOf(good.replaceFirst("{", "{\"version\":9,"), """{"version":9,"accounts":false}""",
+            """{"accounts":[],"version":9}""", """{"legacy":{"version":8,"files":false}}""")) {
             index.writeText(bad)
             val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
             assertFalse(store.ready())
@@ -314,6 +316,7 @@ class AccountLocalDataTest {
                 try { change(); fail("Changed an index nobody has read") } catch (_: DownloadStore.Unreadable) { }
             }
             assertEquals(bad, index.readText())
+            assertFalse(File(before.root, "account-index-v1.json.damaged").exists())
             index.writeText(good)
             assertTrue(store.ready())
             assertFalse(store.unreadable.value)

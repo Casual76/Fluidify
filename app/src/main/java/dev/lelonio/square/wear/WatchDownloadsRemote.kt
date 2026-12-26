@@ -110,8 +110,8 @@ class WatchDownloadsRemote(private val app: SquareApplication, private val link:
     /** Keep (or stop keeping) [uri] on the watch. Shown at once; the watch confirms with its next status. */
     suspend fun request(request: DownloadRequest, access: AccountLocalDataCoordinator.Access) {
         if (!app.accountLocalData.isCurrent(access)) return
-        inventory.optimistic(PendingWatchDownloads.Scope(access.namespace, access.requestSession), request)
-        pending.request(request, PendingWatchDownloads.Scope(access.namespace, access.requestSession))
+        val target = PendingWatchDownloads.Scope(access.namespace, access.requestSession)
+        pending.request(request, target) { inventory.optimistic(target, request) }
     }
 
     /**

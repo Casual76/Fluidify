@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">Downloads löschen?</string>
     <string name="download_removal_message">Die heruntergeladene Kopie von „%1$s“ von diesem Gerät löschen? Zum Offlinehören muss sie erneut heruntergeladen werden. Titel in anderen heruntergeladenen Sammlungen bleiben.</string>
+    <string name="download_liked_unknown">Die Einstellung ist verloren gegangen. Schalte sie ein, um weiter herunterzuladen, oder entferne unten die gespeicherten Songs.</string>
 </resources>

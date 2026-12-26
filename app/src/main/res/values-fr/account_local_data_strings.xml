@@ -10,7 +10,10 @@
         <item quantity="one">%1$d titre, %2$s</item>
         <item quantity="other">%1$d titres, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">Anciens téléchargements non reconnus</string>
+    <string name="old_downloads_strays">Téléchargements non reconnus</string>
+    <string name="download_clear_unassigned">Les téléchargements non reconnus seront aussi supprimés. Ils peuvent appartenir à un autre compte.</string>
+    <string name="download_index_rebuilt">Les téléchargements sont de retour. Les morceaux récupérés sont dans Titres téléchargés, sans leurs playlists.</string>
+    <string name="download_index_hidden_songs">Pour retrouver les titres masqués, téléchargez à nouveau vos playlists. Je réutilise les copies valides du téléphone si leur qualité suffit. Les morceaux récupérés sont dans Titres téléchargés. Si je ne peux pas vérifier le fichier ou le compte, le titre reste masqué sur ce téléphone.</string>
     <plurals name="old_downloads_found">
         <item quantity="one">%1$d titre téléchargé retrouvé. Il est dans Titres téléchargés.</item>
         <item quantity="other">%1$d titres téléchargés retrouvés. Ils sont dans Titres téléchargés.</item>

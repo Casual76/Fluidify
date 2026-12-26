@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">¿Eliminar las descargas?</string>
     <string name="download_removal_message">¿Eliminar la copia descargada de «%1$s» de este dispositivo? Para escucharla sin conexión tendrás que descargarla de nuevo. Las canciones que estén en otras colecciones descargadas se conservan.</string>
+    <string name="download_liked_unknown">Se perdió tu elección. Activa esta opción para reanudar las descargas o elimina abajo las canciones guardadas.</string>
 </resources>

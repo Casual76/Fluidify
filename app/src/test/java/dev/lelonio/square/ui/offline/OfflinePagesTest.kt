@@ -627,7 +627,20 @@ class OfflinePagesTest {
         assertEquals("not touched", text, index.readText())
         assertTrue("nor the songs", song.exists())
     }
-    @Test fun aDamagedIndexOfTheDownloadsDoesNotCloseTheApp() = opensAllTheSame("{broken")
+    @Test fun aDamagedIndexIsRebuiltAndExplainedOnce() = withIndex("{broken") { index, song ->
+        phone.open()
+        phone.connect()
+        phone.until("the pages") { whole() && !phone.ready!!.stale }
+        phone.until("why some songs are hidden") {
+            org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == phone.app.getString(R.string.download_index_hidden_songs)
+        }
+        model.resumeDownloads()
+        phone.pass(5_000)
+        assertEquals(1, org.robolectric.shadows.ShadowToast.shownToastCount())
+        assertFalse(phone.app.downloads.unreadable.value)
+        assertTrue(index.readText() != "{broken")
+        assertTrue(song.isFile)
+    }
     @Test fun norDoesOneOfALaterVersion() = opensAllTheSame("""{"version":7,"accounts":{}}""")
 
     /**

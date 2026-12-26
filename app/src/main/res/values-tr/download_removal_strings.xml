@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">İndirilenler silinsin mi?</string>
     <string name="download_removal_message">“%1$s” için indirilen kopya bu cihazdan silinsin mi? Çevrimdışı dinlemek için yeniden indirmen gerekir. İndirilen diğer koleksiyonlardaki şarkılar kalır.</string>
+    <string name="download_liked_unknown">Tercihin bulunamadı. İndirmelere devam etmek için bu ayarı aç veya aşağıdan kayıtlı şarkıları kaldır.</string>
 </resources>

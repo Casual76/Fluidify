@@ -10,6 +10,7 @@ import dev.lelonio.square.auth.SpotifyOAuth
 import dev.lelonio.square.backend.SearchLabels
 import dev.lelonio.square.data.SearchResultScope
 import dev.lelonio.square.data.findDownloadedTracks
+import dev.lelonio.square.ui.downloads.launchDownloadChange
 import dev.lelonio.square.ui.navigation.PlaylistContextCaches
 import dev.lelonio.square.ui.navigation.PlaylistEntries
 import dev.lelonio.square.ui.navigation.PlaylistEntrySelection
@@ -2218,13 +2219,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // at the next launch. The first value is dropped because the launch
         // itself already synced; see resumeDownloads.
         viewModelScope.launch {
-            container.downloadSettings.downloadLikedSongs
+            container.downloadSettings.likedChoice
                 .drop(1)
                 .collect {
                     val access = container.accountLocalData.capture() ?: return@collect
-                    syncLikedSongs(access)
-                    if (container.downloads.pending().isNotEmpty()) {
-                        DownloadService.start(getApplication())
+                    try {
+                        syncLikedSongs(access)
+                        if (container.downloads.isCurrent(access) && container.downloads.pending().isNotEmpty()) {
+                            DownloadService.start(getApplication())
+                        }
+                    } catch (_: kotlinx.coroutines.CancellationException) {
+                        // A revoked access cancels that change, not the next account's observer.
+                        currentCoroutineContext().ensureActive()
+                    } catch (_: Exception) {
+                        // Remove all can have committed the preference but run out of space for the index.
+                        android.util.Log.w(TAG, "Liked Songs sync deferred")
                     }
                 }
         }
@@ -3998,7 +4007,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Without its own token this phone cannot let the watch in, nor prepare the songs for it; one that is in already
         // may still fetch them by itself, so it is asked all the same.
         if (keep && !container.tokenStore.isLoggedIn) say(R.string.watch_songs_sign_in_again, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
-        viewModelScope.launch { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
+        viewModelScope.launchDownloadChange(container, access) { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
     }
 
     private suspend fun requestOnWatch(
@@ -4020,16 +4029,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val access = container.accountLocalData.capture() ?: return
         if (_playlist.value !== page || !container.accountLocalData.isOnlineCurrent(access)) return
         val permit = try { SpotifyNetworkPolicy.capture() } catch (_: SpotifyNetworkPolicy.Offline) { return }
-        viewModelScope.launch {
-            try {
-                permit.check()
-                val retried = container.downloads.retryOwnerFailed(access, uri)
-                permit.check() // MANUAL on/off while waiting must not revive this retry.
-                if (retried && container.accountLocalData.isOnlineCurrent(access)) DownloadService.start(getApplication())
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                android.util.Log.w(TAG, "collection retry did not start: ${describe(failure)}")
-            }
+        viewModelScope.launchDownloadChange(container, access) {
+            permit.check()
+            val retried = container.downloads.retryOwnerFailed(access, uri)
+            permit.check() // MANUAL on/off while waiting must not revive this retry.
+            if (retried && container.accountLocalData.isOnlineCurrent(access)) DownloadService.start(getApplication())
         }
     }
 
@@ -4044,8 +4048,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Capture the producer synchronously with the page/selection; never attach a later read.
         val source = collectionDownloadReads.current(uri, access)
         val sourceComplete = !page.loading && !page.loadingMore && !page.incomplete && page.error == null
-        viewModelScope.launch {
-            if (!downloadsReady()) return@launch
+        viewModelScope.launchDownloadChange(container, access) {
+            if (!downloadsReady()) return@launchDownloadChange
             container.downloads.read(access) { Unit }
             if (container.downloads.owners.value.containsKey(uri)) {
                 container.downloads.read(access) {
@@ -4060,34 +4064,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 if (page.error != null || (!sourceComplete && source == null)) {
                     say(R.string.download_list_incomplete, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
-                    return@launch
+                    return@launchDownloadChange
                 }
-                try {
-                    val result = collectionDownloadReads.keep(
-                        store = container.downloads,
-                        access = access,
-                        uri = uri,
-                        tracks = page.tracks,
-                        label = DownloadStore.OwnerLabel(
-                            name = page.name,
-                            artworkUrl = page.artworkUrl,
-                            kind = when (page.kind) {
-                                DetailKind.ALBUM -> DownloadStore.KIND_ALBUM
-                                DetailKind.ARTIST -> DownloadStore.KIND_ARTIST
-                                DetailKind.PLAYLIST -> DownloadStore.KIND_PLAYLIST
-                            },
-                        ),
-                        sourceComplete = sourceComplete,
-                        source = source,
-                        queued = { DownloadService.start(getApplication()) },
-                    )
-                    if (result == DownloadStore.OwnerRefreshResult.MEMBERSHIP) {
-                        sweepOrphans(access)
-                        if (container.downloads.pending().isNotEmpty()) DownloadService.start(getApplication())
-                    }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (failure: Exception) {
-                    android.util.Log.i(TAG, "collection download retains incomplete source: ${describe(failure)}")
+                val result = collectionDownloadReads.keep(
+                    store = container.downloads,
+                    access = access,
+                    uri = uri,
+                    tracks = page.tracks,
+                    label = DownloadStore.OwnerLabel(
+                        name = page.name,
+                        artworkUrl = page.artworkUrl,
+                        kind = when (page.kind) {
+                            DetailKind.ALBUM -> DownloadStore.KIND_ALBUM
+                            DetailKind.ARTIST -> DownloadStore.KIND_ARTIST
+                            DetailKind.PLAYLIST -> DownloadStore.KIND_PLAYLIST
+                        },
+                    ),
+                    sourceComplete = sourceComplete,
+                    source = source,
+                    queued = { DownloadService.start(getApplication()) },
+                )
+                if (result == DownloadStore.OwnerRefreshResult.MEMBERSHIP) {
+                    sweepOrphans(access)
+                    if (container.downloads.pending().isNotEmpty()) DownloadService.start(getApplication())
                 }
             }
         }
@@ -4114,7 +4113,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!_downloadRemoval.compareAndSet(asked, null)) return
         if (!container.downloads.isCurrent(asked.access)) return
         if (asked.fromWatch) {
-            viewModelScope.launch { requestOnWatch(asked.ownerUri, asked.name, keep = false, artworkUrl = null, asked.access) }
+            viewModelScope.launchDownloadChange(container, asked.access) {
+                requestOnWatch(asked.ownerUri, asked.name, keep = false, artworkUrl = null, asked.access)
+            }
             return
         }
         removeDownload(asked.ownerUri, asked.access)
@@ -4148,8 +4149,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val asked = _artistDownload.value ?: return
         _artistDownload.value = null
         if (!canWrite) return sayNeedsNetwork()
-        viewModelScope.launch {
-            if (!downloadsReady()) return@launch
+        viewModelScope.launchDownloadChange(container, asked.access) {
+            if (!downloadsReady()) return@launchDownloadChange
             container.downloads.keepAlso(
                 access = asked.access,
                 ownerUri = asked.uri,
@@ -4225,10 +4226,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ownerUri: String,
         access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
     ) {
-        viewModelScope.launch {
-            if (!container.downloads.isCurrent(access)) return@launch
+        viewModelScope.launchDownloadChange(container, access) {
             container.downloadQueue.stopAndJoin()
-            if (!container.downloads.isCurrent(access)) return@launch
+            if (!container.downloads.isCurrent(access)) return@launchDownloadChange
             container.downloads.removeOwner(access, ownerUri)
             sweepOrphans(access)
             if (container.downloads.isCurrent(access) && container.downloads.pending().isNotEmpty()) {
@@ -4254,8 +4254,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** One song, from the row menu or the player. */
     fun toggleTrackDownload(track: CatalogTrack) {
         val access = container.accountLocalData.capture() ?: return
-        viewModelScope.launch {
-            if (!downloadsReady()) return@launch
+        viewModelScope.launchDownloadChange(container, access) {
+            if (!downloadsReady()) return@launchDownloadChange
             container.downloads.read(access) { Unit }
             val singles = container.downloads.owners.value[DownloadStore.SINGLES].orEmpty()
             if (singles.contains(track.uri)) {
@@ -4297,7 +4297,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val access = container.accountLocalData.capture() ?: return
         viewModelScope.launch {
             try {
-            container.downloads.load()
+            if (!container.downloads.ready()) return@launch
             container.downloads.reconcile(access)
             // Anything a previous run forgot the owner of but never got round
             // to deleting — an app killed between the two.
@@ -4316,15 +4316,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (container.accountLocalData.isOnlineCurrent(access)) freshness.arrived(PagesFreshness.Part.DOWNLOADS)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                android.util.Log.w(TAG, "Account downloads unavailable; files retained", failure)
+            } catch (_: Exception) {
+                android.util.Log.w(TAG, "Account downloads unavailable; files retained")
             }
         }
     }
 
     /** Whether any downloaded track is missing the cover kept beside it. */
     private fun missingExtras(): Boolean =
-        container.downloads.files.value.keys.any { uri ->
+        container.downloads.filesForExtras().any { uri ->
             val cover = container.downloads.trackOf(uri)?.artworkUrl
             cover != null &&
                 dev.lelonio.square.download.DownloadExtras.fileOf(cover, "art") == null
@@ -4385,11 +4385,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun syncLikedSongs(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access) {
         if (!container.downloads.ready()) return
         container.downloads.read(access) { Unit }
-        val wanted = container.downloadSettings.downloadLikedSongs.value
+        val wanted = container.downloadSettings.likedChoice.value ?: return
         if (!wanted) {
             val existed = container.downloads.owners.value.containsKey(DownloadStore.LIKED)
             // Also invalidate an in-flight first refresh while no owner exists yet.
-            container.downloads.removeOwner(access, DownloadStore.LIKED)
+            container.downloads.removeOwner(access, DownloadStore.LIKED) { container.downloadSettings.likedChoice.value == false }
             if (existed) sweepOrphans(access)
             return
         }
@@ -5569,6 +5569,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         keepPages()
         viewModelScope.launch { container.downloads.unreadable.collect { if (it) sayDownloadsUnreadable() } }
         viewModelScope.launch { container.downloads.found.collect { if (it > 0) sayDownloadsFound() } }
+        viewModelScope.launch {
+            // A watch request can repair the index before a screen or even an account is present.
+            val downloads = container.downloads
+            downloads.recovery.collectLatest { notice ->
+                if (notice == null) return@collectLatest
+                val message = when (notice.kind) {
+                    DownloadStore.Recovery.REBUILT -> R.string.download_index_rebuilt
+                    DownloadStore.Recovery.HIDDEN_SONGS -> R.string.download_index_hidden_songs
+                }
+                AppNotices.sayOnReturn(getApplication(), string(message)) { downloads.recovery.value == notice }
+                downloads.acknowledgeRecovery(notice)
+            }
+        }
         viewModelScope.launch {
             // The engine takes up to a minute to find out that the network is gone, and Android knows at once. Going
             // from one network to another is not being without.

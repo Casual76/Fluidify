@@ -34,6 +34,21 @@ class ManualOfflineDownloadQueueTest {
         OfflineMode.setSlow(false)
     }
 
+    @Test fun manualBlockSurvivesALostDownloadsFileAndOnlyAnExplicitOffLiftsIt() = runTest {
+        val context = accountDataTestContext()
+        val accounts = testAccountAuthority()
+        val prefs = context.getSharedPreferences("square_downloads", Context.MODE_PRIVATE)
+        assertFalse(DownloadSettingsStore(context, accounts).offlineMode.value)
+        prefs.edit().putBoolean("offline_mode", true).commit() // before the upgrade
+        assertTrue(DownloadSettingsStore(context, accounts).offlineMode.value)
+        prefs.edit().clear().commit()
+        val reopened = DownloadSettingsStore(context, accounts)
+        assertTrue(reopened.offlineMode.value)
+        assertTrue(SpotifyNetworkPolicy.manual.value)
+        reopened.setOfflineMode(false)
+        assertFalse(DownloadSettingsStore(context, accounts).offlineMode.value)
+    }
+
     @Test fun persistedColdStartNeedsNoCollectorAndBlocksWifiMobileAndSessionStarts() = runTest {
         val context = accountDataTestContext()
         context.getSharedPreferences("square_downloads", Context.MODE_PRIVATE).edit()

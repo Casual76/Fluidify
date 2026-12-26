@@ -16,6 +16,7 @@ import dev.lelonio.square.data.HistoryAccount
 import dev.lelonio.square.data.LikedTracks
 import dev.lelonio.square.data.PathfinderKeys
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.data.writeDownloadIndexAtomically
 import dev.lelonio.square.download.DownloadQueue
 import dev.lelonio.square.playback.OfflineMode
 import dev.lelonio.square.testing.EnginePages
@@ -126,11 +127,11 @@ internal class PagesPhone(
     }
 
     /** The app is started again: what the stores had in mind goes with the process, and only the disk is left. */
-    fun newProcess() {
+    fun newProcess(write: (java.io.File, String) -> Unit = ::writeDownloadIndexAtomically) {
         app.downloadQueue.stop()
         val accounts = account.accounts
         val settings = DownloadSettingsStore(app, accounts)
-        val store = DownloadStore(app, accounts, settings::adoptOldConsent)
+        val store = DownloadStore(app, Dispatchers.IO, write, accounts, settings = settings)
         for ((name, value) in listOf("downloadSettings" to settings, "downloads" to store, "downloadQueue" to DownloadQueue(app, store, settings))) {
             SquareApplication::class.java.getDeclaredField("$name\$delegate").run { isAccessible = true; set(app, lazyOf(value)) }
         }

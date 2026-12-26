@@ -10,7 +10,10 @@
         <item quantity="one">%1$d música, %2$s</item>
         <item quantity="other">%1$d músicas, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">Downloads antigos não reconhecidos</string>
+    <string name="old_downloads_strays">Downloads não reconhecidos</string>
+    <string name="download_clear_unassigned">Os downloads não reconhecidos também serão excluídos. Eles podem pertencer a outra conta.</string>
+    <string name="download_index_rebuilt">Restaurei os downloads. As músicas recuperadas estão em Músicas baixadas, sem as playlists.</string>
+    <string name="download_index_hidden_songs">Para recuperar as músicas ocultas, baixe suas playlists de novo. Reutilizo as cópias válidas do celular se a qualidade for suficiente. As músicas recuperadas estão em Músicas baixadas. Se eu não puder verificar o arquivo ou a conta, a música continua oculta no celular.</string>
     <plurals name="old_downloads_found">
         <item quantity="one">%1$d música baixada foi recuperada. Está em Músicas baixadas.</item>
         <item quantity="other">%1$d músicas baixadas foram recuperadas. Estão em Músicas baixadas.</item>

@@ -77,9 +77,10 @@ internal object AppNotices {
         text: String,
         tone: FluidNotificationTone = FluidNotificationTone.Info,
         group: String = text,
+        stillCurrent: () -> Boolean = { true },
     ) {
         withTimeoutOrNull(ReturnMillis) { messages.subscriptionCount.first { it > 0 } }
-        say(context, text, tone, group)
+        if (stillCurrent()) say(context, text, tone, group)
     }
 
     /** How long a result from another activity waits for the app to be in front before it is a toast. */

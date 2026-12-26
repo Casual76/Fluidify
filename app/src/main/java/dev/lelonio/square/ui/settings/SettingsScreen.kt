@@ -1,5 +1,6 @@
 package dev.lelonio.square.ui.settings
 
+import dev.lelonio.square.ui.downloads.launchDownloadChange
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
@@ -1057,6 +1058,18 @@ internal fun QualitySection(store: QualityStore, lab: FluidLab, soloistOn: Boole
  * rather than theirs, and nothing here needs it badly enough to make it
  * automatic.
  */
+/** A burst of completed tracks should cost one count. Keep the last reading only for the same account. */
+@Composable
+internal fun rememberDownloadSpace(namespace: String?, vararg changes: Any?, count: suspend () -> Long?): Long? =
+    androidx.compose.runtime.key(namespace) {
+        androidx.compose.runtime.produceState<Long?>(null, *changes) {
+            if (namespace != null) {
+                kotlinx.coroutines.delay(500)
+                count()?.let { value = it }
+            }
+        }.value
+    }
+
 /**
  * Everything about music kept on the phone.
  *
@@ -1077,33 +1090,38 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     val failures by store.failures.collectAsStateWithLifecycle()
     val quality by settings.quality.collectAsStateWithLifecycle()
     val wifiOnly by settings.wifiOnly.collectAsStateWithLifecycle()
-    val likedSongs by settings.downloadLikedSongs.collectAsStateWithLifecycle()
+    val likedChoice by settings.likedChoice.collectAsStateWithLifecycle()
+    val owners by store.owners.collectAsStateWithLifecycle()
+    val askLiked = likedChoice == null && dev.lelonio.square.data.DownloadStore.LIKED in owners
     val offline by settings.offlineMode.collectAsStateWithLifecycle()
     val old by store.legacy.collectAsStateWithLifecycle()
     val somebody by app.accountLocalData.access.collectAsStateWithLifecycle()
 
     var confirmingClear by remember { mutableStateOf(false) }
+    var cleared by remember { mutableStateOf(0) }
     var clearAccount by remember { mutableStateOf<dev.lelonio.square.data.AccountLocalDataCoordinator.Access?>(null) }
     val scope = rememberCoroutineScope()
+    fun chooseLiked(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access, value: Boolean) {
+        if (!store.isCurrent(access)) return
+        try { settings.setLiked(access, value) } catch (_: Exception) { sayFailed(context) }
+    }
 
-    Section(stringResource(R.string.downloads)) {
-        // The audio plus everything kept beside it. Counted rather than
-        // summed from the index, because the Canvases are video and a library
-        // of them is not a rounding error next to the music.
-        val extrasBytes by androidx.compose.runtime.produceState(0L, files.size) {
-            value = withContext(Dispatchers.IO) {
-                dev.lelonio.square.download.DownloadExtras.bytes()
-            }
+    // The collapsed notice has room for only two lines. Keep the full instructions here as well.
+    Section(
+        title = stringResource(R.string.downloads),
+        footnote = if (somebody != null && old.afterRepair && old.strays > 0) {
+            stringResource(R.string.download_index_hidden_songs)
+        } else null,
+    ) {
+        val extras by dev.lelonio.square.download.DownloadExtras.spaceRevision.collectAsStateWithLifecycle()
+        val access = somebody
+        val removable = rememberDownloadSpace(access?.namespace, access, files, old, extras, cleared) {
+            access?.let { store.removableBytes(it) }
         }
         InfoRow(
             stringResource(R.string.download_storage),
-            stringResource(
-                R.string.download_storage_used,
-                android.text.format.Formatter.formatShortFileSize(
-                    context,
-                    files.values.sumOf { it.bytes } + extrasBytes,
-                ),
-            ),
+            if (removable == null) "…" else stringResource(R.string.download_storage_used,
+                android.text.format.Formatter.formatShortFileSize(context, removable)),
         )
         FluidListDivider()
         InfoRow(stringResource(R.string.downloaded_tracks), files.size.toString())
@@ -1119,7 +1137,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             )
         }
 
-        // Songs of before that nobody can name any more: there, and only «Remove all downloads» takes them away.
+        // Include songs left unassigned by a repair, even if this account has no other downloads.
         if (old.strays > 0 && somebody != null) {
             FluidListDivider()
             InfoRow(
@@ -1140,10 +1158,17 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
         FluidListDivider()
         FluidToggleRow(
             title = stringResource(R.string.download_liked_songs),
-            subtitle = stringResource(R.string.download_liked_songs_note),
-            checked = likedSongs,
-            onCheckedChange = settings::setDownloadLikedSongs,
+            subtitle = stringResource(if (askLiked) R.string.download_liked_unknown else R.string.download_liked_songs_note),
+            checked = likedChoice == true,
+            onCheckedChange = { value -> access?.let { chooseLiked(it, value) } },
         )
+        if (askLiked && access != null) androidx.compose.runtime.key(access) {
+            FluidListDivider()
+            AskedActionRow(stringResource(R.string.remove_download), stringResource(R.string.download_removal_title),
+                stringResource(R.string.download_removal_message, stringResource(R.string.liked_songs))) {
+                chooseLiked(access, false)
+            }
+        }
 
         FluidListDivider()
         FluidToggleRow(
@@ -1164,14 +1189,14 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                 subtitle = pluralStringResource(R.plurals.download_failed_count, givenUp, givenUp),
             ) {
                 val access = store.captureAccess()
-                if (access != null) scope.launch {
+                if (access != null) scope.launchDownloadChange(app, access) {
                     store.retryFailed(access)
                     dev.lelonio.square.download.DownloadService.start(context)
                 }
             }
         }
 
-        if (files.isNotEmpty() || old.strays > 0 && somebody != null) {
+        if (somebody != null && (files.isNotEmpty() || old.strays > 0 || (removable ?: 0L) > 0)) {
             FluidListDivider()
             ActionRow(stringResource(R.string.remove_all_downloads), destructive = true) {
                 clearAccount = store.captureAccess()
@@ -1193,10 +1218,11 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     }
 
     val clearTitle = stringResource(R.string.remove_all_downloads)
-    val clearMessage = stringResource(R.string.remove_all_downloads_confirm).let { said ->
-        if (!likedSongs) said
-        else said + " " + stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs))
-    }
+    val clearMessage = listOfNotNull(
+        stringResource(R.string.remove_all_downloads_confirm),
+        if (old.strays > 0) stringResource(R.string.download_clear_unassigned) else null,
+        if (likedChoice == true) stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs)) else null,
+    ).joinToString(" ")
     val cancelLabel = stringResource(R.string.cancel)
     FluidAlert(
         item = if (confirmingClear) clearAccount else null,
@@ -1210,14 +1236,12 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                     clearTitle,
                     {
                         confirmingClear = false
-                        scope.launch {
-                            try {
-                                dev.lelonio.square.download.removeAllDownloads(
-                                    access, store, settings, app.downloadQueue::stopAndJoin,
-                                    dev.lelonio.square.nativecore.NativeBridge::removeDownload,
-                                )
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                            catch (_: Exception) { sayFailed(context) }
+                        scope.launchDownloadChange(app, access) {
+                            dev.lelonio.square.download.removeAllDownloads(
+                                access, store, settings, app.downloadQueue::stopAndJoin,
+                                dev.lelonio.square.nativecore.NativeBridge::removeDownload,
+                            )
+                            cleared++
                         }
                     },
                     FluidAlertAction.Emphasis.Destructive,

@@ -52,12 +52,15 @@ internal class PendingWatchDownloads(
         val account = capture() ?: return
         request(request, account)
     }
-    suspend fun request(request: DownloadRequest, account: Scope) {
+    suspend fun request(request: DownloadRequest, account: Scope, queued: () -> Unit = {}) {
         // Once accepted, persist even if the caller is cancelled before transport can start.
         withContext(NonCancellable + io) {
             state.withLock {
-                use(account) { save(account, load(account) + request.copy(accountSession = null, accountNamespace = null,
-                    requestId = request.requestId ?: java.util.UUID.randomUUID().toString())) }
+                use(account) {
+                    save(account, load(account) + request.copy(accountSession = null, accountNamespace = null,
+                        requestId = request.requestId ?: java.util.UUID.randomUUID().toString()))
+                    queued()
+                }
             }
         }
         withContext(io) {

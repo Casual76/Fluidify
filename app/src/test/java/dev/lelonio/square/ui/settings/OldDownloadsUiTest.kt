@@ -174,6 +174,96 @@ class OldDownloadsUiTest {
     @Test fun straysLight() = strays(false, 1f, "senza-elenco-chiaro")
     @Test @Config(qualifiers = "it-rIT-w320dp-h640dp-mdpi") fun straysOnANarrowPhoneInLargeType() = strays(false, 2f, "senza-elenco-stretto-200")
 
+    private fun openClearConfirmation() {
+        assertTrue(reach(word(R.string.remove_all_downloads)))
+        compose.onNodeWithText(word(R.string.remove_all_downloads), useUnmergedTree = true).performClick()
+        compose.onNodeWithText(word(R.string.remove_all_downloads_confirm), substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test fun hiddenSongsAloneShowTheirSizeAndTheOtherAccountWarning() {
+        runBlocking { account.connect("alba") }
+        old.twoPointZero(lists)
+        old.accounts.writeText("")
+        settings()
+        assertTrue(reach(word(R.string.old_downloads_strays)))
+        compose.onNodeWithText("12 brani, ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(reach(word(R.string.download_index_hidden_songs)))
+        compose.onNodeWithText(word(R.string.download_index_hidden_songs), useUnmergedTree = true).assertIsDisplayed()
+        openClearConfirmation()
+        compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test fun onlyAnExistingLikedListNeedsANewChoice() {
+        runBlocking { account.connect("alba") }
+        old.betaLost(mapOf("alba" to mapOf(DownloadStore.LIKED to listOf(1))))
+        settings()
+        assertTrue(reach(word(R.string.download_liked_unknown)))
+        assertTrue(reach(word(R.string.remove_download)))
+        compose.onNodeWithText(word(R.string.remove_download), useUnmergedTree = true).performClick()
+        compose.onNodeWithText(word(R.string.download_removal_title), useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(null, app.downloadSettings.likedChoice.value)
+    }
+
+    @Test fun spaceWaitsForAQuietHalfSecondAndNeverFlashesZeroOrAnotherAccountsSize() {
+        val revision = androidx.compose.runtime.mutableStateOf(1)
+        val who = androidx.compose.runtime.mutableStateOf("a")
+        val counts = mutableListOf<Int>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val current = revision.value
+            val size = rememberDownloadSpace(who.value, current) {
+                counts.add(current)
+                current.toLong()
+            }
+            androidx.compose.material3.Text(size?.toString() ?: "…")
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("…").assertExists()
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("1").assertExists()
+        for (next in 2..4) {
+            compose.runOnIdle { revision.value = next }
+            compose.mainClock.advanceTimeBy(250)
+            compose.onNodeWithText("1").assertExists()
+        }
+        compose.mainClock.advanceTimeBy(350)
+        compose.onNodeWithText("4").assertExists()
+        assertEquals(listOf(1, 4), counts)
+        compose.runOnIdle { who.value = "b" }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithText("…").assertExists()
+    }
+
+    @Test fun forgottenExtrasAloneCanStillBeCleared() {
+        runBlocking { account.connect("alba") }
+        dev.lelonio.square.download.DownloadExtras.attach(old.root) { true }
+        File(old.root, "extras/video/abcd.mp4").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4096)) }
+        settings()
+        val size = android.text.format.Formatter.formatShortFileSize(app, 4096L)
+        val label = app.getString(R.string.download_storage_used, size)
+        assertTrue(reach(word(R.string.download_storage)))
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(label), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        openClearConfirmation()
+        compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test fun noWarningWhenAllSongsAreAssigned() {
+        runBlocking { account.connect("alba") }
+        old.twoPointZero(lists)
+        settings()
+        assertEquals(false, reach(word(R.string.download_liked_unknown)))
+        assertEquals(false, reach(word(R.string.download_index_hidden_songs)))
+        openClearConfirmation()
+        compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
     /** The one notice for the songs found again, as the root draws it. */
     private fun found(songs: Int, dark: Boolean, scale: Float, name: String) {
         val words = app.resources.getQuantityString(R.plurals.old_downloads_found, songs, songs)
@@ -201,6 +291,8 @@ class OldDownloadsUiTest {
             val words = app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration)
                 .apply { setLocale(java.util.Locale.forLanguageTag(language)) }).resources
             val (one, many) = listOf(1, 300).map { words.getQuantityString(R.plurals.old_downloads_found, it, it) }
+            val hidden = words.getString(R.string.download_index_hidden_songs)
+            assertTrue(language, words.getString(R.string.downloaded_tracks) in hidden)
             println("$language | $one | $many | ${words.getString(R.string.old_downloads_strays)}")
             for (said in listOf(one, many)) assertTrue("$language: $said", words.getString(R.string.downloaded_tracks) in said)
             assertTrue(one, "1" in one && "300" !in one); assertTrue(many, "300" in many)

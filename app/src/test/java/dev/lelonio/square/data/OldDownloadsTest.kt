@@ -39,7 +39,7 @@ class OldDownloadsTest {
     /** A start of the app. [write] is the disk's. */
     private inner class Start(write: (File, String) -> Unit = ::writeDownloadIndexAtomically) {
         val settings = DownloadSettingsStore(context, account.accounts)
-        val store = DownloadStore(context, Dispatchers.Unconfined, write, account.accounts, likedConsent = settings::adoptOldConsent)
+        val store = DownloadStore(context, Dispatchers.Unconfined, write, account.accounts, settings = settings)
         fun ready() = runBlocking { store.ready() }
         /** What the next sweep would delete, and it is let. */
         fun sweep(): List<String> = mutableListOf<String>().also { gone ->
@@ -102,6 +102,26 @@ class OldDownloadsTest {
         assertEquals(uris(5, 6, 7, 8, 9), app.store.owners.value[aside])
         app.plays(all)
         assertEquals(emptyList<String>(), app.sweep())
+    }
+
+    @Test fun anUnreadableChoiceIsNotPermissionToResumeOrRemove() {
+        old.consent(true); old.twoPointZero(lists, missing = setOf(9))
+        val access = into()
+        Start().ready()
+        context.getSharedPreferences("square_downloads", 0).edit()
+            .putString("liked_songs:v2:${access.namespace}", "bad").commit()
+        Start().run {
+            assertTrue(ready())
+            assertNull(settings.likedChoice.value)
+            assertTrue(store.pending().isEmpty())
+            assertEquals(OwnerState.Partial(4, 5), store.ownerStates.value[LIKED])
+            assertEquals(DownloadState.None, store.stateOf(old.uri(9)))
+            assertTrue(sweep().isEmpty())
+            assertTrue(old.audio(8).isFile)
+            settings.setDownloadLikedSongs(true)
+            assertEquals(uris(9), store.pending())
+            assertTrue(store.ownerState(LIKED) is OwnerState.Running)
+        }
     }
 
     @Test fun theConsentIsKeptEvenWithNothingDownloadedYetAndForOneAccountOnly() {

@@ -447,10 +447,11 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         val bytes = metadata.artworkData
         val nextKey = snapshot.nextArtKey
         val nextUrl = nextItem(current)?.mediaMetadata?.artworkUri?.toString()
+        val release = dev.lelonio.square.data.DownloadCoverReferences.sendingToWatch(url, nextUrl)
         scope.launch(Dispatchers.IO) {
             if (key != null) artwork.ensure(key, bytes, url, urgent = true)
             if (nextKey != null && nextKey != key) artwork.ensure(nextKey, null, nextUrl)
-        }
+        }.invokeOnCompletion { release() }
     }
 
     private fun nextItem(player: Player) =

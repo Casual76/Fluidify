@@ -1,6 +1,7 @@
 package dev.lelonio.square.data
 
 import android.content.Context
+import dev.pampa.fluidify.wear.protocol.SpotifyIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -14,8 +15,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
+import java.nio.charset.CharacterCodingException
+import java.nio.file.Files
 import dev.pampa.fluidify.wear.protocol.logic.songsAfterReading
 
 /**
@@ -55,18 +60,15 @@ class DownloadStore internal constructor(
     private val persistIndex: (File, String) -> Unit,
     private val accounts: AccountLocalDataCoordinator,
     private val clock: () -> Long = System::currentTimeMillis,
-    /**
-     * Whether Liked Songs are kept offline for this account, once what 2.0 had been told of it is that account's
-     * (see [DownloadSettingsStore.adoptOldConsent]). Asked before [LIKED] is written among its owners: without the
-     * consent the next sync would take that owner away, and its songs with it.
-     */
-    private val likedConsent: (AccountLocalDataCoordinator.Access) -> Boolean = { false },
+    private val settings: DownloadSettingsStore? = null,
+    private val history: ListeningRepository? = null,
 ) {
-    constructor(context: Context, accounts: AccountLocalDataCoordinator,
-        likedConsent: (AccountLocalDataCoordinator.Access) -> Boolean = { false }) : this(
+    constructor(context: Context, accounts: AccountLocalDataCoordinator, settings: DownloadSettingsStore? = null) : this(
         context, Dispatchers.IO, { file, text -> writeDownloadIndexAtomically(file, text) }, accounts,
-        likedConsent = likedConsent,
+        settings = settings,
     )
+
+    private fun likedConsent(access: AccountLocalDataCoordinator.Access) = settings?.adoptOldConsent(access) == true
 
     /**
      * A file that is actually on disk, as the engine reported it.
@@ -176,7 +178,7 @@ class DownloadStore internal constructor(
         val legacyPostponedBy: Set<String> = emptySet(),
         /** Songs whose list 2.0 had lost, and that their own cards gave back: said once to who has them. */
         val found: Int = 0,
-        /** Songs of 2.0 on the phone, by engine id, that no list has and no card names: counted, and never deleted by themselves. */
+        /** Unclaimed audio by engine id. After index damage these may belong to another account. */
         val strays: Set<String> = emptySet(),
         /** Nobody was in when [legacy] was found: only for when [AccountLocalDataCoordinator.wasThere] has no answer. */
         val leftByNobody: Boolean = false,
@@ -185,7 +187,7 @@ class DownloadStore internal constructor(
     /** The downloads of 2.0 still waiting to know whose they are: how many songs are really there, and their weight. */
     data class LegacyStatus(val pending: Boolean = false, val collections: Int = 0, val files: Int = 0, val bytes: Long = 0,
         /** Songs nobody can name: they cannot be given to anybody, only removed with all the others. */
-        val strays: Int = 0, val strayBytes: Long = 0)
+        val strays: Int = 0, val strayBytes: Long = 0, val afterRepair: Boolean = false)
     class LegacyAssignment internal constructor(
         internal val store: DownloadStore,
         internal val access: AccountLocalDataCoordinator.Access,
@@ -201,9 +203,20 @@ class DownloadStore internal constructor(
     val root: File = File(appContext.filesDir, DIR_NAME)
 
     private val indexFile = File(root, "account-index-v1.json")
+    private val damaged = DamagedDownloadIndexes(appContext, indexFile)
+    private var repaired = false
+    private var justRepaired = false
+    private var checkedExtras = false
+    internal enum class Recovery { REBUILT, HIDDEN_SONGS }
+    internal data class RecoveryNotice(val namespace: String, val kind: Recovery)
+    private var recipients: RecoveryRecipients? = null
+    private val _recovery = MutableStateFlow<RecoveryNotice?>(null)
+    internal val recovery = _recovery.asStateFlow()
     private val legacyFile = File(root, INDEX_NAME)
     private var book = AccountIndex()
     private val _legacy = MutableStateFlow(LegacyStatus())
+    // Sizes before a new download can replace the file at a different quality. Guarded by writeLock.
+    private val straySizes = mutableMapOf<String, Long>()
     val legacy: StateFlow<LegacyStatus> = _legacy.asStateFlow()
     private val _found = MutableStateFlow(0)
     /** How many songs were found again with no list of 2.0's, for the account that has them, until [takeFound]. */
@@ -287,8 +300,8 @@ class DownloadStore internal constructor(
     /**
      * Reads the index. Safe to call more than once; the second call is a no-op.
      *
-     * Unknown or malformed account data fails closed and keeps every physical file.
-     * It must never reopen the legacy index after a prior assignment.
+     * Only a missing account document on a phone with no history of repairs admits 2.0.
+     * Damage is handled under the same lock as publication. I/O and unknown versions are retried.
      *
      * The downloads of 2.0 had no account. They go to the first one that is in ([settle]), here and not at a question:
      * whoever updates finds the songs where they were, with no network too.
@@ -297,38 +310,43 @@ class DownloadStore internal constructor(
         writeLock.withLock {
             // With thousands of songs, reading and writing take their time: never with the account held, or a screen
             // that asks who is in would wait for them. Every change goes through this lock, so what is read holds.
-            val there = loaded || indexFile.exists()
+            val bytes = if (loaded) null else indexFile.downloadBytes()
+            var onDisk = loaded || bytes != null
             var read = if (loaded) book else {
-                root.mkdirs()
-                // Fail closed on malformed account data. Never fall back to the global index:
-                // that could expose a previously assigned legacy collection to another account.
-                if (!there) fromTwoPointZero().let { it.copy(leftByNobody = it.legacy != null && accounts.capture() == null) }
-                else json.decodeFromString(AccountIndex.serializer(), indexFile.readText()).also {
-                    check(it.version == 1) { "Unsupported account download index" }
+                repaired = damaged.present()
+                if (bytes == null && !repaired) {
+                    fromTwoPointZero().let { it.copy(leftByNobody = it.legacy != null && accounts.capture() == null) }
+                } else {
+                    onDisk = true
+                    readOrRepair(bytes)
                 }
             }
-            var onDisk = there
+            val audience = if (!loaded && repaired) damaged.recipients {
+                read.accounts.filterValues { it.files.isNotEmpty() }.keys.toSet()
+            } else null
             while (true) {
                 val access = accounts.capture()
                 if (loaded && (access == null || access.namespace == settledFor)) return@withContext
-                val next = if (access == null) read else try { settle(read, access) } catch (stale: CancellationException) {
+                val next = if (access == null || repaired) read else try { settle(read, access) } catch (stale: CancellationException) {
                     continue // somebody else is in, or nobody: from the top
                 }
                 val same = onDisk && next == read
                 // A phone full of downloads is just the one with no room for a new index: the songs are seen and played
                 // all the same, nothing of 2.0's is touched, and the next change, or the next start, writes it.
-                if (!same) try { persist(next) } catch (failure: IOException) {
-                    android.util.Log.w("DownloadStore", "index not written; files retained", failure)
+                if (!same) try { persist(next) } catch (_: IOException) {
+                    android.util.Log.w("DownloadStore", "index not written; files retained")
                 }
                 val status = legacyStatus(next)
                 accounts.locked {
                     val first = !loaded
+                    if (first) recipients = audience
                     book = next
                     settledFor = access?.namespace
                     loaded = true
                     _legacy.value = status
                     _found.value = next.found.takeIf { access != null && next.legacyAssignedTo == access.namespace } ?: 0
                     if (first || !same) publish(accounts.capture()?.let { book.accounts[it.namespace] } ?: Index(version = 2))
+                    else updateRecoveryNotice()
                 }
                 read = next
                 onDisk = true
@@ -338,6 +356,88 @@ class DownloadStore internal constructor(
 
     /** The account whose old downloads have been looked at since the app started. */
     private var settledFor: String? = null
+
+    /** The only exceptions classified as damage come from decoding bytes already read in full. */
+    private fun readOrRepair(bytes: ByteArray?): AccountIndex {
+        val text = try {
+            bytes?.decodeToString(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            null
+        }
+        val decoded = try {
+            text?.let { json.decodeFromString(AccountIndex.serializer(), it) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        if (decoded != null) {
+            check(decoded.version == 1 && decoded.accounts.values.all { it.version in 1..2 } &&
+                (decoded.legacy?.version ?: 1) in 1..2) { "Unsupported account download index" }
+            return decoded
+        }
+
+        val claims = survivingDownloadClaims(text ?: bytes?.decodeToString().orEmpty())
+        val audio = downloadedAudio(root)
+        val cards = audio.mapNotNull { (id, size) -> recoveryCard(id, size)?.let { it.uri to (id to it) } }.toMap()
+        val restored = claims.mapNotNull { (namespace, uris) ->
+            fromTheCards(uris.mapNotNull { cards[it] }.toMap())?.let { namespace to it }
+        }.toMap()
+        val assets = restored.values.flatMap { it.files.entries }.associate { it.toPair() }
+        val next = AccountIndex(accounts = restored, assets = assets, strays = audio.keys - assets.values.map { it.trackId }.toSet())
+        if (bytes != null) damaged.save(bytes)
+        // Unlike the first import of 2.0 there is no in-memory fallback: retry the entire repair on failure.
+        persist(next)
+        repaired = true
+        justRepaired = true
+        return next
+    }
+
+    /** Match the phone engine's scoped lookup. A card names the song, never its account.
+     * The key is checked in place and never enters a FileRecord, a log or the repaired document. */
+    private fun recoveryCard(id: String, size: Long): Card? {
+        if (id.length != 32 || size <= 0) return null
+        val bytes = cardFile(id).downloadBytes() ?: return null
+        return try {
+            val fields = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonObject ?: return null
+            fun field(name: String) = (fields[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (field("trackId") != id || field("key")?.matches(AUDIO_KEY) != true) return null
+            val duration = fields["durationMs"] as? JsonPrimitive ?: return null
+            json.decodeFromJsonElement(Card.serializer(), fields).takeIf {
+                !duration.isString && it.durationMs in 0L..0xffff_ffffL &&
+                    SpotifyIds.trackHex(it.uri) == id && it.format in AUDIO_FORMATS && it.bytes == size
+            }
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: CharacterCodingException) {
+            null
+        }
+    }
+
+    /** Under the account monitor. Unassigned files concern anyone who can see and clear them in Settings.
+     * Only accounts whose own files were recovered get the message saying their songs are back. */
+    private fun updateRecoveryNotice() {
+        val audience = recipients
+        val namespace = accounts.capture()?.namespace
+        _recovery.value = when {
+            audience == null || namespace == null || namespace in audience.informed -> null
+            _legacy.value.strays > 0 -> RecoveryNotice(namespace, Recovery.HIDDEN_SONGS)
+            namespace in audience.restored && _files.value.isNotEmpty() -> RecoveryNotice(namespace, Recovery.REBUILT)
+            else -> null
+        }
+    }
+
+    internal suspend fun acknowledgeRecovery(notice: RecoveryNotice): Unit = withContext(ioDispatcher) {
+        writeLock.withLock {
+            val next = accounts.locked {
+                if (_recovery.value != notice || accounts.capture()?.namespace != notice.namespace) return@locked null
+                val audience = recipients ?: return@locked null
+                audience.copy(informed = audience.informed + notice.namespace).also {
+                    recipients = it
+                    _recovery.value = null
+                }
+            } ?: return@withLock
+            if (!damaged.remember(next)) android.util.Log.w("DownloadStore", "recovery notice may be repeated")
+        }
+    }
 
     /**
      * What 2.0 left: its index or, if it was killed while putting a new one in its place, the new one beside it. One
@@ -407,7 +507,7 @@ class DownloadStore internal constructor(
                     val songs = _found.value
                     if (songs > 0) {
                         val next = book.copy(found = 0)
-                        try { persist(next) } catch (failure: IOException) { android.util.Log.w("DownloadStore", "it will be said again", failure) }
+                        try { persist(next) } catch (_: IOException) { android.util.Log.w("DownloadStore", "it will be said again") }
                         book = next
                         _found.value = 0
                     }
@@ -548,8 +648,8 @@ class DownloadStore internal constructor(
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (failure: Exception) {
-        android.util.Log.w("DownloadStore", "index not read; files retained", failure)
+    } catch (_: Exception) {
+        android.util.Log.w("DownloadStore", "index not read; files retained")
         _unreadable.value = true
         false
     }
@@ -582,7 +682,7 @@ class DownloadStore internal constructor(
      */
     suspend fun reconcile(access: AccountLocalDataCoordinator.Access) = mutate(access) {
         val current = _index.value
-        val surviving = current.files.filterValues { audioFile(it.trackId).isFile }
+        val surviving = current.files.filterValues { audioFile(it.trackId).downloadSize() != null }
         if (surviving.size != current.files.size) commit(current.copy(files = surviving))
     }
 
@@ -607,7 +707,7 @@ class DownloadStore internal constructor(
             DownloadState.Running(_progress.value.getValue(trackUri))
         _failures.value.containsKey(trackUri) ->
             DownloadState.Failed(_failures.value.getValue(trackUri).reason)
-        isWanted(trackUri) -> DownloadState.Queued
+        _owners.value.any { (owner, songs) -> activeOwner(owner) && trackUri in songs } -> DownloadState.Queued
         else -> DownloadState.None
     } }
 
@@ -636,7 +736,7 @@ class DownloadStore internal constructor(
         if (done == wanted.size) return if (ownerUri in _index.value.incompleteOwners) {
             OwnerState.Partial(done, wanted.size)
         } else OwnerState.Complete
-        if (ownerUri.startsWith("downloads:legacy:")) return OwnerState.Partial(done, wanted.size)
+        if (!activeOwner(ownerUri)) return OwnerState.Partial(done, wanted.size)
 
         val running = wanted.filter(progress::containsKey)
         val outstanding = wanted.filterNot(files::containsKey)
@@ -653,6 +753,13 @@ class DownloadStore internal constructor(
             (done + running.sumOf { progress[it]?.toDouble() ?: 0.0 }) / wanted.size
         return OwnerState.Running(fraction.toFloat().coerceIn(0f, 1f), done, wanted.size)
     }
+
+    // Keep ownership for playback and pruning even when the automatic work must pause.
+    private fun activeOwner(owner: String) = !owner.startsWith("downloads:legacy:") &&
+        (owner != LIKED || settings?.likedChoice?.value == true)
+
+    internal fun filesForExtras() = if (LIKED !in _owners.value || activeOwner(LIKED)) _files.value.keys
+        else _files.value.keys.intersect(_owners.value.filterKeys { it != LIKED }.values.flatten().toSet())
 
     /**
      * Tracks an owner asked for that have no file yet and are worth trying now,
@@ -674,7 +781,7 @@ class DownloadStore internal constructor(
         val failures = _failures.value
         val ordered = LinkedHashSet<String>()
         for ((owner, tracks) in _owners.value) {
-            if (owner.startsWith("downloads:legacy:")) continue // attribution is not ongoing-download consent
+            if (!activeOwner(owner)) continue
             for (uri in tracks) {
                 if (files.containsKey(uri)) continue
                 val failure = failures[uri]
@@ -696,7 +803,7 @@ class DownloadStore internal constructor(
     fun retryAt(): Long? {
         if (accounts.capture() == null) return null
         val files = _files.value
-        val claimed = _owners.value.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten().toSet()
+        val claimed = _owners.value.filterKeys(::activeOwner).values.flatten().toSet()
         return _failures.value
             .filterKeys { it in claimed && !files.containsKey(it) }
             .values
@@ -707,7 +814,7 @@ class DownloadStore internal constructor(
     /** Tracks that will not be tried again unless the listener asks. */
     fun givenUp(): List<String> {
         if (accounts.capture() == null) return emptyList()
-        val claimed = _owners.value.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten().toSet()
+        val claimed = _owners.value.filterKeys(::activeOwner).values.flatten().toSet()
         val files = _files.value
         return _failures.value
             .filter { (uri, failure) ->
@@ -798,7 +905,8 @@ class DownloadStore internal constructor(
         allowCreate: Boolean = false,
         consent: () -> Boolean = { false },
     ): OwnerRefreshToken? = if (!ready()) null else mutate(access) {
-        if ((!allowCreate && ownerUri !in _index.value.owners) ||
+        if ((ownerUri == LIKED && settings != null && !activeOwner(LIKED)) ||
+            (!allowCreate && ownerUri !in _index.value.owners) ||
             (allowCreate && (ownerUri != LIKED || !consent()))) return@mutate null
         val requiredConsent = if (allowCreate) consent else ({ true })
         OwnerRefreshToken(this, ownerUri, ownerRefreshFences.getOrPut(ownerUri) { Any() }, access, requiredConsent)
@@ -1006,7 +1114,9 @@ class DownloadStore internal constructor(
      * stay on disk for good — several hundred megabytes that nothing in the app
      * could ever see again, let alone remove.
      */
-    suspend fun removeOwner(access: AccountLocalDataCoordinator.Access, ownerUri: String) = mutate(access) {
+    suspend fun removeOwner(access: AccountLocalDataCoordinator.Access, ownerUri: String,
+        confirmed: () -> Boolean = { true }) = mutate(access) {
+        if (!confirmed()) return@mutate
         ownerRefreshFences.remove(ownerUri)
         val current = _index.value
         if (ownerUri !in current.owners) return@mutate
@@ -1048,6 +1158,7 @@ class DownloadStore internal constructor(
                     files = current.files + (trackUri to record),
                     failures = current.failures - trackUri,
                 ),
+                completedId = record.trackId,
             )
             _progress.value = _progress.value - trackUri
             updateOwnerStates()
@@ -1086,7 +1197,7 @@ class DownloadStore internal constructor(
     /** The network has brought none of them for long enough: what is still missing rests until it changes. */
     suspend fun restOnNetwork(access: AccountLocalDataCoordinator.Access, reason: String) = mutate(access) {
         val current = _index.value
-        val missing = current.owners.filterKeys { !it.startsWith("downloads:legacy:") }.values.flatten()
+        val missing = current.owners.filterKeys(::activeOwner).values.flatten()
             .filter { it !in current.files && current.failures[it]?.resting != true }
         commit(current.copy(failures = current.failures +
             missing.associateWith { Failure(reason, MAX_NETWORK_ATTEMPTS, clock(), network = true) }))
@@ -1132,14 +1243,17 @@ class DownloadStore internal constructor(
      * is still holding.
      *
      * Runs the synchronous native deletion callback while the global reference check
-     * is still locked. Extras must be retained: they can be shared by other tracks.
+     * is still locked. Only after the queue has joined may we also remove unused extras.
      */
     suspend fun pruneOrphans(
         access: AccountLocalDataCoordinator.Access,
         deleteAudio: (String) -> Unit,
-    ) = mutate(access) { pruneLocked(access, deleteAudio) }
+    ) {
+        val removed = mutate(access) { pruneLocked(access, deleteAudio) }
+        sweepExtras(access, explicit = false, removedReferences = removed)
+    }
 
-    /** Clear only this account. Never delete the shared native root, sidecars or extras tree. */
+    /** Clear this account and the unassigned songs covered by the confirmation in Settings. */
     suspend fun clearAll(
         access: AccountLocalDataCoordinator.Access,
         deleteAudio: (String) -> Unit,
@@ -1148,25 +1262,130 @@ class DownloadStore internal constructor(
         pruneLocked(access, deleteAudio)
         dropStraysLocked()
         // The songs that were half way: no list has them any more, and nothing would ever finish them.
-        File(root, "audio").walk().filter { it.isFile && ".part" in it.name }.toList().forEach { it.delete() }
+        partials().toList().forEach { it.delete() }
+    }.also { sweepExtras(access, explicit = true) }
+
+    private fun partials() = File(root, "audio").walk().filter { it.isFile && ".part" in it.name }
+
+    private fun protectedIds(indexes: Collection<Index>) = buildSet<String> {
+        for (index in indexes) {
+            index.files.values.mapTo(this) { it.trackId }
+            index.files.keys.mapNotNullTo(this, SpotifyIds::trackHex)
+            index.owners.values.forEach { songs ->
+                songs.mapNotNullTo(this) { book.assets[it]?.trackId }
+                songs.mapNotNullTo(this, SpotifyIds::trackHex)
+            }
+        }
     }
 
-    /** The songs of nobody go too, asked for by name: they are not another account's, or they would be in its list. */
+    // A native rename may have completed after forgetOwners, or just before a crash.
+    // Never adopt it into the active account. Ignore unrelated files in the audio tree.
+    private fun unlisted(audio: Set<String>, claimed: Set<String>): Set<String> =
+        (audio - claimed).filterTo(mutableSetOf()) { id ->
+            safeShardId(id) && (id in book.strays || NATIVE_ID.matches(id) || cardFile(id).isFile)
+        }
+
+    private fun countUnlisted(audio: Map<String, Long>, ids: Set<String>) {
+        straySizes.clear()
+        ids.forEach { id -> straySizes[id] = audio.getValue(id) }
+        _legacy.value = _legacy.value.copy(strays = straySizes.size, strayBytes = straySizes.values.sum())
+    }
+
+    /** Project the same sweep after removing only this account. Never delete or migrate a file here. */
+    internal suspend fun removableBytes(access: AccountLocalDataCoordinator.Access): Long? =
+        if (!ready()) null else sweepExtras(access, explicit = true, measure = true).takeIf { accounts.isCurrent(access) }
+
+    // Keep the index stable while walking the disk, without holding the account monitor during I/O.
+    private suspend fun sweepExtras(access: AccountLocalDataCoordinator.Access, explicit: Boolean,
+        measure: Boolean = false, removedReferences: Boolean = false) =
+        withContext(ioDispatcher) {
+            writeLock.withLock {
+                var bytes = 0L
+                val extras = File(root, "extras")
+                if (!accounts.isCurrent(access)) return@withLock bytes
+                // A network change can resume the queue repeatedly. One startup pass per store,
+                // then only when a reference was removed. A preview never consumes the pass.
+                if (!explicit && (oldUnreadable || !removedReferences && (checkedExtras || justRepaired))) return@withLock bytes
+                if (!measure) checkedExtras = true
+                try {
+                    val remaining = book.accounts.filterKeys { !measure || it != access.namespace }.values + listOfNotNull(book.legacy)
+                    val kept = protectedIds(remaining)
+                    val audio = downloadedAudio(root)
+                    val assets = book.assets.values.mapTo(mutableSetOf()) { it.trackId }
+                    val loose = unlisted(audio.keys, assets + kept)
+                    countUnlisted(audio, loose)
+                    val removed = if (measure) (assets + book.strays + loose) - kept else emptySet()
+                    if (measure) bytes = partials().sumOf { it.length() } + removed.filter(::safeShardId).sumOf {
+                        (audio[it] ?: 0L) + (cardFile(it).downloadSize() ?: 0L)
+                    }
+                    if (!extras.isDirectory) return@withLock bytes
+                    val covers = PlaybackStore(appContext).savedCovers()?.toMutableSet() ?: return@withLock bytes
+                    remaining.forEach { index -> index.labels.values.mapNotNullTo(covers) { it.artworkUrl } }
+                    val tracks = remaining.flatMap { it.tracks.values }
+                    val songs = remaining.flatMapTo(mutableSetOf()) { it.files.keys + it.owners.values.flatten() }
+                    val artists = tracks.flatMapTo(mutableSetOf()) { listOfNotNull(it.artistUri) + it.artists.mapNotNull { a -> a.uri } }
+                    // The index already has most covers. A torn card must not invalidate those entries.
+                    val listedCovers = mutableSetOf<String>()
+                    for (index in remaining) for ((uri, track) in index.tracks) {
+                        val cover = track.artworkUrl?.takeIf { it.isNotBlank() } ?: continue
+                        covers += cover
+                        (index.files[uri] ?: book.assets[uri])?.let { listedCovers += it.trackId }
+                    }
+                    var artKnown = true
+                    for (id in audio.keys - removed - listedCovers) {
+                        if (id !in kept && id !in loose) continue
+                        val card = cardOf(id)
+                        if (card == null) {
+                            if (id in loose) return@withLock bytes // no URI for lyrics or Canvas either
+                            artKnown = false
+                            continue
+                        }
+                        songs += card.uri
+                        card.coverUrl?.let(covers::add)
+                        card.artists.mapNotNullTo(artists) { it.uri }
+                    }
+                    val safeCovers = if (!artKnown) null else try {
+                        val archive = history ?: (appContext as? dev.lelonio.square.SquareApplication)?.listeningHistory
+                        covers + DownloadCoverReferences.local(appContext, archive)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null // The other extras can be checked independently. Leave the entire art directory alone.
+                    }
+                    bytes += dev.lelonio.square.download.DownloadExtras.sweep(songs, safeCovers, artists, !measure, extras)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    android.util.Log.w("DownloadStore", "could not check all download extras")
+                }
+                bytes
+            }
+        }
+
+    /** Only the explicit "Remove all" reaches here. Keep every other account's files and outstanding requests. */
     private fun dropStraysLocked() {
-        if (book.strays.isEmpty()) return
-        val known = book.assets.values.map { it.trackId }.toSet()
-        for (id in book.strays - known) { audioFile(id).delete(); cardFile(id).delete() }
-        val next = book.copy(strays = book.strays.filter { it !in known && audioFile(it).isFile }.toSet())
-        persist(next)
+        val protectedIds = protectedIds(book.accounts.values + listOfNotNull(book.legacy)) + book.assets.values.map { it.trackId }
+        val loose = unlisted(downloadedAudio(root).keys, protectedIds)
+        for (id in (book.strays + loose) - protectedIds) {
+            if (!safeShardId(id)) continue
+            Files.deleteIfExists(audioFile(id).toPath())
+            Files.deleteIfExists(cardFile(id).toPath())
+        }
+        val next = book.copy(strays = book.strays.intersect(protectedIds))
+        if (next != book) persist(next)
         book = next
+        straySizes.clear()
         _legacy.value = legacyStatus(next)
+        updateRecoveryNotice()
     }
 
     /**
      * Nothing is wanted any more, and the files are still there: for whoever has to stop the queue before
      * deleting them, and must not have it find more to do meanwhile.
      */
-    suspend fun forgetOwners(access: AccountLocalDataCoordinator.Access) = mutate(access) { forgetOwnersLocked() }
+    suspend fun forgetOwners(access: AccountLocalDataCoordinator.Access, settings: DownloadSettingsStore? = this.settings) = mutate(access) {
+        if (settings == null) forgetOwnersLocked() else settings.setLiked(access, false, ::forgetOwnersLocked)
+    }
 
     private fun forgetOwnersLocked() {
         ownerRefreshFences.clear()
@@ -1176,7 +1395,7 @@ class DownloadStore internal constructor(
         _progress.value = emptyMap()
     }
 
-    private fun pruneLocked(access: AccountLocalDataCoordinator.Access, deleteAudio: (String) -> Unit) {
+    private fun pruneLocked(access: AccountLocalDataCoordinator.Access, deleteAudio: (String) -> Unit): Boolean {
         val current = _index.value
         val claimed = current.owners.values.flatten().toSet()
         val orphaned = current.files.keys.filterNot(claimed::contains).toSet()
@@ -1195,13 +1414,19 @@ class DownloadStore internal constructor(
             // No suspending/network callback here. The queue must have really joined before GC.
             // Failure retains the physical record for retry; account data and bytes stay recoverable.
             if (!referenced) {
-                deleteAudio(uri)
+                // A request alone is no reason to remove a stray. Only a committed completion
+                // takes its id out of strays, even if the engine reused the bytes already here.
+                val retained = repaired && book.strays.isNotEmpty() &&
+                    (record.trackId in book.strays || SpotifyIds.trackHex(uri)?.let(book.strays::contains) == true)
+                if (!retained) deleteAudio(uri)
                 retired += uri
             }
         }
         val stranded = current.tracks.keys.filterNot(claimed::contains).toSet()
+        if (orphaned.isEmpty() && stranded.isEmpty() && retired.isEmpty()) return false
         commit(current.copy(files = current.files - orphaned, tracks = current.tracks - stranded,
             failures = current.failures - stranded), retired)
+        return true
     }
 
     /**
@@ -1253,12 +1478,20 @@ class DownloadStore internal constructor(
     private fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
+    private fun safeShardId(id: String) = id.length > 2 && id.none { it == '.' || it == '/' || it == '\\' }
+
     private fun legacyStatus(book: AccountIndex): LegacyStatus {
-        val known = if (book.strays.isEmpty()) emptySet() else book.assets.values.map { it.trackId }.toSet()
-        val strays = (book.strays - known).map(::audioFile).filter { it.isFile }
-        val old = book.legacy
+        val ids = book.strays + straySizes.keys
+        val known = if (ids.isEmpty()) emptySet() else book.assets.values.map { it.trackId }.toSet()
+        straySizes.clear()
+        for (id in ids - known) {
+            if (safeShardId(id)) audioFile(id).downloadSize()?.let { straySizes[id] = it }
+        }
+        // The size is public in Settings. A repaired index never offers the old assignment dialog.
+        val old = book.legacy?.takeUnless { repaired }
         val there = old?.files.orEmpty().values.filter { audioFile(it.trackId).isFile }
-        return LegacyStatus(old != null, old?.owners.orEmpty().size, there.size, there.sumOf { it.bytes }, strays.size, strays.sumOf { it.length() })
+        return LegacyStatus(old != null, old?.owners.orEmpty().size, there.size, there.sumOf { it.bytes },
+            straySizes.size, straySizes.values.sum(), afterRepair = repaired)
     }
 
     // ------------------------------------------------------------- internals
@@ -1284,6 +1517,7 @@ class DownloadStore internal constructor(
         _failures.value = index.failures
         _incompleteOwners.value = index.incompleteOwners
         updateOwnerStates()
+        updateRecoveryNotice()
     }
 
     private fun updateOwnerStates() {
@@ -1298,12 +1532,18 @@ class DownloadStore internal constructor(
         persistIndex(indexFile, json.encodeToString(AccountIndex.serializer(), next))
     }
 
-    private fun commit(index: Index, retiredAssets: Set<String> = emptySet()) {
+    private fun commit(index: Index, retiredAssets: Set<String> = emptySet(), completedId: String? = null) {
         val access = checkNotNull(accounts.capture())
+        val reclaimed = completedId?.takeIf { it in book.strays || it in straySizes }
         val next = book.copy(accounts = book.accounts + (access.namespace to index),
-            assets = (book.assets + index.files) - retiredAssets)
+            assets = (book.assets + index.files) - retiredAssets,
+            strays = if (reclaimed == null) book.strays else book.strays - reclaimed)
         persist(next)
         book = next
+        if (reclaimed != null) straySizes.remove(reclaimed)?.let { bytes ->
+            val status = _legacy.value
+            _legacy.value = status.copy(strays = straySizes.size, strayBytes = status.strayBytes - bytes)
+        }
         accounts.use(access) { publish(index) }
     }
 
@@ -1326,6 +1566,12 @@ class DownloadStore internal constructor(
 
         const val DIR_NAME = "downloads"
         private const val INDEX_NAME = "index.json"
+        private val NATIVE_ID = Regex("[0-9a-f]{32}")
+        private val AUDIO_KEY = Regex("[0-9a-fA-F]{32}")
+        // native/src/downloads.rs::format_from_name
+        private val AUDIO_FORMATS = setOf("OGG_VORBIS_96", "OGG_VORBIS_160", "OGG_VORBIS_320",
+            "MP3_96", "MP3_160", "MP3_160_ENC", "MP3_256", "MP3_320", "AAC_24", "AAC_48", "AAC_160",
+            "AAC_320", "MP4_128", "FLAC_FLAC", "FLAC_FLAC_24BIT", "XHE_AAC_12", "XHE_AAC_16", "XHE_AAC_24", "OTHER5")
 
         /** The owner every single track downloaded on its own belongs to. */
         const val SINGLES = "downloads:tracks"

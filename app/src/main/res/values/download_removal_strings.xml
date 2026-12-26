@@ -2,4 +2,5 @@
 <resources>
     <string name="download_removal_title">Delete downloads?</string>
     <string name="download_removal_message">Delete the downloaded copy of “%1$s” from this device? To listen offline you’ll need to download it again. Songs in other downloaded collections stay.</string>
+    <string name="download_liked_unknown">The setting was lost. Turn this on to resume downloads, or remove the saved songs below.</string>
 </resources>

@@ -327,7 +327,7 @@
     <string name="download_liked_songs">Garder les Titres likés hors connexion</string>
     <string name="download_liked_songs_note">Télécharge vos Titres likés et les garde à jour.</string>
     <string name="download_storage">Stockage</string>
-    <string name="download_storage_used">%1$s occupés par les téléchargements</string>
+    <string name="download_storage_used">%1$s à libérer</string>
     <string name="remove_all_downloads">Supprimer tous les téléchargements</string>
     <string name="remove_all_downloads_confirm">Tous les téléchargements seront supprimés. Vos playlists restent.</string>
     <plurals name="download_artist_confirm">

@@ -213,6 +213,21 @@ class AppNoticesTest {
         assertEquals("Immagine salvata", ShadowToast.getTextOfLatestToast())
     }
 
+    @Test fun switchingAccountWhileWaitingSuppressesTheOldNotice() {
+        val activity = Activity().apply { registry.currentState = Lifecycle.State.STARTED }
+        relayAndHost(activity)
+        var current = true
+        val said = CoroutineScope(Dispatchers.Main).launch {
+            AppNotices.sayOnReturn(context, "Download ripristinati") { current }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(said.isCompleted)
+        current = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppNotices.ReturnMillis + 100))
+        assertTrue(said.isCompleted)
+        assertEquals(0, ShadowToast.shownToastCount())
+    }
+
     @Test fun manyMessagesNeverWaitForTheCardBeforeThem() {
         // No host on screen yet (the first frame of a cold start): no card is presented, ever.
         relayOnly(Activity())
