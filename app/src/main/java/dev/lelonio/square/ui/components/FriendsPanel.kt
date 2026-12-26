@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -77,44 +79,53 @@ fun FriendsPanel(
         onDismissRequest = onDismiss,
         paneTitle = stringResource(R.string.friends_listening),
     ) {
-        // Where the panel is lower than its list and its field, all of it scrolls: on a phone on its side the button
-        // was cut in half.
-        val whole = lowWindow || friends.isEmpty()
-        Column((if (whole) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(vertical = 22.dp)) {
-            Text(
-                stringResource(R.string.friends_listening),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Ink,
-                modifier = Modifier.padding(horizontal = PageMargin),
-            )
-
-            if (friends.isEmpty()) {
-                // Says why it is empty, because there are three reasons and
-                // none of them is a failure the listener could act on.
-                FluidInlineMessage(
-                    message = stringResource(R.string.friends_none),
-                    tone = FluidTone.Neutral,
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
+        BoxWithConstraints {
+            // Where the panel is lower than its list and its field — on a phone on its side, at 200%
+            // text, or with the keyboard up — all of it scrolls: otherwise the button is cut in half
+            // and engine 4.0.1's single-line clearable field throws if left with less than 40 dp.
+            val whole = lowWindow || friends.isEmpty() ||
+                maxHeight < 280.dp || maxHeight / LocalDensity.current.fontScale < 280.dp
+            Column((if (whole) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(vertical = 22.dp)) {
+                Text(
+                    stringResource(R.string.friends_listening),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                    modifier = Modifier.padding(horizontal = PageMargin),
                 )
-            } else if (whole) friends.forEach { friend ->
-                FriendRow(friend) { onOpenTrack(friend) }
-            } else LazyColumn(
-                Modifier
-                    .padding(top = 6.dp)
-                    // What the field under it leaves, which is measured first: with the keyboard up the panel is
-                    // short, and it was the field being typed in that had no room (G1-12).
-                    .weight(1f, fill = false)
-                    // Bounded, so a well-connected account gets a list that
-                    // scrolls rather than a panel taller than the screen.
-                    .heightIn(max = 420.dp),
-            ) {
-                items(friends, key = { it.userUri + it.trackUri }) { friend ->
+
+                if (friends.isEmpty()) {
+                    // Says why it is empty, because there are three reasons and
+                    // none of them is a failure the listener could act on.
+                    FluidInlineMessage(
+                        message = stringResource(R.string.friends_none),
+                        tone = FluidTone.Neutral,
+                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
+                    )
+                } else if (whole) friends.forEach { friend ->
                     FriendRow(friend) { onOpenTrack(friend) }
+                } else LazyColumn(
+                    Modifier
+                        .padding(top = 6.dp)
+                        // What the field under it leaves, which is measured first: with the keyboard up the panel is
+                        // short, and it was the field being typed in that had no room (G1-12).
+                        .weight(1f, fill = false)
+                        // Bounded, so a well-connected account gets a list that
+                        // scrolls rather than a panel taller than the screen.
+                        .heightIn(max = 420.dp),
+                ) {
+                    items(friends, key = { it.userUri + it.trackUri }) { friend ->
+                        FriendRow(friend) { onOpenTrack(friend) }
+                    }
+                }
+
+                // When the outer column does not scroll, give the field its own scroll container so a
+                // tight bounded height can never leave FluidTextField below its 40 dp minimum.
+                if (whole) AddFriendField(addState, onAddFriend)
+                else Box(Modifier.verticalScroll(rememberScrollState())) {
+                    AddFriendField(addState, onAddFriend)
                 }
             }
-
-            AddFriendField(addState, onAddFriend)
         }
     }
 }

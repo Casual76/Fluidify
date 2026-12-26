@@ -1,10 +1,14 @@
 package dev.lelonio.square.ui.player
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -83,8 +88,8 @@ fun AddToPlaylistSheet(
     /** Asks for the name of a playlist that does not exist yet, and puts the song in it (M2). */
     onCreate: (() -> Unit)? = null,
 ) {
-    // Half of a phone on its side is the title and the search, and not one playlist.
-    val low = lowWindow
+    // Half of a phone on its side — or with large text — is the title and the search, and not one playlist.
+    val low = lowWindow || LocalDensity.current.fontScale >= 1.6f
     FluidGlassSheet(
         visible = state.open,
         onDismissRequest = onDismiss,
@@ -140,111 +145,136 @@ fun PlaylistPicker(
     // both had the tick (G1-42).
     var picked by remember(state.open, state.trackUri) { mutableStateOf<String?>(null) }
     val pick: (CatalogPlaylist) -> Unit = { picked = it.uri; onSelect(it) }
-    Column(modifier.padding(vertical = 18.dp)) {
-        if (titled) Text(
-            stringResource(R.string.add_to_playlist),
-            // 17, as every sheet and panel of the app is named, and in its weight.
-            style = MaterialTheme.typography.titleMedium,
-            color = GlassInk,
-            modifier = Modifier.padding(horizontal = PageMargin),
-        )
-        Text(
-            // Says what is being added: the sheet can outlive the track
-            // that opened it, since playback carries on underneath.
-            state.trackTitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = GlassInkDim,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 2.dp, bottom = 12.dp),
-        )
-
-        I09CollectionSearch(
-            query = query, onQueryChange = { query = it },
-            matches = shown.size,
-            matchesLabel = pluralStringResource(
-                R.plurals.playlist_count, shown.size, shown.size,
-            ),
-            // There is nothing but playlists in here (B-14).
-            searchLabel = stringResource(R.string.pagine_search_playlists),
-            noResults = stringResource(R.string.pagine_no_playlist_found),
-            modifier = Modifier
+    BoxWithConstraints(modifier) {
+        val bounded = constraints.hasBoundedHeight
+        val availableHeight = maxHeight
+        // When the sheet is short (small window, 200% text, or keyboard up), scroll the whole
+        // picker so I09CollectionSearch (FluidExpandableSearch) always gets unbounded height
+        // instead of failing below its 48 dp header minimum.
+        val scrollWhole = bounded && (availableHeight < 260.dp || availableHeight / LocalDensity.current.fontScale < 240.dp)
+        Column(
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = PageMargin, vertical = 8.dp)
-                .testTag("wf_i09_picker_search"),
-        )
-
-        // A search with no match says so inside the glass that opened under the bar; here
-        // only an account without playlists is said, and only while nothing is typed, so the
-        // two never stand one above the other (Salto review).
-        val none = state.playlists.isEmpty() && query.isBlank()
-        LazyColumn(
-            (if (fillHeight) Modifier.weight(1f) else Modifier.heightIn(max = 360.dp)).testTag("playlist-picker-list"),
-        ) {
-            if (onCreate != null && query.isBlank()) item(key = "new-playlist") {
-                // Not while an album is being copied: one at a time (L5), and the new playlist came out empty, with
-                // nobody to say so (A5).
-                NewPlaylistRow(enabled = !batchRunning, onClick = onCreate)
-            }
-            if (none) item(key = "none") {
-                // One quiet line, as it was; see DevicePicker.
-                Text(
-                    stringResource(R.string.no_playlists_in_account),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = GlassInkDim,
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
-                )
-            }
-            // Only the rows there is room for: every one of them was drawn as the sheet opened (G1-42).
-            items(shown, key = { it.uri }) { playlist ->
-                PlaylistRow(
-                    playlist = playlist,
-                    busy = state.busy == playlist.uri ||
-                        (batchRunning && shownBatch?.destination?.uri == playlist.uri),
-                    added = state.done == playlist.name && (picked == null || picked == playlist.uri),
-                    // Liked Songs is the one row that knows where
-                    // the track already is, and the one a second
-                    // press takes it out of.
-                    liked = state.batch == null && state.liked && playlist.uri.endsWith(":collection"),
-                    // A whole album or playlist (L5) as well as one track.
-                    // Not while a batch runs: one at a time (L5).
-                    enabled = (state.trackUri != null || !state.batch.isNullOrEmpty()) &&
-                        state.busy == null && !batchRunning,
-                    onClick = { pick(playlist) },
-                )
-            }
-        }
-
-        // How it went, at the foot: over the list it pushed every row down by its own height, and a second tap fell
-        // on the playlist above the one it was meant for (G1-08).
-        Column(Modifier.animateContentSize(FluidMotion.intSize())) {
-            if (state.error != null) {
-                FluidInlineMessage(
-                    message = state.error,
-                    tone = FluidTone.Danger,
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
-                )
-            }
-
-            if (shownBatch != null) {
-                BatchProgress(shownBatch, onStopBatch, onResumeBatch, onRestartBatch)
-            }
-
-            if (state.done != null || state.removed != null) {
-                // Liked Songs, the one list a second press takes the song out of: at once, and offered back (F-15).
-                val undo = state.removed?.let { state.playlists.firstOrNull { row -> row.uri.endsWith(":collection") } }
-                    ?.takeIf { state.trackUri != null }
-                FluidInlineMessage(
-                    message = if (state.removed != null) {
-                        stringResource(R.string.removed_from, state.removed)
-                    } else {
-                        stringResource(R.string.added_to, state.done.orEmpty())
+                .then(
+                    when {
+                        scrollWhole -> Modifier.verticalScroll(rememberScrollState())
+                        fillHeight && bounded -> Modifier.fillMaxHeight()
+                        else -> Modifier
                     },
-                    tone = FluidTone.Success,
-                    action = undo?.let { stringResource(R.string.undo) },
-                    onClick = undo?.let { liked -> { pick(liked) } },
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
                 )
+                .padding(vertical = 18.dp),
+        ) {
+            if (titled) Text(
+                stringResource(R.string.add_to_playlist),
+                // 17, as every sheet and panel of the app is named, and in its weight.
+                style = MaterialTheme.typography.titleMedium,
+                color = GlassInk,
+                modifier = Modifier.padding(horizontal = PageMargin),
+            )
+            Text(
+                // Says what is being added: the sheet can outlive the track
+                // that opened it, since playback carries on underneath.
+                state.trackTitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = GlassInkDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 2.dp, bottom = 12.dp),
+            )
+
+            Box(if (bounded && !scrollWhole) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
+                I09CollectionSearch(
+                    query = query, onQueryChange = { query = it },
+                    matches = shown.size,
+                    matchesLabel = pluralStringResource(
+                        R.plurals.playlist_count, shown.size, shown.size,
+                    ),
+                    // There is nothing but playlists in here (B-14).
+                    searchLabel = stringResource(R.string.pagine_search_playlists),
+                    noResults = stringResource(R.string.pagine_no_playlist_found),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageMargin, vertical = 8.dp)
+                        .testTag("wf_i09_picker_search"),
+                )
+            }
+
+            // A search with no match says so inside the glass that opened under the bar; here
+            // only an account without playlists is said, and only while nothing is typed, so the
+            // two never stand one above the other (Salto review).
+            val none = state.playlists.isEmpty() && query.isBlank()
+            LazyColumn(
+                (when {
+                    scrollWhole -> Modifier.heightIn(max = availableHeight.coerceAtLeast(180.dp))
+                    fillHeight && bounded -> Modifier.weight(1f)
+                    else -> Modifier.heightIn(max = 360.dp)
+                }).testTag("playlist-picker-list"),
+            ) {
+                if (onCreate != null && query.isBlank()) item(key = "new-playlist") {
+                    // Not while an album is being copied: one at a time (L5), and the new playlist came out empty, with
+                    // nobody to say so (A5).
+                    NewPlaylistRow(enabled = !batchRunning, onClick = onCreate)
+                }
+                if (none) item(key = "none") {
+                    // One quiet line, as it was; see DevicePicker.
+                    Text(
+                        stringResource(R.string.no_playlists_in_account),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GlassInkDim,
+                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 12.dp),
+                    )
+                }
+                // Only the rows there is room for: every one of them was drawn as the sheet opened (G1-42).
+                items(shown, key = { it.uri }) { playlist ->
+                    PlaylistRow(
+                        playlist = playlist,
+                        busy = state.busy == playlist.uri ||
+                            (batchRunning && shownBatch?.destination?.uri == playlist.uri),
+                        added = state.done == playlist.name && (picked == null || picked == playlist.uri),
+                        // Liked Songs is the one row that knows where
+                        // the track already is, and the one a second
+                        // press takes it out of.
+                        liked = state.batch == null && state.liked && playlist.uri.endsWith(":collection"),
+                        // A whole album or playlist (L5) as well as one track.
+                        // Not while a batch runs: one at a time (L5).
+                        enabled = (state.trackUri != null || !state.batch.isNullOrEmpty()) &&
+                            state.busy == null && !batchRunning,
+                        onClick = { pick(playlist) },
+                    )
+                }
+            }
+
+            // How it went, at the foot: over the list it pushed every row down by its own height, and a second tap fell
+            // on the playlist above the one it was meant for (G1-08).
+            Column(Modifier.animateContentSize(FluidMotion.intSize())) {
+                if (state.error != null) {
+                    FluidInlineMessage(
+                        message = state.error,
+                        tone = FluidTone.Danger,
+                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
+                    )
+                }
+
+                if (shownBatch != null) {
+                    BatchProgress(shownBatch, onStopBatch, onResumeBatch, onRestartBatch)
+                }
+
+                if (state.done != null || state.removed != null) {
+                    // Liked Songs, the one list a second press takes the song out of: at once, and offered back (F-15).
+                    val undo = state.removed?.let { state.playlists.firstOrNull { row -> row.uri.endsWith(":collection") } }
+                        ?.takeIf { state.trackUri != null }
+                    FluidInlineMessage(
+                        message = if (state.removed != null) {
+                            stringResource(R.string.removed_from, state.removed)
+                        } else {
+                            stringResource(R.string.added_to, state.done.orEmpty())
+                        },
+                        tone = FluidTone.Success,
+                        action = undo?.let { stringResource(R.string.undo) },
+                        onClick = undo?.let { liked -> { pick(liked) } },
+                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 6.dp),
+                    )
+                }
             }
         }
     }
