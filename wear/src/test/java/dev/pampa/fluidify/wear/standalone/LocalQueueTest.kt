@@ -114,13 +114,23 @@ class LocalQueueTest {
     private val list = ('a'..'l').map { it.toString() }
     private val asked = mutableListOf<String>()
 
+    /** A playlist with the same song in it twice, as it is kept here. */
+    private var twice = listOf("a", "b", "a", "c")
+
     /** How long Spotify takes to answer. */
     private var reading = CompletableDeferred(Unit)
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
     private val local = LocalControls(context, scope, ArtStore(context),
-        offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri == "spotify:track:kept") listOf(track("kept")) else emptyList() },
-        fullyKept = { it == "spotify:playlist:p" },
+        offlineTracks = { uri ->
+            when (uri) {
+                "spotify:playlist:p" -> list.map(::track)
+                "spotify:playlist:twice" -> twice.map(::track)
+                "spotify:track:kept" -> listOf(track("kept"))
+                else -> emptyList()
+            }
+        },
+        fullyKept = { it.startsWith("spotify:playlist:") },
         bind = { app ->
             players += ServicePlayer(app, memory)
             sessions += MediaSession.Builder(app, player.player).setId("service-${players.size}").build()
@@ -428,6 +438,28 @@ class LocalQueueTest {
         settle { player.now == "stillToCome" }
         assertEquals(listOf("stillToCome"), player.names())
         assertTrue(errors.isEmpty())
+    }
+
+    private fun pickFromTheListWithTwo(row: Int) {
+        local.playContext("spotify:playlist:twice", "spotify:track:a", label = "Doppia", startIndex = row)
+        settle { player.names() == twice }
+    }
+
+    /** The second copy tapped played the first, and what came after was the song after that one. */
+    @Test fun ofTwoCopiesOfASongTheOneTappedPlays() {
+        playTheList(at = "l")
+        pickFromTheListWithTwo(row = 2)
+        assertEquals(2, player.index)
+        pickFromTheListWithTwo(row = 0)
+        settle { player.index == 0 }
+    }
+
+    /** The song between the two has not come to the watch: the row on screen is one further than here. */
+    @Test fun andTheNearestToItWhereTheWatchHasFewerRows() {
+        twice = listOf("a", "a", "c")
+        playTheList(at = "l")
+        pickFromTheListWithTwo(row = 2)
+        assertEquals(1, player.index)
     }
 
     /** The first of two songs picked is still being looked for when the second plays: found, it does not stop it. */

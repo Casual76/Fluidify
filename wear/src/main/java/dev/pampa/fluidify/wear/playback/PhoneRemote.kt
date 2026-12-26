@@ -62,7 +62,13 @@ interface PlaybackControls {
     fun setShuffle(enabled: Boolean)
     fun setRepeat(mode: RepeatMode)
     fun setLiked(liked: Boolean)
-    fun playContext(contextUri: String, startTrackUri: String? = null, shuffle: Boolean = false, label: String = "")
+
+    /**
+     * Plays [contextUri], from [startTrackUri] when one is given. [startIndex] is the row it was tapped at, for a song that
+     * is in the list more than once. The watch's own player goes by it; the phone cannot be told, because the message to
+     * it has no place for a row and its shape does not change: there it is still the first copy that plays.
+     */
+    fun playContext(contextUri: String, startTrackUri: String? = null, shuffle: Boolean = false, label: String = "", startIndex: Int? = null)
     fun playQueueIndex(index: Int, uri: String)
 
     /**
@@ -217,7 +223,7 @@ class PhoneRemote(
         dispatch(Command.SetLiked(uri, liked), nowPlaying.value.snapshot?.copy(liked = liked)) { it.track?.uri != uri || it.liked == liked }
     }
 
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) =
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startIndex: Int?) =
         dispatch(Command.PlayContext(contextUri, startTrackUri, shuffle, label), null)
 
     override fun playQueueIndex(index: Int, uri: String) = dispatch(Command.PlayQueueIndex(index, uri), null)

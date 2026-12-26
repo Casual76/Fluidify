@@ -300,7 +300,7 @@ class ActivePlayback(
     override fun setShuffle(enabled: Boolean) = front.setShuffle(enabled)
     override fun setRepeat(mode: RepeatMode) = front.setRepeat(mode)
     override fun setLiked(liked: Boolean) = front.setLiked(liked)
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) {
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startIndex: Int?) {
         // No phone to play it on, but the watch has it: play it here, which is the point
         // of keeping it.
         // Known to be away, not merely not heard from yet: a cold start says UNKNOWN for a moment.
@@ -309,10 +309,10 @@ class ActivePlayback(
             // What was picked, not a handoff: the phone's last word (stale, or music still going
             // at home) must not be pulled over the playlist the listener just chose.
             moveToWatch(standalone().router.best, handoff = false)
-            local.playContext(contextUri, startTrackUri, shuffle, label)
+            local.playContext(contextUri, startTrackUri, shuffle, label, startIndex)
             return
         }
-        front.playContext(contextUri, startTrackUri, shuffle, label)
+        front.playContext(contextUri, startTrackUri, shuffle, label, startIndex)
     }
     override fun playQueueIndex(index: Int, uri: String) = front.playQueueIndex(index, uri)
     override suspend fun addToQueue(uri: String): Boolean {

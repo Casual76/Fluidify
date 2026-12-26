@@ -168,7 +168,7 @@ fun ContextScreen(
                         modifier = song.modifier,
                         selected = true.takeIf { track.uri == playingUri },
                         onClick = {
-                            app.controls.playContext(uri, startTrackUri = track.uri, label = loaded.title)
+                            app.controls.playContext(uri, startTrackUri = track.uri, label = loaded.title, startIndex = index)
                             onPlaying()
                         },
                         onLongClick = song.onLongClick,

@@ -436,7 +436,7 @@ class LocalControls(
         return written.isSuccess
     }
 
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) {
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startIndex: Int?) {
         prefs?.let {
             it.lastContext = contextUri
             it.lastContextLabel = label
@@ -454,7 +454,11 @@ class LocalControls(
                 return@launch
             }
             // Null: no song was asked for. Below zero: it is not in the list.
-            val at = startTrackUri?.let { uri -> tracks.indexOfFirst { it.uri == uri } }
+            // In the list more than once, it is the copy at the row tapped; and the nearest to it, when what is kept here
+            // has fewer rows than the screen (the rule of PlayQueue.nearestIndexOf).
+            val at = startTrackUri?.let { uri ->
+                tracks.indices.filter { tracks[it].uri == uri }.minByOrNull { kotlin.math.abs(it - (startIndex ?: 0)) } ?: -1
+            }
             // Never another in its place: what is kept here can be without it, and the first of the list used to play.
             // By itself where it can still be had, and else what was playing goes on.
             val songs = if (startTrackUri == null || at != -1) tracks else {
