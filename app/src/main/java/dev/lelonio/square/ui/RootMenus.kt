@@ -19,8 +19,6 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.components.SharedTrackCard
 import dev.lelonio.square.ui.components.FriendsPanel
 import dev.lelonio.square.ui.player.AddToPlaylistSheet
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 
 /*
  * The menus, sheets and alerts the app draws above everything, out of the root.
@@ -183,7 +181,6 @@ internal fun RootPlaylistAlerts(
 ) {
     val context = LocalContext.current
     val res = context.resources
-    val scope = rememberCoroutineScope()
 
     val cancel = stringResource(R.string.cancel)
     DeletePlaylistAlert(menus, onDelete = viewModel::deletePlaylist)
@@ -201,15 +198,8 @@ internal fun RootPlaylistAlerts(
             onConfirm = { name ->
                 val playlist = request.playlist
                 if (playlist != null) viewModel.renamePlaylist(playlist.uri, name)
-                else {
-                    val before = viewModel.libraryPlaylists().map { it.uri }.toSet()
-                    val made = viewModel.createPlaylist(name)
-                    request.then?.let { then -> scope.launch {
-                        made.join()
-                        // The one that was not there. Nothing when it could not be made, which the app says by itself.
-                        viewModel.libraryPlaylists().firstOrNull { it.uri !in before && it.name == name.trim() }?.let(then)
-                    } }
-                }
+                // Nothing follows when it could not be made, which the app says by itself.
+                else viewModel.createPlaylist(name) { made -> request.then?.invoke(made) }
                 menus.naming.value = null
             },
             onDismissRequest = { menus.naming.value = null },

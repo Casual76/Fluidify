@@ -63,11 +63,11 @@ pub fn rootlist() -> EngineResult<String> {
             let list = SelectedListContent::parse_from_bytes(&bytes)
                 .map_err(|e| format!("rootlist was not a SelectedListContent: {e}"))?;
 
+            // Before anything is taken from it: an answer without its entries
+            // reads as an empty library otherwise.
+            let page = list.contents.as_ref().map(|contents| (contents.pos(), contents.items.len(), contents.truncated()));
+            let next = crate::recovery_policy::after_page(from, list.length, page)?;
             let contents = list.contents;
-            if contents.pos() < 0 || contents.pos() as usize != from {
-                return Err("rootlist incomplete: unexpected page offset".into());
-            }
-            let count = contents.items.len();
             playlists.extend(
                 contents
                     .items
@@ -98,7 +98,7 @@ pub fn rootlist() -> EngineResult<String> {
                         })
                     }),
             );
-            match crate::recovery_policy::next_page(from, count, contents.truncated())? {
+            match next {
                 Some(next) => from = next,
                 None => break,
             }

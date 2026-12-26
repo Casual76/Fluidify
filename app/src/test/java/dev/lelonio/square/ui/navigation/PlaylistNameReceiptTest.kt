@@ -5,6 +5,7 @@ import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.playlist.PlaylistEditService
+import dev.lelonio.square.ui.playlist.SongCopy
 import dev.lelonio.square.ui.playlist.PlaylistEdits
 import dev.lelonio.square.ui.requests.RequestOwnership
 import kotlinx.coroutines.CancellationException
@@ -34,8 +35,8 @@ class PlaylistNameReceiptTest {
                 override suspend fun create(name: String) = CatalogPlaylist("spotify:playlist:new", name)
                 override suspend fun rename(uri: String, name: String) { writes++ }
                 override suspend fun delete(uri: String) = Unit
-                override suspend fun remove(uri: String, trackUri: String, index: Int) = Unit
-            } }, invalidate = { _, _ -> }, stopDetailRead = { ownership.invalidate() }, reloadDetail = {}, readAgain = { error("Not used") })
+                override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) = Unit
+            } }, invalidate = { _, _ -> }, stopDetailRead = { ownership.invalidate() }, reloadDetail = {})
         // This is the production callback called by MainViewModel when nameOf completes.
         val ticket = PlaylistReadTicket(ownership.begin(), account.accounts,
             account.accounts.captureOnline(), edits.readVersion(), page)

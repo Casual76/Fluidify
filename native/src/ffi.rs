@@ -538,26 +538,32 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAdd
     })
 }
 
+/// The copy to remove is said as "number `copy` of these", `added_json` being
+/// when each copy the page shows was put in: never as a position, which the
+/// page does not know. See `playlists::remove_track`.
 #[no_mangle]
-pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRemoveFromPlaylist(
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRemoveCopyFromPlaylist(
     mut env: JNIEnv,
     _class: JClass,
     playlist_uri: JString,
     track_uri: JString,
-    index: jint,
+    copy: jint,
+    added_json: JString,
 ) {
-    let (playlist, track) = match (
-        read_string(&mut env, &playlist_uri),
-        read_string(&mut env, &track_uri),
-    ) {
-        (Ok(playlist), Ok(track)) => (playlist, track),
-        (Err(message), _) | (_, Err(message)) => {
-            let _ = env.throw_new(EXCEPTION, message);
+    let strings = read_string(&mut env, &playlist_uri).and_then(|playlist| {
+        Ok((playlist, read_string(&mut env, &track_uri)?, read_string(&mut env, &added_json)?))
+    });
+    let (playlist, track, raw) = match strings {
+        Ok(strings) => strings,
+        Err(message) => {
+            let _ = env.throw_new(EXCEPTION, format!("unsent: {message}"));
             return;
         }
     };
     guard(&mut env, "RemoveFromPlaylist", || {
-        playlists::remove_track(&playlist, &track, index.max(0) as u32)
+        let added = serde_json::from_str::<Vec<i64>>(&raw).map_err(|e| format!("unsent: bad copies: {e}"))?;
+        let copy = usize::try_from(copy).map_err(|_| "unsent: no copy chosen".to_string())?;
+        playlists::remove_track(&playlist, &track, copy, &added)
     })
 }
 

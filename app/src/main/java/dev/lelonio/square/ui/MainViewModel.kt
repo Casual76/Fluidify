@@ -1424,11 +1424,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             rootlistHas = { playlist -> rootlistUris()?.let { playlist in it } },
                         ).set(uri, keep = false)
                     }
-                    override suspend fun remove(uri: String, trackUri: String, index: Int) {
+                    override suspend fun remove(uri: String, trackUri: String, copy: dev.lelonio.square.ui.playlist.SongCopy) {
                         val permit = permission()
                         withContext(Dispatchers.IO) {
                             accounts.requireOnline(access)
-                            permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, index) }
+                            permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.added) }
                         }
                     }
                 }
@@ -1451,13 +1451,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             reloadDetail = { uri ->
                 val page = _playlist.value
-                if (page.uri == uri) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
+                // With no account to ask for, for the moment, what is there stays and is read again as soon as there is one.
+                if (page.uri == uri) {
+                    if (accounts.capture() != null) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
+                    else playlistSelection.awaitAvailability()
+                }
             },
-            // The gateway only: it counts its entries and says what each of them is.
-            readAgain = { uri -> container.gateway.readAll { offset -> container.gateway.playlistTracks(uri, offset) } },
             // A slow network is no reason to refuse a rename.
             onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             inDoubt = { access, _ -> changeInDoubt(access, null) },
+            sameSignIn = ::sameSignIn,
             logFailure = { android.util.Log.e(TAG, "playlist edit unconfirmed: ${chain(it)}", it) },
         )
     }
@@ -2984,15 +2987,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Albums and artists whose change was never answered: their pages say what the list says, when it has been read. */
     private val doubted = mutableSetOf<String>()
 
+    /** Whoever [access] was for is still signed in: the connection that goes takes the access with it, and not the person. */
+    private fun sameSignIn(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access): Boolean {
+        val now = container.accountLocalData.capture() ?: return container.spotifySignedIn
+        return I07RequestProof.ownerOf(now) == I07RequestProof.ownerOf(access)
+    }
+
     /**
      * A change was sent, and no answer came. Whether it got there only Spotify knows: the library is read again, even
      * after a short hole, and the change is never sent twice. True when it is not known how it went, and that has been
      * said: nobody says «it did not work» then. Main thread.
      */
     private fun changeInDoubt(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access, uri: String?): Boolean {
-        val now = container.accountLocalData.capture()
         // Another sign-in reads everything anyway, and what the one of before was doing is not its business.
-        if (now == null && !container.spotifySignedIn || now != null && I07RequestProof.ownerOf(now) != I07RequestProof.ownerOf(access)) return true
+        if (!sameSignIn(access)) return true
         uri?.let(doubted::add)
         listOf(PagesFreshness.Part.LIBRARY, PagesFreshness.Part.ALBUMS, PagesFreshness.Part.ARTISTS).forEach(freshness::reading)
         playlistSelection.awaitAvailability()
@@ -4500,7 +4508,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the active source lets the account make and change playlists. */
     val canEditPlaylists: Boolean get() = container.activeBackend.canEditPlaylists
 
-    fun createPlaylist(name: String) = playlistEdits.create(name)
+    /** [then] has the playlist this very request made; see [dev.lelonio.square.ui.playlist.PlaylistEdits.create]. */
+    fun createPlaylist(name: String, then: (CatalogPlaylist) -> Unit = {}) = playlistEdits.create(name, then)
     fun renamePlaylist(uri: String, name: String) = playlistEdits.rename(uri, name)
     fun deletePlaylist(uri: String) = playlistEdits.delete(uri)
 

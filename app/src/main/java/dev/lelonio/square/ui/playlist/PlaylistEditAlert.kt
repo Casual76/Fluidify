@@ -21,19 +21,27 @@ internal fun PlaylistEditAlert(feedback: PlaylistEditFeedback?, onDismiss: (Long
             PlaylistEditFeedback.Operation.CREATE -> R.string.playlist_edit_create_unconfirmed
             PlaylistEditFeedback.Operation.RENAME -> R.string.playlist_edit_rename_unconfirmed
             PlaylistEditFeedback.Operation.DELETE -> R.string.playlist_edit_delete_unconfirmed
-            PlaylistEditFeedback.Operation.REMOVE -> R.string.playlist_edit_remove_unconfirmed
+            // «Not confirmed» only when it may have gone: the rest is known, and said.
+            PlaylistEditFeedback.Operation.REMOVE -> if (current.reason == PlaylistEditFeedback.Reason.UNCONFIRMED)
+                R.string.playlist_edit_remove_unconfirmed else R.string.playlist_edit_remove_failed
         }
+        val unnamed = stringResource(R.string.playlist)
+        val place = current.place.ifBlank { unnamed }
         val message = when (current.reason) {
-            PlaylistEditFeedback.Reason.UNCONFIRMED -> R.string.playlist_edit_check_before_retry
+            // A song is looked for in its playlist, and not in the Library.
+            PlaylistEditFeedback.Reason.UNCONFIRMED -> if (current.operation == PlaylistEditFeedback.Operation.REMOVE)
+                R.string.playlist_edit_remove_check else R.string.playlist_edit_check_before_retry
             PlaylistEditFeedback.Reason.UNAVAILABLE -> R.string.playlist_edit_unavailable
             PlaylistEditFeedback.Reason.SELECTION_CHANGED -> R.string.playlist_edit_selection_changed
-            PlaylistEditFeedback.Reason.HIDDEN_ENTRIES -> R.string.playlist_edit_hidden_entries
+            PlaylistEditFeedback.Reason.NOT_FOUND -> R.string.playlist_edit_song_not_found
             PlaylistEditFeedback.Reason.UNCHECKED -> R.string.playlist_edit_unchecked
+            PlaylistEditFeedback.Reason.REFUSED -> R.string.playlist_edit_refused
         }
         PlaylistEditAlertData(
             id = current.id,
-            title = stringResource(title, current.name.ifBlank { stringResource(R.string.playlist) }),
-            message = stringResource(message),
+            // The strings that name one thing leave the second out.
+            title = stringResource(title, current.name.ifBlank { unnamed }, place),
+            message = stringResource(message, place),
             closeLabel = stringResource(R.string.close),
         )
     }

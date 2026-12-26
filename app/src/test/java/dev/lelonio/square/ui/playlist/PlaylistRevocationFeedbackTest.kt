@@ -31,7 +31,7 @@ class PlaylistRevocationFeedbackTest {
         }
         override suspend fun create(name: String): CatalogPlaylist = error("unused")
         override suspend fun delete(uri: String) = error("unused")
-        override suspend fun remove(uri: String, trackUri: String, index: Int) = error("unused")
+        override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) = error("unused")
     }
     private class Fixture(val account: AccountLocalDataFixture, val service: Service,
         val edits: PlaylistEdits, val detail: MutableStateFlow<MainViewModel.PlaylistState>)
@@ -46,7 +46,7 @@ class PlaylistRevocationFeedbackTest {
         val detail = MutableStateFlow(MainViewModel.PlaylistState(uri = row.uri, name = row.name))
         val service = Service()
         val edits = PlaylistEdits(backgroundScope, account.accounts, library, detail, { service },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {}, readAgain = { error("Not used") },
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {},
             onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             inDoubt = { _, uri -> doubts += uri; said })
         return Fixture(account, service, edits, detail)

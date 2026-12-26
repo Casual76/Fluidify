@@ -7,6 +7,7 @@ import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.MainViewModel.PlaylistState
 import dev.lelonio.square.ui.playlist.PlaylistEditFeedback
 import dev.lelonio.square.ui.playlist.PlaylistEditService
+import dev.lelonio.square.ui.playlist.SongCopy
 import dev.lelonio.square.ui.playlist.PlaylistEdits
 import dev.lelonio.square.ui.requests.RequestOwnership
 import kotlinx.coroutines.CancellationException
@@ -47,9 +48,9 @@ class PlaylistEntriesTest {
                     override suspend fun create(name: String) = CatalogPlaylist("spotify:playlist:new", name)
                     override suspend fun rename(uri: String, name: String) = Unit
                     override suspend fun delete(uri: String) = Unit
-                    override suspend fun remove(uri: String, trackUri: String, index: Int) { removals++ }
+                    override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) { removals++ }
                 } }, invalidate = { uri, _ -> entries.invalidate(uri) },
-                stopDetailRead = { ownership.invalidate() }, reloadDetail = {}, readAgain = { error("Not used") },
+                stopDetailRead = { ownership.invalidate() }, reloadDetail = {},
                 currentDetail = { entries.activeState },
             )
         }

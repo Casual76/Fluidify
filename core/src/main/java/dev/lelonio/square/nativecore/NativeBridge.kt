@@ -620,13 +620,16 @@ object NativeBridge {
     }
 
     /**
-     * Removes the occurrence of a track at [index] from a playlist.
+     * Removes one copy of a track from a playlist: number [copy], from zero, of
+     * those the page shows, [added] being when each was put in (milliseconds,
+     * 0 unknown).
      *
-     * By position as well as by URI, because a playlist can hold the same song
-     * twice and "remove that one" is then the only unambiguous instruction.
+     * Not a position: a page leaves rows out, and can be older than the list.
+     * The copy is found in the list as it is now, and when it is not there as
+     * the page says, nothing is sent. Throws; [WriteFailure] reads why. Blocking.
      */
-    fun removeFromPlaylist(playlistUri: String, trackUri: String, index: Int) =
-        nativeRemoveFromPlaylist(playlistUri, trackUri, index)
+    fun removeFromPlaylist(playlistUri: String, trackUri: String, copy: Int, added: List<Long>) =
+        nativeRemoveCopyFromPlaylist(playlistUri, trackUri, copy, Json.encodeToString(ListSerializer(Long.serializer()), added))
 
     /**
      * Puts a track in Liked Songs, or takes it out.
@@ -913,10 +916,11 @@ object NativeBridge {
     private external fun nativeCreatePlaylist(name: String): String
     private external fun nativeKeepNewPlaylist(playlistUri: String, public: Boolean)
     private external fun nativeSetPlaylistName(playlistUri: String, name: String)
-    private external fun nativeRemoveFromPlaylist(
+    private external fun nativeRemoveCopyFromPlaylist(
         playlistUri: String,
         trackUri: String,
-        index: Int,
+        copy: Int,
+        addedJson: String,
     )
     private external fun nativeCollectionUri(): String
     private external fun nativeRootlist(): String

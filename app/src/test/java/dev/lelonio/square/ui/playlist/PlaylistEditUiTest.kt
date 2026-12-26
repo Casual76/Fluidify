@@ -17,8 +17,6 @@ import dev.lelonio.square.R
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
-import dev.lelonio.square.data.TrackList
-import dev.lelonio.square.data.TrackRow
 import dev.lelonio.square.ui.MainViewModel
 import dev.lelonio.square.ui.library.PlaylistScreen
 import dev.lelonio.square.ui.library.TrackSort
@@ -62,7 +60,7 @@ class PlaylistEditUiTest {
         override suspend fun create(name: String): CatalogPlaylist = error("Unused synthetic create")
         override suspend fun rename(uri: String, name: String) { renames++; renameReply.await() }
         override suspend fun delete(uri: String) { error("Unused synthetic delete") }
-        override suspend fun remove(uri: String, trackUri: String, index: Int) { removedIndex = index }
+        override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) { removedIndex = copy.number }
     }
     private lateinit var edits: PlaylistEdits
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
@@ -70,8 +68,7 @@ class PlaylistEditUiTest {
     private fun mount(sort: TrackSort = TrackSort.ORIGINAL) {
         runTest { account.connect() }
         edits = PlaylistEdits(writes.backgroundScope, account.accounts, library, detail, { service },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {},
-            readAgain = { TrackList(detail.value.tracks.map { TrackRow(it.uri, it) }, whole = true, inFull = true) })
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
         writes.runCurrent()
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
