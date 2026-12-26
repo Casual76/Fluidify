@@ -4110,6 +4110,7 @@ class PlaybackServiceReviewTest {
         main.idle()
         pauses = 0
         try {
+            inTheService("keepTheCrossfadeWithTheTimer")
             inTheService("followTheEndOfTrackTimer")
             SleepTimer.atEndOfTrack()
             pass(1)
@@ -4165,6 +4166,32 @@ class PlaybackServiceReviewTest {
         pass(2)
         assertEquals(1, pauses)
         assertFalse(SleepTimer.atTrackEnd.value)
+    }
+
+    /** Set and taken back while the engine is still being told: the crossfade stayed at nothing for good. */
+    @Test fun aTimerTakenBackAtOnceGivesTheCrossfadeBack() {
+        val told = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val tell: (Int) -> Unit = { ms -> told += ms; asked.countDown(); check(answer.await(10, TimeUnit.SECONDS)) }
+        ReflectionHelpers.setField(service, "tellCrossfade", tell)
+        ReflectionHelpers.setField(service, "crossfade", dev.lelonio.square.data.CrossfadeStore(context))
+        try {
+            inTheService("keepTheCrossfadeWithTheTimer")
+            inTheService("followTheEndOfTrackTimer")
+            SleepTimer.atEndOfTrack()
+            main.idle()
+            assertTrue(asked.await(5, TimeUnit.SECONDS))
+            SleepTimer.cancel()
+            main.idle()
+            answer.countDown()
+            pass(1)
+            assertEquals(listOf(0, 6_000), told)
+        } finally {
+            answer.countDown()
+            SleepTimer.cancel()
+            pass(1)
+        }
     }
 
     /** A song left by hand is not the end of anything, there too. */
