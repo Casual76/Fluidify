@@ -20,6 +20,10 @@ enum class MediaPlaybackAvailability {
 }
 
 enum class MediaControlAction {
+  /** What the button said when it was pressed: by the time it lands the music may have stopped, or started, by itself. */
+  Play,
+  Pause,
+  /** The button of a card drawn by a version before 3.0.2, until it is drawn again. */
   TogglePlayPause,
   Next,
   Previous,

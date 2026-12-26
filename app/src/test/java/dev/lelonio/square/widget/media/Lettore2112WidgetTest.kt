@@ -326,6 +326,20 @@ class Lettore2112WidgetTest {
         assertEquals("Luma", card(null, 344, 176).words(R.id.media_widget_artist))
     }
 
+    /** The button asks for what it shows, and not for the other of the two, whatever has happened meanwhile. */
+    @Test fun theButtonAsksForWhatItShows() {
+        fun asked(action: String) = android.app.PendingIntent.getBroadcast(context, 1,
+            android.content.Intent(context, NowPlayingWidgetActions::class.java).setAction(action)
+                .setData(android.net.Uri.parse("fluidify://widget/0/$action")),
+            android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE) != null
+        inflate(song())
+        assertTrue("Pause", asked(NowPlayingWidget.ActionPause))
+        assertFalse("not yet Play", asked(NowPlayingWidget.ActionPlay))
+        inflate(song().copy(isPlaying = false, playbackSpeed = 0f))
+        assertTrue("Play", asked(NowPlayingWidget.ActionPlay))
+        assertFalse("nor the two in one", asked(NowPlayingWidget.ActionTogglePlayPause))
+    }
+
     /** G2-31. */
     @Test fun aButtonThatDoesNothingLooksIt() {
         val root = inflate(song(cover(Color.DKGRAY)).copy(canSkipNext = false))

@@ -630,6 +630,30 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** The card is drawn after the fact: «Pause» on music that somebody else had just stopped started it again. */
+    @Test fun aButtonPressedLateDoesWhatItSaidAndNotTheOpposite() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            fun press(action: String) = h.widget(action).also { runCurrent() }.get().resultCode
+            h.player.setMediaItem(item("spotify:track:one"))
+            repeat(2) {
+                assertEquals(SessionResult.RESULT_SUCCESS, press("pause"))
+                assertFalse("the music started again", h.player.playWhenReady)
+            }
+            assertEquals(0, h.plays)
+            repeat(2) {
+                assertEquals(SessionResult.RESULT_SUCCESS, press("play"))
+                assertTrue("the music stopped", h.player.playWhenReady)
+            }
+            assertEquals(1, h.plays)
+            // Nor does it go and get the queue that was left there, to have something to pause.
+            h.player.playWhenReady = false
+            h.player.clearMediaItems()
+            assertEquals(SessionResult.RESULT_SUCCESS, press("pause"))
+            assertEquals(0, h.player.mediaItemCount)
+        }
+    }
+
     @Test fun widgetUnavailableCommandAndStaleAccountReturnRealFailureWithoutMutation() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         Harness(this, fixture).use { h ->

@@ -446,7 +446,10 @@ object MediaWidgetUpdater {
     val playIntent = if (snapshot.availability == MediaPlaybackAvailability.PermissionRequired) {
       settingsPendingIntent(context, widgetId)
     } else {
-      broadcastPendingIntent(context, NowPlayingWidget.ActionTogglePlayPause, 1, widgetId)
+      // What the button says, and not «the other of the two»: pressed on a card that had not been drawn again
+      // yet, Pause started the music that somebody else had just stopped.
+      broadcastPendingIntent(context,
+        if (snapshot.isPlaying) NowPlayingWidget.ActionPause else NowPlayingWidget.ActionPlay, 1, widgetId)
     }
     views.setOnClickPendingIntent(R.id.media_widget_play_pause, playIntent)
     // Only the enabled ImageButton owns this hit area.
@@ -674,7 +677,8 @@ object MediaWidgetUpdater {
       "setIndeterminateTintList",
       ColorStateList.valueOf(style.playIconColor),
     )
-    val isTogglePending = commandAction == MediaControlAction.TogglePlayPause && showFeedback
+    val isTogglePending = commandAction in setOf(MediaControlAction.Play, MediaControlAction.Pause,
+      MediaControlAction.TogglePlayPause) && showFeedback
     val isNextPending = commandAction == MediaControlAction.Next && showFeedback
     val isPreviousPending = commandAction == MediaControlAction.Previous && showFeedback
     views.setViewVisibility(

@@ -335,11 +335,12 @@ class MediaBrowseTree private constructor(
         val epoch = args.getLong(I06_WIDGET_ACCOUNT_EPOCH, Long.MIN_VALUE)
         fun current() = epoch == PlaybackService.mediaAccountEpoch
         if (!current()) return@future SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED)
-        when (args.getString(I06_WIDGET_ACTION)) {
-            "toggle" -> {
+        when (val action = args.getString(I06_WIDGET_ACTION)) {
+            "play", "pause", "toggle" -> {
                 if (!session.player.isCommandAvailable(androidx.media3.common.Player.COMMAND_PLAY_PAUSE))
                     return@future SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
-                if (session.player.playWhenReady) session.player.pause() else {
+                if (action == "pause" || action == "toggle" && session.player.playWhenReady) session.player.pause()
+                else if (!session.player.playWhenReady) {
                     if (session.player.mediaItemCount == 0) {
                         val revision = playbackSelectionRevision + 1
                         val resumed = onPlaybackResumption(session, controller, true).await()
