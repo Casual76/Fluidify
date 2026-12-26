@@ -2277,7 +2277,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SpotifyOAuth.candidateAccountId(token, permit)
         },
         authorize: suspend (SpotifyNetworkPolicy.Permit) -> SpotifyOAuth.Tokens = { permit ->
-            SpotifyOAuth.authorize(getApplication(), openBrowser, networkPermit = permit)
+            // The browser may already have approved a different account. Always show consent here.
+            SpotifyOAuth.authorize(getApplication(), openBrowser, networkPermit = permit, showDialog = true)
         },
     ) {
         val tokens = container.tokenStore

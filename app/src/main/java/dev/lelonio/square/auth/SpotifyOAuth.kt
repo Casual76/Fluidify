@@ -188,6 +188,20 @@ object SpotifyOAuth {
     class AuthorizationDenied : IllegalStateException("Spotify authorization denied")
     class BrowserDismissed : IllegalStateException("Spotify sign-in closed")
 
+    internal fun authorizationUri(
+        clientId: String, scopes: List<String>, redirectUri: String, challenge: String, state: String,
+        showDialog: Boolean,
+    ): Uri = Uri.parse(AUTHORIZE_URL).buildUpon()
+        .appendQueryParameter("client_id", clientId)
+        .appendQueryParameter("response_type", "code")
+        .appendQueryParameter("redirect_uri", redirectUri)
+        .appendQueryParameter("scope", scopes.joinToString(" "))
+        .appendQueryParameter("code_challenge_method", "S256")
+        .appendQueryParameter("code_challenge", challenge)
+        .appendQueryParameter("state", state)
+        .apply { if (showDialog) appendQueryParameter("show_dialog", "true") }
+        .build()
+
     /**
      * Runs the full interactive flow: opens a Custom Tab, waits for Spotify to
      * redirect back to the loopback listener, then exchanges the code.
@@ -201,6 +215,7 @@ object SpotifyOAuth {
         clientId: String = CLIENT_ID,
         scopes: List<String> = SCOPES,
         networkPermit: dev.lelonio.square.data.SpotifyNetworkPolicy.Permit? = null,
+        showDialog: Boolean = false,
     ): Tokens = withContext(Dispatchers.IO) {
         val permission = networkPermit ?: dev.lelonio.square.data.SpotifyNetworkPolicy.capture()
         val verifier = randomVerifier()
@@ -213,15 +228,7 @@ object SpotifyOAuth {
             val redirectUri = receiver.redirectUri
             android.util.Log.i(TAG, "listening for OAuth redirect on $redirectUri")
 
-            val authUri = Uri.parse(AUTHORIZE_URL).buildUpon()
-                .appendQueryParameter("client_id", clientId)
-                .appendQueryParameter("response_type", "code")
-                .appendQueryParameter("redirect_uri", redirectUri)
-                .appendQueryParameter("scope", scopes.joinToString(" "))
-                .appendQueryParameter("code_challenge_method", "S256")
-                .appendQueryParameter("code_challenge", challenge)
-                .appendQueryParameter("state", state)
-                .build()
+            val authUri = authorizationUri(clientId, scopes, redirectUri, challenge, state, showDialog)
 
             SpotifyLoginKeepAlive.whileSigningIn(context) {
                 permission.check()
