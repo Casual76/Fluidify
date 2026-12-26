@@ -298,12 +298,7 @@ class MainActivity : ComponentActivity() {
             ),
         )
 
-        if (intent?.opensPlayer() == true) {
-            openPlayer++
-        }
-        intent?.let(::takeLink)
-        intent?.let(::takeVoiceRequest)
-        intent?.let(::takeShortcut)
+        intent?.takeUnless { alreadyAnswered(savedInstanceState, it) }?.let(::answer)
 
         setContent {
             SquareApp(
@@ -438,6 +433,11 @@ class MainActivity : ComponentActivity() {
         playbackIntents.start() // An explicit intent can arrive before the next onStart.
         airPodsOpening.newIntent(intent.isOrdinaryAppOpening())
         setIntent(intent)
+        answer(intent)
+    }
+
+    /** What the app was opened to do. */
+    private fun answer(intent: android.content.Intent) {
         if (intent.opensPlayer()) {
             openPlayer++
         }
@@ -445,6 +445,14 @@ class MainActivity : ComponentActivity() {
         takeVoiceRequest(intent)
         takeShortcut(intent)
     }
+
+    /**
+     * Whether [intent] is one that was answered before. An activity made again (the letters, the language, the dark, or
+     * a process that had gone) and a task taken back from the recents are handed the one they were first opened with: a
+     * link closed hours ago opened its page again, the notification the player, and «Resume» the music.
+     */
+    private fun alreadyAnswered(saved: Bundle?, intent: android.content.Intent): Boolean =
+        saved != null || (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
 
     /**
      * "Play X on Fluidify", from an assistant or a car.
