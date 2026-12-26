@@ -422,7 +422,7 @@ class LocalQueueTest {
             local.playContext("spotify:playlist:p", "spotify:track:stillToCome", label = "Lista")
             settle { errors.isNotEmpty() }
             settle()
-            assertEquals(listOf(AckErrors.NOT_FOUND), errors)
+            assertEquals(listOf(ActivePlayback.NOT_ON_WATCH), errors)
             assertEquals("c", player.now)
             assertEquals(list, player.names())
             assertTrue(player.playing)

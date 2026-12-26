@@ -362,6 +362,9 @@ class ActivePlayback(
         /** The songs left are not to be had with this account: the watch's own player has stopped. */
         const val NOTHING_PLAYABLE = "nothing-playable"
 
+        /** A song of a list kept here that has not come to the watch yet, and cannot be had without. */
+        const val NOT_ON_WATCH = "not-on-watch"
+
         /** Play on the watch with the music on another device, which keeps it. */
         const val MUSIC_ELSEWHERE = "music-elsewhere"
 

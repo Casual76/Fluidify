@@ -125,6 +125,7 @@
     <string name="error_like">No se ha podido guardar el Me gusta</string>
     <string name="error_context">No se puede abrir ahora</string>
     <string name="error_not_found">No encontrado</string>
+    <string name="error_not_on_watch">Aún no está en el reloj</string>
     <string name="error_not_in_queue">Ya no está en la cola</string>
     <string name="error_generic">No ha funcionado</string>
     <string name="radio_of">Radio: %1$s</string>

@@ -125,6 +125,7 @@
     <string name="error_like">Não foi possível salvar a curtida</string>
     <string name="error_context">Não é possível abrir agora</string>
     <string name="error_not_found">Não encontrado</string>
+    <string name="error_not_on_watch">Ainda não está no relógio</string>
     <string name="error_not_in_queue">Não está mais na fila</string>
     <string name="error_generic">Não funcionou</string>
     <string name="radio_of">Rádio: %1$s</string>

@@ -463,10 +463,12 @@ class LocalControls(
             // By itself where it can still be had, and else what was playing goes on.
             val songs = if (startTrackUri == null || at != -1) tracks else {
                 val alone = if (hasNetwork()) loadTracks(startTrackUri) else null
+                // Of a list kept here, it is one still to come; of any other, one that is not there.
+                val keptHere = alone == null && withContext(Dispatchers.IO) { offlineTracks(contextUri) }.isNotEmpty()
                 if (!stillMine(asked) || pick != picks) return@launch
                 alone ?: run {
                     Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
-                    _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
+                    _errors.tryEmit(if (keptHere) ActivePlayback.NOT_ON_WATCH else dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
                     return@launch
                 }
             }

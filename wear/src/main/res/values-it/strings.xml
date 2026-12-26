@@ -125,6 +125,7 @@
     <string name="error_like">Non sono riuscito a salvare il Mi piace</string>
     <string name="error_context">Non riesco ad aprirla adesso</string>
     <string name="error_not_found">Non trovato</string>
+    <string name="error_not_on_watch">Non è ancora sull’orologio</string>
     <string name="error_not_in_queue">Non è più nella coda</string>
     <string name="error_generic">Non ha funzionato</string>
     <string name="radio_of">Radio: %1$s</string>

@@ -125,6 +125,7 @@
     <string name="error_like">Impossible d\'enregistrer le J\'aime</string>
     <string name="error_context">Impossible de l\'ouvrir pour l\'instant</string>
     <string name="error_not_found">Introuvable</string>
+    <string name="error_not_on_watch">Pas encore sur la montre</string>
     <string name="error_not_in_queue">Ce n\'est plus dans la file</string>
     <string name="error_generic">Ça n\'a pas marché</string>
     <string name="radio_of">Radio : %1$s</string>

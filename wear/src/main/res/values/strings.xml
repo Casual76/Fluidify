@@ -126,6 +126,7 @@
     <string name="error_like">Couldn’t save the like</string>
     <string name="error_context">Can’t open it right now</string>
     <string name="error_not_found">Not found</string>
+    <string name="error_not_on_watch">It’s not on the watch yet</string>
     <string name="error_not_in_queue">It’s no longer in the queue</string>
     <string name="error_generic">That didn’t work</string>
     <string name="radio_of">Radio: %1$s</string>

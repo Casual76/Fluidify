@@ -125,6 +125,7 @@
     <string name="error_like">Beğeni kaydedilemedi</string>
     <string name="error_context">Şu an açılamıyor</string>
     <string name="error_not_found">Bulunamadı</string>
+    <string name="error_not_on_watch">Henüz saatte değil</string>
     <string name="error_not_in_queue">Artık sırada değil</string>
     <string name="error_generic">İşe yaramadı</string>
     <string name="radio_of">Radyo: %1$s</string>

@@ -34,6 +34,7 @@ object ErrorMessages {
         ActivePlayback.KEY_REFUSED_ACCOUNT -> R.string.key_refused_account
         ActivePlayback.NOTHING_PLAYABLE -> R.string.rete_brani_non_disponibili
         ActivePlayback.MUSIC_ELSEWHERE -> R.string.orologio_music_elsewhere
+        ActivePlayback.NOT_ON_WATCH -> R.string.error_not_on_watch
         AckErrors.CONTEXT, AckErrors.EMPTY -> R.string.error_context
         AckErrors.NOT_FOUND -> R.string.error_not_found
         AckErrors.NOT_IN_QUEUE -> R.string.error_not_in_queue
