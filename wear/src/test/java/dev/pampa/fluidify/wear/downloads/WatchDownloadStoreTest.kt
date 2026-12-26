@@ -3,6 +3,11 @@ package dev.pampa.fluidify.wear.downloads
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pampa.fluidify.wear.WearApp
+import dev.pampa.fluidify.wear.protocol.ContextPage
+import dev.pampa.fluidify.wear.protocol.LibraryItem
+import dev.pampa.fluidify.wear.protocol.LibraryKind
+import dev.pampa.fluidify.wear.protocol.WearCodec
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -104,6 +109,56 @@ class WatchDownloadStoreTest {
         store.drop("spotify:playlist:a")
         assertTrue("still in B", store.has(track))
         assertFalse("only A had it", store.has(other))
+    }
+
+    @Test
+    fun removingAPlaylistWithAPartialAlbumFromEachOlderPhoneOnlyKeepsKnownSharedSongs() = runTest {
+        val album = "spotify:album:b"
+        val playlist = "spotify:playlist:a"
+        val from201 = vecchia.v201.ContextPage(album, "B", tracks = listOf(
+            vecchia.v201.LibraryItem(track, "Song", kind = vecchia.v201.LibraryKind.TRACK)))
+        val fromBeta = vecchia.beta7.ContextPage(album, "B", tracks = listOf(
+            vecchia.beta7.LibraryItem(track, "Song", kind = vecchia.beta7.LibraryKind.TRACK)))
+        // The 3.0.0 codec is unchanged. WearLibrarySource.page sends rows and, for an
+        // album it cannot vouch for, a larger total for older watches.
+        val from300 = ContextPage(album, "B", tracks = listOf(LibraryItem(track, "Song", kind = LibraryKind.TRACK)),
+            rows = 1, total = 2, whole = false)
+        val pages = listOf(
+            "2.0.1" to vecchia.v201.WearCodec.encode(vecchia.v201.ContextPage.serializer(), from201),
+            "2.1 beta 7" to vecchia.beta7.WearCodec.encode(vecchia.beta7.ContextPage.serializer(), fromBeta),
+            "3.0.0" to WearCodec.encode(ContextPage.serializer(), from300),
+        )
+        for ((phone, bytes) in pages) {
+            val page = WearCodec.decode(ContextPage.serializer(), bytes)
+            val read = CompleteTrackList.read(2_000, 200) { _, _ -> page }!!
+            assertFalse(phone, read.whole)
+            store.keep(album, "B")
+            store.follow(album, read)
+            store.keep(playlist, "A")
+            store.setTracks(playlist, listOf(track, other), whole = true)
+            arrive(track)
+            arrive(other)
+            store.drop(playlist)
+            assertTrue(phone, store.has(track))
+            assertFalse(phone, store.audioFile(other)!!.exists())
+            store.drop(album)
+        }
+    }
+
+    @Test
+    fun anEmptyListAndADamagedAsideDoNotVetoExplicitEdits() {
+        val playlist = "spotify:playlist:a"
+        store.keep(playlist, "A")
+        store.keep("spotify:album:b", "B")
+        store.setTracks(playlist, listOf(track, other), whole = true)
+        arrive(track)
+        arrive(other)
+        store.setTracks(playlist, listOf(track), whole = true)
+        assertFalse(store.has(other))
+        store.drop("spotify:album:b")
+        File(store.root, "owners.json.damaged").writeText("[{")
+        store.drop(playlist)
+        assertFalse(store.has(track))
     }
 
     @Test

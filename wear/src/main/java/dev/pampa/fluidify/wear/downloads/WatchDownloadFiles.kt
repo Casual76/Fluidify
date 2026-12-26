@@ -240,9 +240,11 @@ class WatchDownloadFiles internal constructor(
         lists.flatMap { it.tracks }.toSet()
     }
 
+    /** These songs belonged to a list just removed or edited. Even a partial list protects
+     * its known songs, but cannot veto an explicit removal of other songs. */
     private fun discardUnwanted(uris: Collection<String>) {
-        if (uris.isEmpty()) return
-        val wanted = confirmedTracks() ?: return
+        if (uris.isEmpty() || shared.unread || shared.damaged) return
+        val wanted = _owners.value.flatMap { it.tracks }.toSet()
         deleteAll(uris.toSet() - wanted)
     }
 
