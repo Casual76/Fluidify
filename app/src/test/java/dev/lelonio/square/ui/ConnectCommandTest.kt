@@ -15,6 +15,7 @@ import dev.lelonio.square.data.PathfinderKeys
 import dev.lelonio.square.data.RemoteConnect
 import dev.lelonio.square.data.RemoteQueue
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.testing.NativeAccount
 import dev.lelonio.square.testing.SignedInApp
 import dev.lelonio.square.testing.StillKeys
@@ -121,6 +122,15 @@ class ConnectCommandTest {
         model.transferPlayback("living-room")
         until { Commands.transferredTo != null && model.devices.value.switchingTo == null }
         assertNull(model.devices.value.error)
+    }
+
+    /** A title asked for by voice and still being looked for: the pause came later, wherever the music is, and it counts. */
+    @Test fun aPauseForTheSpeakerWinsOverATitleStillBeingLookedFor() {
+        val spoken = SpokenRequest()
+        model.setRemotePlaying("living-room", true)
+        assertTrue("a Play is what the words asked for too", spoken.stands)
+        model.setRemotePlaying("living-room", false)
+        assertFalse(spoken.stands)
     }
 
     @Test fun aRefusedPauseIsSaidOnThePhone() {
