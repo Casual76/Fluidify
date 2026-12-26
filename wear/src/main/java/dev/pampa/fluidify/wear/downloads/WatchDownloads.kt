@@ -108,7 +108,8 @@ class WatchDownloads internal constructor(
     fun keep(access: WatchDownloadAuthority.Access, uri: String, title: String, artUrl: String? = null) {
         try {
             store.forAccount(access).keep(uri, title, artUrl)
-            changed(schedule = true, expected = access)
+            changed(schedule = false, expected = access)
+            if (authority.isCurrent(access)) schedule(afterCurrent = true)
         } catch (failed: java.io.IOException) { changed(schedule = false, expected = access) }
         catch (failed: IllegalStateException) { changed(schedule = false, expected = access) }
     }
@@ -133,6 +134,7 @@ class WatchDownloads internal constructor(
         // A phone from before sessions asks with neither, and only while it is one: see PhoneAccountSession.
         val fromOldPhone = phone.session == null && phone.known && request.accountNamespace == null
         if (request.accountSession != phone.session || (request.accountNamespace != phone.namespace && !fromOldPhone)) return false
+        var kept = false
         try { store.phoneEdit(sessions, phone) { files ->
             val receiptKey = "receipts/${phone.namespace}"
             val receipts = prefs.getStringSet(receiptKey, emptySet()).orEmpty()
@@ -144,7 +146,10 @@ class WatchDownloads internal constructor(
                 check(prefs.edit().putString("$KEY_PREFERENCE/${phone.namespace}", value.name).commit())
             }
             request.owner?.let { owner ->
-                if (request.keep) files.keep(owner, request.title, request.artUrl) else files.drop(owner)
+                if (request.keep) {
+                    files.keep(owner, request.title, request.artUrl)
+                    kept = true
+                } else files.drop(owner)
             }
             request.requestId?.let { id -> check(prefs.edit().putStringSet(receiptKey, receipts + id).commit()) }
         } } catch (failed: Exception) {
@@ -153,12 +158,12 @@ class WatchDownloads internal constructor(
             return false
         }
         changed(schedule = false)
-        schedule(phone)
+        schedule(phone, afterCurrent = kept)
         return true
     }
 
     /** Starts (or nudges) the queue. Bluetooth needs no network, so none is required. */
-    fun schedule(phonePlan: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope? = null) {
+    fun schedule(phonePlan: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope? = null, afterCurrent: Boolean = false) {
         val local = authority.capture()?.takeIf { phonePlan == null || it.namespace == phonePlan.namespace }
         val phone = phonePlan ?: sessions.capture()?.takeIf { it.namespace == local?.namespace }
         if (local == null && phonePlan == null) return
@@ -172,8 +177,10 @@ class WatchDownloads internal constructor(
             .build()
         // A queue that cannot be scheduled now is scheduled by the next change or the nightly
         // sync; it is never a reason for a screen to fail.
+        // A keep can arrive after this pass has read the lists (even the same URI kept again).
+        val policy = if (afterCurrent) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
         runCatching { WorkManager.getInstance(context).enqueueUniqueWork(
-            "$WORK/$namespace/${local?.lineage ?: "phone"}/${phone?.session ?: "offline"}", ExistingWorkPolicy.KEEP, work) }
+            "$WORK/$namespace/${local?.lineage ?: "phone"}/${phone?.session ?: "offline"}", policy, work) }
             .onFailure { Log.w(TAG, "download queue not scheduled: ${it.message}") }
     }
 

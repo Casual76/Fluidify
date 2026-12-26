@@ -11,6 +11,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.ListSerializer
@@ -265,6 +266,74 @@ class WatchDownloadAccountBoundaryTest {
         files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
         assertFalse(commit.adopt(track, header))
         assertFalse(files.has(track))
+    }
+
+    @Test fun droppingDuringTheFirstTrackStopsItCleansALateWriteAndSkipsTheRest() = runTest {
+        val f = Fixture(backgroundScope)
+        val phone = f.phone("synthetic-A", "a-1")
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val next = "spotify:track:0000000000000000000001"
+        f.downloads.keep(a, owner, "A")
+        files.setTracks(owner, listOf(track, next), whole = true)
+        val stopped = CompletableDeferred<Unit>()
+        val started = mutableListOf<String>()
+        for (uri in files.pending()) {
+            files.transferWhileWanted(uri, f.authority, a, { stopped.complete(Unit) }) {
+                started += uri
+                assertTrue(f.downloads.onRequest(DownloadRequest(owner, keep = false,
+                    accountSession = phone.session, accountNamespace = phone.namespace)))
+                stopped.await()
+                // Native returns after the edit, having already committed the file.
+                files.audioFile(uri)!!.apply { parentFile!!.mkdirs(); writeText("late") }
+                files.metaFile(uri)!!.apply { parentFile!!.mkdirs(); writeText(sidecar()) }
+            }
+        }
+        assertEquals(listOf(track), started)
+        assertFalse(files.audioFile(track)!!.exists())
+        assertFalse(files.metaFile(track)!!.exists())
+    }
+
+    @Test fun aSharedTransferContinuesAndAnOldReadingCannotFillANewKeep() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        val album = "spotify:album:b"
+        for (list in listOf(owner, album)) {
+            f.downloads.keep(a, list, list)
+            files.setTracks(list, listOf(track), whole = true)
+        }
+        val old = files.owners.value.first()
+        var stopped = false
+        files.transferWhileWanted(track, f.authority, a, { stopped = true }) {
+            f.downloads.drop(a, owner)
+            f.downloads.keep(a, owner, owner)
+            files.follow(old, CompleteTrackList.Read("Old", listOf(track), whole = true))
+            kotlinx.coroutines.delay(100)
+            arrive(files)
+        }
+        assertFalse(stopped)
+        assertTrue(files.isComplete(album))
+        assertTrue(files.owners.value.single { it.uri == owner }.tracks.isEmpty())
+    }
+
+    @Test fun revokingTheWriterStopsItWithoutTouchingEitherAccountsFiles() = runTest {
+        val f = Fixture(backgroundScope)
+        val a = f.native("synthetic-A")
+        val files = f.files()
+        f.downloads.keep(a, owner, "A")
+        files.setTracks(owner, listOf(track), whole = true)
+        val part = files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeText("A") }
+        val stopped = CompletableDeferred<Unit>()
+        files.transferWhileWanted(track, f.authority, a, { stopped.complete(Unit) }) {
+            val b = f.native("synthetic-B")
+            f.downloads.keep(b, owner, "B")
+            f.files().setTracks(owner, listOf(track), whole = true)
+            arrive(f.files())
+            stopped.await()
+        }
+        assertEquals("A", part.readText())
+        assertTrue(f.files().has(track))
     }
 
     @Test fun publishedInventoryUsesOnlyMatchingLocalIdentityAndCurrentPhoneSession() = runTest {

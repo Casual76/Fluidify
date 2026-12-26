@@ -16,9 +16,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.DataInputStream
@@ -63,8 +63,10 @@ class PhoneFileTransfer(
             return Result.failure(TransferRefused("account-changed"))
         var result = fetchOnce(account, nodeId, trackUri, stageKbps)
         var attempt = 0
-        while (accounts.isCurrent(account) && result.isFailure && TransferRetry.shouldRetry(result.exceptionOrNull(), attempt) && phoneStillThere(nodeId)) {
-            delay(TransferRetry.backoffMs(attempt))
+        while (result.isFailure && TransferRetry.shouldRetry(result.exceptionOrNull(), attempt) &&
+            accounts.isCurrent(account) && store.wants(trackUri) && phoneStillThere(nodeId)) {
+            withTimeoutOrNull(TransferRetry.backoffMs(attempt)) { store.owners.first { lists -> lists.none { trackUri in it.tracks } } }
+            if (!store.wants(trackUri)) break
             attempt++
             Log.i(TAG, "resuming $trackUri, attempt ${attempt + 1}")
             if (!accounts.isCurrent(account)) return Result.failure(TransferRefused("account-changed"))
@@ -79,7 +81,7 @@ class PhoneFileTransfer(
 
     private suspend fun fetchOnce(account: dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope, nodeId: String, trackUri: String, stageKbps: Int?): Result<Unit> = withContext(Dispatchers.IO) {
         accounts.use(account) { Unit }
-        authority.use(local) { Unit }
+        if (!store.wants(trackUri)) return@withContext Result.failure(TransferRefused("removed"))
         val part = store.partFile(trackUri) ?: return@withContext Result.failure(IllegalArgumentException("not a track"))
         part.parentFile?.mkdirs()
         val identity = store.partIdentityFile(trackUri)!!
@@ -93,7 +95,13 @@ class PhoneFileTransfer(
         val localObserver = launch {
             authority.access.collect { current -> if (current !== local) channels.close(channel).await() }
         }
+        val removal = launch {
+            store.owners.first { lists -> lists.none { trackUri in it.tracks } }
+            // A read may be blocked waiting for the phone to stage the song.
+            runCatching { channels.close(channel).await() }
+        }
         try {
+            if (!store.wants(trackUri)) throw TransferRefused("removed")
             val request = WearCodec.encode(FileRequest.serializer(), FileRequest(trackUri, offset, stageKbps, fileId, account.session))
             channels.getOutputStream(channel).await().use { out ->
                 out.write(request)
@@ -123,6 +131,7 @@ class PhoneFileTransfer(
                     return@withContext Result.failure(TransferRefused("invalid resume offset"))
                 }
                 accounts.use(account) { authority.use(local) {
+                    if (!store.wants(trackUri)) throw TransferRefused("removed")
                     if (resumeFrom == 0L && part.isFile) part.delete()
                     identity.writeText(actualId)
                 } }
@@ -132,7 +141,7 @@ class PhoneFileTransfer(
                         val buffer = ByteArray(BUFFER)
                         while (true) {
                             accounts.use(account) { Unit }
-                            authority.use(local) { Unit }
+                            if (!store.wants(trackUri)) throw TransferRefused("removed")
                             val count = input.read(buffer)
                             if (count < 0) break
                             accounts.use(account) { authority.use(local) { out.write(buffer, 0, count) } }
@@ -155,6 +164,7 @@ class PhoneFileTransfer(
         } finally {
             observer.cancel()
             localObserver.cancel()
+            removal.cancel()
             withContext(NonCancellable) { runCatching { channels.close(channel).await() } }
         }
     }

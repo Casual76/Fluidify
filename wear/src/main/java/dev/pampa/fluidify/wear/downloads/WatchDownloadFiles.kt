@@ -83,6 +83,16 @@ class WatchDownloadFiles internal constructor(
 
     private fun isKeptImpl(uri: String): Boolean = _owners.value.any { it.uri == uri }
 
+    private fun wantsImpl(track: String) = _owners.value.any { track in it.tracks }
+
+    internal fun wants(track: String) = use { wantsImpl(track) }
+
+    /** A native write (including a cancelled one) may have raced the last removal. */
+    internal fun finishTransfer(track: String) = use {
+        invalidateImpl(track)
+        if (!shared.unread && !shared.damaged && !wantsImpl(track)) deleteAll(listOf(track))
+    }
+
     /** Whether [uri] is kept and every one of its tracks is on the disk: it can be played without asking anyone. */
     private fun isCompleteImpl(uri: String): Boolean {
         val owner = _owners.value.firstOrNull { it.uri == uri } ?: return false
@@ -184,6 +194,7 @@ class WatchDownloadFiles internal constructor(
      * signal the engine trusts that a download is complete.
      */
     private fun adoptImpl(trackUri: String, sidecarJson: String): Boolean {
+        if (!wantsImpl(trackUri)) return false
         val part = partFile(trackUri) ?: return false
         val audio = audioFile(trackUri) ?: return false
         val meta = metaFile(trackUri) ?: return false
@@ -349,9 +360,13 @@ class WatchDownloadFiles internal constructor(
     fun drop(uri: String): Unit = use { dropImpl(uri) }
     fun setTracks(uri: String, tracks: List<String>, title: String? = null, whole: Boolean): Unit = use { setTracksImpl(uri, tracks, title, whole) }
     fun follow(uri: String, list: CompleteTrackList.Read): Unit = use { followImpl(uri, list) }
+    /** Even a new keep of the very same URI must get its own reading. */
+    internal fun follow(owner: KeptOwner, list: CompleteTrackList.Read): Unit = use {
+        if (_owners.value.any { it === owner }) followImpl(owner.uri, list)
+    }
     fun pending(): List<String> = use { pendingImpl() }
     fun unavailable(uri: String): Boolean = use { unavailableImpl(uri) }
-    fun recordFailure(uri: String): Unit = use { recordFailureImpl(uri) }
+    fun recordFailure(uri: String): Unit = use { if (wantsImpl(uri)) recordFailureImpl(uri) }
     fun clearFailure(uri: String): Unit = use { clearFailureImpl(uri) }
     fun unavailableCount(): Int = use { unavailableCountImpl() }
     fun has(trackUri: String): Boolean = use { hasImpl(trackUri) }
