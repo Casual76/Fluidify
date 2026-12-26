@@ -462,7 +462,7 @@ class MediaBrowseTree private constructor(
             accounts.requireOnline(access)
             if (revision != playbackSelectionRevision)
                 throw kotlinx.coroutines.CancellationException("Queue selection superseded")
-            playList(live, tracks.map { queueItem(access, it, strings.getString(R.string.radio)) }, 0)
+            playList(live, queueItems(access, tracks, strings.getString(R.string.radio)), 0)
         }
     }
 
@@ -543,8 +543,7 @@ class MediaBrowseTree private constructor(
             if (saved == null) {
                 val recent = tracksOf(access, ID_RECENT)
                 if (recent.isEmpty()) throw UnsupportedOperationException("nothing to resume")
-                return@accountFuture resolvePlayback(access, recent.map { queueItem(access, it, ID_RECENT) },
-                    0, 0L, revision)
+                return@accountFuture resolvePlayback(access, queueItems(access, recent, ID_RECENT), 0, 0L, revision)
             }
             resolvePlayback(access, savedItems(saved), saved.index, saved.positionMs, revision,
                 markCycleAnchor = false)
@@ -692,7 +691,8 @@ class MediaBrowseTree private constructor(
             // the shelf that always works: no engine to wait for, no signal to
             // lose in a tunnel, and the one place the music is certain to be.
             app.downloads.ready()
-            if (app.downloads.owners.value.values.any { songs -> songs.any(::onThePhone) }) {
+            val here = onThePhone(access)
+            if (app.downloads.owners.value.values.any { songs -> songs.any(here) }) {
                 add(
                     browsable(access,
                         ID_DOWNLOADS,
@@ -709,10 +709,12 @@ class MediaBrowseTree private constructor(
         // waiting. Everything under here plays from the phone.
         parentId == ID_DOWNLOADS -> {
             app.downloads.ready()
+            val here = onThePhone(access)
+            val whose = current(access)
             app.downloads.owners.value.mapNotNull { (uri, songs) ->
-                if (songs.none(::onThePhone)) return@mapNotNull null
+                if (songs.none(here)) return@mapNotNull null
                 val label = app.downloads.labelOf(uri) ?: return@mapNotNull null
-                nodeLabels.put(current(access), uri, label.name)
+                nodeLabels.put(whose, uri, label.name)
                 browsable(access,
                     DOWNLOAD_PREFIX + uri,
                     label.name,
@@ -726,7 +728,8 @@ class MediaBrowseTree private constructor(
         // rows keep the place they have in the whole collection, so that one tapped while others come is still itself.
         parentId.startsWith(DOWNLOAD_PREFIX) -> {
             val tracks = tracksOf(access, parentId)
-            playables(access, parentId, tracks).filterIndexed { at, _ -> onThePhone(tracks[at].uri) }
+            val here = onThePhone(access)
+            playables(access, parentId, tracks).filterIndexed { at, _ -> here(tracks[at].uri) }
         }
 
         parentId == ID_PLAYLISTS -> {
@@ -764,8 +767,15 @@ class MediaBrowseTree private constructor(
         else -> emptyList()
     }
 
-    /** Whether the audio of a song is on this phone, and not only asked for. */
-    private fun onThePhone(uri: String): Boolean = ingressDownloaded?.invoke(uri) ?: app.downloads.isDownloaded(uri)
+    /**
+     * Which songs have their audio on this phone, and are not only asked for. Taken once for a whole request: whose they
+     * are is read from a file, and asked song by song a collection of two thousand kept the music's thread at it.
+     */
+    private fun onThePhone(access: Access): (String) -> Boolean {
+        ingressDownloaded?.let { return it }
+        val there = app.downloads.read(current(access)) { files.value }
+        return there::containsKey
+    }
 
     /** The collections with songs on this phone, each with those songs: what the shelves of the downloads show. */
     private fun downloadedNow(): Map<String, List<String>> {
@@ -975,24 +985,24 @@ class MediaBrowseTree private constructor(
             if (parts != null) {
                 val parentId = parts.first
                 val downloaded = parentId.startsWith(DOWNLOAD_PREFIX)
-                if (downloaded) dropVanished(access)
+                // Only the file of the song that was tapped is looked at. If that one is gone, the others may be too.
+                if (downloaded && ingressDownloaded == null && app.downloads.hasVanished(current(access), parts.second)) dropVanished(access)
                 val tracks = tracksOf(access, parentId)
                 requirePlaybackRequest(access, requested, revision)
+                val here: (String) -> Boolean = if (downloaded) onThePhone(access) else ({ true })
                 val index = rowOf(parts, tracks)
                 require(index != null || parts.index == null) { "Selected shelf changed" }
                 if (index != null) {
                     // Looked at before the queue is touched. Gone from the phone it can still come from Spotify; with no
                     // Spotify either, the music that is there stays.
-                    if (downloaded && !onThePhone(tracks[index].uri) && !accounts.isOnlineCurrent(current(access))) {
+                    if (!here(tracks[index].uri) && !accounts.isOnlineCurrent(current(access))) {
                         tell(mediaSession, controller, strings.getString(R.string.senza_rete_azione))
                         throw UnsupportedOperationException("the song is not on the phone any more")
                     }
                     // The queue of a downloaded collection is what its shelf shows: the music does not stop at a song
                     // that is not here yet.
-                    val rows = tracks.indices.filter {
-                        it == index || !downloaded || onThePhone(tracks[it].uri)
-                    }
-                    return@accountFuture resolvePlayback(access, rows.map { queueItem(access, tracks[it], parentId) },
+                    val rows = tracks.indices.filter { it == index || here(tracks[it].uri) }
+                    return@accountFuture resolvePlayback(access, queueItems(access, rows.map(tracks::get), parentId),
                         rows.indexOf(index), startPositionMs, revision)
                 }
             }
@@ -1026,7 +1036,7 @@ class MediaBrowseTree private constructor(
                 tell(session, controller, strings.getString(R.string.no_results_for, words))
                 throw UnsupportedOperationException("nothing found")
             }
-            val songs = found.map { queueItem(access, it, searchNode(words)) }
+            val songs = queueItems(access, found, searchNode(words))
             if (spoken.waitsForPlay && session.player.mediaItemCount > 0) {
                 // The words are the same whether they are to play or to get ready, and only the Play that follows tells.
                 spoken.waitForPlay(ours = {
@@ -1232,12 +1242,11 @@ class MediaBrowseTree private constructor(
         return item.buildUpon().setMediaId(uri).setUri(uri).build()
     }
 
-    private fun queueItem(access: Access, track: CatalogTrack, parentId: String): MediaItem =
-        track.toQueueItem(
-            contextUri = parentId.takeIf { it.startsWith("spotify:") },
-            asContext = parentId.startsWith("spotify:"),
-            contextLabel = nodeLabels.get(current(access), parentId).orEmpty(),
-        )
+    private fun queueItems(access: Access, tracks: List<CatalogTrack>, parentId: String): List<MediaItem> {
+        val label = nodeLabels.get(current(access), parentId).orEmpty()
+        val address = parentId.takeIf { it.startsWith("spotify:") }
+        return tracks.map { track -> track.toQueueItem(contextUri = address, asContext = address != null, contextLabel = label) }
+    }
 
     // --- Items --------------------------------------------------------------
 

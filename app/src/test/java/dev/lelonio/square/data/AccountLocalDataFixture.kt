@@ -16,7 +16,9 @@ internal class AccountLocalDataFixture(var receipt: String? = null,
     var nativeId = ""
     private var generation = 0L
     var nativeReady = true
-    val authority = dev.lelonio.square.auth.LocalSpotifyAuthority({ receipt }, { receipt = it }, { kept }, who)
+    /** How many times it was asked whose the phone's credential is: on a phone each is a file read twice. */
+    val identityReads = java.util.concurrent.atomic.AtomicInteger()
+    val authority = dev.lelonio.square.auth.LocalSpotifyAuthority({ receipt }, { receipt = it }, { identityReads.incrementAndGet(); kept }, who)
     val accounts = AccountLocalDataCoordinator({ history }, { epoch }, { nativeId }, authority, { nativeReady })
 
     suspend fun connect(id: String = "account-a"): AccountLocalDataCoordinator.Access {

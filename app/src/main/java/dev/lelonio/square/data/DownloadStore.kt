@@ -686,6 +686,15 @@ class DownloadStore internal constructor(
         if (surviving.size != current.files.size) commit(current.copy(files = surviving))
     }
 
+    /** The same question for one song alone, for whoever is about to play it: written as downloaded, with its audio gone. */
+    suspend fun hasVanished(access: AccountLocalDataCoordinator.Access, trackUri: String): Boolean {
+        val file = read(access) { files.value[trackUri] } ?: return false
+        return withContext(ioDispatcher) {
+            try { audioFile(file.trackId).downloadSize() == null }
+            catch (_: java.io.IOException) { false } // Not to be read is not to be gone.
+        }
+    }
+
     // ------------------------------------------------------------- questions
 
     fun isDownloaded(trackUri: String): Boolean = accounts.locked {
