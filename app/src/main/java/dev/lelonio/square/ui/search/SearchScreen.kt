@@ -65,6 +65,7 @@ import dev.lelonio.square.ui.components.CollectionRow
 import dev.lelonio.square.ui.components.PageFilters
 import dev.lelonio.square.ui.components.PageMargin
 import dev.lelonio.square.ui.components.PageMessage
+import dev.lelonio.square.ui.components.PageNote
 import dev.lelonio.square.ui.components.SectionTitle
 import dev.lelonio.square.ui.components.SongRow
 import dev.lelonio.square.ui.components.trackUnavailable
@@ -444,6 +445,16 @@ fun SearchScreen(
                         Modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("search-loading-more"),
                         contentAlignment = Alignment.Center,
                     ) { FluidSpinner(size = 24.dp, color = Ink) }
+                }
+                // As at the end of the history: the rows stopped there as if there were no others.
+                else if (paging && pagedKind != null && state.paging?.moreFailed == true) item(contentType = "more-failed") {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PageNote(stringResource(R.string.wf_i07_search_more_error))
+                        FluidButton(stringResource(R.string.wf_i07_search_retry), { onLoadMore(pagedKind) },
+                            style = FluidButtonStyle.Tinted, grip = FluidPressGrip.YieldsToScroll)
+                    }
                 }
 
                 item(contentType = "tail") { Box(Modifier.height(24.dp)) }

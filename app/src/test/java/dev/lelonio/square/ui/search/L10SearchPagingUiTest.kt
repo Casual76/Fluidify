@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -58,9 +59,45 @@ class L10SearchPagingUiTest {
         paging = SearchRequestCoordinator.Snapshot(query = "q", results = results, pages = 1, exhaustedKinds = ended),
     )
 
+    private val shown = mutableStateOf(state(setOf(SearchResultKind.TRACKS)))
+    private val asked = mutableListOf<SearchResultKind>()
+
     @Test fun onlyTheChosenKindPagesAndAnEndedKindAsksNothing() {
-        val shown = mutableStateOf(state(setOf(SearchResultKind.TRACKS)))
-        val asked = mutableListOf<SearchResultKind>()
+        mount()
+        // The combined page never pages.
+        compose.waitForIdle()
+        assertEquals(emptyList<SearchResultKind>(), asked)
+        // The songs have ended: their chip asks nothing.
+        compose.onAllNodesWithText(context.getString(R.string.tracks)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<SearchResultKind>(), asked)
+        // The artists have not: their chip asks for artists, once.
+        compose.onAllNodesWithText(context.getString(R.string.artists)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(SearchResultKind.ARTISTS), asked)
+    }
+
+    /** The rows ended there as if there were no others, and a list left still did not ask again. */
+    @Test fun aPageThatDidNotComeIsSaidAndAskedForAgainByHand() {
+        shown.value = state(emptySet())
+        mount()
+        val failed = context.getString(R.string.wf_i07_search_more_error)
+        compose.onAllNodesWithText(context.getString(R.string.artists)).onFirst().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(failed).assertDoesNotExist()
+        compose.runOnIdle { shown.value = shown.value.run { copy(paging = paging!!.copy(moreFailed = true)) } }
+        compose.onNodeWithText(failed).assertExists()
+        compose.onNodeWithText("Artista 1").assertExists()
+        compose.runOnIdle { assertEquals("not by itself, over and over", listOf(SearchResultKind.ARTISTS), asked) }
+        compose.onNodeWithText(context.getString(R.string.wf_i07_search_retry)).performClick()
+        compose.runOnIdle { assertEquals(listOf(SearchResultKind.ARTISTS, SearchResultKind.ARTISTS), asked) }
+        // On its way again: nothing has failed.
+        compose.runOnIdle { shown.value = shown.value.run {
+            copy(loadingMore = true, paging = paging!!.copy(moreFailed = false, loadingMore = true)) } }
+        compose.onNodeWithText(failed).assertDoesNotExist()
+    }
+
+    private fun mount() {
         compose.setContent {
             SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
                 val backdrop = rememberGlassBackdrop()
@@ -83,16 +120,5 @@ class L10SearchPagingUiTest {
                 }
             }
         }
-        // The combined page never pages.
-        compose.waitForIdle()
-        assertEquals(emptyList<SearchResultKind>(), asked)
-        // The songs have ended: their chip asks nothing.
-        compose.onAllNodesWithText(context.getString(R.string.tracks)).onFirst().performClick()
-        compose.waitForIdle()
-        assertEquals(emptyList<SearchResultKind>(), asked)
-        // The artists have not: their chip asks for artists, once.
-        compose.onAllNodesWithText(context.getString(R.string.artists)).onFirst().performClick()
-        compose.waitForIdle()
-        assertEquals(listOf(SearchResultKind.ARTISTS), asked)
     }
 }
