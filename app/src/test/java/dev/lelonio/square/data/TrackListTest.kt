@@ -59,6 +59,8 @@ class TrackListTest {
         val page = list.shown { if (it == uri(8)) kept else null }
         assertEquals(listOf(uri(1), uri(4), uri(8)), page.map { it.listed })
         assertNull(page.last().addedAt)
+        assertEquals("nothing is missing from it", emptyList<String>(), list.leftOut { if (it == uri(8)) kept else null })
+        assertEquals("not on this phone, it is", listOf(uri(8)), list.leftOut { null })
     }
 
     @Test fun inAnyDoubtItIsNot() {

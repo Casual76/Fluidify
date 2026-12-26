@@ -4768,8 +4768,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // A late page must not put a removed song back on screen or disk. Downloads still get the source as read.
             val hearts = likedRead?.let { likedTracks.value }
             // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
+            val onThisPhone = list.rows.filter { it.track == null }
+                .associate { row -> row.uri to container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri) }
             val readTracks = TrackList(list.rows.filter { hearts == null || it.uri in hearts }, whole = list.whole)
-                .shown { uri -> container.downloads.takeIf { it.isDownloaded(uri) }?.trackOf(uri) }
+                .shown { onThisPhone[it] }
 
             // Keep the names we already have for hearts protected against a stale or incomplete list.
             val tracks = if (hearts == null) readTracks else {
@@ -4790,7 +4792,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             ensurePlaylistRequest(ticket)
             source?.complete(list)
-            playlistEdits.leftOut(uri, list.rows.filter { it.track == null }.map { it.also ?: it.uri })
+            playlistEdits.leftOut(uri, list.leftOut { onThisPhone[it] }, shown = tracks, all = list.whole)
             publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = false))
             if (likedRead != null && list.rows.isEmpty()) return // Keep the last copy through an empty answer.
 

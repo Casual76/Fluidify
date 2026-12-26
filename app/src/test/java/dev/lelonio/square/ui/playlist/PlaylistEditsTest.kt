@@ -302,6 +302,45 @@ class PlaylistEditsTest {
         assertEquals(1, h.reloaded)
     }
 
+    /**
+     * A, B and C, where Spotify could not name B: it is on the phone, and on the page. Taken out of the playlist from a
+     * PC, it stayed there to be played and copied, for it had been put down among those that are never on the page.
+     */
+    @Test fun aRowThePlaylistHasNoMoreMakesThePageAnOldOne() = runTest {
+        for (saidToBeOut in listOf(false, true)) {
+            val h = harness()
+            val (one, two, three) = listOf("one", "two", "three").map { first.copy(uri = "spotify:track:$it") }
+            h.detail.value = h.detail.value.copy(tracks = listOf(one, two, three))
+            // An earlier reading, away from the phone's own copy, did leave it out.
+            if (saidToBeOut) h.edits.leftOut(a.uri, listOf(two.uri))
+            h.service.listed = { listOf(one.uri, three.uri) }
+            h.edits.remove(one, 0)
+            runCurrent()
+            h.service.calls.single().success()
+            runCurrent()
+            assertEquals("$saidToBeOut", 1, h.reloaded)
+            assertNull("$saidToBeOut", h.detail.value.collectionQueueTracks())
+        }
+    }
+
+    /** What an earlier reading left out can be had by now: the page that shows it is held to it like any other song. */
+    @Test fun whatWasLeftOutIsWhatTheLastReadingSays() = runTest {
+        for (whole in listOf(false, true)) {
+            val h = harness()
+            val (one, two, three) = listOf("one", "two", "three").map { first.copy(uri = "spotify:track:$it") }
+            h.detail.value = h.detail.value.copy(tracks = listOf(one, two, three))
+            h.edits.leftOut(a.uri, listOf(two.uri))
+            h.edits.leftOut(a.uri, emptyList(), shown = h.detail.value.tracks, all = whole)
+            // Another copy of it, put in since.
+            h.service.listed = { listOf(one.uri, two.uri, three.uri, two.uri) }
+            h.edits.remove(one, 0)
+            runCurrent()
+            h.service.calls.single().success()
+            runCurrent()
+            assertEquals("whole=$whole", 1, h.reloaded)
+        }
+    }
+
     @Test fun aPageAndItsPlaylistAreHeldOneAgainstTheOther() {
         val (x, y, z) = listOf("x", "y", "z").map { first.copy(uri = it) }
         assertEquals(emptySet<String>(), apart(listOf("x", "y", "x"), listOf(x, y, x)))

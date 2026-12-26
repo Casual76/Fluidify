@@ -139,8 +139,15 @@ internal class PlaylistEdits(
     fun detailOpened() { detailGeneration++; destinationChanged() }
     fun dismiss(id: Long) { mutableFeedback.value = mutableFeedback.value.filterNot { it.id == id } }
     fun readVersion(): Long { syncAccount(); return revision }
-    /** These [songs] of [uri] are not on its page, and never will be: they are not to be had here, or have no name. */
-    fun leftOut(uri: String, songs: List<String>) { knownApart[uri] = knownApart[uri].orEmpty() + songs }
+    /**
+     * The page of [uri] has just been read, and has what is [shown]. These [songs] of the playlist are not on it, being not
+     * to be had here or with no name: [all] of them, if it was read whole. What was known from before goes, for a song that
+     * can be had by now, or as soon as the reading can say it all.
+     */
+    fun leftOut(uri: String, songs: List<String>, shown: List<CatalogTrack> = emptyList(), all: Boolean = false) {
+        val there = shown.mapTo(mutableSetOf()) { it.listed }
+        knownApart[uri] = (if (all) emptySet<String>() else knownApart[uri].orEmpty() - there) + songs
+    }
 
     fun mergeLibraryRead(rows: List<CatalogPlaylist>, startedAt: Long): List<CatalogPlaylist> {
         syncAccount()
@@ -313,8 +320,13 @@ internal class PlaylistEdits(
             // It was found in the playlist as it is now. A page of before, whose reading this may have stopped, is read
             // again, and until then it is not the whole playlist to whoever copies it.
             val uneven = apart(listed, gone.tracks)
-            old = detail.value.incomplete || uneven == null || !knownApart[uri].orEmpty().containsAll(uneven)
-            if (uneven != null) knownApart[uri] = knownApart[uri].orEmpty() + uneven
+            // A page can leave a song out for good, but never have one more of it than the playlist: that row is of before.
+            val leftOver = uneven.orEmpty().filterTo(mutableSetOf()) { song ->
+                gone.tracks.count { it.listed == song } > listed.count { it == song }
+            }
+            old = detail.value.incomplete || uneven == null || leftOver.isNotEmpty() ||
+                !knownApart[uri].orEmpty().containsAll(uneven)
+            if (uneven != null) knownApart[uri] = knownApart[uri].orEmpty() + (uneven - leftOver)
             detail.value = detail.value.copy(tracks = left, loading = false, loadingMore = false, incomplete = old)
         }.also { job -> job.invokeOnCompletion { mutableRemovals.update { all -> all.filterNot { it.id == id } } } }
     }

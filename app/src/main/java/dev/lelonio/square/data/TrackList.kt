@@ -30,6 +30,10 @@ class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolea
         row.track ?: kept(row.uri)?.copy(addedAt = null, listedAs = row.also)
     }
 
+    /** The addresses the list has of the songs that [shown] has nothing to show for. */
+    fun leftOut(kept: (uri: String) -> CatalogTrack?): List<String> =
+        rows.filter { it.track == null && kept(it.uri) == null }.map { it.also ?: it.uri }
+
     /** What was read, to be told from another reading. */
     val print: String get() = java.security.MessageDigest.getInstance("SHA-256")
         .digest(rows.joinToString("\n") { it.uri }.toByteArray()).joinToString("") { "%02x".format(it) }
