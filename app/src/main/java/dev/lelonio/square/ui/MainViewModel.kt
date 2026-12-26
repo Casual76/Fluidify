@@ -47,6 +47,7 @@ import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.TransferRequestDto
 import dev.lelonio.square.data.SearchResults
 import dev.lelonio.square.data.hasKnownPlaylistAddedAt
+import dev.lelonio.square.data.onlyFor
 import dev.lelonio.square.data.toCatalogTrack
 import dev.lelonio.square.data.toItem
 import dev.lelonio.square.data.toPlaylist
@@ -1364,32 +1365,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         return dev.lelonio.square.data.accountWriteApi(accounts, access, container.webApi.tokens,
                             dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, permit)
                     }
-                    /** The engine's playlist service, so no own application is needed; see SpotifyPlaylistCreation. */
-                    private suspend fun engine(step: () -> Unit) = withContext(Dispatchers.IO) {
-                        val permit = permission()
-                        accounts.requireOnline(access)
-                        check(container.activeBackend === backend) { "Playlist source changed" }
-                        permit.dispatch(step)
+                    /**
+                     * The engine's playlist service, so no own application is needed; see SpotifyPlaylistCreation. With
+                     * the session of whoever asked and of nobody else ([onlyFor]); what stops [step] before it begins
+                     * says that nothing was sent.
+                     */
+                    private suspend fun <T> engine(step: () -> T): T = withContext(Dispatchers.IO) {
+                        var begun = false
+                        try {
+                            check(container.activeBackend === backend) { "Playlist source changed" }
+                            permission().dispatchWithAdmission(accounts.onlyFor(access), requireNativeScope = true) {
+                                begun = true
+                                step()
+                            }
+                        } catch (failure: Exception) {
+                            if (begun || failure is kotlinx.coroutines.CancellationException) throw failure
+                            throw IllegalStateException("unsent: ${failure.message}", failure)
+                        }
                     }
                     override suspend fun create(name: String): CatalogPlaylist {
                         permission()
                         accounts.requireOnline(access)
                         return dev.lelonio.square.data.SpotifyPlaylistCreation(
                             engineReady = { NativeBridge.isConnected },
-                            engineCreate = { title ->
-                                withContext(Dispatchers.IO) {
-                                    val permit = try {
-                                        permission().also {
-                                            accounts.requireOnline(access)
-                                            check(container.activeBackend === backend) { "Playlist source changed" }
-                                        }
-                                    } catch (refused: Exception) {
-                                        if (refused is kotlinx.coroutines.CancellationException) throw refused
-                                        throw IllegalStateException("unsent: ${refused.message}", refused)
-                                    }
-                                    permit.dispatch { NativeBridge.createPlaylist(title) }
-                                }
-                            },
+                            engineCreate = { title -> engine { NativeBridge.createPlaylist(title) } },
                             engineKeep = { uri -> engine { NativeBridge.keepNewPlaylist(uri, public = false) } },
                             engineName = { uri, title -> engine { NativeBridge.setPlaylistName(uri, title) } },
                             webCreate = { title ->
@@ -1438,13 +1437,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             rootlistHas = { playlist -> rootlistUris()?.let { playlist in it } },
                         ).set(uri, keep = false)
                     }
-                    override suspend fun remove(uri: String, trackUri: String, copy: dev.lelonio.square.ui.playlist.SongCopy): List<String> {
-                        val permit = permission()
-                        return withContext(Dispatchers.IO) {
-                            accounts.requireOnline(access)
-                            permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.of, copy.added, copy.others) }
-                        }
-                    }
+                    override suspend fun remove(uri: String, trackUri: String, copy: dev.lelonio.square.ui.playlist.SongCopy): List<String> =
+                        engine { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.of, copy.added, copy.others) }
                 }
             },
             invalidate = { uri, access ->
@@ -5114,8 +5108,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         keep: Boolean,
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            container.accountLocalData.requireOnline(access)
-            network.dispatch { NativeBridge.setInRootlist(uri, keep) }
+            network.dispatchWithAdmission(container.accountLocalData.onlyFor(access), requireNativeScope = true) {
+                NativeBridge.setInRootlist(uri, keep)
+            }
         }
             .onFailure { android.util.Log.w(TAG, "rootlist refused: ${describe(it)}") }
             .isSuccess

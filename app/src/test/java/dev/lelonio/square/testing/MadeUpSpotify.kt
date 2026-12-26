@@ -106,6 +106,16 @@ internal object MadeUpSpotify {
     /** Called as a change reaches Spotify, and once it has taken it: where the network may go. */
     @Volatile var writing: () -> Unit = {}
     @Volatile var written: () -> Unit = {}
+    /** Called as the engine's session is taken for a request, on the request's thread: where the account may change. */
+    @Volatile var taking: () -> Unit = {}
+    private val taken = ThreadLocal<String?>()
+    /** The engine's own scope: what is sent in it goes with the session of when it was opened (native/src/engine.rs). */
+    fun take(): AutoCloseable {
+        taking()
+        val before = taken.get()
+        taken.set(session)
+        return AutoCloseable { taken.set(before) }
+    }
     /** Every change that left the app. */
     val changes = AtomicInteger()
 
@@ -137,7 +147,7 @@ internal object MadeUpSpotify {
     fun reset() {
         accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear(); answering.clear(); acrossAccounts.clear()
         session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}
-        cutShort = emptyMap(); mute = emptySet(); names = Int.MAX_VALUE; noData = emptySet(); addressBeside = false; notHere = emptySet(); others = emptyMap(); removed = {}; writing = {}; written = {}; changes.set(0)
+        cutShort = emptyMap(); mute = emptySet(); names = Int.MAX_VALUE; noData = emptySet(); addressBeside = false; notHere = emptySet(); others = emptyMap(); removed = {}; writing = {}; written = {}; taking = {}; changes.set(0)
     }
 
     fun <T> read(what: String, answer: (Account) -> T): T {
@@ -161,7 +171,7 @@ internal object MadeUpSpotify {
         changes.incrementAndGet()
         writing()
         if (!reachable) throw IOException("no network")
-        change(account(session ?: throw IOException("no session")))
+        change(account(taken.get() ?: session ?: throw IOException("no session")))
         written()
         if (!reachable) throw IOException("the network went before the answer")
     }
@@ -233,6 +243,11 @@ internal class EnginePages {
     @Implementation fun setPlaylistName(uri: String, name: String) = MadeUpSpotify.write { account ->
         account.playlists.replaceAll { if (it.uri == uri) it.copy(name = name) else it }
     }
+    /** Made here in the library and with its name at once: the engine does it in three steps. */
+    @Implementation fun createPlaylist(name: String): String = "spotify:playlist:made-$name".also { uri ->
+        MadeUpSpotify.write { account -> account.playlists.add(0, CatalogPlaylist(uri, name, null, account.id, true)) }
+    }
+    @Implementation fun keepNewPlaylist(playlistUri: String, public: Boolean) = Unit
 
     companion object {
         var connected: () -> Boolean = { true }
