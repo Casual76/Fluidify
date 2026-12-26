@@ -789,6 +789,7 @@ class MediaBrowseTree private constructor(
     private suspend fun search(access: Access, query: String): List<CatalogTrack> {
         accounts.requireOnline(access)
         val node = searchNode(query)
+        ingressTracks?.let { return it(access, node) }
         trackCache.get(access, node)?.let { return it }
 
         val tracks = runCatching {
@@ -833,8 +834,12 @@ class MediaBrowseTree private constructor(
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         android.util.Log.i("SquarePlayer",
             "session selection by ${controller.packageName}: ${mediaItems.size} items at $startIndex")
-        val revision = ++playbackSelectionRevision
         val requested = mediaItems.toList()
+        // «Play X», as an assistant or a car hands it over: Media3 puts the words in the one item it sends, which has
+        // no id. Taken for a song it was refused, and nobody was told: the music simply did not come.
+        requested.singleOrNull()?.takeIf { it.mediaId.isEmpty() }?.requestMetadata?.searchQuery
+            ?.let { return playSpoken(mediaSession, controller, it.trim(), startPositionMs) }
+        val revision = ++playbackSelectionRevision
         return accountFuture { access ->
             requirePlaybackRequest(access, requested, revision)
             require(requested.isEmpty() || startIndex == androidx.media3.common.C.INDEX_UNSET ||
@@ -856,6 +861,31 @@ class MediaBrowseTree private constructor(
                     tracks.map { queueItem(access, it, parentId) }, index, startPositionMs, revision)
             }
             resolvePlayback(access, resolved, startIndex, startPositionMs, revision)
+        }
+    }
+
+    /**
+     * The first song the words find, with the others behind it. With no words at all («play some music») the music
+     * goes on from where it was, as when they come through the app (`MainActivity.takeVoiceRequest`).
+     */
+    private fun playSpoken(session: MediaSession, controller: MediaSession.ControllerInfo, words: String,
+        positionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        if (words.isEmpty()) {
+            if (session.player.mediaItemCount == 0) return resumePlayback()
+            androidx.media3.common.util.Util.handlePlayButtonAction(session.player)
+            // Nothing to put in its place: refused, Media3 leaves the queue as it is.
+            return Futures.immediateFailedFuture(UnsupportedOperationException("the queue that is there goes on"))
+        }
+        val revision = ++playbackSelectionRevision
+        return accountFuture { access ->
+            val found = search(access, words)
+            requirePlaybackRequest(access, emptyList(), revision)
+            if (found.isEmpty()) {
+                session.sendError(controller, androidx.media3.session.SessionError(
+                    androidx.media3.session.SessionError.ERROR_BAD_VALUE, strings.getString(R.string.no_results_for, words)))
+                throw UnsupportedOperationException("nothing found")
+            }
+            resolvePlayback(access, found.map { queueItem(access, it, searchNode(words)) }, 0, positionMs, revision)
         }
     }
 

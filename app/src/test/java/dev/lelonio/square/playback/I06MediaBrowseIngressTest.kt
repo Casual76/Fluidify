@@ -408,6 +408,58 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** «Play X» as Media3 hands it over from a car or an assistant: the words, and no id. */
+    private fun spoken(words: String) = MediaItem.Builder().setRequestMetadata(
+        MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()
+
+    @Test fun aSpokenTitlePlaysWhatItFindsWithTheOthersBehindIt() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val searched = mutableListOf<String>()
+        Harness(this, fixture, tracks = { node ->
+            searched += node
+            if (node.endsWith("Marea")) listOf(track("spotify:track:marea"), track("spotify:track:marea-live")) else emptyList()
+        }).use { h ->
+            h.player.setMediaItem(item("spotify:track:before"))
+            val request = h.set(listOf(spoken(" Marea ")), androidx.media3.common.C.INDEX_UNSET, androidx.media3.common.C.TIME_UNSET)
+            runCurrent()
+            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), request.get().mediaItems.map { it.mediaId })
+            assertEquals(0, request.get().startIndex)
+            // Nothing by that name: what is playing is left alone.
+            val nothing = h.set(listOf(spoken("zzz")), androidx.media3.common.C.INDEX_UNSET)
+            runCurrent()
+            assertTrue(failure(nothing) is UnsupportedOperationException)
+            assertEquals("spotify:track:before", h.player.currentMediaItem!!.mediaId)
+            assertEquals("the words, without the spaces around", listOf("sq/q/Marea", "sq/q/zzz"), searched)
+        }
+    }
+
+    @Test fun aSpokenTitleIsNotPlayedOnTheAccountThatCameMeanwhile() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val barrier = CompletableDeferred<Unit>()
+        val backends = mutableListOf<String?>()
+        Harness(this, fixture, { backends += it }, { barrier.await(); listOf(track("spotify:track:marea")) }).use { h ->
+            val request = h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            runCurrent()
+            assertFalse(request.isDone)
+            fixture.logout(); fixture.connect("account-b")
+            barrier.complete(Unit); runCurrent()
+            assertTrue(failure(request) is kotlinx.coroutines.CancellationException)
+            assertTrue(backends.isEmpty())
+        }
+    }
+
+    /** «Play some music»: the queue that is there goes on, from where it was and without being loaded again. */
+    @Test fun noWordsAtAllGoOnWithTheQueueThatIsThere() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture, tracks = { error("there is nothing to look for") }).use { h ->
+            h.player.setMediaItems(listOf(item("spotify:track:a"), item("spotify:track:b")), 1, 7_000)
+            assertTrue(failure(h.set(listOf(spoken("")), androidx.media3.common.C.INDEX_UNSET)) is UnsupportedOperationException)
+            assertTrue("it plays", h.player.playWhenReady)
+            assertEquals("spotify:track:b", h.player.currentMediaItem!!.mediaId)
+            assertEquals(7_000L, h.player.currentPosition)
+        }
+    }
+
     @Test fun selectedTrackRemovedFromRecentShelfStillDoesNotSubstituteTheFirstRemainingSong() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         val backends = mutableListOf<String?>()
