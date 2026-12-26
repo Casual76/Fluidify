@@ -2,6 +2,23 @@
 
 Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell'engine**. Ogni voce si spunta con chi l'ha fatta, l'ora e la prova.
 
+> **3.0.1 (42): PUBBLICATA il 26/12 alle 16:59**, col sì di Alessio.
+>
+> - [x] **APK telefono** `D:/pampa-uscita/apk/42/fluidify-3.0.1.apk`, 21 078 916 byte, SHA-256 `12252e95d927b8fbc2a03e9c22b7432d5699aee6187f258cddf1d3c77baa9f37`, da `f13cc2b6d` (il tag va lì). Copia con le mappe di R8 in `Documents\Fluidify-prove\uscita-3.0.1-42`.
+> - [x] **Controlli contro il 41:** stessa firma, SDK, 25 permessi e 18 librerie native; 16 KB; nessuna voce da orologio; non `debuggable`. R8 e `lintVital` passano. In più un `classes3.dex` di 408 metodi: il 41 era a 33 metodi dal limite di un solo file.
+> - [x] **Sorgenti glibc e GCC**, da caricare prima dell'APK: `Documents\Fluidify-sorgenti-soloist\3.0.1\`, 117 985 280 byte, SHA-256 `c30066d042fa169a548b8f7fc622a95a0791489f68d4327b38f60e1e2ed99372`. Verificato; dai sorgenti del 41 cambia solo l'etichetta.
+> - [x] Prove automatiche su `ea4d62c7`, stesso codice: 5.732 con Soloist, 5.241 senza, 0 cadute.
+> - [x] **Emulatore, 26/12 16:40–16:50, APK firmato, quattro casi su quattro** (Android 15, senza rete, dati finti; copione, foto e registri in `Documents\Fluidify-prove\prova-301-emulatore`):
+>   - sana, poi la 42 sopra: file dell'accesso e 56 brani identici;
+>   - telefono nuovo: la 41 cade 3 volte su 3 (`PlaybackService`, `AEADBadTagException`, «Signature/MAC verification failed»), la 42 si apre 2 volte su 2 con impostazioni, brani e cronologia;
+>   - lo stesso senza la credenziale del motore: la 41 cade, la 42 mostra «Accedi con Spotify» e i dati restano nei file;
+>   - 42 installata da nuova coi dati passati: si apre alla prima.
+> - [x] **Sì di Alessio, 26/12 verso le 16:50:** «Sì, tutte e cinque» alla domanda dell'engine (Fluidify solo dopo la prova sull'emulatore, passata).
+> - [x] **Pubblicata alle 16:59**, tag `stable-fluidify-v3.0.1` su `f13cc2b6d`; sorgenti caricati prima dell'APK. `master` avanzato senza forzare da `97c34ac7`, poi `bac23be44` col manifest. `stable` e `beta` a 3.0.1; l'orologio resta com'era (2.0.1, beta 2.1.0-beta.5).
+> - [x] **Da fuori, senza accesso (16:59):** APK e sorgenti riscaricati, impronte giuste; elenco dello Store, manifest e APK letti come fa lo Store. Pagina completa: [testo](PAGINA-RELEASE-3.0.1.md).
+> - **Mai provato:** telefoni e orologi veri; il rientro completato; Spotify vero; un Keystore vero che sta male; un passaggio vero fra due telefoni; un orologio 2.0.1 vero.
+> - **Già nella 3.0.0, da togliere nella 3.0.2:** in `libsquarecore.so` si legge il percorso della cartella utente del PC (`--remap-path-prefix`). Nessuna chiave, password o email trovata.
+
 > **25/12, 20:11: esce il codice 41.** Quello che qui sotto dice «codice 40» o `4e864d88…` è superato.
 >
 > - [x] **APK telefono** `D:/pampa-uscita/apk/41/fluidify-3.0.0.apk`, 21 052 738 byte, SHA-256 `8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3`, da `fe6cb238`: firma, 3.0.0 (41), minSdk 26, 16 KB, nessuna voce da orologio, permessi come il 40, 18 librerie identiche al 40.

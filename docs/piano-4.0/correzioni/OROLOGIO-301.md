@@ -78,8 +78,36 @@ per chi l'ha installata. Lo spostamento è una scrittura sola.
 La corsa rossa ha ancora la prima forma delle prove sulla playlist lunga, prima di scartare l'altra strada; le prove della ripartenza
 sono venute dopo. I commit sono stati provati insieme, non uno per uno.
 
-**Seconda revisione (26/12):** le due correzioni sulle vecchie rimozioni e sui dieci minuti fra due letture, con le loro prove, sono scritte ma
-**non ancora compilate né eseguite**: la VM serviva ad altri. Girano con la serie completa.
+**Seconda revisione (26/12)**, codice `ea4d62c7`: `fy-301-orologio`, 8 classi, 91 prove, 0 cadute, 0 saltate. Controprove sulle stesse
+91 prove, tolta una correzione alla volta:
+
+| Tolto | Cadute |
+|---|---:|
+| Le vecchie rimozioni non partono mai | 4 |
+| Di ogni raccolta vale solo l'ultima richiesta | 3 |
+| Dieci minuti fra due letture, portati a zero | 4 |
+| Dieci minuti fra due letture, portati a un'ora | 2 |
+| Orologio del telefono rimesso indietro | 1 |
+| Seconda richiesta per una playlist appena tenuta | 2 |
+
+## Serie completa della 3.0.1
+
+Codice `ea4d62c7`, 26/12/2026, stessi gruppi della serie della 3.0.0 ([R39.4](../engine/R39.4.md)) più le classi arrivate dopo.
+
+| Modulo | Con Soloist (classi / prove) | Senza Soloist | 3.0.0 |
+|---|---:|---:|---:|
+| `:app` | 495 / 4.744 | 495 / 4.744 | 486 / 4.653 |
+| `:wear` | 58 / 497 | 58 / 497 | 58 / 491 |
+| `:soloist` | 20 / 317 | — | 20 / 317 |
+| `:wear-protocol` | 16 / 104 | — | 16 / 104 |
+| `:core` | 18 / 70 | — | 18 / 70 |
+| **Totale** | **607 / 5.732** | **553 / 5.241** | 598 / 5.635 e 544 / 5.144 |
+
+0 cadute. 1 saltata, la stessa della 3.0.0: `SettingsLookTest.soloistsPageIsThirdWhereThereIsOne`, senza Soloist, perché quella pagina
+non c'è. Verdi anche gli APK di debug con Soloist, `checkReleaseManifestComponents` nelle due configurazioni e le 13 prove statiche in Python.
+Tutte le classi di prova di `:app` compaiono nei risultati, una volta sola per configurazione.
+
+**Limite:** `:app` ha girato in tre processi. Le classi globali in un processo solo, in ordine mescolato, non sono state rifatte per la 3.0.1.
 
 ## Per la 3.0.2
 - Confermare le assenze brano per brano, e non l'elenco intero: vale così anche per le playlist che cambiano ogni giorno.
@@ -93,4 +121,4 @@ sono venute dopo. I commit sono stati provati insieme, non uno per uno.
 - Spotify vero: se la discografia dà il numero giusto. Se non torna non si perde niente, ma l'album resta lento come nella 3.0.0.
   **Da provare con un album e una playlist oltre i 200 brani.**
 - Android vero: se la ripartenza parte puntuale con il telefono in tasca. Se tarda, tarda anche il download.
-- Due dispositivi veri, la serie completa, le prove di `:wear` e la versione con Soloist.
+- Due dispositivi veri, e la release con R8.

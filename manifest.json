@@ -15,24 +15,33 @@
       "ref": "master"
     },
     "stable": {
-      "version": "3.0.0",
-      "releaseDate": "2026-12-25",
-      "changelog": "Un vetro nuovo in ogni pagina, il lettore ridisegnato e un'icona nuova.\nArrivano le statistiche di ascolto, i controlli delle AirPods e, fra le funzioni sperimentali, il lossless con Soloist.\nSenza rete Home e Libreria restano al loro posto, e i brani scaricati non spariscono più se la connessione cade a metà.\nDalla 2.0.1 ritrovi account, musica scaricata e impostazioni. L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono.\n\nProblema noto: con l'app dell'orologio 2.0.1, se attivi «Tieni sull'orologio» per un album o una playlist lunga direttamente dal polso, la musica può arrivare solo di notte, in carica. Per averla subito spegni e riaccendi l'interruttore.",
-      "releaseTag": "stable-fluidify-v3.0.0",
-      "apkAsset": "fluidify-3.0.0.apk",
-      "sizeBytes": 21052738,
-      "sha256": "8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3"
+      "version": "3.0.1",
+      "releaseDate": "2026-12-26",
+      "changelog": "Correzioni, soprattutto per chi usa l'orologio o ha cambiato telefono.\nDopo un cambio di telefono l'app poteva chiudersi a ogni avvio: ora si apre e, se serve, ti chiede di rientrare in Spotify.\nPrima di togliere un brano da una playlist, l'app controlla che sia quello giusto. Fino alla prossima versione, nelle playlist con podcast o brani non disponibili i brani si tolgono dall'app di Spotify. Dopo aver tolto un brano, resta sulla pagina finché non sparisce.\nSe tieni un album sull'orologio dal polso, di solito si scarica subito. Le playlist lunghe arrivano in genere in pochi minuti, senza aspettare la notte.\nL'orologio mostra l'ora giusta dello spegnimento automatico, e i download chiesti con la 2.0.1 e mai arrivati ripartono.\nSu rete mobile, in roaming, col risparmio energetico o col telefono caldo, la proposta di aggiornamento dice perché conviene aspettare. In Informazioni la versione si legge col suo numero.",
+      "releaseTag": "stable-fluidify-v3.0.1",
+      "apkAsset": "fluidify-3.0.1.apk",
+      "sizeBytes": 21078916,
+      "sha256": "12252e95d927b8fbc2a03e9c22b7432d5699aee6187f258cddf1d3c77baa9f37"
     },
     "beta": {
-      "version": "3.0.0",
-      "releaseDate": "2026-12-25",
-      "changelog": "Un vetro nuovo in ogni pagina, il lettore ridisegnato e un'icona nuova.\nArrivano le statistiche di ascolto, i controlli delle AirPods e, fra le funzioni sperimentali, il lossless con Soloist.\nSenza rete Home e Libreria restano al loro posto, e i brani scaricati non spariscono più se la connessione cade a metà.\nDalla 2.0.1 ritrovi account, musica scaricata e impostazioni. L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono.\n\nProblema noto: con l'app dell'orologio 2.0.1, se attivi «Tieni sull'orologio» per un album o una playlist lunga direttamente dal polso, la musica può arrivare solo di notte, in carica. Per averla subito spegni e riaccendi l'interruttore.",
-      "releaseTag": "stable-fluidify-v3.0.0",
-      "apkAsset": "fluidify-3.0.0.apk",
-      "sizeBytes": 21052738,
-      "sha256": "8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3"
+      "version": "3.0.1",
+      "releaseDate": "2026-12-26",
+      "changelog": "Correzioni, soprattutto per chi usa l'orologio o ha cambiato telefono.\nDopo un cambio di telefono l'app poteva chiudersi a ogni avvio: ora si apre e, se serve, ti chiede di rientrare in Spotify.\nPrima di togliere un brano da una playlist, l'app controlla che sia quello giusto. Fino alla prossima versione, nelle playlist con podcast o brani non disponibili i brani si tolgono dall'app di Spotify. Dopo aver tolto un brano, resta sulla pagina finché non sparisce.\nSe tieni un album sull'orologio dal polso, di solito si scarica subito. Le playlist lunghe arrivano in genere in pochi minuti, senza aspettare la notte.\nL'orologio mostra l'ora giusta dello spegnimento automatico, e i download chiesti con la 2.0.1 e mai arrivati ripartono.\nSu rete mobile, in roaming, col risparmio energetico o col telefono caldo, la proposta di aggiornamento dice perché conviene aspettare. In Informazioni la versione si legge col suo numero.",
+      "releaseTag": "stable-fluidify-v3.0.1",
+      "apkAsset": "fluidify-3.0.1.apk",
+      "sizeBytes": 21078916,
+      "sha256": "12252e95d927b8fbc2a03e9c22b7432d5699aee6187f258cddf1d3c77baa9f37"
     },
     "history": [
+      {
+        "version": "3.0.0",
+        "releaseDate": "2026-12-25",
+        "changelog": "Un vetro nuovo in ogni pagina, il lettore ridisegnato e un'icona nuova.\nArrivano le statistiche di ascolto, i controlli delle AirPods e, fra le funzioni sperimentali, il lossless con Soloist.\nSenza rete Home e Libreria restano al loro posto, e i brani scaricati non spariscono più se la connessione cade a metà.\nDalla 2.0.1 ritrovi account, musica scaricata e impostazioni. L'app per l'orologio si aggiorna più avanti, e intanto continua a comandare il telefono.\n\nProblema noto: con l'app dell'orologio 2.0.1, se attivi «Tieni sull'orologio» per un album o una playlist lunga direttamente dal polso, la musica può arrivare solo di notte, in carica. Per averla subito spegni e riaccendi l'interruttore.",
+        "releaseTag": "stable-fluidify-v3.0.0",
+        "apkAsset": "fluidify-3.0.0.apk",
+        "sizeBytes": 21052738,
+        "sha256": "8eba71e3cbf6576065e87f3c1196e1f3ba73b23688713bb1a72ea6b0e1a821f3"
+      },
       {
         "version": "2.1.0-beta.7",
         "releaseDate": "2026-11-21",
