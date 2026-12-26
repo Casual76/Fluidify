@@ -16,6 +16,8 @@ import androidx.media3.session.MediaSession
 import dev.lelonio.square.SquareApplication
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.data.RemoteConnect
+import dev.lelonio.square.data.RemoteQueue
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.playback.CoreHost
 import dev.lelonio.square.playback.MediaBrowseTree
@@ -23,6 +25,7 @@ import dev.lelonio.square.playback.SessionLikedTracks
 import dev.lelonio.square.playback.toQueueItem
 import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.Command
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -30,9 +33,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,6 +50,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.util.ReflectionHelpers
 
 /** A playlist chosen on the watch, through the real [PhoneWearBridge] and [MediaBrowseTree], to the player. */
@@ -97,6 +107,97 @@ class WatchSelectionTest {
     }
 
     private fun settle() = shadowOf(Looper.getMainLooper()).idle()
+
+    @Implements(dev.lelonio.square.nativecore.NativeBridge::class)
+    class Speaker {
+        @Implementation fun remoteCommand(deviceId: String, body: String) = send(deviceId, body)
+        companion object {
+            lateinit var send: (String, String) -> Unit
+        }
+    }
+
+    private fun playingOn(id: String): RemoteConnect.Projection {
+        val target = RemoteConnect.Projection(null, RemoteQueue(), SpotifyNetworkPolicy.capture(),
+            elsewhere = true, activeDeviceId = id)
+        ReflectionHelpers.getField<MutableStateFlow<RemoteConnect.Projection>>(RemoteConnect, "_projection").value = target
+        ReflectionHelpers.getField<MutableStateFlow<Boolean>>(RemoteConnect, "_elsewhere").value = true
+        return target
+    }
+
+    @Test @Config(shadows = [Speaker::class])
+    fun aRefusedSpeakerPauseIsNotAcknowledgedWhenItIsOnlyQueued() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+        Speaker.send = { id, body ->
+            sent.add(id to body)
+            entered.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            throw java.io.IOException("speaker refused")
+        }
+        playingOn("speaker")
+        try {
+            val asked = I11WearRequestSession(account.accounts, checkNotNull(account.accounts.capture()))
+            val result = scope.async { bridge.apply(Command.Pause, asked) }
+            settle()
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            assertFalse("a queued pause is not a receipt", result.isCompleted)
+            release.countDown()
+            assertEquals(AckErrors.INTERNAL, result.answer())
+            assertEquals("speaker", sent.single().first)
+            assertTrue(sent.single().second.contains("\"pause\""))
+        } finally {
+            release.countDown()
+            RemoteConnect.clear()
+        }
+    }
+
+    @Test @Config(shadows = [Speaker::class])
+    fun aHandoverDoesNotRedirectTheCommandToAnotherSpeaker() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Speaker.send = { id, _ -> sent.add(id) }
+        try {
+            val asked = I11WearRequestSession(account.accounts, checkNotNull(account.accounts.capture()))
+            val first = playingOn("first")
+            playingOn("second")
+            assertEquals(AckErrors.INTERNAL, scope.async { bridge.apply(Command.Play, asked, first) }.answer())
+            assertTrue(sent.isEmpty())
+            var forced: Boolean? = null
+            assertNull(scope.async { bridge.apply(Command.Play, asked) { forced = it } }.answer())
+            assertEquals(listOf("second"), sent)
+            assertNull("an accepted command is not an observed state", forced)
+        } finally { RemoteConnect.clear() }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test @Config(shadows = [Speaker::class])
+    fun anUnansweredCommandReturnsBeforeTheWatchDeadlineWithoutASecondSend() = runTest {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val sends = java.util.concurrent.atomic.AtomicInteger()
+        Speaker.send = { _, _ ->
+            sends.incrementAndGet()
+            entered.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+        }
+        playingOn("speaker")
+        try {
+            val lease = dev.lelonio.square.data.accountConnectLease(account.accounts, checkNotNull(account.accounts.capture()))
+            val result = async {
+                dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(backgroundScope, "speaker", false, lease)
+            }
+            runCurrent()
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            advanceTimeBy(7_500)
+            runCurrent()
+            assertTrue(result.isCompleted)
+            assertFalse(result.await())
+            assertEquals(1, sends.get())
+        } finally {
+            release.countDown()
+            RemoteConnect.clear()
+        }
+    }
 
     private fun songs(vararg names: String) = names.map { CatalogTrack("spotify:track:$it", it, "Artist") }
 

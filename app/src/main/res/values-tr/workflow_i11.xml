@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i11_volume_failed">Ses düzeyi değiştirilemedi</string>
+    <string name="wf_i11_transfer_unconfirmed">Aktarım onaylanmadı</string>
+    <string name="wf_i11_command_unconfirmed">Komut onaylanmadı</string>
 </resources>

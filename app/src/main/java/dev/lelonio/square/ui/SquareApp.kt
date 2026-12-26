@@ -426,6 +426,10 @@ fun SquareApp(
     val onRemote: ((String) -> Unit) -> Unit = { action ->
         remote?.deviceId?.let { id -> remoteScope.launch(Dispatchers.IO) { action(id) } }
     }
+    val togglePlayback: () -> Unit = {
+        if (remote != null) viewModel.setRemotePlaying(remote.deviceId, !remote.playing)
+        else player?.togglePlay()
+    }
 
     // Playback coming back from another device: the queue it was playing is
     // opened here and then wound forward to where it had got to. The seek is a
@@ -1834,14 +1838,7 @@ fun SquareApp(
                                 start = { tracks, index, asContext ->
                                     playSelection(tracks, index, playlist.uri, asContext, source, 0L)
                                 },
-                                togglePlayback = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id) else RemoteConnect.play(id)
-                                        }
-                                    } else player?.togglePlay()
-                                },
+                                togglePlayback = togglePlayback,
                             )
                             val collectionFailures = remember(playlist.uri, downloadMembership, downloadFailures,
                                 downloadedFiles, offlineNow) {
@@ -2162,17 +2159,7 @@ fun SquareApp(
                                 onClick = {
                                     scope.launch { expand.animateTo(1f, PlayerMorphSpec) }
                                 },
-                                onTogglePlay = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id)
-                                            else RemoteConnect.play(id)
-                                        }
-                                    } else {
-                                        player?.togglePlay()
-                                    }
-                                },
+                                onTogglePlay = togglePlayback,
                                 onNext = onNextAction,
                                 onPrevious = onPreviousAction,
                                 onSeek = { positionMillis -> player?.seekTo(positionMillis) },
@@ -2637,17 +2624,7 @@ fun SquareApp(
                                 onOpen = {
                                     scope.launch { expand.animateTo(1f, PlayerMorphSpec) }
                                 },
-                                onTogglePlay = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id)
-                                            else RemoteConnect.play(id)
-                                        }
-                                    } else {
-                                        player?.togglePlay()
-                                    }
-                                },
+                                onTogglePlay = togglePlayback,
                                 onNext = onNextAction,
                                 onPrevious = onPreviousAction,
                             )
@@ -2855,17 +2832,7 @@ fun SquareApp(
                                     }
                                 },
                                 onCollapse = { scope.launch { expand.animateTo(0f, PlayerMorphSpec) } },
-                                onTogglePlay = {
-                                    if (remote != null) {
-                                        val playing = remote?.playing == true
-                                        onRemote { id ->
-                                            if (playing) RemoteConnect.pause(id)
-                                            else RemoteConnect.play(id)
-                                        }
-                                    } else {
-                                        player?.togglePlay()
-                                    }
-                                },
+                                onTogglePlay = togglePlayback,
                                 onNext = onNextAction,
                                 onPrevious = onPreviousAction,
                                 onSeek = onSeekAction,

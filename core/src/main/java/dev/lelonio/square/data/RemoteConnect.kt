@@ -433,6 +433,12 @@ object RemoteConnect {
 
     fun pause(deviceId: String) = command(deviceId, "pause")
 
+    /** Use the account and network of the tap, without opening a second scope on the worker. */
+    fun setPlaying(deviceId: String, playing: Boolean, lease: ConnectCommandLease, stillCurrent: () -> Boolean): Boolean =
+        send(deviceId, commandBody(if (playing) "resume" else "pause")) { request ->
+            lease.dispatch(stillCurrent, request)
+        }
+
     fun next(deviceId: String) = command(deviceId, "skip_next")
 
     fun previous(deviceId: String) = command(deviceId, "skip_prev")
@@ -647,11 +653,14 @@ object RemoteConnect {
         }
     }
 
-    private fun command(deviceId: String, endpoint: String) =
-        send(deviceId, """{"command":{"endpoint":"$endpoint"}}""")
+    private fun commandBody(endpoint: String) = """{"command":{"endpoint":"$endpoint"}}"""
 
-    private fun send(deviceId: String, body: String): Boolean =
-        runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteCommand(deviceId, body) } }
+    private fun command(deviceId: String, endpoint: String) = send(deviceId, commandBody(endpoint))
+
+    private fun send(deviceId: String, body: String,
+        dispatch: (() -> Unit) -> Unit = { SpotifyNetworkPolicy.capture().dispatch(it) },
+    ): Boolean =
+        runCatching { dispatch { NativeBridge.remoteCommand(deviceId, body) } }
             // Not the body: it can carry what is being played, and logs are no place for that.
             .onFailure { android.util.Log.w(TAG, "command failed: ${it.javaClass.simpleName}") }
             .isSuccess

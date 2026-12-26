@@ -11,6 +11,7 @@ import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.protocol.Command
 import dev.pampa.fluidify.wear.protocol.PhoneEngine
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
+import dev.pampa.fluidify.wear.protocol.PlaybackSource
 import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.protocol.logic.PositionExtrapolator
 import kotlinx.coroutines.CoroutineScope
@@ -163,7 +164,8 @@ class PhoneRemote(
     override fun setPlaying(playing: Boolean) {
         val now = System.currentTimeMillis()
         val current = nowPlaying.value
-        val guess = current.snapshot?.takeUnless { it.phoneEngine == PhoneEngine.SOLOIST }
+        // The tap and busy indicator are immediate. Only the speaker can say that it paused.
+        val guess = current.snapshot?.takeUnless { it.phoneEngine == PhoneEngine.SOLOIST || it.source == PlaybackSource.CONNECT_REMOTE }
             ?.copy(isPlaying = playing, playWhenReady = playing,
                 positionMs = current.positionAt(now), sampledAtEpochMs = now, sentAtEpochMs = now)
         dispatch(if (playing) Command.Play else Command.Pause, guess) { real ->

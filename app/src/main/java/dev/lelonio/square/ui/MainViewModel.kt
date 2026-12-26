@@ -782,6 +782,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setRemotePlaying(deviceId: String, playing: Boolean) {
+        val accounts = container.accountLocalData
+        val access = accounts.capture() ?: return
+        fun unconfirmed() = AppNotices.say(getApplication(), string(R.string.wf_i11_command_unconfirmed),
+            dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error)
+        val permit = runCatching { SpotifyNetworkPolicy.capture() }.getOrNull()
+        if (permit == null || !accounts.isOnlineCurrent(access)) return unconfirmed()
+        val lease = dev.lelonio.square.data.accountConnectLease(accounts, access, permit)
+        viewModelScope.launch {
+            val accepted = dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(viewModelScope, deviceId, playing, lease)
+            if (!accepted && accounts.capture()?.binding == access.binding) unconfirmed()
+        }
+    }
+
     fun transferPlayback(deviceId: String, positionMs: Long = 0L) {
         val accounts = container.accountLocalData
         val access = accounts.captureOnline() ?: return
@@ -792,10 +806,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val lease = dev.lelonio.square.data.accountConnectLease(accounts, access, permit,
                 current = { caller[kotlinx.coroutines.Job]?.isActive != false })
             if (!lease.isCurrent()) return@launch
-            _devices.value = _devices.value.copy(switchingTo = deviceId)
+            _devices.value = _devices.value.copy(switchingTo = deviceId, error = null)
             try {
-                dev.lelonio.square.playback.PlaybackService.withUserOutputSelection {
+                val confirmed = dev.lelonio.square.playback.PlaybackService.withUserOutputSelection {
                     switchTo(deviceId, positionMs, access, lease)
+                }
+                if (!confirmed && lease.isCurrent()) {
+                    _devices.update { it.copy(error = string(R.string.wf_i11_transfer_unconfirmed)) }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -810,11 +827,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun switchTo(deviceId: String, positionMs: Long,
         access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
         lease: dev.lelonio.square.data.ConnectCommandLease,
-    ) {
+    ): Boolean {
         lease.check()
         if (dev.lelonio.square.data.RemoteConnect.isThisPhone(deviceId)) {
-            dev.lelonio.square.data.RemoteConnect.requestHere(lease::isCurrent)
-            return
+            return dev.lelonio.square.data.RemoteConnect.requestHere(lease::isCurrent)
         }
         // With Soloist in front the parked librespot has nothing to publish: its old song
         // would be loaded, and played, on the device chosen (review of S4–S5, point 6).
@@ -829,10 +845,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lease.check()
         }
         if (!container.webApi.isReady) {
-            withContext(Dispatchers.IO) {
+            return withContext(Dispatchers.IO) {
                 dev.lelonio.square.data.RemoteConnect.transferTo(deviceId, lease)
             }
-            return
         }
         val api = dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
             container.webApi.tokens, "user-modify-playback-state", lease.permit)
@@ -843,6 +858,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         api.play(deviceId)
         lease.check()
         refreshDevices()
+        return true
     }
 
     /**

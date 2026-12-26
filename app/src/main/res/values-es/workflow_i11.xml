@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i11_volume_failed">No se pudo cambiar el volumen</string>
+    <string name="wf_i11_transfer_unconfirmed">Transferencia sin confirmar</string>
+    <string name="wf_i11_command_unconfirmed">Comando sin confirmar</string>
 </resources>

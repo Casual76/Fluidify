@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wf_i11_volume_failed">Lautstärke konnte nicht geändert werden</string>
+    <string name="wf_i11_transfer_unconfirmed">Übertragung nicht bestätigt</string>
+    <string name="wf_i11_command_unconfirmed">Befehl nicht bestätigt</string>
 </resources>

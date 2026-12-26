@@ -120,7 +120,8 @@
     <string name="error_unreachable">Phone not reachable</string>
     <string name="error_phone_unavailable">Open Fluidify on your phone</string>
     <string name="error_controls_reconnecting">Soloist is reconnecting</string>
-    <string name="error_transfer">The music didn’t move to the watch</string>
+    <string name="error_transfer">Transfer not confirmed</string>
+    <string name="error_command_unconfirmed">Command not confirmed</string>
     <string name="error_nothing_to_skip">Nothing is playing to skip</string>
     <string name="error_radio">No radio for this song right now</string>
     <string name="error_like">Couldn’t save the like</string>

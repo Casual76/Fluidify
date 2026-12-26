@@ -402,7 +402,8 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         updates.publishPendingSettings()
         val snapshot = withContext(Dispatchers.Main.immediate) {
             buildSnapshot().let { built ->
-                if (requestedPlaying == null || built.phoneEngine == PhoneEngine.SOLOIST) built else built.copy(
+                if (requestedPlaying == null || built.source != PlaybackSource.PHONE ||
+                    built.phoneEngine == PhoneEngine.SOLOIST) built else built.copy(
                     isPlaying = requestedPlaying && !built.buffering,
                     playWhenReady = requestedPlaying,
                 )
@@ -737,22 +738,15 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             return
         }
         val session = I11WearRequestSession(app.accountLocalData, access)
-        val requestedPlaying = withContext(Dispatchers.Main.immediate) {
-            when (envelope.command) {
-                Command.Play -> true
-                Command.Pause -> false
-                // Read from the player itself: a whole snapshot (a notification lookup, a
-                // device read, a queue peek) was built only to look at two booleans.
-                Command.TogglePlay -> player?.takeIf { it.currentMediaItem != null }
-                    ?.let { current -> !(current.isPlaying || current.playWhenReady) } ?: true
-                else -> null
-            }
-        }
+        val remote = remoteTransport(envelope.command)
+        var requestedPlaying: Boolean? = null
         val result = try {
             catchingNonCancel {
                 i11WearCommandResult(envelope.command, COMMAND_WAIT_MS) {
                     withPlaybackUse {
-                        withContext(Dispatchers.Main.immediate) { apply(envelope.command, session) }
+                        withContext(Dispatchers.Main.immediate) {
+                            apply(envelope.command, session, remote) { requestedPlaying = it }
+                        }
                     }
                 }
             }
@@ -766,17 +760,25 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         // token, and it is not the watch's to read. The watch is sent a stable code.
         if (failure != null) Log.w(TAG, "command ${envelope.command::class.simpleName} failed: ${failure.javaClass.simpleName}")
         val error = if (failure != null) commandFailure(envelope.command) else result.getOrNull()
-        // Player callbacks can arrive after the acknowledgement. Its snapshot must already carry
-        // the accepted play/pause state so the wrist does not briefly bounce back to the old one.
         if (!session.isCurrent()) {
             val ack = CommandAck(envelope.id, false, error = "account-changed")
             link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
             refreshWatchAccount()
             return
         }
+        // Only a local player can anticipate its callback. A speaker's receipt is not its playback state.
         val appliedSeq = if (error == null) withContext(Dispatchers.Main.immediate) { publishNow(force = true, requestedPlaying) } else null
         val ack = CommandAck(id = envelope.id, ok = error == null, error = error, appliedSeq = appliedSeq, sentAtEpochMs = System.currentTimeMillis())
         link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
+        val notice = when {
+            error == AckErrors.TRANSFER -> dev.lelonio.square.R.string.wf_i11_transfer_unconfirmed
+            remote != null && error != null -> dev.lelonio.square.R.string.wf_i11_command_unconfirmed
+            else -> return
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (session.isCurrent()) dev.lelonio.square.ui.AppNotices.say(app, app.words.getString(notice),
+                dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error)
+        }
     }
 
     /**
@@ -812,9 +814,16 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         link.send(nodeId, WearPaths.ACK, WearCodec.encode(CommandAck.serializer(), ack))
     }
 
+    private fun remoteTransport(command: Command) = when (command) {
+        Command.Play, Command.Pause, Command.TogglePlay -> RemoteConnect.projection.value.takeIf { it.elsewhere }
+        else -> null
+    }
+
     /** Applies [command]; returns an error string, or null when it was applied. Main thread. */
-    internal suspend fun apply(command: Command, session: I11WearRequestSession): String? {
-        val needsOnline = command is Command.SetLiked || command is Command.AddToPlaylist ||
+    internal suspend fun apply(command: Command, session: I11WearRequestSession,
+        remote: RemoteConnect.Projection? = remoteTransport(command), localPlaying: (Boolean) -> Unit = {},
+    ): String? {
+        val needsOnline = remote != null || command is Command.SetLiked || command is Command.AddToPlaylist ||
             command is Command.PlayContext || command is Command.AddToQueue ||
             command is Command.StartRadio || command is Command.Transfer ||
             (command is Command.SetVolume && ConnectVolume.routesRemotely(command.deviceId))
@@ -822,6 +831,20 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             session.onlineAccess(ENGINE_COMMAND_WAIT_MS) { engineReady(it, session::bootstrapCurrent) } ?: return commandFailure(command)
         } else session.access()
         app.accountLocalData.use(access) { Unit }
+        if (remote != null) {
+            val id = remote.activeDeviceId ?: return AckErrors.INTERNAL
+            val playing = when (command) {
+                Command.Play -> true
+                Command.Pause -> false
+                Command.TogglePlay -> !(remote.playback?.playing ?: return AckErrors.INTERNAL)
+                else -> return AckErrors.UNSUPPORTED
+            }
+            val caller = currentCoroutineContext()
+            val lease = dev.lelonio.square.data.accountConnectLease(app.accountLocalData, access, session.networkPermit(),
+                current = { caller[Job]?.isActive != false })
+            val accepted = dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(scope, id, playing, lease)
+            return if (accepted) null else AckErrors.INTERNAL
+        }
         when (command) {
             is Command.SetLiked -> {
                 // A write to the account, which needs the engine's session: a phone the watch
@@ -894,9 +917,13 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             dev.lelonio.square.playback.soloist.Soloist.existing()?.engine?.status?.value?.reconnecting == true
         ) return AckErrors.CONTROLS_RECONNECTING
         when (command) {
-            Command.Play -> playRestored(player, session)
-            Command.Pause -> player.pause()
-            Command.TogglePlay -> if (player.isPlaying || player.playWhenReady) player.pause() else playRestored(player, session)
+            Command.Play, Command.Pause, Command.TogglePlay -> {
+                // A handover during service startup cannot turn this into an unobserved remote send.
+                if (RemoteConnect.elsewhereActive.value) return AckErrors.INTERNAL
+                val playing = command == Command.Play || (command == Command.TogglePlay && !player.isPlaying && !player.playWhenReady)
+                if (playing) playRestored(player, session) else player.pause()
+                localPlaying(playing)
+            }
             Command.Next -> if (!dev.lelonio.square.playback.PlaybackTransport.skip(player, forward = true)) {
                 return if (player.mediaItemCount > 0 && !RemoteConnect.elsewhereActive.value) AckErrors.END_OF_QUEUE else AckErrors.NOTHING_TO_SKIP
             }
