@@ -2395,8 +2395,9 @@ fun SquareApp(
                             val message = if (removed.remote) R.string.queue_removing else R.string.queue_removed
                             if (!notifications.offerUndo(context, context.getString(message, title), group)) return@launch
                             var back = removed.putBack()
+                            val retry = if (removed.remote) R.string.wf_i11_command_unconfirmed else R.string.action_failed
                             while (back == dev.lelonio.square.playback.QueuePutBack.NOT_NOW &&
-                                notifications.offerRetry(context, context.getString(R.string.action_failed), group)) back = removed.putBack()
+                                notifications.offerRetry(context, context.getString(retry), group)) back = removed.putBack()
                             when (back) {
                                 dev.lelonio.square.playback.QueuePutBack.ELSEWHERE -> notifications.show(AppNotices.notification(
                                     context.getString(R.string.queue_back_elsewhere, title), dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info, group))

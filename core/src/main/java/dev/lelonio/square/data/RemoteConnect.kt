@@ -396,6 +396,7 @@ object RemoteConnect {
 
     /** Forgets everything. For a session ending, where none of it is true any more. */
     fun clear() {
+        failedRemoval = null
         _elsewhere.value = false
         _soloistActive.value = false
         // A session ending: Soloist's device is nobody's phone until it is told again.
@@ -540,6 +541,12 @@ object RemoteConnect {
         return """{"command":{"endpoint":"add_to_queue","track":$track}}"""
     }
 
+    private data class FailedRemoval(val device: String, val uid: String, val uri: String, val started: Long)
+    @Volatile private var failedRemoval: FailedRemoval? = null
+
+    fun removalFailed(device: String, uid: String?, uri: String, since: Long): Boolean =
+        failedRemoval?.let { it.device == device && it.uid == uid && it.uri == uri && it.started >= since } == true
+
     /**
      * Takes a track out of the other device's queue.
      *
@@ -549,13 +556,19 @@ object RemoteConnect {
      * device published. That lives on the native side with the cluster, so the
      * command is built there; see [NativeBridge.remoteQueueEdit].
      */
-    fun removeFromQueue(deviceId: String, item: RemoteQueueItem) {
+    fun removeFromQueue(deviceId: String, item: RemoteQueueItem, started: Long = System.nanoTime()) {
         if (item.uid.isEmpty()) {
             android.util.Log.w(TAG, "cannot edit a queue row without a uid")
             return
         }
-        runCatching { SpotifyNetworkPolicy.capture().dispatch { NativeBridge.remoteQueueEdit(deviceId, "remove", item.uid) } }
-            .onFailure { android.util.Log.w(TAG, "could not remove queued item: ${it.javaClass.simpleName}") }
+        var accepted = false
+        runCatching { SpotifyNetworkPolicy.capture().dispatch {
+            NativeBridge.remoteQueueEdit(deviceId, "remove", item.uid)
+            accepted = true
+        } }.onFailure {
+            if (!accepted) failedRemoval = FailedRemoval(deviceId, item.uid, item.uri, started)
+            android.util.Log.w(TAG, "could not remove queued item: ${it.javaClass.simpleName}")
+        }
     }
 
     /**

@@ -1122,8 +1122,9 @@ class LibrespotPlayer(
     /** Takes a track out of the other device's queue; see [remoteQueueMove]. */
     private fun remoteQueueRemove(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
         val item = remoteQueueRow(fromIndex, toIndex) ?: return Futures.immediateVoidFuture()
+        val started = System.nanoTime()
         onRemote("queue remove") { id ->
-            dev.lelonio.square.data.RemoteConnect.removeFromQueue(id, item)
+            dev.lelonio.square.data.RemoteConnect.removeFromQueue(id, item, started)
         }
         return Futures.immediateVoidFuture()
     }

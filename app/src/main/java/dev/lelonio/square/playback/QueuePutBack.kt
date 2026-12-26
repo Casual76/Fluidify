@@ -47,6 +47,7 @@ internal data class QueueRow(
     val copies: Int = Int.MAX_VALUE,
     val device: String? = null,
     val uid: String? = null,
+    val removedAt: Long = System.nanoTime(),
 ) {
     fun sameOutput() = device == null || RemoteConnect.projection.value.let { it.elsewhere && it.activeDeviceId == device }
 
@@ -63,6 +64,9 @@ internal data class QueueRow(
         return withTimeoutOrNull(2_500L) {
             while (sameOutput() && selection == QueueSelection.revision && epoch == PlaybackService.mediaAccountEpoch) {
                 if (missingOnSpeaker() && !neverLeft(player(), this@QueueRow)) break
+                // Only a failed send of this swipe, with the original copies still in place, settles Undo early.
+                if (RemoteConnect.removalFailed(device, uid, item.mediaId, removedAt) &&
+                    !missingOnSpeaker() && neverLeft(player(), this@QueueRow)) break
                 kotlinx.coroutines.delay(40)
             }
             true
@@ -78,13 +82,15 @@ internal data class QueueRow(
         putInt("copies", copies)
         putString("device", device)
         putString("uid", uid)
+        putLong("removedAt", removedAt)
     }
 
     companion object {
         fun from(args: Bundle): QueueRow? = i06QueueItems(args).singleOrNull()?.let { item ->
             QueueRow(item, args.getInt("index", -1), args.getString("before"), args.getString("after"),
                 args.getLong("selection", -1L), args.getLong("epoch", Long.MIN_VALUE),
-                args.getInt("copies", Int.MAX_VALUE), args.getString("device"), args.getString("uid"))
+                args.getInt("copies", Int.MAX_VALUE), args.getString("device"), args.getString("uid"),
+                args.getLong("removedAt", Long.MAX_VALUE))
         }
     }
 }

@@ -131,7 +131,18 @@ class QueuePutBackTest {
 
     @Test fun undoRestoresOneCopyWhenTheNextLapStillHasTheSameUid() = undoOnSpeaker(repeating = true)
 
-    private fun undoOnSpeaker(repeating: Boolean) {
+    @org.robolectric.annotation.Implements(dev.lelonio.square.nativecore.NativeBridge::class)
+    class RefusedEdit {
+        @org.robolectric.annotation.Implementation
+        fun remoteQueueEdit(deviceId: String, op: String, uid: String, before: String) {
+            throw java.io.IOException("refused")
+        }
+    }
+
+    @Test @Config(shadows = [RefusedEdit::class])
+    fun undoAfterARefusedRemovalFindsTheSongStillInPlace() = undoOnSpeaker(repeating = false, refused = true)
+
+    private fun undoOnSpeaker(repeating: Boolean, refused: Boolean = false) {
         SpotifyNetworkPolicy.setManual(false)
         val policy = SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}
         val projection = org.robolectric.util.ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<RemoteConnect.Projection>>(
@@ -148,16 +159,19 @@ class QueuePutBackTest {
             if (repeating) publish(0, 1, 2, 0, 1, 2) else publish(0, 1, 2)
             val row = QueueRow(songs[1].toQueueItem(), 1, songs[0].uri, songs[2].uri, copies = if (repeating) 2 else 1,
                 device = "speaker", uid = "u1")
+            if (refused) RemoteConnect.removeFromQueue("speaker", projection.value.queue.items[1])
             val answer = scope.async { controller.putBack(row) }
             settle()
-            assertEquals(false, answer.isCompleted)
-            if (repeating) publish(0, 2, 0, 1, 2) else publish(0, 2)
+            if (!refused) {
+                assertEquals(false, answer.isCompleted)
+                if (repeating) publish(0, 2, 0, 1, 2) else publish(0, 2)
+            }
             shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (!answer.isCompleted && System.nanoTime() < until) settle()
             check(answer.isCompleted)
-            assertEquals(QueuePutBack.ELSEWHERE, runBlocking { answer.await() })
-            assertEquals(listOf("speaker"), requeued)
+            assertEquals(if (refused) QueuePutBack.IN_PLACE else QueuePutBack.ELSEWHERE, runBlocking { answer.await() })
+            assertEquals(if (refused) emptyList() else listOf("speaker"), requeued)
         } finally { RemoteConnect.clear(); policy.close() }
     }
 
