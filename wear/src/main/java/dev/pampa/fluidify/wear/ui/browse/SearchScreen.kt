@@ -36,6 +36,7 @@ import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -49,11 +50,13 @@ fun SearchScreen(
     onPlaying: () -> Unit,
     /** The keyboard was closed with nothing written, and there is nothing here to go back to. */
     onNothingAsked: () -> Unit = {},
+    search: suspend (String) -> Result<LibraryPage> = app.library::search,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<LibraryPage?>(null) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val label = stringResource(R.string.search)
     val loadingText = stringResource(R.string.loading)
@@ -65,8 +68,10 @@ fun SearchScreen(
         query = text
         busy = true
         failed = false
-        scope.launch {
-            app.library.search(text).fold(
+        // The words before these are not waited for any more: their answer, come later, was put under the new ones.
+        asking?.cancel()
+        asking = scope.launch {
+            search(text).fold(
                 onSuccess = { results = it },
                 onFailure = { failed = true },
             )
