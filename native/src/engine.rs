@@ -1103,6 +1103,7 @@ fn start_impl(
     let _ = up.send(false);
     CONNECTED.store(false, Ordering::SeqCst);
     SPIRC_KNOWS.store(false, Ordering::SeqCst);
+    ADOPTION_PENDING.store(false, Ordering::SeqCst);
     FAILED_ATTEMPTS.store(0, Ordering::SeqCst);
     NEXT_ATTEMPT_MS.store(0, Ordering::SeqCst);
 
@@ -1647,6 +1648,7 @@ fn install_device(
         }
         engine.spirc = Some(spirc);
         SPIRC_KNOWS.store(false, Ordering::SeqCst);
+        ADOPTION_PENDING.store(false, Ordering::SeqCst);
         INSTALLED_AT_MS.store(uptime_ms(), Ordering::SeqCst);
         CONNECTED.store(true, Ordering::SeqCst);
         if let Some(up) = SESSION_UP.get() { let _ = up.send(true); }
@@ -1710,6 +1712,7 @@ fn forget_spirc_queue() {
 fn device_lost() {
     CONNECTED.store(false, Ordering::SeqCst);
     SPIRC_KNOWS.store(false, Ordering::SeqCst);
+    ADOPTION_PENDING.store(false, Ordering::SeqCst);
     if let Some(up) = SESSION_UP.get() {
         let _ = up.send(false);
     }
@@ -3887,7 +3890,11 @@ pub fn shutdown() {
         GENERATION.fetch_add(1, Ordering::SeqCst);
         DEVICE_GENERATION.fetch_add(1, Ordering::SeqCst);
         CONNECTED.store(false, Ordering::SeqCst);
-        SPIRC_KNOWS.store(false, Ordering::SeqCst);
+        {
+            let _guard = handover();
+            SPIRC_KNOWS.store(false, Ordering::SeqCst);
+            ADOPTION_PENDING.store(false, Ordering::SeqCst);
+        }
         RECONNECTING.store(false, Ordering::SeqCst);
         if let Some(up) = SESSION_UP.get() {
             let _ = up.send(false);

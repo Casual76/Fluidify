@@ -203,6 +203,31 @@ fn a_reload_of_the_same_track_during_a_move_to_soloist_keeps_the_let_go() {
     assert!(!host_device::knows(), "the end of the move settles the let-go, reload or not");
 }
 
+// A pending adoption left on a previous engine life must not survive `shutdown()`
+// and drop `SPIRC_KNOWS` when the next engine moves to Soloist (`set_keep_sounding(true)`).
+#[test]
+fn a_pending_adoption_from_before_shutdown_does_not_drop_spirc_knows_on_the_next_move() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut r = Rig::new(60_000);
+        let rt = engine::runtime_handle().unwrap();
+        let _device = { let _enter = rt.enter(); host_device::held_queue(URI) };
+        r.player.load(SpotifyUri::from_uri(URI).unwrap(), true, 0);
+        r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        r.settled();
+        host_device::adopt().unwrap();
+        // Dropped here without draining Spirc: `shutdown()` runs with `ADOPTION_PENDING == true`.
+    }
+    let mut r = Rig::new(60_000);
+    r.playing();
+    engine::set_keep_sounding(true);
+    r.let_go(CONNECTION);
+    assert!(host_device::knows(), "stale adoption from before shutdown must not drop SPIRC_KNOWS");
+    engine::set_keep_sounding(false);
+    r.settled();
+    assert!(!host_device::knows());
+}
+
 // The same, with a seek while the reload waits: the player restarts that load
 // at the new place, and says `PlayRequestIdChanged` again, with the same id.
 #[test]

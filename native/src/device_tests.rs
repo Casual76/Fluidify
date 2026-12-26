@@ -249,13 +249,24 @@ fn a_song_picked_elsewhere_and_gone_from_the_queue_is_refused() {
         assert!(taken);
         assert_eq!(device.current_uri(), LAST);
         // Already passed: there only if the list starts over.
-        let (device, taken) = asked_for_the_next(device, Some(OTHER));
+        let (mut device, taken) = asked_for_the_next(device, Some(OTHER));
         assert_eq!(taken, repeat_all);
         assert_eq!(device.current_uri(), if repeat_all { OTHER } else { LAST });
-        // With no song named, the end of the list is the end.
-        let (device, taken) = asked_for_the_next(device, None);
+        // With no song named, the end of the list stops playback and rewinds the
+        // context to its first track (Spirc `handle_stop` -> `reset_playback_to_position(None)`).
+        r.settled();
+        device.listen();
+        let (mut device, taken) = asked_for_the_next(device, None);
         assert!(taken);
-        assert_eq!(device.current_uri(), if repeat_all { LAST } else { "" });
+        r.settled();
+        let stopped = device.listen().iter().any(|e| matches!(e, PlayerEvent::Stopped { .. }));
+        if repeat_all {
+            assert_eq!(device.current_uri(), LAST);
+            assert!(!stopped, "repeat_all should advance to LAST without stopping");
+        } else {
+            assert_eq!((device.current_uri().as_str(), device.next_uri()), (URI, Some(OTHER)));
+            assert!(stopped, "the end of the list should stop the player");
+        }
         engine::set_repeat(false, false).unwrap();
         r.settled();
     }
