@@ -14,6 +14,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -109,6 +110,31 @@ class TokenFileTest {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         assertEquals("the same app, a moment later", "mine", store.token())
         assertArrayEquals(before, file(own).readBytes())
+    }
+
+    /** An ill Keystore that says the key is not there: the library makes another over it, and the session is lost for good. */
+    @Test fun aKeyThatIsSaidNotToBeThereIsNotReplaced() {
+        store().save(tokens("mine"))
+        val before = file(own).readBytes()
+        val key = FakeAndroidKeyStore.keys.values.single()
+        FakeAndroidKeyStore.forgetful = true
+        val store = store()
+        assertTrue("still in", store.isLoggedIn)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertThrows(IllegalStateException::class.java) { store.token() }
+        assertSame(key, FakeAndroidKeyStore.keys.values.single())
+        assertArrayEquals(before, file(own).readBytes())
+        assertFalse(aside(own).exists())
+
+        FakeAndroidKeyStore.forgetful = false
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertEquals("back by itself", "mine", store.token())
+
+        // What the library does when nobody asks first.
+        FakeAndroidKeyStore.forgetful = true
+        assertThrows(Exception::class.java) { asBefore(own) }
+        FakeAndroidKeyStore.forgetful = false
+        assertNotSame(key, FakeAndroidKeyStore.keys.values.single())
     }
 
     /** Nobody was ever in: an ill Keystore does not make somebody up. */

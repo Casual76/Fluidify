@@ -27,10 +27,13 @@ object FakeAndroidKeyStore {
     val keys = mutableMapOf<String, SecretKey>()
     /** Every use of a key fails, and the key is still there. */
     @Volatile var ill = false
+    /** Android 12 and later, for a moment: the key cannot be had, its name is said not to be there, and a new one is made gladly. */
+    @Volatile var forgetful = false
 
     fun install() {
         keys.clear()
         ill = false
+        forgetful = false
         Security.removeProvider(NAME)
         Security.addProvider(Fake())
     }
@@ -49,9 +52,10 @@ object FakeAndroidKeyStore {
     class Store : KeyStoreSpi() {
         override fun engineGetKey(alias: String, password: CharArray?): Key? {
             if (ill) throw ProviderException("the Keystore does not answer")
+            if (forgetful) throw java.security.UnrecoverableKeyException("Failed to obtain information about key")
             return keys[alias]
         }
-        override fun engineContainsAlias(alias: String) = alias in keys
+        override fun engineContainsAlias(alias: String) = !forgetful && alias in keys
         override fun engineIsKeyEntry(alias: String) = alias in keys
         override fun engineDeleteEntry(alias: String) { keys.remove(alias) }
         override fun engineAliases(): Enumeration<String> = Collections.enumeration(keys.keys)

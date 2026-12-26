@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.File
+import java.security.Key
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
@@ -51,6 +52,9 @@ internal object TokenFile {
 
     /** The whole of it is read, so that a damaged value is found here and not in the middle of something. */
     private fun decrypt(context: Context, name: String): SharedPreferences? = try {
+        // Asked for first, and it throws when the Keystore is ill. MasterKey only asks whether the name is there, and to
+        // that an ill one answers no: a new key would take the place of the good one, and no file would open any more.
+        masterKey()
         EncryptedSharedPreferences.create(
             context, name,
             MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
@@ -63,10 +67,13 @@ internal object TokenFile {
         null
     }
 
+    /** Null when there is none. Up to Android 11 also when the Keystore does not answer: it throws only from 12. */
+    private fun masterKey(): Key? = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        .getKey(MasterKey.DEFAULT_MASTER_KEY_ALIAS, null)
+
     /** Whether the master key closes and opens something now: if it does, a file it does not open is not its own. */
     private fun keystoreAnswers(): Boolean = runCatching {
-        val key = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            .getKey(MasterKey.DEFAULT_MASTER_KEY_ALIAS, null) as SecretKey
+        val key = masterKey() as SecretKey
         val text = ByteArray(16) { it.toByte() }
         val closing = Cipher.getInstance(ALGORITHM).apply { init(Cipher.ENCRYPT_MODE, key) }
         val closed = closing.doFinal(text)
