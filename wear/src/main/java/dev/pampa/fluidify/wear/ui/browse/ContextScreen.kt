@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import com.adamglin.PhosphorIcons
@@ -57,9 +60,9 @@ import dev.pampa.fluidify.wear.ui.common.songRowActions
 import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
+import dev.antigravity.fluidengine.wear.components.rememberFluidWearListState
 import dev.pampa.fluidify.wear.ui.theme.WearDimens
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -107,9 +110,22 @@ fun ContextScreen(
         }
     }
     var confirmDrop by remember(uri) { mutableStateOf(false) }
-    val following = remember(page) { FollowingSongs(page, scope, songsFrom) }
+    val following = remember(page) { FollowingSongs(page, scope, songsFrom, startOver = data.retry) }
+    val listState = rememberFluidWearListState()
+    // A page for each time a hand comes to the end, and none without: a list of thousands is not read for somebody who
+    // is only looking at where it stops.
+    LaunchedEffect(listState, following) {
+        var byHand = false
+        snapshotFlow { listState.isScrollInProgress to listState.endInSight() }.collect { (scrolling, end) ->
+            if (scrolling) byHand = true
+            if (byHand && end) {
+                byHand = false
+                following.goOn()
+            }
+        }
+    }
 
-    WatchList(title = page?.title?.ifEmpty { null } ?: title) {
+    WatchList(title = page?.title?.ifEmpty { null } ?: title, state = listState) {
         page?.unavailableReason?.let { unavailableItem(it, data, texts); return@WatchList }
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -158,9 +174,9 @@ fun ContextScreen(
             // By position as well as by uri: Spotify lets a playlist hold the same song twice, and a
             // key used twice takes the list down.
             else -> {
-                val songs = loaded.tracks + following.songs
-                songs.forEachIndexed { index, track -> item(key = "$index:${track.uri}") {
-                    if (index == songs.lastIndex && following.expected) LaunchedEffect(index) { following.read() }
+                val songs = following.songs
+                items(Rows(songs.size), key = { "$it:${songs[it].uri}" }) { index ->
+                    val track = songs[index]
                     val song = songRowActions(track.uri, track.title)
                     WatchRow(
                         title = track.title,
@@ -174,10 +190,10 @@ fun ContextScreen(
                         onLongClick = song.onLongClick,
                         leading = { Thumb(track.artKey, track.artUrl, app.art, PhosphorIcons.Regular.MusicNote) },
                     )
-                } }
+                }
                 when {
-                    following.failed -> failedRow(texts.failed, texts.retry) { following.read() }
-                    following.expected -> loadingItem(texts.loading)
+                    following.failed -> failedRow(texts.failed, texts.retry) { following.retry() }
+                    following.reading -> loadingItem(texts.loading)
                 }
             }
         }
@@ -198,37 +214,95 @@ fun ContextScreen(
     )
 }
 
+/** The places of a list by themselves, for rows told apart by where they are: nothing is copied to make them. */
+private class Rows(override val size: Int) : AbstractList<Int>() {
+    override fun get(index: Int): Int = index
+}
+
+/** Whether the last song is on screen or about to be: after it come the row that waits and the room at the end. */
+private fun TransformingLazyColumnState.endInSight(): Boolean {
+    val last = layoutInfo.visibleItems.lastOrNull()?.index ?: return false
+    return last >= layoutInfo.totalItemsCount - EndRows
+}
+
 /**
- * The songs after those of the [first] page, which is a hundred: the list ended there without a word. A page at a time,
- * as the last row comes on screen.
+ * The songs of a list: those of its [first] page, a hundred, and the ones after them, which used to be left out without a
+ * word. They are asked for a page at a time, as the end is reached.
+ *
+ * Each page is asked for from a little before the end of what is here. The phone's list may have changed since: with a
+ * song taken out further up all the others are a place earlier, and going on by the number skipped one. The last songs
+ * here are found again in the page, wherever they are by now, and it goes on after them.
  */
 private class FollowingSongs(
     private val first: ContextPage?,
     private val scope: CoroutineScope,
     private val songsFrom: suspend (offset: Int) -> Result<ContextPage>,
+    /** Asks for the first page again: the list is not the one that is here any more. */
+    private val startOver: () -> Unit,
 ) {
-    var songs by mutableStateOf(emptyList<LibraryItem>())
+    /** Grows at its end, and is read as it is: neither copies the thousands that may be in it. */
+    private val held = mutableStateListOf<LibraryItem>().apply { addAll(first?.tracks.orEmpty()) }
+    val songs: List<LibraryItem> get() = held.toList()
+    var reading by mutableStateOf(false)
         private set
+    /** Nothing is asked again after this but by [retry]. */
     var failed by mutableStateOf(false)
         private set
-    /** The phone had no more to give, whatever it had counted. */
-    private var ended by mutableStateOf(false)
-    private var reading: Job? = null
 
-    /** There are more than there are here. A phone of before 3.0 says it in the total. */
-    val expected: Boolean get() = first != null && !ended && first.tracks.size + songs.size < (first.rows ?: first.total)
+    /** Where the phone's list goes on after what is here, and how long it is, by its last word. */
+    private var next = held.size
+    private var total = first?.let { countOf(it) } ?: 0
 
-    fun read() {
-        if (first == null || reading?.isActive == true) return
+    fun goOn() {
+        if (!failed) read()
+    }
+
+    fun retry() {
         failed = false
-        reading = scope.launch {
-            val answer = songsFrom(first.tracks.size + songs.size).getOrNull()?.takeIf { it.unavailableReason == null }
-            if (answer == null) failed = true else {
-                songs = songs + answer.tracks
-                ended = answer.tracks.isEmpty()
+        read()
+    }
+
+    private fun read() {
+        if (reading || next >= total) return
+        reading = true
+        scope.launch {
+            val from = (next - Overlap).coerceAtLeast(0)
+            val answer = songsFrom(from).getOrNull()?.takeIf { it.unavailableReason == null }
+            reading = false
+            if (answer == null) {
+                failed = true
+                return@launch
             }
+            val page = answer.tracks
+            val at = goesOnAt(page, from)
+            if (at == null) {
+                held.clear()
+                held.addAll(first?.tracks.orEmpty())
+                next = held.size
+                startOver()
+                return@launch
+            }
+            held.addAll(page.subList(at, page.size))
+            next = from + page.size
+            // Nothing after them is the end, whatever is counted.
+            total = if (at < page.size) countOf(answer) else next
         }
     }
+
+    /** The place in [page] after the last of the songs here that it has; null when it has none of them. */
+    private fun goesOnAt(page: List<LibraryItem>, from: Int): Int? {
+        for (back in 1..minOf(Overlap, held.size)) {
+            val uri = held[held.size - back].uri
+            val expected = next - back - from
+            // The same song can be there twice: the copy nearest to where it was.
+            val at = page.indices.filter { page[it].uri == uri }.minByOrNull { kotlin.math.abs(it - expected) } ?: continue
+            return at + 1
+        }
+        return null
+    }
+
+    /** A phone of before 3.0 says it in the total. */
+    private fun countOf(page: ContextPage) = page.rows ?: page.total
 }
 
 /** "3 of 24", or that the list of songs has not been read yet: "0 of 0" said neither. */
@@ -275,6 +349,12 @@ private fun RowScope.PlayPill(icon: ImageVector, label: String, enabled: Boolean
         }
     }
 }
+
+/** How many songs a page has in common with what is here; see [FollowingSongs]. */
+private const val Overlap = 10
+
+/** Rows from the bottom at which the end of the songs is in sight. */
+private const val EndRows = 4
 
 private const val OffPillAlpha = 0.08f
 private const val OffGlyphAlpha = 0.38f

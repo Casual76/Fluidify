@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.pampa.fluidify.wear.R
@@ -36,11 +38,14 @@ class OrologioLongListTest {
     private val app: WearApp get() = ApplicationProvider.getApplicationContext()
 
     private val list = "spotify:playlist:lunga"
-    private val songs = List(130) { LibraryItem("spotify:track:$it", "Brano numero $it", "Artista", LibraryKind.TRACK) }
+    private fun songs(size: Int) = List(size) { LibraryItem("spotify:track:$it", "Brano numero $it", "Artista", LibraryKind.TRACK) }
+
+    /** The list as the phone has it now. */
+    private var onPhone = songs(130)
     private val asked = mutableListOf<Int>()
     private var phoneAnswers = true
 
-    private fun page(from: Int) = ContextPage(list, "Lunga", tracks = songs.drop(from).take(100), total = songs.size, rows = songs.size)
+    private fun page(from: Int) = ContextPage(list, "Lunga", tracks = onPhone.drop(from).take(100), total = onPhone.size, rows = onPhone.size)
 
     private fun open(first: ContextPage = page(0)) {
         app.link.accountSessions.accept(AccountState(true, "synthetic-preview", System.currentTimeMillis(), "synthetic-session",
@@ -57,42 +62,93 @@ class OrologioLongListTest {
         compose.waitForIdle()
     }
 
+    /** Put there, and not by a hand: nothing is asked for this alone. */
     private fun scrollTo(text: String) {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text))
         compose.waitForIdle()
     }
 
-    @Test fun theSongsAfterTheHundredthAreThereToo() {
-        open()
-        assertEquals("not before the end is in sight", emptyList<Int>(), asked)
-        scrollTo("Brano numero 99")
-        assertEquals(listOf(100), asked)
-        scrollTo("Brano numero 129")
-        compose.onNodeWithText("Brano numero 129").assertExists()
-        assertEquals("and that is all of them", listOf(100), asked)
+    private fun swipe() {
+        compose.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }
+        compose.waitForIdle()
     }
 
-    @Test fun songsThatDoNotComeAreSaidAndAskedForAgain() {
+    private fun reachTheEnd(last: Int) { scrollTo("Brano numero $last"); swipe() }
+
+    private fun isThere(number: Int) {
+        scrollTo("Brano numero $number")
+        compose.onNodeWithText("Brano numero $number").assertExists()
+    }
+
+    @Test fun theSongsAfterTheHundredthAreThereToo() {
+        open()
+        swipe()
+        assertEquals("not before the end is in sight", emptyList<Int>(), asked)
+        reachTheEnd(99)
+        assertEquals("a little before the end, to find the place again", listOf(90), asked)
+        isThere(100)
+        isThere(129)
+        swipe()
+        assertEquals("and that is all of them", listOf(90), asked)
+    }
+
+    /** One page for one arrival: with thousands of songs the others stay where they are until somebody gets there. */
+    @Test fun aVeryLongListIsNotReadByItself() {
+        onPhone = songs(3_000)
+        open()
+        reachTheEnd(99)
+        repeat(5) { compose.mainClock.advanceTimeBy(1_000); compose.waitForIdle() }
+        assertEquals(listOf(90), asked)
+        isThere(189)
+        assertEquals("nor by the list moving without a hand", listOf(90), asked)
+        swipe()
+        assertEquals(listOf(90, 180), asked)
+    }
+
+    /** A song taken out on the phone between the two pages: the hundredth was skipped, for being ninety-ninth by now. */
+    @Test fun aListThatChangedMeanwhileSkipsNoSong() {
+        open()
+        onPhone = onPhone.filterIndexed { index, _ -> index != 40 }
+        reachTheEnd(99)
+        assertEquals(listOf(90), asked)
+        isThere(100)
+        isThere(101)
+        isThere(129)
+    }
+
+    /** And with some put in at the top none comes twice. */
+    @Test fun norDoesItSayOneTwice() {
+        open()
+        onPhone = List(5) { LibraryItem("spotify:track:new$it", "Nuovo $it", "Artista", LibraryKind.TRACK) } + onPhone
+        reachTheEnd(99)
+        isThere(100)
+        scrollTo("Brano numero 99")
+        assertEquals(1, compose.onAllNodesWithText("Brano numero 99").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText("Brano numero 98").fetchSemanticsNodes().size)
+    }
+
+    @Test fun songsThatDoNotComeAreSaidAndWaitForTheRetry() {
         phoneAnswers = false
         open()
-        scrollTo("Brano numero 99")
-        assertEquals("once, and not over and over", listOf(100), asked)
-        scrollTo(app.getString(R.string.couldnt_load))
-        val before = asked.size
+        reachTheEnd(99)
+        assertEquals(listOf(90), asked)
         phoneAnswers = true
+        // Going away and coming back to the end is not asking again.
+        scrollTo("Brano numero 80")
+        reachTheEnd(99)
+        assertEquals("asked again without the button", listOf(90), asked)
+        scrollTo(app.getString(R.string.couldnt_load))
         // The one at the end: the row over the list, for the copy kept on the watch, says it as well.
         compose.onAllNodesWithText(app.getString(R.string.retry)).onLast().performClick()
         compose.waitForIdle()
-        assertEquals(before + 1, asked.size)
-        assertEquals(100, asked.last())
-        scrollTo("Brano numero 129")
-        compose.onNodeWithText("Brano numero 129").assertExists()
+        assertEquals(listOf(90, 90), asked)
+        isThere(129)
     }
 
     /** A phone of before 3.0 counts them in the total. */
     @Test fun anOlderPhonesCountIsTheTotal() {
         open(page(0).copy(rows = null))
-        scrollTo("Brano numero 99")
-        assertEquals(listOf(100), asked)
+        reachTheEnd(99)
+        assertEquals(listOf(90), asked)
     }
 }
