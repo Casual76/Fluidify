@@ -36,7 +36,7 @@ class I12ActivePlaybackRegressionTest {
             bind = { com.google.common.util.concurrent.SettableFuture.create() },
             owner = { "a" })
         val active = ActivePlayback(scope.backgroundScope, remote, { local },
-            { error("Unconfirmed handback must not start or inspect the standalone engine") })
+            { error("Unconfirmed handback must not start or inspect the standalone engine") }, local.decisions)
         val song = PlaybackSnapshot(1, System.currentTimeMillis(), source = PlaybackSource.WATCH,
             track = TrackInfo("spotify:track:a", "A", durationMs = 3_600_000),
             sampledAtEpochMs = System.currentTimeMillis(), isPlaying = true, playWhenReady = true)

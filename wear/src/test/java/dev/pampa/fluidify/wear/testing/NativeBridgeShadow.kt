@@ -18,6 +18,7 @@ class NativeBridgeShadow {
     @Implementation fun setDownloadRoot(path: String) = Unit
     @Implementation fun setDeviceType(kind: String) = Unit
     @Implementation fun isConnected(): Boolean = false
+    @Implementation fun isEstablished(): Boolean = established
 
     @Implementation fun start(clientId: String, deviceName: String, deviceId: String, accessToken: String, credentialsDir: String,
         cacheDir: String, language: String, bitrateKbps: Int, crossfadeMs: Int, listener: NativeEvents) {
@@ -60,6 +61,9 @@ class NativeBridgeShadow {
         @Volatile var held = false
         @Volatile var refuses = false
 
+        /** The account has the watch among its devices. */
+        @Volatile var established = false
+
         /** It takes what it is told and answers nothing, as the real one with a song it cannot have. */
         @Volatile var silent = false
 
@@ -70,6 +74,6 @@ class NativeBridgeShadow {
         @Volatile private var song = ""
         @Volatile private var place = 0L
 
-        fun reset() { events = null; starts = 0; shutdowns = 0; onStart = { _, _ -> }; held = false; refuses = false; silent = false; playingHere = "{}"; names = "[]"; loads.clear(); song = ""; place = 0 }
+        fun reset() { events = null; starts = 0; shutdowns = 0; onStart = { _, _ -> }; held = false; refuses = false; established = false; silent = false; playingHere = "{}"; names = "[]"; loads.clear(); song = ""; place = 0 }
     }
 }

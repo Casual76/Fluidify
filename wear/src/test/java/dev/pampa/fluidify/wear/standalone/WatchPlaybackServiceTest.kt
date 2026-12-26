@@ -18,6 +18,10 @@ import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.playback.PhoneRemote
 import dev.pampa.fluidify.wear.playback.PlaybackMode
+import dev.pampa.fluidify.wear.protocol.AccountState
+import dev.pampa.fluidify.wear.protocol.AckErrors
+import dev.pampa.fluidify.wear.protocol.Command
+import dev.pampa.fluidify.wear.protocol.CommandAck
 import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
 import dev.pampa.fluidify.wear.protocol.RepeatMode
@@ -46,6 +50,8 @@ import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The watch playing by itself through its real service: what [LocalQueueTest] tries on a player of
@@ -61,21 +67,29 @@ class WatchPlaybackServiceTest {
     private val services = mutableListOf<ServiceController<WatchPlaybackService>>()
     private val list = ('a'..'f').map { it.toString() }
 
+    /** The disk takes its time over «slow». */
+    private var slow = CountDownLatch(0)
+
     private val local = LocalControls(app, scope, app.art,
-        offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri.startsWith("spotify:track:")) listOf(track(uri.substringAfterLast(':'))) else emptyList() },
-        fullyKept = { it == "spotify:playlist:p" },
+        offlineTracks = { uri -> if (uri == "spotify:playlist:slow") slow.await(20, TimeUnit.SECONDS).let { list.map(::track) }
+            else if (uri == "spotify:playlist:p") list.map(::track) else if (uri.startsWith("spotify:track:")) listOf(track(uri.substringAfterLast(':'))) else emptyList() },
+        fullyKept = { it.startsWith("spotify:playlist:") || it == "spotify:track:z" },
         prefs = app.standalone.prefs,
         bind = { context ->
             val service = Robolectric.buildService(WatchPlaybackService::class.java).create()
             services += service
-            // The service gives every controller the one session it has.
-            MediaController.Builder(context, service.get().onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(
-                app.packageName, 0, 0, 0, 0, true, android.os.Bundle.EMPTY, true))!!.token).buildAsync()
+            MediaController.Builder(context, token(service.get())).setConnectionHints(WatchPlaybackService.ownHints()).buildAsync()
         },
         memory = app.standalone.queueMemory,
         wait = app.standalone.wait,
         songEnds = app.standalone.songEnds,
-        heldByACall = { app.standalone.heldByACall() })
+        heldByACall = { app.standalone.heldByACall() },
+        decisions = app.decisions)
+
+    /** The service gives every controller the one session it has. */
+    private fun token(service: WatchPlaybackService) = service.onGetSession(MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+        app.packageName, 0, 0, 0, 0, true, android.os.Bundle.EMPTY, true))!!.token
+
     private val errors = mutableListOf<String>()
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
@@ -431,6 +445,70 @@ class WatchPlaybackServiceTest {
         settle { !local.isConnected }
     }
 
+    /**
+     * A list picked and still being read comes to nothing once silence is asked for, by whatever asks for it: only the
+     * button of the app did, and the list started over a pause of the headphones', or out of the speaker with them off.
+     */
+    @Test fun aListStillBeingReadFallsWithAnyPause() {
+        playTheList(at = "a")
+        val system = MediaController.Builder(app, token(services.last().get())).buildAsync().also { settle { it.isDone } }.get()
+        fun after(what: String, silence: () -> Unit) {
+            playTheList(at = "b")
+            slow = CountDownLatch(1)
+            local.playContext("spotify:playlist:slow", "spotify:track:d", label = "Lenta")
+            settle()
+            silence()
+            settle { shown?.isPlaying == false }
+            slow.countDown()
+            repeat(3) { settle() }
+            assertEquals(what, "b", song())
+            assertFalse(what, shown!!.playWhenReady)
+        }
+        after("the system's controls") { system.pause() }
+        after("the headphones off") { app.sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) }
+        after("the sleep timer") { local.sleep(minutes = 1); main.idleFor(Duration.ofSeconds(61)) }
+        system.release()
+    }
+
+    /** The app's own pause counts when it is pressed, and not when a player that was at rest comes to hear of it. */
+    @Test fun aPauseDoesNotCountAgainstWhatIsPickedAfterIt() {
+        playTheList(at = "b")
+        rest()
+        local.setPlaying(false)
+        local.playContext("spotify:playlist:p", "spotify:track:d", label = "Lista")
+        assertTrue("nothing has reached the player yet", shown!!.track!!.title == "b")
+        settle { shown?.isPlaying == true && song() == "d" }
+    }
+
+    /** A call is nobody's decision: what was picked before it plays. */
+    @Test fun aListStillBeingReadOutlivesACall() {
+        playTheList(at = "b")
+        slow = CountDownLatch(1)
+        local.playContext("spotify:playlist:slow", "spotify:track:d", label = "Lenta")
+        settle()
+        aCallComes()
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        settle { shown?.isPlaying == true }
+        slow.countDown()
+        settle { song() == "d" && shown?.isPlaying == true }
+    }
+
+    /** The headphones off with nothing playing, and no more than a list on its way: it came out of the speaker. */
+    @Test fun aListDoesNotStartWithTheHeadphonesTakenOffMeanwhile() {
+        playTheList(at = "b")
+        local.setPlaying(false)
+        settle { shown?.isPlaying == false }
+        slow = CountDownLatch(1)
+        local.playContext("spotify:playlist:slow", "spotify:track:d", label = "Lenta")
+        settle()
+        app.sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        settle()
+        slow.countDown()
+        repeat(3) { settle() }
+        assertEquals("b", song())
+        assertFalse(shown!!.playWhenReady)
+    }
+
     /** And one that never ends does not hold the engine and the Wi-Fi for good. */
     @Test fun aCallWithoutAnEndLetsThePlayerGo() {
         playTheList(at = "b")
@@ -566,7 +644,7 @@ class WatchPlaybackServiceTest {
             }
 
             init { phoneSays(plays) }
-            val active = ActivePlayback(scope, PhoneRemote(scope, phone, I12CommandHarness()), { local }, { app.standalone })
+            val active = ActivePlayback(scope, PhoneRemote(scope, phone, I12CommandHarness()), { local }, { app.standalone }, app.decisions)
             init { scope.launch { active.errors.collect { said += it } } }
 
             fun answers(meanwhile: Wrist.() -> Unit) {
@@ -617,7 +695,89 @@ class WatchPlaybackServiceTest {
     private fun withThePhoneAway(): ActivePlayback {
         val phone = I12CommandHarness().apply { status.value = LinkStatus.UNREACHABLE }
         val remote = PhoneRemote(scope, WatchState(File.createTempFile("away-", ".json").apply { delete() }), phone)
-        return ActivePlayback(scope, remote, { local }, { app.standalone }, keptOnWatch = { true })
+        return ActivePlayback(scope, remote, { local }, { app.standalone }, app.decisions, keptOnWatch = { true })
+    }
+
+    /** The phone in reach, playing Z, and its music asked for here; Spotify's own ways to move it lead nowhere. */
+    private inner class Moving(val phone: I12CommandHarness = I12CommandHarness()) {
+        private val state = WatchState(File.createTempFile("moving-", ".json").apply { delete() }).also {
+            val now = System.currentTimeMillis()
+            it.accept(PlaybackSnapshot(1, now, source = PlaybackSource.PHONE, sampledAtEpochMs = now,
+                track = TrackInfo("spotify:track:z", "Z", durationMs = 3_600_000), isPlaying = true, playWhenReady = true))
+        }
+        val active = ActivePlayback(scope, PhoneRemote(scope, state, phone), { local }, { app.standalone }, app.decisions)
+        val said = mutableListOf<String>()
+        fun asked(command: Command) = phone.sent.count { it.command == command }
+
+        init {
+            NativeBridgeShadow.established = true
+            // It does pause when it is asked to.
+            phone.afterSend = { if (it.command == Command.Pause) phone.ack(it) }
+            scope.launch { active.errors.collect { said += it } }
+            settle()
+            assertTrue(active.moveToWatch(app.standalone.router.bestNow(), fromPhone = true))
+        }
+
+        /** As far as the request to the phone, which is left without an answer. */
+        fun sent() = apply { settle { phone.sent.any { it.command is Command.Transfer } } }
+        fun longAfter() { repeat(4) { main.idleFor(Duration.ofSeconds(10)); settle() } }
+        fun nothingOfThePhones() = NativeBridgeShadow.loads.none { "spotify:track:z" in it }
+    }
+
+    /** Left alone, it ends in the same song begun here. That is what the next ones must not come to. */
+    @Test fun aMoveNobodyAnswersBeginsTheSameSongHere() {
+        val moving = Moving().sent()
+        moving.longAfter()
+        settle { shown?.isPlaying == true && song() == "z" }
+        assertEquals(PlaybackMode.WATCH, moving.active.mode.value)
+        assertEquals("and the phone's stops", 1, moving.asked(Command.Pause))
+    }
+
+    /** Something else picked while the phone's music was on its way, and paused: that music began over it, a minute later. */
+    @Test fun aMoveFallsWithTheListPickedMeanwhile() {
+        val moving = Moving().sent()
+        moving.active.playContext("spotify:playlist:p", "spotify:track:c")
+        settle { shown?.isPlaying == true && song() == "c" }
+        assertFalse(moving.active.moving.value)
+        moving.active.setPlaying(false)
+        settle { shown?.isPlaying == false }
+        moving.longAfter()
+        assertEquals("c", song())
+        assertFalse(shown!!.playWhenReady)
+        assertTrue(moving.nothingOfThePhones())
+        assertEquals(PlaybackMode.WATCH, moving.active.mode.value)
+        assertTrue("${moving.said}", moving.said.isEmpty())
+    }
+
+    /** Silence before it has come: it is the phone's music still, and it is paused there, once. */
+    @Test fun aMoveFallsWithAPauseAndThePhoneIsPaused() {
+        for (headphones in listOf(false, true)) {
+            val moving = Moving().sent()
+            if (headphones) app.sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            else moving.active.setPlaying(false)
+            settle { moving.active.mode.value == PlaybackMode.PHONE }
+            assertEquals("headphones=$headphones", 1, moving.asked(Command.Pause))
+            moving.longAfter()
+            assertTrue("headphones=$headphones", moving.nothingOfThePhones())
+            assertFalse(moving.active.moving.value)
+            services.indices.forEach(::goes)
+            settle { NativeBridgeShadow.events == null }
+        }
+    }
+
+    /** A phone updated a moment ago, and of somebody else by now, refuses; whose it is, it has not said yet. */
+    @Test fun aMoveRefusedByAPhoneJustUpdatedStartsNothingHere() {
+        val phone = I12CommandHarness()
+        phone.accounts.phoneSays(24)
+        phone.accounts.accept(AccountState(true, "alba", 2))
+        val moving = Moving(phone).sent()
+        val transfer = phone.sent.single { it.command is Command.Transfer }
+        assertEquals("an old phone's account has no session", null, transfer.accountSession)
+        phone.delivery.onAck(CommandAck(transfer.id, false, error = "account-changed"))
+        moving.longAfter()
+        assertEquals(PlaybackMode.PHONE, moving.active.mode.value)
+        assertTrue(moving.nothingOfThePhones())
+        assertEquals(listOf(AckErrors.TRANSFER), moving.said)
     }
 
     /**

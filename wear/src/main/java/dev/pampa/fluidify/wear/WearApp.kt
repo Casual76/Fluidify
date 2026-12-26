@@ -150,6 +150,9 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
     /** The phone as a player. */
     val remote: PhoneRemote by lazy { PhoneRemote(scope, state, link) }
 
+    /** What the listener decides about the music here, for the app's controls, the player's service and the moves alike. */
+    val decisions = dev.pampa.fluidify.wear.standalone.WatchDecisions()
+
     /** Playing on the watch itself: engine, network, outputs, sign-in. Built only when used. */
     val standalone: dev.pampa.fluidify.wear.standalone.Standalone by lazy {
         dev.pampa.fluidify.wear.standalone.Standalone(this, link)
@@ -182,6 +185,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             owner = { standalone.auth.own() },
             songEnds = standalone.songEnds,
             heldByACall = { standalone.heldByACall() },
+            decisions = decisions,
         )
     }
 
@@ -189,7 +193,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
 
     /** Whichever of the two is in front. */
     val playback: dev.pampa.fluidify.wear.playback.ActivePlayback by lazy {
-        dev.pampa.fluidify.wear.playback.ActivePlayback(scope, remote, { local }, { standalone }) { uri -> downloads.store.isKept(uri) }
+        dev.pampa.fluidify.wear.playback.ActivePlayback(scope, remote, { local }, { standalone }, decisions) { uri -> downloads.store.isKept(uri) }
             .also { active ->
                 // The failures nobody is looking at (a handoff from the phone, the headphones'
                 // prompt) still say so. The one collector of its kind, started with the controls

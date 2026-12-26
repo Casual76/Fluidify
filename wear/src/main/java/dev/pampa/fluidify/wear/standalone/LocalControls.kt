@@ -82,7 +82,8 @@ class LocalControls(
     private val likedLookup: suspend (String) -> Boolean? = { null },
     /** Binds to the watch's player, starting it. */
     private val bind: (Context) -> ListenableFuture<MediaController> = { app ->
-        MediaController.Builder(app, SessionToken(app, ComponentName(app, WatchPlaybackService::class.java))).buildAsync()
+        MediaController.Builder(app, SessionToken(app, ComponentName(app, WatchPlaybackService::class.java)))
+            .setConnectionHints(WatchPlaybackService.ownHints()).buildAsync()
     },
     /** Whether the engine has a session with Spotify. Asked off the main thread. */
     private val engineConnected: () -> Boolean = { NativeBridge.isConnected },
@@ -100,6 +101,8 @@ class LocalControls(
     private val songEnds: SharedFlow<Unit> = MutableSharedFlow(),
     /** Whether a call holds the music, to give it back at its end; see [rest]. */
     private val heldByACall: () -> Boolean = { false },
+    /** What the listener decides, here and elsewhere; see [start]. */
+    val decisions: WatchDecisions = WatchDecisions(),
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -150,13 +153,6 @@ class LocalControls(
      */
     @Volatile private var tenure = 0
     private fun stillMine(asked: Int) = asked == tenure
-
-    /**
-     * Bumped at every list or song picked here, and at a pause. A list takes its time to be read, more with the engine to
-     * wake: one that comes after something else was picked, or after the listener wanted silence, has nothing to play any
-     * more, and nothing to say.
-     */
-    private var picks = 0
 
     private var seq = 0L
     private var sleepJob: Job? = null
@@ -394,7 +390,7 @@ class LocalControls(
     override fun togglePlay() = setPlaying(nowPlaying.value.snapshot?.let { !it.isPlaying && !it.playWhenReady } ?: true)
 
     override fun setPlaying(playing: Boolean) {
-        if (!playing) picks++
+        if (!playing) decisions.silence()
         withController { if (playing) it.play() else it.pause() }
     }
 
@@ -490,18 +486,25 @@ class LocalControls(
         return written.isSuccess
     }
 
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) {
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) =
+        start(decisions.chosen(), contextUri, startTrackUri, shuffle, label, startCopy)
+
+    /**
+     * [playContext], for a choice already made, which goes by the number [pick]. A list takes its time to be read, more
+     * with the engine to wake: one that comes after the listener has decided otherwise has nothing to play any more, and
+     * nothing to say.
+     */
+    fun start(pick: Int, contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int = 0) {
         prefs?.let {
             it.lastContext = contextUri
             it.lastContextLabel = label
         }
         noteAsked()
         val asked = tenure
-        val pick = ++picks
         scope.launch {
             val loaded = loadTracks(contextUri)
-            // The phone took the music back while the list was being read, or another was picked: not this one's turn.
-            if (!stillMine(asked) || pick != picks) return@launch
+            // The phone took the music back while the list was being read, or something else was decided: not its turn.
+            if (!stillMine(asked) || !decisions.stands(pick)) return@launch
             val tracks = loaded ?: run {
                 Log.w(TAG, "cannot read $contextUri, and nothing of it is kept here")
                 _errors.tryEmit(if (contextUri.startsWith("spotify:station:")) dev.pampa.fluidify.wear.protocol.AckErrors.RADIO else dev.pampa.fluidify.wear.protocol.AckErrors.CONTEXT)
@@ -521,7 +524,7 @@ class LocalControls(
                 // Of a list kept here, it is one still to come, unless the watch has given it up; of any other, one that
                 // is not there.
                 val toCome = alone == null && withContext(Dispatchers.IO) { !givenUp(startTrackUri) && offlineTracks(contextUri).isNotEmpty() }
-                if (!stillMine(asked) || pick != picks) return@launch
+                if (!stillMine(asked) || !decisions.stands(pick)) return@launch
                 alone ?: run {
                     Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
                     _errors.tryEmit(if (toCome) ActivePlayback.NOT_ON_WATCH else dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
@@ -537,7 +540,8 @@ class LocalControls(
                 it.shuffleModeEnabled = shuffle
                 it.setMediaItems(items, start, 0)
                 it.prepare()
-                it.play()
+                // The player can take its time to come up. Silence asked for meanwhile finds the list there, and paused.
+                if (decisions.stands(pick)) it.play() else it.pause()
             }
         }
     }
@@ -580,7 +584,7 @@ class LocalControls(
     }
 
     override fun playQueueIndex(index: Int, uri: String) {
-        picks++
+        decisions.chosen()
         withController {
             if (index in 0 until it.mediaItemCount && it.getMediaItemAt(index).mediaId == uri) it.seekTo(index, 0)
         }
@@ -663,7 +667,7 @@ class LocalControls(
             sleepInfo = SleepInfo(endsAtEpochMs = endsAt)
             sleepJob = scope.launch {
                 delay(minutes * 60_000L)
-                controller?.pause()
+                silence()
                 sleepInfo = null
                 controller?.let(::publish)
             }
@@ -675,8 +679,14 @@ class LocalControls(
         sleepJob?.cancel()
         sleepAtTrackEnd = false
         sleepInfo = null
-        controller?.pause()
+        silence()
         controller?.let(::publish)
+    }
+
+    /** The sleep timer's pause: as good as the listener's own, but a player at rest is not woken for it. */
+    private fun silence() {
+        decisions.silence()
+        controller?.pause()
     }
 
     private fun withController(action: (MediaController) -> Unit) {

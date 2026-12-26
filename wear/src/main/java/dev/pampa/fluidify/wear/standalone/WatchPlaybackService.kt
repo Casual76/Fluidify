@@ -2,10 +2,18 @@
 
 package dev.pampa.fluidify.wear.standalone
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -60,6 +68,34 @@ class WatchPlaybackService : MediaSessionService() {
     /** Which context and track are being read, so a repeat of the same event does nothing. Sent again later, they are again. */
     private var adopted: String? = null
     private var lightPlayer: dev.lelonio.square.playback.AudioReactivePlayer? = null
+
+    /**
+     * The player as the session has it. What stops it from outside the app (the system's controls, a button on the
+     * headphones) is a decision of the listener's like the app's own pause, which is counted at the tap: see
+     * [WatchDecisions].
+     */
+    private inner class SessionPlayer(player: Player) : ForwardingPlayer(player) {
+        private fun stopped() {
+            val own = session?.controllerForCurrentRequest?.connectionHints?.getBoolean(OWN) == true
+            if (!own) app.decisions.silence()
+        }
+        override fun pause() { stopped(); super.pause() }
+        override fun setPlayWhenReady(playWhenReady: Boolean) {
+            if (!playWhenReady) stopped()
+            super.setPlayWhenReady(playWhenReady)
+        }
+        override fun stop() { stopped(); super.stop() }
+    }
+
+    /**
+     * The headphones taken off. The player pauses by itself, if it plays; here it is only counted, because it can be
+     * silent and the music chosen still on its way, to come out of the speaker.
+     */
+    private val headphonesOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) app.decisions.silence()
+        }
+    }
 
     /** Since when the music wanted has not come; 0 while it is heard, or not wanted. */
     private var quietSince = 0L
@@ -133,6 +169,8 @@ class WatchPlaybackService : MediaSessionService() {
         // Not from inside the event: whoever hears of it may pause the player.
         player.onSongEnded = { handler.post { app.standalone.songEnds.tryEmit(Unit) } }
         app.standalone.heldByACall = { player.awaitingFocusResume }
+        ContextCompat.registerReceiver(this, headphonesOff, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
         // Where the listener said, and again whenever they say somewhere else, the
         // headphones come and go, or the speaker is forbidden.
         scope.launch {
@@ -143,14 +181,17 @@ class WatchPlaybackService : MediaSessionService() {
                     // The headphones went and there is nowhere the listener allows instead (the
                     // speaker is off in the settings): pause, rather than let the system's default
                     // — the speaker — carry on out loud.
-                    if (router.best == null && player.isPlaying) player.pause()
+                    if (router.best == null && player.isPlaying) {
+                        app.decisions.silence()
+                        player.pause()
+                    }
                 }
         }
         // Before the session is up, so that whoever binds finds the queue already there.
         app.standalone.queueMemory.serviceUp(player, queue)
         // Only now: heard on an empty queue, the network would take away what was said of the song of the last one.
         scope.launch { app.standalone.network.route.collect { noteWaiting() } }
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, SessionPlayer(player))
             .setSessionActivity(PlayerIntents.openPlayer(this))
             .build()
         takeLease()
@@ -221,6 +262,7 @@ class WatchPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         lightPlayer?.close(); lightPlayer = null
+        unregisterReceiver(headphonesOff)
         app.standalone.router.release()
         handler.removeCallbacks(idleStop)
         handler.removeCallbacks(sayTheWait)
@@ -289,6 +331,11 @@ class WatchPlaybackService : MediaSessionService() {
 
     companion object {
         private const val TAG = "WatchPlayback"
+
+        private const val OWN = "dev.pampa.fluidify.wear.own"
+
+        /** By these the session knows the app's own controller from any other; see [SessionPlayer]. */
+        fun ownHints() = Bundle().apply { putBoolean(OWN, true) }
 
         /** Two minutes paused and the watch stops being a Connect device (LocalControls lets go too). */
         const val IDLE_MS = 120_000L

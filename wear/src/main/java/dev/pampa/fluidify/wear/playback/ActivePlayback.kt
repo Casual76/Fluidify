@@ -6,6 +6,7 @@ import dev.pampa.fluidify.wear.standalone.EngineStatus
 import dev.pampa.fluidify.wear.standalone.LocalControls
 import dev.pampa.fluidify.wear.standalone.LocalOutput
 import dev.pampa.fluidify.wear.standalone.Standalone
+import dev.pampa.fluidify.wear.standalone.WatchDecisions
 import dev.lelonio.square.nativecore.NativeBridge
 import dev.pampa.fluidify.wear.protocol.AckErrors
 import dev.pampa.fluidify.wear.protocol.PlaybackSource
@@ -54,6 +55,8 @@ class ActivePlayback(
     private val remote: PhoneRemote,
     private val localFactory: () -> LocalControls,
     private val standalone: () -> Standalone,
+    /** The same that [LocalControls] and the player's service go by. */
+    private val decisions: WatchDecisions,
     /** Whether the watch keeps [uri] on its own disk. */
     private val keptOnWatch: (String) -> Boolean = { false },
 ) : PlaybackControls {
@@ -72,6 +75,7 @@ class ActivePlayback(
     override val errors: SharedFlow<String> = _errors.asSharedFlow()
 
     init {
+        decisions.onDecided = ::decidedOtherwise
         scope.launch {
             _mode.flatMapLatest { mode ->
                 if (mode == PlaybackMode.WATCH) merge(remote.errors, local.errors) else remote.errors
@@ -101,6 +105,9 @@ class ActivePlayback(
 
     private var moveJob: Job? = null
 
+    /** The [moveJob] that brings the phone's music here, for as long as it does; see [decidedOtherwise]. */
+    private var arriving: Job? = null
+
     /** [listenHere], while it waits for the headphones. */
     private var listening: Job? = null
     private var watchSelectionSeq = Long.MIN_VALUE
@@ -108,6 +115,35 @@ class ActivePlayback(
     // authorize stopping the watch. A new explicit output choice or confirmed handback can.
     private var holdWatchAfterHandback = false
     private var moveRevision = 0L
+
+    /**
+     * The listener has decided something else ([WatchDecisions]) while the phone's music was on its way here, or while
+     * the headphones for it were: it does not come. Giving the music back to the phone is no part of this.
+     */
+    private fun decidedOtherwise(silence: Boolean) {
+        listening?.cancel()
+        val coming = arriving?.takeIf { it.isActive } ?: return
+        arriving = null
+        coming.cancel()
+        _moving.value = false
+        if (!silence) {
+            // Other music, for this same player: once it plays the phone's stops, and until then it is not news.
+            moveJob = scope.launch { if (playingHere()) pausePhone() }
+        } else if (local.nowPlaying.value.snapshot?.track == null) {
+            // The music is still the phone's, or the phone is just sending it: it is paused wherever it is.
+            backToPhone()
+            if (remote.nowPlaying.value.plays) remote.pause()
+        }
+    }
+
+    /**
+     * The phone's own player, and only if it still plays: a pause, not a toggle, and never sent while the phone shows a
+     * Connect device. That device may now be this watch, and "pause" would stop the music that just arrived.
+     */
+    private fun pausePhone() {
+        val now = remote.nowPlaying.value
+        if (now.snapshot?.source == PlaybackSource.PHONE && now.plays) remote.pause()
+    }
 
     private val NowPlaying.plays: Boolean get() = snapshot?.let { it.isPlaying || it.playWhenReady } == true
 
@@ -190,7 +226,9 @@ class ActivePlayback(
         local.connect()
         // A start that failed before (the phone away, no network) is tried again now.
         parts.engine.requestRetry()
+        // The last move first: it is this one that takes its place, and not a choice against it.
         moveJob?.cancel()
+        val asked = decisions.chosen()
         moveJob = scope.launch {
             val wait = if (parts.engine.firstSignIn) FIRST_SIGN_IN_WAIT_MS else ENGINE_WAIT_MS
             val status = withTimeoutOrNull(wait) {
@@ -230,12 +268,8 @@ class ActivePlayback(
                 }
                 if (playingHere()) return@launch
                 Log.i(TAG, "pull did not start the watch; starting the same song here")
-                if (startHere(wasPlaying, resumePosition(phone)) && playingHere()) {
-                    // The phone's own player, and only if it still plays: a pause, not a toggle,
-                    // and never sent while the phone shows a Connect device — that device may now
-                    // be this watch, and "pause" would stop the music that just arrived.
-                    val after = remote.nowPlaying.value.snapshot
-                    if (after?.source == PlaybackSource.PHONE && (after.isPlaying || after.playWhenReady)) remote.pause()
+                if (startHere(asked, wasPlaying, resumePosition(phone)) && playingHere()) {
+                    pausePhone()
                     return@launch
                 }
                 _errors.tryEmit(AckErrors.TRANSFER)
@@ -245,6 +279,7 @@ class ActivePlayback(
                 _moving.value = false
             }
         }
+        arriving = moveJob.takeIf { wasPlaying != null }
         return true
     }
 
@@ -274,13 +309,16 @@ class ActivePlayback(
         return if (duration > 0 && position >= duration - RESUME_END_MARGIN_MS) 0 else position
     }
 
-    /** The handoff by hand: the phone's playlist at the phone's song, from where it was. */
-    private fun startHere(snapshot: dev.pampa.fluidify.wear.protocol.PlaybackSnapshot, positionMs: Long): Boolean {
+    /**
+     * The handoff by hand: the phone's playlist at the phone's song, from where it was. Still the move [asked] for, and
+     * not a choice of its own: it would come after a pause, and win over it.
+     */
+    private fun startHere(asked: Int, snapshot: dev.pampa.fluidify.wear.protocol.PlaybackSnapshot, positionMs: Long): Boolean {
         val track = snapshot.track ?: return false
         val context = snapshot.context?.uri ?: track.uri
-        local.playContext(context, startTrackUri = track.uri, shuffle = snapshot.shuffle, label = snapshot.context?.label.orEmpty())
+        local.start(asked, context, startTrackUri = track.uri, shuffle = snapshot.shuffle, label = snapshot.context?.label.orEmpty())
         scope.launch {
-            if (playingHere() && positionMs > RESUME_MIN_MS) local.seekTo(positionMs)
+            if (playingHere() && decisions.stands(asked) && positionMs > RESUME_MIN_MS) local.seekTo(positionMs)
         }
         return true
     }
@@ -294,6 +332,8 @@ class ActivePlayback(
      */
     fun moveToPhone(deviceId: String) {
         moveJob?.cancel()
+        // A list still being read for the watch would play here with the music gone, or going, elsewhere.
+        decisions.chosen()
         val revision = ++moveRevision
         val request = remote.prepareTransfer(deviceId)
         holdWatchAfterHandback = _mode.value == PlaybackMode.WATCH
@@ -338,17 +378,24 @@ class ActivePlayback(
     }
 
     override fun transfer(deviceId: String) {
-        listening?.cancel()
         when {
             deviceId == LocalControls.WATCH_DEVICE_ID -> moveToWatch(standalone().router.bestNow())
             _mode.value == PlaybackMode.WATCH -> moveToPhone(deviceId)
-            else -> remote.transfer(deviceId)
+            else -> {
+                decisions.chosen()
+                remote.transfer(deviceId)
+            }
         }
     }
 
     override fun togglePlay() = setPlaying(nowPlaying.value.snapshot?.let { !it.isPlaying && !it.playWhenReady } ?: true)
     override fun setPlaying(playing: Boolean) {
-        listening?.cancel()
+        if (playing) listening?.cancel() else {
+            val before = _mode.value
+            decisions.silence()
+            // It was the phone's music, on its way here: it has been paused there.
+            if (_mode.value != before) return
+        }
         front.setPlaying(playing)
     }
     override fun next() = front.next()
@@ -360,7 +407,7 @@ class ActivePlayback(
     override fun setRepeat(mode: RepeatMode) = front.setRepeat(mode)
     override fun setLiked(liked: Boolean) = front.setLiked(liked)
     override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) {
-        listening?.cancel()
+        decisions.chosen()
         // No phone to play it on, but the watch has it: play it here, which is the point
         // of keeping it.
         // Known to be away, not merely not heard from yet: a cold start says UNKNOWN for a moment.
@@ -374,7 +421,7 @@ class ActivePlayback(
         front.playContext(contextUri, startTrackUri, shuffle, label, startCopy)
     }
     override fun playQueueIndex(index: Int, uri: String) {
-        listening?.cancel()
+        decisions.chosen()
         front.playQueueIndex(index, uri)
     }
     override suspend fun addToQueue(uri: String): Boolean {
@@ -387,7 +434,7 @@ class ActivePlayback(
         return onWatch && _mode.value == PlaybackMode.PHONE && remote.addToQueueOf(owner, uri)
     }
     override fun startRadio() {
-        listening?.cancel()
+        decisions.chosen()
         front.startRadio()
     }
     override fun setVolume(level: Float, deviceId: String?) = front.setVolume(level, deviceId)
