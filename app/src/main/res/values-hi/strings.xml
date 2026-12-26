@@ -335,7 +335,7 @@
     <string name="download_liked_songs">पसंद किए गीत ऑफ़लाइन रखें</string>
     <string name="download_liked_songs_note">आपके पसंद किए गए गाने डाउनलोड करता है और उन्हें अपडेट रखता है।</string>
     <string name="download_storage">स्टोरेज</string>
-    <string name="download_storage_used">डाउनलोड ने %1$s लिया</string>
+    <string name="download_storage_used">%1$s खाली हो सकते हैं</string>
     <string name="remove_all_downloads">सभी डाउनलोड मिटाएँ</string>
     <string name="remove_all_downloads_confirm">सभी डाउनलोड मिटा दिए जाएँगे। आपकी प्लेलिस्ट बनी रहेंगी।</string>
     <plurals name="download_artist_confirm">

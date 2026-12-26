@@ -204,6 +204,7 @@ class DownloadStore internal constructor(
     private val indexFile = File(root, "account-index-v1.json")
     private val damaged = DamagedDownloadIndexes(appContext, indexFile)
     private var repaired = false
+    private var justRepaired = false
     internal enum class Recovery { REBUILT, HIDDEN_SONGS }
     internal data class RecoveryNotice(val namespace: String, val kind: Recovery)
     private var recipients: RecoveryRecipients? = null
@@ -384,6 +385,7 @@ class DownloadStore internal constructor(
         // Unlike the first import of 2.0 there is no in-memory fallback: retry the entire repair on failure.
         persist(next)
         repaired = true
+        justRepaired = true
         return next
     }
 
@@ -1239,12 +1241,12 @@ class DownloadStore internal constructor(
      * is still holding.
      *
      * Runs the synchronous native deletion callback while the global reference check
-     * is still locked. Extras must be retained: they can be shared by other tracks.
+     * is still locked. Only after the queue has joined may we also remove unused extras.
      */
     suspend fun pruneOrphans(
         access: AccountLocalDataCoordinator.Access,
         deleteAudio: (String) -> Unit,
-    ) = mutate(access) { pruneLocked(access, deleteAudio) }
+    ) = mutate(access) { pruneLocked(access, deleteAudio) }.also { sweepExtras(access, explicit = false) }
 
     /** Clear this account and the unassigned songs covered by the confirmation in Settings. */
     suspend fun clearAll(
@@ -1255,17 +1257,67 @@ class DownloadStore internal constructor(
         pruneLocked(access, deleteAudio)
         dropStraysLocked()
         // The songs that were half way: no list has them any more, and nothing would ever finish them.
-        File(root, "audio").walk().filter { it.isFile && ".part" in it.name }.toList().forEach { it.delete() }
+        partials().toList().forEach { it.delete() }
+    }.also { sweepExtras(access, explicit = true) }
+
+    private fun partials() = File(root, "audio").walk().filter { it.isFile && ".part" in it.name }
+
+    private fun protectedIds(indexes: Collection<Index>) = buildSet<String> {
+        for (index in indexes) {
+            index.files.values.mapTo(this) { it.trackId }
+            index.owners.values.forEach { songs ->
+                songs.mapNotNullTo(this) { book.assets[it]?.trackId }
+                songs.mapNotNullTo(this, SpotifyIds::trackHex)
+            }
+        }
     }
+
+    /** Project the same sweep after removing only this account. Never delete or migrate a file here. */
+    internal suspend fun removableBytes(access: AccountLocalDataCoordinator.Access) =
+        if (ready()) sweepExtras(access, explicit = true, measure = true) else 0L
+
+    // Keep the index stable while walking the disk, without holding the account monitor during I/O.
+    private suspend fun sweepExtras(access: AccountLocalDataCoordinator.Access, explicit: Boolean, measure: Boolean = false) =
+        withContext(ioDispatcher) {
+            writeLock.withLock {
+                var bytes = 0L
+                val extras = File(root, "extras")
+                if (!accounts.isCurrent(access) || !explicit && (justRepaired || oldUnreadable || book.strays.isNotEmpty()) ||
+                    !measure && !extras.isDirectory) return@withLock bytes
+                try {
+                    val remaining = book.accounts.filterKeys { !measure || it != access.namespace }.values + listOfNotNull(book.legacy)
+                    val kept = protectedIds(remaining)
+                    val audio = downloadedAudio(root)
+                    val removed = if (measure) (book.assets.values.map { it.trackId }.toSet() + book.strays) - kept else emptySet()
+                    if (measure) bytes = partials().sumOf { it.length() } + removed.filter(::safeShardId).sumOf {
+                        (audio[it] ?: 0L) + (cardFile(it).downloadSize() ?: 0L)
+                    }
+                    // A missing reference can be a song left by a crash. Its extras are not safe to discard.
+                    if (!extras.isDirectory || audio.keys.any { it !in removed && it !in kept } ||
+                        book.strays.any { it in kept }) return@withLock bytes
+                    val covers = PlaybackStore(appContext).savedCovers()?.toMutableSet() ?: return@withLock bytes
+                    val tracks = remaining.flatMap { it.tracks.values }
+                    tracks.mapNotNullTo(covers) { it.artworkUrl }
+                    for (id in kept) if (safeShardId(id) && cardFile(id).downloadSize() != null) {
+                        val card = cardOf(id) ?: return@withLock bytes
+                        card.coverUrl?.let(covers::add)
+                    }
+                    val songs = remaining.flatMapTo(mutableSetOf()) { it.files.keys + it.owners.values.flatten() }
+                    val artists = tracks.flatMapTo(mutableSetOf()) { listOfNotNull(it.artistUri) + it.artists.mapNotNull { a -> a.uri } }
+                    bytes += dev.lelonio.square.download.DownloadExtras.sweep(songs, covers, artists, !measure, extras)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    android.util.Log.w("DownloadStore", "could not check all download extras")
+                }
+                bytes
+            }
+        }
 
     /** Only the explicit "Remove all" reaches here. Keep every other account's files and outstanding requests. */
     private fun dropStraysLocked() {
         if (book.strays.isEmpty()) return
-        val protectedIds = book.assets.values.mapTo(mutableSetOf()) { it.trackId }
-        for (other in book.accounts.values + listOfNotNull(book.legacy)) {
-            other.files.values.mapTo(protectedIds) { it.trackId }
-            other.owners.values.forEach { songs -> songs.mapNotNullTo(protectedIds, SpotifyIds::trackHex) }
-        }
+        val protectedIds = protectedIds(book.accounts.values + listOfNotNull(book.legacy)) + book.assets.values.map { it.trackId }
         for (id in book.strays - protectedIds) {
             if (!safeShardId(id)) continue
             Files.deleteIfExists(audioFile(id).toPath())

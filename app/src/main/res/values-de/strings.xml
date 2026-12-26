@@ -320,7 +320,7 @@
     <string name="download_liked_songs">Lieblingssongs offline behalten</string>
     <string name="download_liked_songs_note">Lädt deine Lieblingssongs herunter und hält sie aktuell.</string>
     <string name="download_storage">Speicher</string>
-    <string name="download_storage_used">%1$s von Downloads belegt</string>
+    <string name="download_storage_used">%1$s können freigegeben werden</string>
     <string name="remove_all_downloads">Alle Downloads löschen</string>
     <string name="remove_all_downloads_confirm">Alle Downloads werden gelöscht. Deine Playlists bleiben.</string>
     <plurals name="download_artist_confirm">

@@ -206,6 +206,19 @@ class OldDownloadsUiTest {
         assertEquals(null, app.downloadSettings.likedChoice.value)
     }
 
+    @Test fun forgottenExtrasAloneCanStillBeCleared() {
+        runBlocking { account.connect("alba") }
+        dev.lelonio.square.download.DownloadExtras.attach(old.root) { true }
+        File(old.root, "extras/video/abcd.mp4").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4096)) }
+        settings()
+        val size = android.text.format.Formatter.formatShortFileSize(app, 4096L)
+        val label = app.getString(R.string.download_storage_used, size)
+        assertTrue(reach(label))
+        openClearConfirmation()
+        compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
     @Test fun noWarningWhenAllSongsAreAssigned() {
         runBlocking { account.connect("alba") }
         old.twoPointZero(lists)

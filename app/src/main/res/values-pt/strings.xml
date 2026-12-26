@@ -327,7 +327,7 @@
     <string name="download_liked_songs">Manter as Músicas Curtidas offline</string>
     <string name="download_liked_songs_note">Baixa suas Músicas curtidas e as mantém atualizadas.</string>
     <string name="download_storage">Armazenamento</string>
-    <string name="download_storage_used">%1$s usados pelos downloads</string>
+    <string name="download_storage_used">Você pode liberar %1$s</string>
     <string name="remove_all_downloads">Excluir todos os downloads</string>
     <string name="remove_all_downloads_confirm">Todos os downloads serão excluídos. Suas playlists continuam.</string>
     <plurals name="download_artist_confirm">

@@ -120,6 +120,10 @@ class PlaybackStore(context: Context) {
         return if (place == state.positionMs) state else state.copy(positionMs = place)
     }
 
+    /** A damaged queue is not proof that no saved file:// cover is in use. */
+    internal fun savedCovers(): List<String>? = load()?.tracks?.mapNotNull { it.artworkUrl }
+        ?: if (prefs.contains(KEY_STATE)) null else emptyList()
+
     private fun unwritten(): Unwritten? = synchronized(cacheLock) { unwritten?.takeIf { it.prefs === prefs } }
 
     private fun read(): SavedPlayback? {

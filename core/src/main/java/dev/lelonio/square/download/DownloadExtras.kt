@@ -4,6 +4,9 @@ import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Everything about a downloaded song that is not the song.
@@ -36,6 +39,8 @@ import java.io.File
 object DownloadExtras {
 
     private var root: File? = null
+    private val _spaceRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val spaceRevision: kotlinx.coroutines.flow.StateFlow<Int> = _spaceRevision
 
     /** Whether a track is downloaded, and therefore worth keeping extras for. */
     private var kept: (String) -> Boolean = { false }
@@ -64,7 +69,7 @@ object DownloadExtras {
      */
     fun rememberArtist(artistUri: String, raw: String) {
         val file = fileFor("artist", artistUri) ?: return
-        runCatching { file.parentFile?.mkdirs(); file.writeText(raw) }
+        runCatching { file.parentFile?.mkdirs(); file.writeText(raw); _spaceRevision.value++ }
     }
 
     fun artist(artistUri: String): String? = recall("artist", artistUri)
@@ -72,7 +77,7 @@ object DownloadExtras {
     private fun remember(kind: String, uri: String, raw: String) {
         if (!kept(uri)) return
         val file = fileFor(kind, uri) ?: return
-        runCatching { file.parentFile?.mkdirs(); file.writeText(raw) }
+        runCatching { file.parentFile?.mkdirs(); file.writeText(raw); _spaceRevision.value++ }
     }
 
     private fun recall(kind: String, uri: String): String? {
@@ -157,6 +162,7 @@ object DownloadExtras {
                     return@runCatching null
                 }
                 if (kind == "art") forgetArtAnswers()
+                _spaceRevision.value++
                 file
             }.onFailure { part.delete() }.getOrNull()
         }
@@ -231,40 +237,61 @@ object DownloadExtras {
      * ever accounted for — measured on the test phone at a hundred and thirty
      * megabytes for songs that were long gone.
      *
-     * Artist descriptions are left alone: they are keyed by artist rather than
-     * by track, they are a few kilobytes each, and an artist with nothing
-     * downloaded today may well have something tomorrow.
+     * The same selection measures what Remove all would release without changing the files.
+     * Artist pages also come from ordinary browsing. Limit that cache separately.
      */
-    fun sweep(trackUris: Collection<String>, coverUrls: Collection<String>) {
-        if (root == null) return
-
-        val keepLyrics = trackUris.mapNotNullTo(mutableSetOf()) { fileFor("lyrics", it)?.name }
-        val keepCanvas = trackUris.mapNotNullTo(mutableSetOf()) { fileFor("canvas", it)?.name }
-        // Both names of every cover: see [artFile], which also puts back the one a 1.7 build took away.
-        val keepArt = coverUrls.flatMapTo(mutableSetOf()) { url -> artFile(url)?.let { artNames(url) }.orEmpty() }
-
-        // Read before the Canvas answers are pruned: a video is named after the
-        // URL inside the answer that points at it, so the answers are the only
-        // way to know which videos are still wanted.
-        val keepVideo = trackUris.mapNotNullTo(mutableSetOf()) { uri ->
-            recall("canvas", uri)
-                ?.let { raw -> runCatching { JSONObject(raw).optString("url") }.getOrNull() }
-                ?.takeIf { it.isNotBlank() }
-                ?.let { fileFor("video", it)?.name }
+    fun sweep(trackUris: Collection<String>, coverUrls: Collection<String>, artists: Set<String> = emptySet(),
+        delete: Boolean = true, directory: File? = root): Long {
+        val extras = directory?.takeIf { it == root } ?: return 0L
+        fun entries(kind: String): List<File> = File(extras, kind).let { dir ->
+            if (Files.isSymbolicLink(extras.toPath()) || Files.isSymbolicLink(dir.toPath())) throw java.io.IOException()
+            dir.listFiles()?.toList() ?: if (Files.notExists(dir.toPath())) emptyList() else throw java.io.IOException()
         }
-
-        forgetArtAnswers()
-        prune("lyrics", keepLyrics)
-        prune("canvas", keepCanvas)
-        prune("art", keepArt)
-        prune("video", keepVideo)
-    }
-
-    private fun prune(kind: String, keep: Set<String>) {
-        val dir = root?.let { File(it, kind) } ?: return
-        dir.listFiles()?.forEach { file ->
-            if (file.name !in keep) runCatching { file.delete() }
+        val tracks = trackUris.flatMapTo(mutableSetOf()) { names(it, "json") }
+        val art = mutableSetOf<String>()
+        val video = mutableSetOf<String>()
+        val canvas = entries("canvas")
+        for (file in canvas) if (file.name in tracks) {
+            val raw = file.readText()
+            if (raw.trim() == "null") continue
+            val clip = JSONObject(raw)
+            val url = clip.getString("url").takeIf { it.isNotBlank() } ?: return 0L
+            if (clip.optBoolean("isVideo", true)) video += names(url, "mp4") else art += artNames(url)
         }
+        for (url in coverUrls) {
+            if (url.startsWith("file:")) art += url.substringAfterLast('/')
+            else {
+                if (delete) artFile(url)
+                art += artNames(url)
+            }
+        }
+        val pages = artists.flatMapTo(mutableSetOf()) { names(it, "json") }
+        val excess = entries("artist").filter { it.isFile && it.name !in pages }
+            .sortedByDescending { it.lastModified() }.drop(128)
+        val files = entries("lyrics") + canvas + entries("video") + entries("art") + excess
+        val keep = tracks + art + video
+        // A queue may hold one of two hard links. Count the bytes once, only if both names go.
+        val sizes = mutableMapOf<Any, Long>()
+        val retained = mutableSetOf<Any>()
+        val coversBySize = mutableMapOf<Long, MutableList<File>>()
+        for (file in files) {
+            if (delete) {
+                if (file.name !in keep && file.isFile) file.delete()
+            } else {
+                val info = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                val key = info.fileKey() ?: if (file.extension != "jpg") file else {
+                    // Some filesystems (notably the Windows test host) expose no file key.
+                    val peers = coversBySize.getOrPut(info.size()) { mutableListOf() }
+                    peers.firstOrNull { Files.isSameFile(it.toPath(), file.toPath()) } ?: file.also { peers.add(it) }
+                }
+                if (file.name in keep) retained += key else if (info.isRegularFile) sizes[key] = info.size()
+            }
+        }
+        if (delete) {
+            forgetArtAnswers()
+            _spaceRevision.value++
+        }
+        return (sizes - retained).values.sum()
     }
 
     /** Everything goes, when the downloads do. */
@@ -329,10 +356,10 @@ object DownloadExtras {
     }
 
     /** The two names a cover has had: the one it keeps, and the one a 1.7 build gave it. */
-    private fun artNames(url: String): List<String> {
-        val subject = coverKey(url)
-        return listOf("${subject.hashCode().toUInt().toString(16)}.jpg", "${sha1(subject)}.jpg")
-    }
+    private fun artNames(url: String) = names(coverKey(url), "jpg")
+
+    private fun names(subject: String, extension: String) =
+        listOf("${subject.hashCode().toUInt().toString(16)}.$extension", "${sha1(subject)}.$extension")
 
     private fun sha1(text: String): String =
         java.security.MessageDigest.getInstance("SHA-1")

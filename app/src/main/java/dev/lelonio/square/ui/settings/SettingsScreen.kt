@@ -1085,6 +1085,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     val somebody by app.accountLocalData.access.collectAsStateWithLifecycle()
 
     var confirmingClear by remember { mutableStateOf(false) }
+    var cleared by remember { mutableStateOf(0) }
     var clearAccount by remember { mutableStateOf<dev.lelonio.square.data.AccountLocalDataCoordinator.Access?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -1095,13 +1096,10 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             stringResource(R.string.download_index_hidden_songs)
         } else null,
     ) {
-        // The audio plus everything kept beside it. Counted rather than
-        // summed from the index, because the Canvases are video and a library
-        // of them is not a rounding error next to the music.
-        val extrasBytes by androidx.compose.runtime.produceState(0L, files.size) {
-            value = withContext(Dispatchers.IO) {
-                dev.lelonio.square.download.DownloadExtras.bytes()
-            }
+        val extras by dev.lelonio.square.download.DownloadExtras.spaceRevision.collectAsStateWithLifecycle()
+        val removable by androidx.compose.runtime.produceState(0L, somebody, files, old, extras, cleared) {
+            value = 0L
+            value = somebody?.let { store.removableBytes(it) } ?: 0L
         }
         InfoRow(
             stringResource(R.string.download_storage),
@@ -1109,7 +1107,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                 R.string.download_storage_used,
                 android.text.format.Formatter.formatShortFileSize(
                     context,
-                    files.values.sumOf { it.bytes } + extrasBytes + if (somebody != null) old.strayBytes else 0L,
+                    removable,
                 ),
             ),
         )
@@ -1186,7 +1184,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             }
         }
 
-        if (somebody != null && (files.isNotEmpty() || old.strays > 0)) {
+        if (somebody != null && (files.isNotEmpty() || old.strays > 0 || removable > 0)) {
             FluidListDivider()
             ActionRow(stringResource(R.string.remove_all_downloads), destructive = true) {
                 clearAccount = store.captureAccess()
@@ -1232,6 +1230,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                                     access, store, settings, app.downloadQueue::stopAndJoin,
                                     dev.lelonio.square.nativecore.NativeBridge::removeDownload,
                                 )
+                                cleared++
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (_: Exception) { sayFailed(context) }
                         }

@@ -335,7 +335,7 @@
     <string name="download_liked_songs">Beğenilen Şarkıları çevrimdışı tut</string>
     <string name="download_liked_songs_note">Beğenilen Şarkılar’ını indirir ve güncel tutar.</string>
     <string name="download_storage">Depolama</string>
-    <string name="download_storage_used">İndirmeler %1$s kullanıyor</string>
+    <string name="download_storage_used">%1$s alan boşaltılabilir</string>
     <string name="remove_all_downloads">Tüm indirmeleri sil</string>
     <string name="remove_all_downloads_confirm">Tüm indirmeler silinecek. Çalma listelerin kalır.</string>
     <plurals name="download_artist_confirm">

@@ -54,5 +54,15 @@ class DownloadExtrasArtTest {
         assertEquals("cover", File(artDir(), originalName()).readText())
         assertTrue(File(artDir(), sha1).isFile)
         assertEquals(originalName(), DownloadExtras.fileOf(url, "art")!!.name)
+
+        val saved = File(artDir(), sha1)
+        val original = File(artDir(), originalName())
+        val linked = Files.isSameFile(original.toPath(), saved.toPath())
+        assertEquals(if (linked) 5L else 10L, DownloadExtras.sweep(emptyList(), emptyList(), delete = false))
+        val queue = listOf(saved.toURI().toString())
+        assertEquals(if (linked) 0L else 5L, DownloadExtras.sweep(emptyList(), queue, delete = false))
+        assertTrue(original.isFile && saved.isFile)
+        DownloadExtras.sweep(emptyList(), queue)
+        assertEquals("cover", saved.readText())
     }
 }
