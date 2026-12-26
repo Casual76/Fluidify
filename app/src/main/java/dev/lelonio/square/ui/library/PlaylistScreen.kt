@@ -538,7 +538,8 @@ fun PlaylistScreen(
 
     // What the cover's buttons and the bar's both do.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val playPage: () -> Unit = { visible.takeIf { it.isNotEmpty() }?.let { onPlayPrimary(it, asContext) } }
+    // With nothing found there is nothing to start, but what is playing can still be paused: Pause was off with it.
+    val playPage: () -> Unit = { if (visible.isNotEmpty() || playingThis) onPlayPrimary(visible, asContext) }
     val toggleSearch: () -> Unit = {
         searching = !searching
         searchReady = false
@@ -1182,7 +1183,7 @@ private fun RecordBar(
                 if (playing) PhosphorIcons.Fill.Pause else PhosphorIcons.Fill.Play,
                 playLabel,
                 onClick = onPlay,
-                enabled = canPlay,
+                enabled = canPlay || playing,
                 tint = playAccent,
             )
         }
@@ -1404,7 +1405,7 @@ private fun DetailHeader(
                     FluidGlassButton(
                         text = playLabel,
                         onClick = onPlay,
-                        enabled = canPlay,
+                        enabled = canPlay || playing,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
                         size = playSize,
                         modifier = Modifier.fluidGlassId("play", row),
@@ -1420,7 +1421,7 @@ private fun DetailHeader(
                 } else {
                     dev.antigravity.fluidengine.ui.fluid.FluidGlassIconButton(
                         onClick = onPlay,
-                        enabled = canPlay,
+                        enabled = canPlay || playing,
                         size = PlayDiscAlone,
                         style = FluidGlassButtonStyle.Prominent(playAccent),
                         backdrop = dev.antigravity.fluidengine.ui.fluid.LocalFluidCanvasBackdrop.current

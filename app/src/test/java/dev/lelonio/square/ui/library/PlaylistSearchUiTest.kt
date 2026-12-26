@@ -44,6 +44,8 @@ class PlaylistSearchUiTest {
     private val direction = mutableStateOf(false)
     private var shuffled = false
     private var played: List<CatalogTrack> = emptyList()
+    private val playingThis = mutableStateOf(false)
+    private var primary = 0
 
     private fun mount(fontScale: Float = 1f, sort: TrackSort = TrackSort.ORIGINAL) {
         compose.setContent {
@@ -61,7 +63,8 @@ class PlaylistSearchUiTest {
                     PlaylistScreen(
                         state = detail.value, contentPadding = PaddingValues(0.dp), nowPlayingUri = null,
                         onBack = {}, onPlay = { list, _, _ -> played = list }, onEnqueue = {},
-                        shuffleOn = shuffled, onPlayPrimary = { list, _ -> played = list }, onToggleShuffle = {}, onAddToPlaylist = {},
+                        shuffleOn = shuffled, onPlayPrimary = { list, _ -> primary++; played = list }, onToggleShuffle = {}, onAddToPlaylist = {},
+                        playingThis = playingThis.value,
                         storedSort = sort.name, storedSortDescending = direction.value,
                         onSortDescendingChange = { direction.value = it },
                     )
@@ -98,6 +101,20 @@ class PlaylistSearchUiTest {
             androidx.compose.ui.semantics.SemanticsProperties.EditableText,
             androidx.compose.ui.text.AnnotatedString(""),
         ))
+    }
+
+    /** The song goes on while a word that is not there is looked for: its Pause was off, with the empty list. */
+    @Test fun aSearchWithNothingFoundLeavesPauseToWhatIsPlaying() {
+        playingThis.value = true
+        mount()
+        openFromDeepScroll()
+        input().performTextInput("missing")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(context.getString(R.string.pause)).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, primary); playingThis.value = false }
+        // Nothing there to start, though: the music of another page is not this one's to begin.
+        compose.onNodeWithContentDescription(context.getString(R.string.play)).assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(1, primary) }
     }
 
     @Test fun largeFontSearchRemainsVisibleFocusedAndReportsPartialLoading() {
