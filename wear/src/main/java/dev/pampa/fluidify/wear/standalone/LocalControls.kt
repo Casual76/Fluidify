@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -89,6 +90,8 @@ class LocalControls(
     private val memory: WatchQueueMemory = WatchQueueMemory(),
     /** What is said of a song waited for; see [rest]. */
     private val wait: WatchWait = WatchWait(),
+    /** A song is over by itself, by the engine's word; see [sleep]. */
+    private val songEnds: SharedFlow<Unit> = MutableSharedFlow(),
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -317,6 +320,12 @@ class LocalControls(
         }
         tenure++
         placing.forEach { it.complete(false) }
+        // "At the end of this song" goes with the song: it is not to stop one played here another day.
+        if (sleepAtTrackEnd) {
+            sleepJob?.cancel()
+            sleepAtTrackEnd = false
+            sleepInfo = null
+        }
         memory.forget()
         wait.forget()
         releaseController()
@@ -568,9 +577,10 @@ class LocalControls(
         sleepInfo = null
         sleepAtTrackEnd = false
         if (!cancel && atTrackEnd) {
-            // Until the song changes by itself, or the queue ends: see the listener.
+            // Until the song is over by itself, whatever comes next, or the queue ends: see the listener.
             sleepAtTrackEnd = true
             sleepInfo = SleepInfo(atTrackEnd = true)
+            sleepJob = scope.launch { songEnds.first(); endSleep() }
         }
         if (!cancel && minutes != null) {
             val endsAt = System.currentTimeMillis() + minutes * 60_000L
@@ -586,6 +596,7 @@ class LocalControls(
     }
 
     private fun endSleep() {
+        sleepJob?.cancel()
         sleepAtTrackEnd = false
         sleepInfo = null
         controller?.pause()

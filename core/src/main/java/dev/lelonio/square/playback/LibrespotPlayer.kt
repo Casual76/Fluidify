@@ -646,6 +646,12 @@ class LibrespotPlayer(
      */
     var onEnginePlaying: ((String) -> Unit)? = null
 
+    /**
+     * The song on screen is over by itself, whatever comes after it, the same song included. Media3 cannot tell: with
+     * its clock a moment short of the end the next song looks like a skip, and another round of this one like nothing.
+     */
+    var onSongEnded: (() -> Unit)? = null
+
     /** Another device of the account asked for this volume here, raw 0..65535. */
     var onConnectVolume: ((Int) -> Unit)? = null
 
@@ -3120,7 +3126,10 @@ class LibrespotPlayer(
             queue.items.any { it.uri == uri }
         ) return
         val hadEnded = trackEnded
-        if (type == "end_of_track") endedSincePlaying = true
+        if (type == "end_of_track") {
+            endedSincePlaying = true
+            onSongEnded?.invoke()
+        }
         if (type == "playing" && endedSincePlaying) {
             endedSincePlaying = false
             turn++

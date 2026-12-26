@@ -18,6 +18,7 @@ import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.playback.PhoneRemote
 import dev.pampa.fluidify.wear.playback.PlaybackMode
+import dev.pampa.fluidify.wear.protocol.RepeatMode
 import dev.pampa.fluidify.wear.testing.NativeBridgeShadow
 import dev.pampa.fluidify.wear.testing.QuietFileObserverShadow
 import dev.pampa.fluidify.wear.ui.common.ErrorMessages
@@ -66,7 +67,8 @@ class WatchPlaybackServiceTest {
                 app.packageName, 0, 0, 0, 0, true, android.os.Bundle.EMPTY, true))!!.token).buildAsync()
         },
         memory = app.standalone.queueMemory,
-        wait = app.standalone.wait)
+        wait = app.standalone.wait,
+        songEnds = app.standalone.songEnds)
     private val errors = mutableListOf<String>()
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
@@ -331,6 +333,29 @@ class WatchPlaybackServiceTest {
         engine.onEvent("playing", "spotify:track:x", 0L)
         settle { song() == "x" }
         assertTrue(shown!!.isPlaying)
+    }
+
+    /** «At the end of the song»: with the clock short of the end the next song looked like a skip, and a round of this one like nothing. */
+    @Test fun theSleepTimerStopsAtTheEndOfTheSongWhateverComesNext() {
+        for ((repeat, next) in listOf(RepeatMode.ONE to "b", RepeatMode.OFF to "c")) {
+            playTheList(at = "b")
+            local.setRepeat(repeat)
+            settle { shown?.repeat == repeat }
+            local.sleep(minutes = null, atTrackEnd = true, cancel = false)
+            assertTrue(shown!!.sleep!!.atTrackEnd)
+            // With no Connect device the player itself goes on, and the engine plays what it is given.
+            NativeBridgeShadow.events!!.onEvent("end_of_track", "spotify:track:b", 0L)
+            settle { shown?.sleep == null && song() == next }
+            settle()
+            assertFalse("repeat=$repeat: the music goes on", shown!!.isPlaying)
+            assertFalse(shown!!.playWhenReady)
+            // The timer is spent: the next song goes on to the one after it.
+            local.setRepeat(RepeatMode.OFF)
+            local.setPlaying(true)
+            settle { shown?.isPlaying == true }
+            NativeBridgeShadow.events!!.onEvent("end_of_track", "spotify:track:$next", 0L)
+            settle { shown?.isPlaying == true && song() == (next[0] + 1).toString() }
+        }
     }
 
     /** The headphones went back in their case with the question still on the wrist: it was about them, not the speaker. */
