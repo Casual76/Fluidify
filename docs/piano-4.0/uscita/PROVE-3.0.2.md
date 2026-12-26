@@ -20,7 +20,7 @@ Nell'app:
 
 1. **Cuffie, telefono.** App appena aperta, Soloist spento, mai premuto Play. Musica dal PC, togli le cuffie: pausa. Ripeti con l'app in secondo piano e lo schermo spento.
 2. **Cuffie, orologio fermo.** Telefono lontano, collega le cuffie, scegli una playlist scaricata: suona nelle cuffie, con l'altoparlante permesso e vietato.
-3. **«Ascolta qui»**, appena compare: parte nelle cuffie. Poi cuffie nella custodia: solo l'avviso, dopo circa 3 secondi.
+3. **«Ascolta qui»**, appena compare: parte nelle cuffie. Poi cuffie nella custodia: solo l'avviso, dopo circa 3 secondi. Poi toccalo e metti subito in pausa il telefono: all'arrivo delle cuffie non parte niente.
 4. **Altoparlante vietato** sull'orologio, poi Play senza cuffie: silenzio completo, anche all'inizio.
 5. **PC e telefono.** Con Ripeti tutto, togli un brano dalla coda sul telefono e subito sceglilo dal PC: la musica continua e il PC comanda ancora. Ripeti con una playlist di oltre 80 brani, mescolata.
 6. **«A fine brano» sul telefono**, dissolvenza a 6 secondi: sfuma e si ferma, anche in modalità aereo con brani scaricati. Poi accendilo e spegnilo subito: la dissolvenza deve esserci ancora.
