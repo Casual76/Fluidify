@@ -12,7 +12,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `playlist-giuste` | `aa0b3ad1` | chiuso |
 | `coda-jam` (contiene `cuori-casse`) | `21ba34d1` | chiuso |
 | `uso-quotidiano` | `6da7c81e` | chiuso |
-| `fuori-schermata` | `f13fed2c` | seconda lettura in corso |
+| `fuori-schermata` | `611516c0e` | chiuso |
 
 ## Conflitti e punti da tenere insieme
 
@@ -36,6 +36,6 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 
 ## Dopo l'unione
 
-1. Una lettura dell'unione, soprattutto `MainViewModel`, `LocalControls`, `WearApp`, `MediaBrowseTree`, `engine.rs`.
+1. Una lettura dell'unione, soprattutto `MainViewModel`, `LocalControls`, `WearApp`, `MediaBrowseTree`, `engine.rs`. **Da guardare apposta:** `06afb2d72` e `7c23620e3` di `fuori-schermata` (Play e Pausa durante una ricerca vocale, titolo preparato con la musica su una cassa), letti solo dall'orchestratore, insieme alla fila dei comandi di `coda-jam` e a `LibrespotPlayer` di `riproduzione`.
 2. La libreria nativa va ricompilata: cambiano Rust e librespot in casa in `playlist-giuste`, `riproduzione`, `coda-jam`, `rientro`, `in-attesa`, `preferiti-pulizia`. `sha2` è una dipendenza nuova con una riga a mano nel `Cargo.lock`.
 3. Una sola serie sulla VM, dopo l'uscita della 3.0.1. Poi le [prove sui dispositivi](PROVE-3.0.2.md).

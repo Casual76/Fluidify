@@ -39,7 +39,7 @@ Nell'app:
 ## Auto, widget, avvisi
 
 1. Riavvia il telefono, collega l'auto e apri subito Playlist. Ripeti in modalità aereo, poi riaccendi la rete: l'elenco arriva da solo.
-2. Voce: un titolo vero, uno inventato (la musica resta), «metti un po' di musica». Ripeti ad app chiusa.
+2. Voce: un titolo vero, uno inventato (la musica resta), «metti un po' di musica». Ripeti ad app chiusa. Poi premi Pausa mentre cerca: la musica resta ferma. Con la musica su una cassa, un titolo chiesto a voce passa al telefono solo quando parte.
 3. Download in auto: raccolta scaricata a metà, senza rete.
 4. Widget: ferma la musica dalla cassa e premi subito Pausa; poi Avanti e Precedente con una cassa.
 5. TalkBack col widget alto una riga, o caratteri al 200%.
