@@ -11,6 +11,8 @@
         <item quantity="other">%1$d brani, %2$s</item>
     </plurals>
     <string name="old_downloads_strays">Vecchi download non riconosciuti</string>
+    <string name="download_index_rebuilt">Ho ripristinato i download. Trovi i brani recuperati in Brani scaricati, senza le playlist.</string>
+    <string name="download_index_hidden_songs">Ho ricostruito l’elenco senza le playlist. I brani che non ho potuto verificare o associare a un account restano sul telefono, nascosti.</string>
     <plurals name="old_downloads_found">
         <item quantity="one">Ho ritrovato %1$d brano scaricato. È in Brani scaricati.</item>
         <item quantity="other">Ho ritrovato %1$d brani scaricati. Sono in Brani scaricati.</item>

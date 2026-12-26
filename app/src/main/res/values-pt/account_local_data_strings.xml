@@ -11,6 +11,8 @@
         <item quantity="other">%1$d músicas, %2$s</item>
     </plurals>
     <string name="old_downloads_strays">Downloads antigos não reconhecidos</string>
+    <string name="download_index_rebuilt">Restaurei os downloads. As músicas recuperadas estão em Músicas baixadas, sem as playlists.</string>
+    <string name="download_index_hidden_songs">Refiz a lista sem as playlists. As músicas que não consegui verificar ou associar a uma conta continuam no celular, mas ficam ocultas.</string>
     <plurals name="old_downloads_found">
         <item quantity="one">%1$d música baixada foi recuperada. Está em Músicas baixadas.</item>
         <item quantity="other">%1$d músicas baixadas foram recuperadas. Estão em Músicas baixadas.</item>

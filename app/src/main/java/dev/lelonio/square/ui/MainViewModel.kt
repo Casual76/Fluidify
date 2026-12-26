@@ -4291,7 +4291,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val access = container.accountLocalData.capture() ?: return
         viewModelScope.launch {
             try {
-            container.downloads.load()
+            if (!container.downloads.ready()) return@launch
             container.downloads.reconcile(access)
             // Anything a previous run forgot the owner of but never got round
             // to deleting — an app killed between the two.
@@ -4310,8 +4310,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (container.accountLocalData.isOnlineCurrent(access)) freshness.arrived(PagesFreshness.Part.DOWNLOADS)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
-                android.util.Log.w(TAG, "Account downloads unavailable; files retained", failure)
+            } catch (_: Exception) {
+                android.util.Log.w(TAG, "Account downloads unavailable; files retained")
             }
         }
     }
@@ -5563,6 +5563,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         keepPages()
         viewModelScope.launch { container.downloads.unreadable.collect { if (it) sayDownloadsUnreadable() } }
         viewModelScope.launch { container.downloads.found.collect { if (it > 0) sayDownloadsFound() } }
+        viewModelScope.launch {
+            // A watch request can repair the index before a screen or even an account is present.
+            container.downloads.recovery.combine(container.accountLocalData.access) { recovery, access ->
+                recovery.takeIf { access != null }
+            }.distinctUntilChanged().collectLatest { recovery ->
+                val message = when (recovery) {
+                    DownloadStore.Recovery.REBUILT -> R.string.download_index_rebuilt
+                    DownloadStore.Recovery.HIDDEN_SONGS -> R.string.download_index_hidden_songs
+                    null -> return@collectLatest
+                }
+                AppNotices.sayOnReturn(getApplication(), string(message))
+                container.downloads.acknowledgeRecovery()
+            }
+        }
         viewModelScope.launch {
             // The engine takes up to a minute to find out that the network is gone, and Android knows at once. Going
             // from one network to another is not being without.

@@ -11,6 +11,8 @@
         <item quantity="other">%1$d titres, %2$s</item>
     </plurals>
     <string name="old_downloads_strays">Anciens téléchargements non reconnus</string>
+    <string name="download_index_rebuilt">Les téléchargements sont de retour. Les morceaux récupérés sont dans Titres téléchargés, sans leurs playlists.</string>
+    <string name="download_index_hidden_songs">J’ai rétabli la liste sans les playlists. Les titres que je n’ai pas pu vérifier ou associer à un compte restent masqués sur ce téléphone.</string>
     <plurals name="old_downloads_found">
         <item quantity="one">%1$d titre téléchargé retrouvé. Il est dans Titres téléchargés.</item>
         <item quantity="other">%1$d titres téléchargés retrouvés. Ils sont dans Titres téléchargés.</item>

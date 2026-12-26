@@ -11,6 +11,8 @@
         <item quantity="other">%1$d şarkı, %2$s</item>
     </plurals>
     <string name="old_downloads_strays">Tanınmayan eski indirilenler</string>
+    <string name="download_index_rebuilt">İndirmeleri geri yükledim. Kurtarılan şarkılar, çalma listeleri olmadan İndirilen şarkılar bölümünde.</string>
+    <string name="download_index_hidden_songs">Listeyi çalma listeleri olmadan yeniden oluşturdum. Doğrulayamadığım veya bir hesapla eşleştiremediğim şarkılar telefonda gizli kalır.</string>
     <plurals name="old_downloads_found">
         <item quantity="one">İndirilen %1$d şarkı yeniden bulundu. İndirilen şarkılar bölümünde.</item>
         <item quantity="other">İndirilen %1$d şarkı yeniden bulundu. İndirilen şarkılar bölümünde.</item>

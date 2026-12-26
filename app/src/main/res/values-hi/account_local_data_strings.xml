@@ -11,6 +11,8 @@
         <item quantity="other">%1$d गीत, %2$s</item>
     </plurals>
     <string name="old_downloads_strays">पुराने डाउनलोड जो पहचाने नहीं गए</string>
+    <string name="download_index_rebuilt">डाउनलोड फिर से मिल गए हैं। बहाल किए गए गाने बिना प्लेलिस्ट के ‘डाउनलोड किए गीत’ में हैं।</string>
+    <string name="download_index_hidden_songs">मैंने प्लेलिस्ट के बिना सूची फिर से बनाई है। जिन गानों या उनके खातों की पुष्टि नहीं हो सकी, वे इस फ़ोन पर छिपे रहेंगे।</string>
     <plurals name="old_downloads_found">
         <item quantity="one">%1$d डाउनलोड किया गीत फिर मिल गया। वह «डाउनलोड किए गीत» में है।</item>
         <item quantity="other">%1$d डाउनलोड किए गीत फिर मिल गए। वे «डाउनलोड किए गीत» में हैं।</item>
