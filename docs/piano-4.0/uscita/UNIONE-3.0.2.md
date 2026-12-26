@@ -11,7 +11,7 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 | `riproduzione` | `7f11c7ec` | chiuso |
 | `playlist-giuste` | da aggiornare | ultimi quattro casi |
 | `coda-jam` (contiene `cuori-casse`) | `21ba34d1` | chiuso |
-| `uso-quotidiano` | da aggiornare | ultimi cinque ritocchi, sull'orologio |
+| `uso-quotidiano` | `6da7c81e` | chiuso |
 | `fuori-schermata` | da aggiornare | otto casi in correzione |
 
 ## Conflitti e punti da tenere insieme
@@ -21,8 +21,8 @@ Note lasciate da chi ha scritto e riletto (26 dicembre 2026). La base è la punt
 - **`in-attesa` con `riproduzione`, `moveToWatch`:** Git unisce senza dire niente ma **non compila**: la funzione restituisce un `Boolean`, il `return` dopo `phoneIsAnothers` diventa `return false`.
 - **`preferiti-pulizia` con `rientro`, `AppNotices.sayOnReturn`:** tenere sia `awaitReturn()` sia `stillCurrent`.
 - **`playlist-giuste`:** toglie il freno della 3.0.1 (rilettura dal gateway, `inFull`, memoria degli elenchi vecchi, testo sugli elementi nascosti). Creare, rinominare e togliere playlist usano `onlyFor(access)` di `in-attesa`.
-- **`uso-quotidiano` con `fuori-schermata`, `MainActivity`:** tenere `awaitOnline` insieme al ripristino delle richieste (link, voce, notifiche).
-- **`uso-quotidiano` con `riproduzione`, `ActivePlayback.playContext` (conflitto):** tenere il parametro `startIndex` insieme a `listening?.cancel()` e `if (moveToWatch(standalone().router.bestNow(), handoff = false))`. Con la sola versione di `uso-quotidiano` tornano due difetti: musica dall'altoparlante e cuffie non viste. In `LocalControls` unire i parametri dei due rami e tenere `tenure` volatile, `picks`, le protezioni dell'account e la gestione delle chiamate.
+- **`uso-quotidiano` con `fuori-schermata`, `MainActivity`:** nella richiesta a voce tenere `awaitOnline` dentro `submit(..., onFinished = { played(request, it) })`, con `playWaiting = request` subito prima.
+- **`uso-quotidiano` con `riproduzione`, `ActivePlayback.playContext` (conflitto):** tenere da `riproduzione` `listening?.cancel()` e `if (moveToWatch(standalone().router.bestNow(), handoff = false))`, passando `startCopy` a tutte e due le chiamate. Con la sola versione di `uso-quotidiano` tornano due difetti: musica dall'altoparlante e cuffie non viste. In `LocalControls` tenere `picks` (anche in `setPlaying(false)`) e `givenUp` accanto a `songEnds` e `heldByACall`, con `tenure` volatile e le protezioni dell'account.
 - **`coda-jam` con `playlist-giuste`, `MainViewModel.loadContextInto`:** tenere tutto il blocco di `coda-jam` e aggiungere `?.copy(addedAt = null)` dopo `trackOf(row.uri)`. In `PhoneWearBridge.kt` resta un `import kotlinx.coroutines.async` doppio: toglierne uno.
 - **`coda-jam` con `riproduzione` e `fuori-schermata`:** `LibrespotPlayer`, `MediaBrowseTree`; i salti dal widget verso le casse possono usare l'esito vero di `coda-jam`.
 
