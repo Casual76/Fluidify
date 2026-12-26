@@ -87,6 +87,9 @@ class PlaybackServiceReviewTest {
     /** The engine of the sequences at random, that answers as the real one: null is one that says what the test says. */
     private var acting: ActingLibrespot? = null
 
+    /** The integrated player goes on by itself, as with the session lost. */
+    private var noDevice = false
+
     /** No engine yet: whatever is loaded into it is refused. */
     private var engineMissing = false
 
@@ -154,7 +157,7 @@ class PlaybackServiceReviewTest {
                 lastLoad = index to play
             },
             playCommand = { localPlays++; acting?.play() }, pauseCommand = { pauses++; acting?.pause() }, refreshRemoteState = {},
-            queueIsAdopted = { acting?.hasADevice != false }, nativeQueueSnapshot = { "{}" },
+            queueIsAdopted = { !noDevice && acting?.hasADevice != false }, nativeQueueSnapshot = { "{}" },
             elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
             takeOverCommand = { reclaims++; handback += "takeOver" },
             networkPresent = { networkHere }, sessionLost = { sessionLost },
@@ -4138,6 +4141,19 @@ class PlaybackServiceReviewTest {
         assertEquals("the music goes on all night", 1, pauses)
         assertFalse(SleepTimer.atTrackEnd.value)
         assertEquals(1f, local.level.fade)
+    }
+
+    /** With no Connect device the player goes on to the next song by a skip of its own, which looked like one by hand. */
+    @Test fun aSongThatEndsWithNoConnectDeviceIsTheEndForTheTimer() = asleepAtTheEnd(left = 6_600) {
+        noDevice = true
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        main.idle()
+        assertEquals("the player goes on by itself", 2, local.currentMediaItemIndex)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        pass(2)
+        assertEquals("the music goes on all night", 1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
     }
 
     /** Shorter than its name says, and on «repeat one»: only the engine's word tells one round from the next. */

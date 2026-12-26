@@ -418,6 +418,12 @@ class PlaybackService : MediaLibraryService() {
         } finally { soloist.outputGain = 1f }
     }
 
+    /**
+     * How many songs the integrated player in front has let end by themselves. Told at the end itself: with no
+     * Connect device the player goes on by a skip of its own, after which nothing tells it from one by hand.
+     */
+    private var songsEnded = 0
+
     /** Tells the engine its crossfade. A field for the tests. */
     private var tellCrossfade: (Int) -> Unit = { NativeBridge.setCrossfade(it) }
 
@@ -458,13 +464,12 @@ class PlaybackService : MediaLibraryService() {
             if (!armed) return@collectLatest
             var watched = player.currentMediaItem?.mediaId
             var lastLeft = Long.MAX_VALUE
-            var ends = (player as? LibrespotPlayer)?.turn
+            var ends = songsEnded
             while (true) {
                 kotlinx.coroutines.delay(END_WATCH_MS)
                 val id = player.currentMediaItem?.mediaId
-                val endsNow = (player as? LibrespotPlayer)?.turn
-                val ended = ends?.let { before -> endsNow != null && endsNow > before } == true
-                ends = endsNow
+                val ended = songsEnded != ends
+                ends = songsEnded
                 if (id != watched || ended) {
                     // In a Mix playlist Soloist lets the next song in long before this one is over.
                     val mixed = (player as? SoloistPlayer)?.changedByItself == true &&
@@ -2124,6 +2129,7 @@ class PlaybackService : MediaLibraryService() {
         }
         engine.onWaitingForSong = { noteWaiting() }
         engine.waitIsOver = ::endOverdueWait
+        engine.onSongEnded = { if (engine === player) songsEnded++ }
         engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
