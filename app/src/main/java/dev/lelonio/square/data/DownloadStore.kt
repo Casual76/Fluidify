@@ -1266,11 +1266,25 @@ class DownloadStore internal constructor(
     private fun protectedIds(indexes: Collection<Index>) = buildSet<String> {
         for (index in indexes) {
             index.files.values.mapTo(this) { it.trackId }
+            index.files.keys.mapNotNullTo(this, SpotifyIds::trackHex)
             index.owners.values.forEach { songs ->
                 songs.mapNotNullTo(this) { book.assets[it]?.trackId }
                 songs.mapNotNullTo(this, SpotifyIds::trackHex)
             }
         }
+    }
+
+    // A native rename may have completed after forgetOwners, or just before a crash.
+    // Never adopt it into the active account. Ignore unrelated files in the audio tree.
+    private fun unlisted(audio: Set<String>, claimed: Set<String>): Set<String> =
+        (audio - claimed).filterTo(mutableSetOf()) { id ->
+            safeShardId(id) && (id in book.strays || NATIVE_ID.matches(id) || cardFile(id).isFile)
+        }
+
+    private fun countUnlisted(audio: Map<String, Long>, ids: Set<String>) {
+        straySizes.clear()
+        ids.forEach { id -> straySizes[id] = audio.getValue(id) }
+        _legacy.value = _legacy.value.copy(strays = straySizes.size, strayBytes = straySizes.values.sum())
     }
 
     /** Project the same sweep after removing only this account. Never delete or migrate a file here. */
@@ -1283,30 +1297,46 @@ class DownloadStore internal constructor(
             writeLock.withLock {
                 var bytes = 0L
                 val extras = File(root, "extras")
-                if (!accounts.isCurrent(access) || !explicit && (justRepaired || oldUnreadable || book.strays.isNotEmpty()) ||
+                if (!accounts.isCurrent(access) || !explicit && (justRepaired || oldUnreadable) ||
                     !measure && !extras.isDirectory) return@withLock bytes
                 try {
                     val remaining = book.accounts.filterKeys { !measure || it != access.namespace }.values + listOfNotNull(book.legacy)
                     val kept = protectedIds(remaining)
                     val audio = downloadedAudio(root)
-                    val removed = if (measure) (book.assets.values.map { it.trackId }.toSet() + book.strays) - kept else emptySet()
+                    val assets = book.assets.values.mapTo(mutableSetOf()) { it.trackId }
+                    val loose = unlisted(audio.keys, assets + kept)
+                    countUnlisted(audio, loose)
+                    val removed = if (measure) (assets + book.strays + loose) - kept else emptySet()
                     if (measure) bytes = partials().sumOf { it.length() } + removed.filter(::safeShardId).sumOf {
                         (audio[it] ?: 0L) + (cardFile(it).downloadSize() ?: 0L)
                     }
-                    // A missing reference can be a song left by a crash. Its extras are not safe to discard.
-                    if (!extras.isDirectory || audio.keys.any { it !in removed && it !in kept } ||
-                        book.strays.any { it in kept }) return@withLock bytes
+                    if (!extras.isDirectory) return@withLock bytes
                     val covers = PlaybackStore(appContext).savedCovers()?.toMutableSet() ?: return@withLock bytes
                     remaining.forEach { index -> index.labels.values.mapNotNullTo(covers) { it.artworkUrl } }
                     val tracks = remaining.flatMap { it.tracks.values }
-                    tracks.mapNotNullTo(covers) { it.artworkUrl }
-                    for (id in kept) if (safeShardId(id) && cardFile(id).downloadSize() != null) {
-                        val card = cardOf(id) ?: return@withLock bytes
-                        card.coverUrl?.let(covers::add)
-                    }
                     val songs = remaining.flatMapTo(mutableSetOf()) { it.files.keys + it.owners.values.flatten() }
                     val artists = tracks.flatMapTo(mutableSetOf()) { listOfNotNull(it.artistUri) + it.artists.mapNotNull { a -> a.uri } }
-                    val safeCovers = try {
+                    // The index already has most covers. A torn card must not invalidate those entries.
+                    val listedCovers = mutableSetOf<String>()
+                    for (index in remaining) for ((uri, track) in index.tracks) {
+                        val cover = track.artworkUrl?.takeIf { it.isNotBlank() } ?: continue
+                        covers += cover
+                        (index.files[uri] ?: book.assets[uri])?.let { listedCovers += it.trackId }
+                    }
+                    var artKnown = true
+                    for (id in audio.keys - removed - listedCovers) {
+                        if (id !in kept && id !in loose) continue
+                        val card = cardOf(id)
+                        if (card == null) {
+                            if (id in loose) return@withLock bytes // no URI for lyrics or Canvas either
+                            artKnown = false
+                            continue
+                        }
+                        songs += card.uri
+                        card.coverUrl?.let(covers::add)
+                        card.artists.mapNotNullTo(artists) { it.uri }
+                    }
+                    val safeCovers = if (!artKnown) null else try {
                         val archive = history ?: (appContext as? dev.lelonio.square.SquareApplication)?.listeningHistory
                         covers + DownloadCoverReferences.local(appContext, archive)
                     } catch (cancelled: CancellationException) {
@@ -1326,16 +1356,17 @@ class DownloadStore internal constructor(
 
     /** Only the explicit "Remove all" reaches here. Keep every other account's files and outstanding requests. */
     private fun dropStraysLocked() {
-        if (book.strays.isEmpty()) return
         val protectedIds = protectedIds(book.accounts.values + listOfNotNull(book.legacy)) + book.assets.values.map { it.trackId }
-        for (id in book.strays - protectedIds) {
+        val loose = unlisted(downloadedAudio(root).keys, protectedIds)
+        for (id in (book.strays + loose) - protectedIds) {
             if (!safeShardId(id)) continue
             Files.deleteIfExists(audioFile(id).toPath())
             Files.deleteIfExists(cardFile(id).toPath())
         }
         val next = book.copy(strays = book.strays.intersect(protectedIds))
-        persist(next)
+        if (next != book) persist(next)
         book = next
+        straySizes.clear()
         _legacy.value = legacyStatus(next)
         updateRecoveryNotice()
     }
@@ -1441,9 +1472,10 @@ class DownloadStore internal constructor(
     private fun safeShardId(id: String) = id.length > 2 && id.none { it == '.' || it == '/' || it == '\\' }
 
     private fun legacyStatus(book: AccountIndex): LegacyStatus {
-        val known = if (book.strays.isEmpty()) emptySet() else book.assets.values.map { it.trackId }.toSet()
+        val ids = book.strays + straySizes.keys
+        val known = if (ids.isEmpty()) emptySet() else book.assets.values.map { it.trackId }.toSet()
         straySizes.clear()
-        for (id in book.strays - known) {
+        for (id in ids - known) {
             if (safeShardId(id)) audioFile(id).downloadSize()?.let { straySizes[id] = it }
         }
         // The size is public in Settings. A repaired index never offers the old assignment dialog.
@@ -1493,7 +1525,7 @@ class DownloadStore internal constructor(
 
     private fun commit(index: Index, retiredAssets: Set<String> = emptySet(), completedId: String? = null) {
         val access = checkNotNull(accounts.capture())
-        val reclaimed = completedId?.takeIf { it in book.strays }
+        val reclaimed = completedId?.takeIf { it in book.strays || it in straySizes }
         val next = book.copy(accounts = book.accounts + (access.namespace to index),
             assets = (book.assets + index.files) - retiredAssets,
             strays = if (reclaimed == null) book.strays else book.strays - reclaimed)
@@ -1525,6 +1557,7 @@ class DownloadStore internal constructor(
 
         const val DIR_NAME = "downloads"
         private const val INDEX_NAME = "index.json"
+        private val NATIVE_ID = Regex("[0-9a-f]{32}")
         private val AUDIO_KEY = Regex("[0-9a-fA-F]{32}")
         // native/src/downloads.rs::format_from_name
         private val AUDIO_FORMATS = setOf("OGG_VORBIS_96", "OGG_VORBIS_160", "OGG_VORBIS_320",

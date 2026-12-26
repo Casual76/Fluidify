@@ -155,6 +155,51 @@ class DownloadExtrasCleanupTest {
         assertFalse(orphan.exists())
     }
 
+    @Test fun unlistedSongProtectsOnlyItsOwnExtrasAndIsRemovedOnlyOnRequest() = runBlocking {
+        fixture.connect()
+        assertTrue(store.ready())
+        old.song(1) // the engine finished, but its result was never committed to the index
+        val saved = art("https://i.scdn.co/image/1")
+        val clip = canvas(1, video = true)
+        DownloadExtras.rememberLyrics(old.uri(1), "kept")
+        val unused = art("unused")
+        val otherClip = canvas(2, video = false)
+        store.pruneOrphans(access) { fail("unexpected audio removal") }
+        assertTrue(store.files.value.isEmpty())
+        assertEquals(1, store.legacy.value.strays)
+        assertTrue(old.audio(1).isFile && saved.isFile && clip.isFile)
+        assertEquals("kept", DownloadExtras.lyrics(old.uri(1)))
+        assertFalse(unused.exists() || otherClip.exists())
+        clearAndCheckSize()
+        assertEquals(0L, bytes())
+        assertEquals(0, store.legacy.value.strays)
+    }
+
+    @Test fun theIndexedCoverSurvivesATornCardWithoutKeepingUnrelatedFiles() = runBlocking {
+        fixture.connect()
+        val cover = art("from-index")
+        val orphan = art("other")
+        store.addSingle(access, old.track(1).copy(artworkUrl = "from-index"))
+        old.song(1)
+        store.onCompleted(access, old.uri(1), DownloadStore.FileRecord(old.id(1), "MP3_160", 6, 160, 1))
+        old.card(1).writeText("{")
+        val clip = canvas(2, video = true)
+        store.pruneOrphans(access) { fail("unexpected audio removal") }
+        assertTrue(cover.isFile && old.audio(1).isFile)
+        assertFalse(orphan.exists() || clip.exists())
+    }
+
+    @Test fun aCompletionAfterTheOwnersAreGoneIsIncludedInTheExplicitClear() = runBlocking {
+        fixture.connect()
+        store.addSingle(access, old.track(1))
+        removeAllDownloads(access, store, settings, stopQueue = {
+            old.song(1)
+            store.onCompleted(access, old.uri(1), DownloadStore.FileRecord(old.id(1), "MP3_160", 6, 160, 1))
+            assertTrue(store.files.value.isEmpty())
+        }, deleteAudio = { fail("not an indexed song") })
+        assertFalse(old.audio(1).exists() || old.card(1).exists())
+    }
+
     @Test fun noAutomaticSweepAfterRepairAndNoGuessingWhenTheQueueCannotBeRead() = runBlocking {
         fixture.connect()
         old.song(1)
