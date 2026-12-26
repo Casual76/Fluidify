@@ -107,6 +107,17 @@ class WatchDownloadStoreTest {
     }
 
     @Test
+    fun removingTheLastListAlsoRemovesAnInterruptedSidecarWrite() {
+        store.keep("spotify:playlist:a", "A")
+        store.setTracks("spotify:playlist:a", listOf(track), whole = true)
+        val tmp = File(store.metaFile(track)!!.path + ".tmp").apply { parentFile!!.mkdirs(); writeText("{") }
+        val part = store.partFile(track)!!.apply { parentFile!!.mkdirs(); writeText("partial") }
+        val identity = store.partIdentityFile(track)!!.apply { writeText("file") }
+        store.drop("spotify:playlist:a")
+        for (file in listOf(tmp, part, identity)) assertFalse(file.name, file.exists())
+    }
+
+    @Test
     fun aTrackTakenOutOfThePlaylistLeavesTheDisk() {
         store.keep("spotify:playlist:a", "A")
         store.setTracks("spotify:playlist:a", listOf(track, other), whole = true)

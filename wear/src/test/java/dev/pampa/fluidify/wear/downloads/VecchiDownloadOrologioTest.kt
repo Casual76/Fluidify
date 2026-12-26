@@ -273,6 +273,19 @@ class VecchiDownloadOrologioTest {
         }
     }
 
+    @Test fun anUnreadAccountListOrAnotherAccountCannotDiscardTheOldOriginals() {
+        val disk = Disk(); disk.assignedByTheBeta()
+        disk.betaStore().let { it.forAccount(it.authority.capture()!!).drop(run) }
+        val store = disk.open()
+        WatchDownloadFiles.readLists = { throw java.io.IOException("no answer") }
+        store.dropLegacyDuplicates()
+        assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
+        WatchDownloadFiles.readLists = { it.readText() }
+        disk.receipt.delete(); disk.signedIn("bruno")
+        disk.open().dropLegacyDuplicates()
+        assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
+    }
+
     /** A list kept and never read yet may have any song: nothing is thrown away on its account. */
     @Test fun withAListNotReadYetNothingIsThrownAway() {
         val disk = Disk(); disk.assignedByTheBeta()

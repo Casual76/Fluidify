@@ -250,6 +250,23 @@ class WatchDownloadAccountBoundaryTest {
         assertFalse(files.root.resolve("meta").exists())
     }
 
+    @Test fun aLatePhoneFileCannotBeFiledAfterTheLastListLetItGo() = runTest {
+        val f = Fixture(backgroundScope)
+        val phone = f.phone("synthetic-A", "a-1")
+        val access = f.native("synthetic-A")
+        val files = f.files()
+        val commit = WatchPhoneFileCommit(f.sessions, phone, f.authority, access, files)
+        val header = FileHeader(true, sidecar(), 3, accountSession = phone.session)
+        f.downloads.keep(access, owner, "A")
+        files.setTracks(owner, listOf(track), whole = true)
+        assertTrue(f.downloads.onRequest(DownloadRequest(owner, keep = false,
+            accountSession = phone.session, accountNamespace = phone.namespace)))
+        f.downloads.drop(access, owner) // the same removal from the wrist
+        files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        assertFalse(commit.adopt(track, header))
+        assertFalse(files.has(track))
+    }
+
     @Test fun publishedInventoryUsesOnlyMatchingLocalIdentityAndCurrentPhoneSession() = runTest {
         val f = Fixture(backgroundScope)
         f.phone("synthetic-A", "a-1")
