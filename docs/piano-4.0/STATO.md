@@ -14,7 +14,8 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
   - Resta com'è nella 3.0.0: una playlist fino a 200 brani arriva in una risposta sola e si crede alla prima lettura.
 - **Indice dei download: scritto** (`t3/fluidify-302-indice-download`, `c11fb465`, 18 file, 679 righe con le prove), non compilato. Lo rilegge un Opus dalle 02:13. Tocca anche una regola del motore Rust per tutti (`7947eeb0`).
 - **Partito al suo posto:** rientro in Spotify con lo stesso account senza azzerare nulla, ramo `t3/fluidify-302-rientro`.
-- **In fila:** caccia ai difetti su rotazione, ritorno dopo ore, testo grande e TalkBack, tablet, senza rete, elenchi vuoti ed errori. I ritrovamenti dei giri 2 e 3 li prova a smentire un Opus.
+- **Azioni verso Spotify: 18 possibili difetti** (`azioni-spotify.md`), letti e **non verificati**; ci sono già nella 3.0.0. I più seri: con brani doppi o righe nascoste si può togliere la copia sbagliata; un blocco di brani può essere aggiunto due volte, da solo o con «Continua»; la coda si può dividere fra due dispositivi. Dalle 02:14 un Opus prova a smentirli (`azioni-spotify-verifica.md`); si corregge solo quello che regge.
+- **Partita alle 02:14:** caccia ai difetti dell'uso di tutti i giorni (rotazione, ritorno dopo ore, testo grande e TalkBack, tablet, senza rete, elenchi vuoti, testi): `uso-quotidiano.md`.
 - **La 3.0.1 non cambia più**, salvo un difetto che la blocca. Aggiunta una correzione a `TokenFile.kt`: `security-crypto` controlla la chiave con `containsAlias`, che da Android 12 con un guasto passeggero può dire «no»; si chiede prima con `getKey`, per non creare una chiave nuova sopra quella buona. Fino ad Android 11 anche `getKey` risponde «non c'è»: se il file ha già qualcosa dentro si fa prima una chiave di prova. **Punta del ramo: `194566b8`**, letta, non compilata.
 
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
