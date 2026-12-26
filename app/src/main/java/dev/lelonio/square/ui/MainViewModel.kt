@@ -47,6 +47,7 @@ import dev.lelonio.square.data.SearchItem
 import dev.lelonio.square.data.TransferRequestDto
 import dev.lelonio.square.data.SearchResults
 import dev.lelonio.square.data.hasKnownPlaylistAddedAt
+import dev.lelonio.square.data.onlyFor
 import dev.lelonio.square.data.toCatalogTrack
 import dev.lelonio.square.data.toItem
 import dev.lelonio.square.data.toPlaylist
@@ -5064,10 +5065,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
     ): dev.lelonio.square.data.SpotifyLibraryWrites {
         val network = SpotifyNetworkPolicy.capture()
-        val theirs: (() -> Unit) -> Unit = { enter -> container.accountLocalData.use(access) {
-            container.accountLocalData.requireOnline(access)
-            enter()
-        } }
+        val theirs = container.accountLocalData.onlyFor(access)
         return dev.lelonio.square.data.SpotifyLibraryWrites(
             gatewayKeep = { uri, keep -> container.gateway.setInLibrary(listOf(uri), keep, theirs) },
             gatewayFollowUser = { name, follow -> container.gateway.followUsers(listOf(name), follow, theirs) },
@@ -5099,8 +5097,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         keep: Boolean,
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            container.accountLocalData.requireOnline(access)
-            network.dispatch { NativeBridge.setInRootlist(uri, keep) }
+            network.dispatchWithAdmission(container.accountLocalData.onlyFor(access), requireNativeScope = true) {
+                NativeBridge.setInRootlist(uri, keep)
+            }
         }
             .onFailure { android.util.Log.w(TAG, "rootlist refused: ${describe(it)}") }
             .isSuccess

@@ -4,6 +4,8 @@ package dev.lelonio.square.testing
 import dev.lelonio.square.data.Gateway
 import dev.lelonio.square.data.GatewayPage
 import dev.lelonio.square.data.PathfinderKeys
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 
@@ -17,8 +19,16 @@ internal class SavedSongs {
     }
 }
 
-/** The addresses the gateway is asked at, never looked for anywhere. */
+/** The addresses the gateway is asked at, never looked for anywhere; a test may have them take their time. */
 @Implements(PathfinderKeys::class)
 internal class StillKeys {
-    @Implementation suspend fun refresh() = Unit
+    @Implementation suspend fun refresh() {
+        waiting.incrementAndGet()
+        try { reading.await() } finally { waiting.decrementAndGet() }
+    }
+
+    companion object {
+        @Volatile var reading = CompletableDeferred(Unit)
+        val waiting = AtomicInteger()
+    }
 }

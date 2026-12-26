@@ -57,6 +57,8 @@ internal class PagesPhone(
     /** Called at each of them, on the thread that published it. */
     var onState: (MainViewModel.UiState) -> Unit = {}
 
+    private val engine: AutoCloseable
+
     init {
         MadeUpSpotify.reset()
         SquareApplication::class.java.getDeclaredField("readTurns").run {
@@ -64,6 +66,7 @@ internal class PagesPhone(
             if (get(app) !is MadeUpSpotify.Turns) set(app, MadeUpSpotify.Turns())
         }
         SpotifyNetworkPolicy.setManual(false)
+        engine = SpotifyNetworkPolicy.bindNative(enter = { MadeUpSpotify.take() }) {}
         OfflineMode.setManual(false); OfflineMode.setNoSession(false); OfflineMode.setSlow(false)
         EnginePages.connected = { account.nativeReady && MadeUpSpotify.reachable }
         account.logout(); account.kept = null
@@ -237,6 +240,7 @@ internal class PagesPhone(
 
     fun dispose() {
         close()
+        engine.close()
         SpotifyNetworkPolicy.setManual(false)
         OfflineMode.setManual(false); OfflineMode.setNoSession(false); OfflineMode.setSlow(false)
         settle(3)

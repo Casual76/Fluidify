@@ -40,6 +40,7 @@ internal object MadeUpSpotify {
         val albums = CopyOnWriteArrayList<CatalogPlaylist>()
         val artists = CopyOnWriteArrayList<SearchItem>()
         val shelves = CopyOnWriteArrayList<HomeShelf>()
+        val friends = CopyOnWriteArrayList<String>()
         val songs = ConcurrentHashMap<String, List<CatalogTrack>>()
         val collection get() = "spotify:user:$id:collection"
 
@@ -106,6 +107,16 @@ internal object MadeUpSpotify {
     /** Called as a change reaches Spotify, and once it has taken it: where the network may go. */
     @Volatile var writing: () -> Unit = {}
     @Volatile var written: () -> Unit = {}
+    /** Called as the engine's session is taken for a request, on the request's thread: where the account may change. */
+    @Volatile var taking: () -> Unit = {}
+    private val taken = ThreadLocal<String?>()
+    /** The engine's own scope: what is sent in it goes with the session of when it was opened (native/src/engine.rs). */
+    fun take(): AutoCloseable {
+        taking()
+        val before = taken.get()
+        taken.set(session)
+        return AutoCloseable { taken.set(before) }
+    }
     /** Every change that left the app. */
     val changes = AtomicInteger()
 
@@ -137,7 +148,7 @@ internal object MadeUpSpotify {
     fun reset() {
         accounts.clear(); done.clear(); under.clear(); twiceAtOnce.clear(); answering.clear(); acrossAccounts.clear()
         session = null; reachable = true; slowMs = 0; bare = false; coverMs = 0; failing = emptySet(); songsAtOnce = Int.MAX_VALUE; asked = {}
-        cutShort = emptyMap(); mute = emptySet(); names = Int.MAX_VALUE; noData = emptySet(); addressBeside = false; notHere = emptySet(); others = emptyMap(); removed = {}; writing = {}; written = {}; changes.set(0)
+        cutShort = emptyMap(); mute = emptySet(); names = Int.MAX_VALUE; noData = emptySet(); addressBeside = false; notHere = emptySet(); others = emptyMap(); removed = {}; writing = {}; written = {}; taking = {}; changes.set(0)
     }
 
     fun <T> read(what: String, answer: (Account) -> T): T {
@@ -161,7 +172,7 @@ internal object MadeUpSpotify {
         changes.incrementAndGet()
         writing()
         if (!reachable) throw IOException("no network")
-        change(account(session ?: throw IOException("no session")))
+        change(account(taken.get() ?: session ?: throw IOException("no session")))
         written()
         if (!reachable) throw IOException("the network went before the answer")
     }
@@ -230,6 +241,25 @@ internal class EnginePages {
             account.playlists.add(0, CatalogPlaylist(playlistUri, "Playlist ${playlistUri.substringAfterLast(':')}", null, account.id, true))
         }
     }
+    /** The gateway's changes; what it is only asked, [GatewayPages] answers, and the rest gets no answer. */
+    @Implementation fun gatewayQuery(operation: String, hash: String, variables: String, language: String, appVersion: String): String? {
+        val sent = org.json.JSONObject(variables)
+        fun all(name: String) = sent.getJSONArray(name).let { list -> List(list.length()) { list.getString(it) } }
+        when (operation) {
+            "addToLibrary", "removeFromLibrary" -> MadeUpSpotify.write { account -> for (uri in all("libraryItemUris")) {
+                val keep = operation == "addToLibrary"
+                account.albums.removeIf { it.uri == uri }; account.artists.removeIf { it.uri == uri }
+                if (keep && ":album:" in uri) account.albums += CatalogPlaylist(uri, "Album ${uri.substringAfterLast(':')}", null)
+                if (keep && ":artist:" in uri) account.artists += SearchItem(uri, "Artist ${uri.substringAfterLast(':')}", "", null)
+            } }
+            "followUsers", "unfollowUsers" -> MadeUpSpotify.write { account ->
+                account.friends.removeAll(all("usernames").toSet())
+                if (operation == "followUsers") account.friends += all("usernames")
+            }
+            else -> return null
+        }
+        return """{"data":{}}"""
+    }
     @Implementation fun setPlaylistName(uri: String, name: String) = MadeUpSpotify.write { account ->
         account.playlists.replaceAll { if (it.uri == uri) it.copy(name = name) else it }
     }
@@ -242,7 +272,7 @@ internal class EnginePages {
     }
 }
 
-/** The gateway's half. Like the real one it answers null when it cannot answer. */
+/** What the gateway is asked. Like the real one it answers null when it cannot answer; its changes are the real one's ([EnginePages.gatewayQuery]). */
 @Implements(Gateway::class)
 internal class GatewayPages {
     private suspend fun <T> ask(what: String, answer: (MadeUpSpotify.Account) -> T): T? =
@@ -253,16 +283,6 @@ internal class GatewayPages {
     @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page("songs:collection", it.songs[it.collection].orEmpty(), offset) }
     @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page("songs:$uri", it.songs[uri].orEmpty(), offset) }
     @Implementation suspend fun inLibrary(uris: List<String>): List<Boolean>? = null
-    @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean, admission: (() -> Unit) -> Unit): Boolean = withContext(Dispatchers.IO) {
-        try {
-            MadeUpSpotify.write { account -> for (uri in uris) {
-                account.albums.removeIf { it.uri == uri }; account.artists.removeIf { it.uri == uri }
-                if (keep && ":album:" in uri) account.albums += CatalogPlaylist(uri, "Album ${uri.substringAfterLast(':')}", null)
-                if (keep && ":artist:" in uri) account.artists += SearchItem(uri, "Artist ${uri.substringAfterLast(':')}", "", null)
-            } }
-            true
-        } catch (_: IOException) { false }
-    }
     @Implementation suspend fun browsePage(uri: String): String? = null
     @Implementation suspend fun recents(limit: Int): String? = null
     /** The records of [MadeUpSpotify.records], each with how many songs it says it has. */
