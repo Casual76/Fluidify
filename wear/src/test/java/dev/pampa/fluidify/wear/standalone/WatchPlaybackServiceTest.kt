@@ -12,7 +12,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.data.CatalogTrack
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
+import dev.pampa.fluidify.wear.link.I12CommandHarness
+import dev.pampa.fluidify.wear.link.LinkStatus
+import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.playback.ActivePlayback
+import dev.pampa.fluidify.wear.playback.PhoneRemote
+import dev.pampa.fluidify.wear.playback.PlaybackMode
 import dev.pampa.fluidify.wear.testing.NativeBridgeShadow
 import dev.pampa.fluidify.wear.testing.QuietFileObserverShadow
 import dev.pampa.fluidify.wear.ui.common.ErrorMessages
@@ -33,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.AudioDeviceInfoBuilder
+import java.io.File
 import java.time.Duration
 
 /**
@@ -325,6 +331,42 @@ class WatchPlaybackServiceTest {
         engine.onEvent("playing", "spotify:track:x", 0L)
         settle { song() == "x" }
         assertTrue(shown!!.isPlaying)
+    }
+
+    /** The headphones went back in their case with the question still on the wrist: it was about them, not the speaker. */
+    @Test fun theHeadphonesQuestionAnsweredWithoutThemStartsNothing() {
+        app.standalone.prefs.lastContext = "spotify:playlist:p"
+        val said = mutableListOf<String>()
+        scope.launch { app.playback.errors.collect { said += it } }
+        main.idle()
+        HeadphonesPrompt.listen(app)
+        // The list is read on a thread of its own, and only then would the player be woken.
+        repeat(3) { settle() }
+        assertEquals(listOf(ActivePlayback.NO_OUTPUT), said)
+        assertFalse("the last playlist starts from the speaker", app.local.isConnected)
+        assertEquals(PlaybackMode.PHONE, app.playback.mode.value)
+    }
+
+    /** A playlist kept here, the phone away: with nowhere to play it the player is not woken; with the speaker it plays. */
+    @Test fun aKeptPlaylistWakesThePlayerOnlyWithSomewhereToPlayIt() {
+        val phone = I12CommandHarness().apply { status.value = LinkStatus.UNREACHABLE }
+        val remote = PhoneRemote(scope, WatchState(File.createTempFile("away-", ".json").apply { delete() }), phone)
+        val active = ActivePlayback(scope, remote, { local }, { app.standalone }, keptOnWatch = { true })
+        val said = mutableListOf<String>()
+        scope.launch { active.errors.collect { said += it } }
+        app.standalone.prefs.speakerAllowed = false
+        app.standalone.router.refresh()
+        main.idle()
+        active.playContext("spotify:playlist:p")
+        repeat(3) { settle() }
+        assertEquals(listOf(ActivePlayback.NO_OUTPUT), said)
+        assertEquals("the player starts, and the speaker with it", 0, services.size)
+
+        app.standalone.prefs.speakerAllowed = true
+        active.playContext("spotify:playlist:p", "spotify:track:c")
+        settle { shown?.isPlaying == true && song() == "c" }
+        assertEquals(PlaybackMode.WATCH, active.mode.value)
+        assertEquals(1, said.size)
     }
 
     @Test fun anEngineThatDoesNotStartIsSaidAndTheNextPlayTriesAgain() {

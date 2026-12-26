@@ -120,14 +120,17 @@ class ActivePlayback(
      *
      * A failure of all three is said on the watch (see [errors]) rather than leaving the player
      * waiting on "pick something to play", which is what the first version did.
+     *
+     * False when there is nowhere to play, already said: whoever asked starts nothing after it, or it
+     * would come out of the speaker with the player still showing the phone.
      */
-    fun moveToWatch(output: LocalOutput?, fromPhone: Boolean = false, handoff: Boolean = true) {
+    fun moveToWatch(output: LocalOutput?, fromPhone: Boolean = false, handoff: Boolean = true): Boolean {
         val parts = standalone()
         if (output == null) {
             // No headphones, and the speaker is off in the settings: nowhere to play. Said, rather
             // than started and left to the system's default, which is the speaker.
             _errors.tryEmit(NO_OUTPUT)
-            return
+            return false
         }
         parts.router.choose(output)
         // Already the watch: picking headphones or the speaker in the output list only moves the
@@ -139,7 +142,7 @@ class ActivePlayback(
             holdWatchAfterHandback = false
             watchSelectionSeq = remote.nowPlaying.value.snapshot?.seq ?: Long.MIN_VALUE
         }
-        if (_mode.value == PlaybackMode.WATCH && !fromPhone) return
+        if (_mode.value == PlaybackMode.WATCH && !fromPhone) return true
         watchSelectionSeq = remote.nowPlaying.value.snapshot?.seq ?: Long.MIN_VALUE
         _mode.value = PlaybackMode.WATCH
         val phone = remote.nowPlaying.value
@@ -194,6 +197,7 @@ class ActivePlayback(
                 _moving.value = false
             }
         }
+        return true
     }
 
     /** A move that did not happen: the phone is the player again, and the watch's lets go. */
@@ -308,8 +312,7 @@ class ActivePlayback(
         if (_mode.value == PlaybackMode.PHONE && phoneAway && keptOnWatch(contextUri)) {
             // What was picked, not a handoff: the phone's last word (stale, or music still going
             // at home) must not be pulled over the playlist the listener just chose.
-            moveToWatch(standalone().router.best, handoff = false)
-            local.playContext(contextUri, startTrackUri, shuffle, label)
+            if (moveToWatch(standalone().router.best, handoff = false)) local.playContext(contextUri, startTrackUri, shuffle, label)
             return
         }
         front.playContext(contextUri, startTrackUri, shuffle, label)

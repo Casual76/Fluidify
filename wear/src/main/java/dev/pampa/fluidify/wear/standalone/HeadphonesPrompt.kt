@@ -130,8 +130,9 @@ object HeadphonesPrompt {
         val headphones = app.standalone.router.outputs.value.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
         val phonePlaying = app.remote.nowPlaying.value.snapshot?.let { it.isPlaying || it.playWhenReady } == true
         // The phone's music follows if there is some; if not, the last thing the watch
-        // played starts, with no handoff to pull anything over it.
-        app.playback.moveToWatch(headphones, fromPhone = true, handoff = phonePlaying)
-        if (!phonePlaying) app.local.resumeLast()
+        // played starts, with no handoff to pull anything over it. Nothing starts when the headphones
+        // have gone since the question was put: it was about them, and never about the speaker.
+        val moved = app.playback.moveToWatch(headphones, fromPhone = true, handoff = phonePlaying)
+        if (moved && !phonePlaying) app.local.resumeLast()
     }
 }
