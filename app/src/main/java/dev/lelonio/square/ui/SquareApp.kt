@@ -308,6 +308,10 @@ fun SquareApp(
      * `MainActivity.shortcut`.
      */
     shortcut: Pair<String, Int>? = null,
+    /** The player asked for with [openPlayer] has a song to open onto, and opens. */
+    onPlayerOpened: () -> Unit = {},
+    /** [link] has led somewhere, or it was said that it does not: until then it is still to be opened. */
+    onLinkOpened: (LinkRequest) -> Unit = {},
     viewModel: MainViewModel = viewModel(),
 ) {
     val logIn: () -> Unit = { viewModel.logIn(openSpotifyLogin) }
@@ -737,6 +741,7 @@ fun SquareApp(
     LaunchedEffect(pendingOpen, playback.hasItem) {
         if (pendingOpen && playback.hasItem) {
             pendingOpen = false
+            onPlayerOpened()
             // Run outside this effect. Clearing the flag changes one of the
             // effect's own keys, so the effect is cancelled immediately — and
             // with it the animation, about two frames in. That is why the player
@@ -1297,7 +1302,8 @@ fun SquareApp(
                 // Everything else is a page, and the page opens in front of
                 // whatever was on screen.
                 LaunchedEffect(link) {
-                    val uri = link?.uri ?: return@LaunchedEffect
+                    val request = link ?: return@LaunchedEffect
+                    val uri = request.uri
                     if (uri.startsWith("spotify:track:")) {
                         // Offline, or a song that is not there any more: said, with the way to ask again (F-11, G1-25).
                         var track = viewModel.resolveTrack(uri)
@@ -1308,6 +1314,7 @@ fun SquareApp(
                     } else {
                         openPlaylist(CatalogPlaylist(uri, ""))
                     }
+                    onLinkOpened(request)
                 }
 
                 // How wide the window is, which on a tablet is a different

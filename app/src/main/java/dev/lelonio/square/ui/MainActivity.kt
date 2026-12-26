@@ -162,6 +162,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(AIRPODS_USER_OPENING, airPodsOpening.saveUserOpening())
+        outState.putString(WAITING_LINK, link?.uri)
+        outState.putBoolean(WAITING_PLAYER, playerWaiting)
+        if (isChangingConfigurations) outState.putParcelable(WAITING_PLAY, playWaiting)
         super.onSaveInstanceState(outState)
     }
 
@@ -191,6 +194,18 @@ class MainActivity : ComponentActivity() {
      * time.
      */
     private var link by mutableStateOf<LinkRequest?>(null)
+
+    /** How many links so far; [link] itself goes once it has been opened. */
+    private var links = 0
+
+    // What was asked from outside and is not done yet. An activity made again starts from these and not from its intent,
+    // which it is handed as it was the first time, done or not: see [answerWaiting].
+
+    /** The player waits for a song to open onto. */
+    private var playerWaiting = false
+
+    /** Words said to an assistant, or «Resume», wait for the player to be connected, and the words for an answer too. */
+    private var playWaiting: android.content.Intent? = null
 
     /**
      * The tab a launcher shortcut asked for, and how many times it has asked.
@@ -227,10 +242,12 @@ class MainActivity : ComponentActivity() {
                 // Whatever was left, playing, with the player open on it. The
                 // controller may not have connected yet on a cold start, so the
                 // play is asked for once it has.
-                openPlayer++
+                askPlayer()
+                val request = android.content.Intent(intent)
                 playbackOwner()?.let { owner ->
                     connectController()
-                    playbackIntents.submit(owner, replacesQueue = true) { player, current ->
+                    playWaiting = request
+                    playbackIntents.submit(owner, replacesQueue = true, onFinished = { played(request, it) }) { player, current ->
                         if (current()) playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) {
                             if (!player.playWhenReady) player.play()
                         }
@@ -298,7 +315,8 @@ class MainActivity : ComponentActivity() {
             ),
         )
 
-        intent?.takeUnless { alreadyAnswered(savedInstanceState, it) }?.let(::answer)
+        if (savedInstanceState != null) answerWaiting(savedInstanceState)
+        else intent?.takeUnless { it.fromTheRecents() }?.let(::answer)
 
         setContent {
             SquareApp(
@@ -311,6 +329,8 @@ class MainActivity : ComponentActivity() {
                 openPlayer = openPlayer,
                 link = link,
                 shortcut = shortcut,
+                onPlayerOpened = ::playerOpened,
+                onLinkOpened = ::linkOpened,
             )
         }
     }
@@ -438,21 +458,50 @@ class MainActivity : ComponentActivity() {
 
     /** What the app was opened to do. */
     private fun answer(intent: android.content.Intent) {
-        if (intent.opensPlayer()) {
-            openPlayer++
-        }
+        if (intent.opensPlayer()) askPlayer()
         takeLink(intent)
         takeVoiceRequest(intent)
         takeShortcut(intent)
     }
 
     /**
-     * Whether [intent] is one that was answered before. An activity made again (the letters, the language, the dark, or
-     * a process that had gone) and a task taken back from the recents are handed the one they were first opened with: a
-     * link closed hours ago opened its page again, the notification the player, and «Resume» the music.
+     * What an activity made again (the letters, the language, the dark, or a process that had gone) has left to do.
+     *
+     * Not its intent: that is the one it was first opened with, and a link closed hours ago opened its page again, the
+     * notification the player, and «Resume» the music. And not nothing: what had not been done yet is still wanted.
      */
-    private fun alreadyAnswered(saved: Bundle?, intent: android.content.Intent): Boolean =
-        saved != null || (intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+    private fun answerWaiting(saved: Bundle) {
+        saved.getString(WAITING_LINK)?.let(::openLink)
+        if (saved.getBoolean(WAITING_PLAYER)) askPlayer()
+        androidx.core.os.BundleCompat.getParcelable(saved, WAITING_PLAY, android.content.Intent::class.java)?.let {
+            takeVoiceRequest(it)
+            takeShortcut(it)
+        }
+    }
+
+    /** A task taken back from the recents is handed its first intent too, and with nothing saved. */
+    private fun android.content.Intent.fromTheRecents(): Boolean =
+        (flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+
+    private fun askPlayer() {
+        playerWaiting = true
+        openPlayer++
+    }
+
+    private fun playerOpened() { playerWaiting = false }
+
+    private fun openLink(uri: String) { link = LinkRequest(uri, ++links) }
+
+    private fun linkOpened(request: LinkRequest) { if (link == request) link = null }
+
+    /**
+     * [request] has ended. Cut short because the activity is being made again it is still to be done; because the app was
+     * left, it is a tap of before, and music must not start for it later.
+     */
+    private fun played(request: android.content.Intent, outcome: I06Outcome) {
+        val cut = outcome == I06Outcome.UNSENT || outcome == I06Outcome.STOPPED
+        if (playWaiting === request && !(cut && isChangingConfigurations)) playWaiting = null
+    }
 
     /**
      * "Play X on Fluidify", from an assistant or a car.
@@ -465,12 +514,14 @@ class MainActivity : ComponentActivity() {
     private fun takeVoiceRequest(intent: android.content.Intent) {
         if (intent.action != android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
         val query = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty().trim()
+        val request = android.content.Intent(intent)
         // Consumed: a rotation must not play it again.
         intent.action = android.content.Intent.ACTION_MAIN
         val owner = playbackOwner() ?: return
         val backend = playbackApp.activeBackend
         connectController()
-        playbackIntents.submit(owner, replacesQueue = true) { player, current ->
+        playWaiting = request
+        playbackIntents.submit(owner, replacesQueue = true, onFinished = { played(request, it) }) { player, current ->
             if (query.isEmpty()) {
                 if (player.mediaItemCount > 0) {
                     if (current()) playbackApp.accountLocalData.use(currentPlaybackAccess(owner)) { player.play() }
@@ -501,7 +552,7 @@ class MainActivity : ComponentActivity() {
     private fun takeLink(intent: android.content.Intent) {
         if (intent.action != android.content.Intent.ACTION_VIEW) return
         val uri = dev.lelonio.square.data.SpotifyLink.parse(intent.data) ?: return
-        link = LinkRequest(uri, (link?.n ?: 0) + 1)
+        openLink(uri)
     }
 
     private fun android.content.Intent.opensPlayer(): Boolean =
@@ -714,6 +765,9 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val AIRPODS_USER_OPENING = "airpods_user_opening"
+        const val WAITING_LINK = "waiting_link"
+        const val WAITING_PLAYER = "waiting_player"
+        const val WAITING_PLAY = "waiting_play"
         const val CONTROLLER_CONNECT_MS = 4_000L
 
         /** For an answer that comes with the activity out of sight; see enqueueAll. */
