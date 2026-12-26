@@ -42,7 +42,11 @@ class ListeningRepository(context: Context, private val db: ListeningDatabase = 
 
     /** Storage maintenance only. Never project another account's tracks, metadata or counts. */
     internal fun localCovers(): Set<String> = buildSet {
-        db.openHelper.readableDatabase.query("SELECT DISTINCT trackJson FROM listens").use { rows ->
+        // The writer puts uri first. Also check rows cut short before artworkUrl,
+        // so an unreadable history still protects the covers.
+        val sql = """SELECT DISTINCT trackJson FROM listens
+            WHERE trackJson LIKE '%"artworkUrl"%file:%' OR trackJson NOT LIKE '{"uri":%}'"""
+        db.openHelper.readableDatabase.query(sql).use { rows ->
             while (rows.moveToNext()) {
                 val track = json.decodeFromString(CatalogTrack.serializer(), rows.getString(0))
                 track.artworkUrl?.takeIf { it.startsWith("file:") }?.let { add(it) }

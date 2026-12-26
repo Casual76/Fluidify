@@ -1292,8 +1292,8 @@ class DownloadStore internal constructor(
     }
 
     /** Project the same sweep after removing only this account. Never delete or migrate a file here. */
-    internal suspend fun removableBytes(access: AccountLocalDataCoordinator.Access) =
-        if (ready()) sweepExtras(access, explicit = true, measure = true) else 0L
+    internal suspend fun removableBytes(access: AccountLocalDataCoordinator.Access): Long? =
+        if (!ready()) null else sweepExtras(access, explicit = true, measure = true).takeIf { accounts.isCurrent(access) }
 
     // Keep the index stable while walking the disk, without holding the account monitor during I/O.
     private suspend fun sweepExtras(access: AccountLocalDataCoordinator.Access, explicit: Boolean,

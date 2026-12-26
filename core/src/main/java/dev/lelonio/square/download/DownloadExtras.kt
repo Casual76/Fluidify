@@ -1,11 +1,16 @@
 package dev.lelonio.square.download
 
 import kotlinx.coroutines.Dispatchers
-import org.json.JSONObject
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.BasicFileAttributes
 
 /**
@@ -77,7 +82,28 @@ object DownloadExtras {
     private fun remember(kind: String, uri: String, raw: String) {
         if (!kept(uri)) return
         val file = fileFor(kind, uri) ?: return
-        runCatching { file.parentFile?.mkdirs(); file.writeText(raw); _spaceRevision.value++ }
+        runCatching {
+            file.parentFile?.mkdirs()
+            if (kind == "canvas") publishCanvas(file, raw) else file.writeText(raw)
+            _spaceRevision.value++
+        }
+    }
+
+    // The response is the only link to the clip. A failed write must leave the previous link intact.
+    private val canvasWrites = Any()
+
+    private fun publishCanvas(file: File, raw: String) = synchronized(canvasWrites) {
+        val staged = File.createTempFile("canvas-", ".tmp", file.parentFile)
+        try {
+            staged.outputStream().use { output ->
+                output.write(raw.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            Files.move(staged.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            Unit
+        } finally {
+            staged.delete()
+        }
     }
 
     private fun recall(kind: String, uri: String): String? {
@@ -251,7 +277,7 @@ object DownloadExtras {
         // Canvas links are being resolved must not become a candidate in this pass.
         val videos = entries("video")
         val covers = if (coverUrls == null) emptyList() else entries("art")
-        val canvas = entries("canvas")
+        val canvas = synchronized(canvasWrites) { entries("canvas") }
         val pages = artists.flatMapTo(mutableSetOf()) { names(it, "json") }
         val excess = entries("artist").filter { it.isFile && it.name !in pages }
             .sortedByDescending { it.lastModified() }.drop(128)
@@ -260,11 +286,13 @@ object DownloadExtras {
         val art = mutableSetOf<String>()
         val video = mutableSetOf<String>()
         for (file in canvas) if (file.name in tracks) {
+            // Read first: I/O failure aborts before any deletion. A torn JSON response links to no clip.
             val raw = file.readText()
-            if (raw.trim() == "null") continue
-            val clip = JSONObject(raw)
-            val url = clip.getString("url").takeIf { it.isNotBlank() } ?: return 0L
-            if (clip.optBoolean("isVideo", true)) video += names(url, "mp4") else art += artNames(url)
+            val clip = try { Json.parseToJsonElement(raw) as? JsonObject } catch (_: IllegalArgumentException) { null }
+                ?: continue
+            val url = (clip["url"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: continue
+            val isVideo = (clip["isVideo"] as? JsonPrimitive)?.booleanOrNull ?: true
+            if (isVideo) video += names(url, "mp4") else art += artNames(url)
         }
         val existing = covers.mapTo(mutableSetOf()) { it.name }
         for (url in coverUrls.orEmpty()) {

@@ -47,7 +47,7 @@ class DownloadExtrasCleanupTest {
 
     private suspend fun clearAndCheckSize() {
         val before = bytes()
-        val expected = store.removableBytes(access)
+        val expected = checkNotNull(store.removableBytes(access))
         assertEquals("preview must not change files", before, bytes())
         var joined = false
         removeAllDownloads(access, store, settings, stopQueue = {
@@ -74,7 +74,7 @@ class DownloadExtrasCleanupTest {
             history.disconnect()
             val orphan = art("unused")
             fixture.connect("another")
-            assertEquals(orphan.length(), downloads.removableBytes(access))
+            assertEquals(orphan.length(), checkNotNull(downloads.removableBytes(access)))
             downloads.pruneOrphans(access) { fail("unexpected audio removal") }
             assertFalse(orphan.exists())
             downloads.clearAll(access) { fail("unexpected audio removal") }
@@ -84,7 +84,7 @@ class DownloadExtrasCleanupTest {
                 db.openHelper.writableDatabase.execSQL("UPDATE listens SET trackJson = '{'")
             }
             val unknown = art("unknown")
-            assertEquals(0L, downloads.removableBytes(access))
+            assertEquals(0L, checkNotNull(downloads.removableBytes(access)))
             downloads.clearAll(access) { fail("unexpected audio removal") }
             assertTrue(unknown.isFile && saved.all { it.isFile })
         } finally { db.close() }
@@ -106,9 +106,9 @@ class DownloadExtrasCleanupTest {
             assertFalse(orphan.exists())
             assertTrue(listOf(page, search, watch).all { it.isFile })
         } finally { release() }
-        assertEquals(watch.length(), store.removableBytes(access))
+        assertEquals(watch.length(), checkNotNull(store.removableBytes(access)))
         File(context.noBackupFilesDir, "${KeptPagesStore.DIR_NAME}/${access.namespace}.json").writeText("{")
-        assertEquals(0L, store.removableBytes(access))
+        assertEquals(0L, checkNotNull(store.removableBytes(access)))
         store.clearAll(access) { fail("unexpected audio removal") }
         assertTrue(listOf(page, search, watch).all { it.isFile })
     }
@@ -135,7 +135,7 @@ class DownloadExtrasCleanupTest {
         clearAndCheckSize()
         assertFalse(shared.exists() || still.exists())
         assertEquals(queued.length(), bytes())
-        assertEquals(0L, store.removableBytes(access))
+        assertEquals(0L, checkNotNull(store.removableBytes(access)))
         queue.clear()
         clearAndCheckSize() // no songs left, only an orphaned cover
         assertEquals(0L, bytes())
@@ -200,13 +200,48 @@ class DownloadExtrasCleanupTest {
         assertFalse(old.audio(1).exists() || old.card(1).exists())
     }
 
+    @Test fun aTornCanvasHasNoLinkAndDoesNotBlockOtherCleanup() = runBlocking {
+        old.betaLost(mapOf("a" to mapOf("kept" to listOf(1, 2))))
+        val lostLink = canvas(1, video = true)
+        val damaged = File(old.root, "extras/canvas").listFiles()!!.single()
+        damaged.writeText(damaged.readText().dropLast(1))
+        val kept = canvas(2, video = true)
+        val orphan = canvas(3, video = false)
+        fixture.connect("b")
+        clearAndCheckSize()
+        assertFalse(lostLink.exists() || orphan.exists())
+        assertTrue(kept.isFile && old.audio(1).isFile && old.audio(2).isFile)
+        assertNotNull(DownloadExtras.canvas(old.uri(2)))
+    }
+
+    @Test fun aCanvasReadErrorStopsBeforeTheFirstDeletion() = runBlocking {
+        old.betaLost(mapOf("a" to mapOf("kept" to listOf(1))))
+        val kept = canvas(1, video = true)
+        val blocked = File(old.root, "extras/canvas").listFiles()!!.single()
+        assertTrue(blocked.delete() && blocked.mkdir())
+        val orphan = canvas(2, video = false)
+        fixture.connect("b")
+        assertEquals(0L, checkNotNull(store.removableBytes(access)))
+        store.clearAll(access) { fail("unexpected audio removal") }
+        assertTrue(kept.isFile && orphan.isFile)
+    }
+
+    @Test fun anUnreadableIndexHasNoSizeUntilItCanBeRead() = runBlocking {
+        fixture.connect()
+        assertTrue(old.accounts.mkdirs()) // a directory at the index path cannot be read as a file
+        assertNull(store.removableBytes(access))
+        assertTrue(old.accounts.delete())
+        old.accounts.writeText("{}")
+        assertEquals(0L, checkNotNull(store.removableBytes(access)))
+    }
+
     @Test fun reconnectsDoNotSweepAgainButRemovingAnOwnerDoes() = runBlocking {
         old.betaLost(mapOf("a" to mapOf("first" to listOf(1))))
         val kept = art("https://i.scdn.co/image/1")
         fixture.connect("a")
         val space = DownloadExtras.spaceRevision.value
         val covers = DownloadExtras.artRevision.value
-        assertEquals(0L, store.removableBytes(access) - bytes())
+        assertEquals(bytes(), checkNotNull(store.removableBytes(access)))
         store.pruneOrphans(access) { fail("unexpected audio removal") }
         assertTrue(kept.isFile)
         assertEquals(space, DownloadExtras.spaceRevision.value)
