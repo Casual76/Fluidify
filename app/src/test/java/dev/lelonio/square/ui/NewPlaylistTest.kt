@@ -132,7 +132,7 @@ class NewPlaylistTest {
         NativeAccount.add = { list, songs -> sent += list to songs; throw IOException("connection reset") }
         then(made)
         until("said") { said.isNotEmpty() }
-        assertEquals(listOf(app.getString(R.string.wf_root_collection_unconfirmed)), said.map { it.text })
+        assertEquals(listOf(app.getString(R.string.pagine_add_unconfirmed, "La prima", "Nuova")), said.map { it.text })
         assertEquals(null, said.single().retry)
         assertEquals(1, sent.size)
     }
@@ -142,7 +142,7 @@ class NewPlaylistTest {
         model.openAddToPlaylist("spotify:track:a", "La prima")
         model.addToPlaylist(other)
         until("said") { sheet.error != null }
-        assertEquals(app.getString(R.string.wf_root_collection_unconfirmed), sheet.error)
+        assertEquals(app.getString(R.string.pagine_add_unconfirmed, "La prima", "Altra"), sheet.error)
         assertEquals(null, sheet.busy)
     }
 

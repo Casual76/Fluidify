@@ -40,7 +40,9 @@ internal fun batchTrackUris(tracks: List<CatalogTrack>): List<String> =
  * through the personal key, so a refusal is never the key's to mend.
  */
 internal fun batchFailureText(resources: Resources, batch: BatchAdd): String =
-    resources.getString(R.string.batch_partial, batch.added, batch.total, batch.destination.name) + "\n" + when {
+    // With some in doubt the number is of those confirmed: «100 of 150 added» was read as all there is, and there may be 150.
+    resources.getString(if (batch.inDoubt) R.string.batch_confirmed else R.string.batch_partial,
+        batch.added, batch.total, batch.destination.name) + "\n" + when {
         !batch.inDoubt -> resources.getString(R.string.add_failed, batch.destination.name)
         batch.resumable -> resources.getString(R.string.batch_unconfirmed)
         else -> resources.getString(R.string.batch_unknown, batch.destination.name)
@@ -128,9 +130,16 @@ class CollectionBatchController(
 
     val running: Boolean get() = _state.value?.running == true
 
-    /** Starts a batch; false (and nothing sent) while another one runs. */
+    /**
+     * Starts a batch; false (and nothing sent) while another one runs.
+     *
+     * The same songs for the same playlist, when they stopped half way, are that very batch: it carries on, or stays
+     * where it is if it can no longer be told how far it got. From the start again, those already in were there twice.
+     */
     fun start(destination: CatalogPlaylist, uris: List<String>, accountSession: String?): Boolean {
         if (running || uris.isEmpty()) return false
+        val left = _state.value?.takeIf { !it.finished && it.accountSession == accountSession }
+        if (left != null && left.destination.uri == destination.uri && left.uris == uris) return resume()
         run(BatchAdd(destination, uris, accountSession = accountSession))
         return true
     }
@@ -148,9 +157,9 @@ class CollectionBatchController(
         if (running) job?.cancel()
     }
 
-    /** Forgets a batch that is over, once the listener has seen how it ended. */
+    /** Forgets a batch that is over, once the listener has seen how it ended. One that can carry on is kept for that. */
     fun dismiss() {
-        if (!running) _state.value = null
+        if (!running && _state.value?.resumable != true) _state.value = null
     }
 
     /** Another account, or none: the batch stops and is forgotten. */

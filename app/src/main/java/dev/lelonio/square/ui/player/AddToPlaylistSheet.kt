@@ -128,8 +128,8 @@ fun PlaylistPicker(
     onCreate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    // L5: only the sheet for a whole album or playlist shows the batch.
-    val shownBatch = batch.takeIf { state.batch != null }
+    // L5: only the sheet for a whole album or playlist shows the batch: any while it runs, and then its own.
+    val shownBatch = batch?.takeIf { state.batch != null && (it.running || it.uris == state.batch) }
     val batchRunning = shownBatch?.running == true
     var query by remember(state.open, state.trackUri) { mutableStateOf("") }
     val shown = remember(state.playlists, query) { i09FilterCollectionsByName(state.playlists, query) }

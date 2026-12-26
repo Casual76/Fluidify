@@ -1119,6 +1119,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 android.util.Log.e(TAG, "add to playlist failed: ${chain(failure)} / $said", failure)
                 val why = when {
                     unsaving -> string(R.string.remove_failed, playlist.name)
+                    unknown && asked.trackTitle.isNotBlank() -> string(R.string.pagine_add_unconfirmed, asked.trackTitle, playlist.name)
                     unknown -> string(R.string.wf_root_collection_unconfirmed)
                     (failure as? retrofit2.HttpException)?.code() == 403 -> whyForbidden(said)
                     else -> null

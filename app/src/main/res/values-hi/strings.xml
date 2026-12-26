@@ -522,6 +522,7 @@
     <string name="add_playlist_to_playlist">सब कुछ प्लेलिस्ट में जोड़ें</string>
     <string name="batch_progress">%3$s में जोड़ रहे हैं: %2$d में से %1$d</string>
     <string name="batch_partial">%2$d में से %1$d %3$s में जोड़े गए।</string>
+    <string name="batch_confirmed">%3$s में %2$d में से %1$d की पुष्टि हुई।</string>
     <string name="batch_unconfirmed">Spotify ने अगले गानों की पुष्टि नहीं की। जारी रखने पर ऐप पहले देखेगा कि वे पहले से तो नहीं हैं।</string>
     <string name="batch_unknown">पता नहीं कि अगले गाने जुड़े या नहीं। “%1$s” खोलकर देखें, फिर जो गाने नहीं हैं उन्हें जोड़ें।</string>
     <string name="batch_stopped">रोका गया: %2$d में से %1$d %3$s में जोड़े गए।</string>

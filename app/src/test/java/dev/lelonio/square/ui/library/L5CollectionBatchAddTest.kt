@@ -208,6 +208,42 @@ class L5CollectionBatchAddTest {
         assertTrue(spotify.sends.isEmpty())
     }
 
+    /** A hundred in, fifty in doubt, and the playlist tapped again in place of «Continue»: all of it went out from the start. */
+    @Test fun theSameDestinationTappedAgainIsAContinue() = runTest {
+        val spotify = Playlist(this)
+        val album = songs.take(150)
+        spotify.next.addLast { chunk -> spotify.put(chunk) }
+        spotify.next.addLast { chunk -> spotify.put(chunk); spotify.lost(0, "doubt:101-00ff:timed out") }
+        spotify.controller.start(target, album, "s1")
+        advanceUntilIdle()
+        assertEquals(100, spotify.controller.state.value!!.added)
+        // Closed and opened again in between, the sheet still has it.
+        spotify.controller.dismiss()
+        assertTrue(spotify.controller.start(target.copy(name = "Renamed"), album.toList(), "s1"))
+        advanceUntilIdle()
+        assertEquals("nothing is there twice", listOf("spotify:track:before") + album, spotify.rows)
+        assertTrue(spotify.controller.state.value!!.finished)
+
+        // Once it is all in, asked for again it is a new copy, and that is the listener's to choose.
+        spotify.controller.start(target, album, "s1")
+        advanceUntilIdle()
+        assertEquals(1 + 300, spotify.rows.size)
+    }
+
+    /** Where it cannot be told how far it got nothing is sent, until the listener has read that and closed the sheet. */
+    @Test fun aBatchNobodyCanTellAboutDoesNotStartOverByItself() = runTest {
+        val spotify = Playlist(this)
+        spotify.next.addLast { spotify.lost(0, "the playlist has changed since") }
+        spotify.controller.start(target, songs.take(3), "s1")
+        advanceUntilIdle()
+        assertFalse(spotify.controller.start(target, songs.take(3), "s1"))
+        assertTrue(spotify.sends.isEmpty())
+        // Other songs, or another playlist, are another matter.
+        assertTrue(spotify.controller.start(target, songs.take(2), "s1"))
+        advanceUntilIdle()
+        assertEquals(listOf(2), spotify.sends.map { it.size })
+    }
+
     /** The account or the connection going away is a cancellation too: «Stopped», with a hundred songs already in. */
     @Test fun onlyTheListenersOwnStopIsAStop() = runTest {
         val spotify = Playlist(this)

@@ -37,7 +37,8 @@ class L5BatchFailureTextTest {
             destination = CatalogPlaylist("spotify:playlist:P", "Roadtrip"),
             uris = List(250) { "spotify:track:$it" }, added = 100, running = false, error = "", inDoubt = true, mark = "7-00",
         )
-        val soFar = resources.getString(R.string.batch_partial, 100, 250, "Roadtrip") + "\n"
+        // And the hundred are those confirmed, not those that are there: it is not known how many are.
+        val soFar = resources.getString(R.string.batch_confirmed, 100, 250, "Roadtrip") + "\n"
         assertEquals(soFar + resources.getString(R.string.batch_unconfirmed), batchFailureText(resources, batch))
         assertEquals(soFar + resources.getString(R.string.batch_unknown, "Roadtrip"), batchFailureText(resources, batch.copy(mark = null)))
     }

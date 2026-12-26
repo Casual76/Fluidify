@@ -522,6 +522,7 @@
     <string name="add_playlist_to_playlist">Tümünü bir çalma listesine ekle</string>
     <string name="batch_progress">%3$s listesine ekleniyor: %1$d / %2$d</string>
     <string name="batch_partial">%2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
+    <string name="batch_confirmed">%3$s listesinde %2$d şarkıdan %1$d tanesi onaylandı.</string>
     <string name="batch_unconfirmed">Spotify sonraki şarkıları onaylamadı. Devam edersen uygulama önce zaten orada olup olmadıklarına bakar.</string>
     <string name="batch_unknown">Sonraki şarkıların eklenip eklenmediği bilinmiyor. “%1$s” listesini açıp kontrol et, sonra eksik olanları ekle.</string>
     <string name="batch_stopped">Durduruldu: %2$d şarkıdan %1$d tanesi %3$s listesine eklendi.</string>
