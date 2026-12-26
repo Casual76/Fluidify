@@ -15,14 +15,19 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 internal fun writeDownloadIndexAtomically(
     destination: File,
     contents: String,
-    finish: (File, File) -> Unit = { staged, target ->
-        Files.move(staged.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-    },
-) {
+    finish: (File, File) -> Unit = ::publish,
+) = writeIndexBytes(destination, contents.toByteArray(Charsets.UTF_8), finish)
+
+private fun publish(staged: File, target: File) {
+    Files.move(staged.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+}
+
+/** A damaged index may not even be UTF-8. Keep its exact bytes. */
+internal fun writeIndexBytes(destination: File, contents: ByteArray, finish: (File, File) -> Unit = ::publish) {
     val staged = File(destination.parentFile, "${destination.name}.tmp")
     try {
         FileOutputStream(staged).use { output ->
-            output.write(contents.toByteArray(Charsets.UTF_8))
+            output.write(contents)
             output.flush()
             output.fd.sync()
         }

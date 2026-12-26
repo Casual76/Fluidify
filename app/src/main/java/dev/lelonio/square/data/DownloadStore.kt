@@ -1,6 +1,7 @@
 package dev.lelonio.square.data
 
 import android.content.Context
+import dev.pampa.fluidify.wear.protocol.SpotifyIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -14,8 +15,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
 import java.io.IOException
+import java.nio.charset.CharacterCodingException
 import dev.pampa.fluidify.wear.protocol.logic.songsAfterReading
 
 /**
@@ -176,7 +181,7 @@ class DownloadStore internal constructor(
         val legacyPostponedBy: Set<String> = emptySet(),
         /** Songs whose list 2.0 had lost, and that their own cards gave back: said once to who has them. */
         val found: Int = 0,
-        /** Songs of 2.0 on the phone, by engine id, that no list has and no card names: counted, and never deleted by themselves. */
+        /** Unclaimed audio by engine id. After index damage these may belong to another account. */
         val strays: Set<String> = emptySet(),
         /** Nobody was in when [legacy] was found: only for when [AccountLocalDataCoordinator.wasThere] has no answer. */
         val leftByNobody: Boolean = false,
@@ -201,6 +206,11 @@ class DownloadStore internal constructor(
     val root: File = File(appContext.filesDir, DIR_NAME)
 
     private val indexFile = File(root, "account-index-v1.json")
+    private val damaged = DamagedDownloadIndexes(indexFile)
+    private var repaired = false
+    internal enum class Recovery { REBUILT, HIDDEN_SONGS }
+    private val _recovery = MutableStateFlow<Recovery?>(null)
+    internal val recovery = _recovery.asStateFlow()
     private val legacyFile = File(root, INDEX_NAME)
     private var book = AccountIndex()
     private val _legacy = MutableStateFlow(LegacyStatus())
@@ -287,8 +297,8 @@ class DownloadStore internal constructor(
     /**
      * Reads the index. Safe to call more than once; the second call is a no-op.
      *
-     * Unknown or malformed account data fails closed and keeps every physical file.
-     * It must never reopen the legacy index after a prior assignment.
+     * Only a missing account document on a phone with no history of repairs admits 2.0.
+     * Damage is handled under the same lock as publication. I/O and unknown versions are retried.
      *
      * The downloads of 2.0 had no account. They go to the first one that is in ([settle]), here and not at a question:
      * whoever updates finds the songs where they were, with no network too.
@@ -297,28 +307,29 @@ class DownloadStore internal constructor(
         writeLock.withLock {
             // With thousands of songs, reading and writing take their time: never with the account held, or a screen
             // that asks who is in would wait for them. Every change goes through this lock, so what is read holds.
-            val there = loaded || indexFile.exists()
+            val bytes = if (loaded) null else indexFile.downloadBytes()
+            var onDisk = loaded || bytes != null
             var read = if (loaded) book else {
-                root.mkdirs()
-                // Fail closed on malformed account data. Never fall back to the global index:
-                // that could expose a previously assigned legacy collection to another account.
-                if (!there) fromTwoPointZero().let { it.copy(leftByNobody = it.legacy != null && accounts.capture() == null) }
-                else json.decodeFromString(AccountIndex.serializer(), indexFile.readText()).also {
-                    check(it.version == 1) { "Unsupported account download index" }
+                repaired = damaged.present()
+                if (bytes == null && !repaired) {
+                    fromTwoPointZero().let { it.copy(leftByNobody = it.legacy != null && accounts.capture() == null) }
+                } else {
+                    onDisk = true
+                    readOrRepair(bytes)
                 }
             }
-            var onDisk = there
+            val notify = !loaded && repaired && damaged.pending().isNotEmpty()
             while (true) {
                 val access = accounts.capture()
                 if (loaded && (access == null || access.namespace == settledFor)) return@withContext
-                val next = if (access == null) read else try { settle(read, access) } catch (stale: CancellationException) {
+                val next = if (access == null || repaired) read else try { settle(read, access) } catch (stale: CancellationException) {
                     continue // somebody else is in, or nobody: from the top
                 }
                 val same = onDisk && next == read
                 // A phone full of downloads is just the one with no room for a new index: the songs are seen and played
                 // all the same, nothing of 2.0's is touched, and the next change, or the next start, writes it.
-                if (!same) try { persist(next) } catch (failure: IOException) {
-                    android.util.Log.w("DownloadStore", "index not written; files retained", failure)
+                if (!same) try { persist(next) } catch (_: IOException) {
+                    android.util.Log.w("DownloadStore", "index not written; files retained")
                 }
                 val status = legacyStatus(next)
                 accounts.locked {
@@ -329,6 +340,7 @@ class DownloadStore internal constructor(
                     _legacy.value = status
                     _found.value = next.found.takeIf { access != null && next.legacyAssignedTo == access.namespace } ?: 0
                     if (first || !same) publish(accounts.capture()?.let { book.accounts[it.namespace] } ?: Index(version = 2))
+                    if (first && notify) _recovery.value = if (next.strays.isEmpty()) Recovery.REBUILT else Recovery.HIDDEN_SONGS
                 }
                 read = next
                 onDisk = true
@@ -338,6 +350,68 @@ class DownloadStore internal constructor(
 
     /** The account whose old downloads have been looked at since the app started. */
     private var settledFor: String? = null
+
+    /** The only exceptions classified as damage come from decoding bytes already read in full. */
+    private fun readOrRepair(bytes: ByteArray?): AccountIndex {
+        val text = try {
+            bytes?.decodeToString(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            null
+        }
+        val decoded = try {
+            text?.let { json.decodeFromString(AccountIndex.serializer(), it) }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        if (decoded != null) {
+            check(decoded.version == 1 && decoded.accounts.values.all { it.version in 1..2 } &&
+                (decoded.legacy?.version ?: 1) in 1..2) { "Unsupported account download index" }
+            return decoded
+        }
+
+        val claims = survivingDownloadClaims(text ?: bytes?.decodeToString().orEmpty())
+        val audio = downloadedAudio(root)
+        val cards = audio.mapNotNull { (id, size) -> recoveryCard(id, size)?.let { it.uri to (id to it) } }.toMap()
+        val restored = claims.mapNotNull { (namespace, uris) ->
+            fromTheCards(uris.mapNotNull { cards[it] }.toMap())?.let { namespace to it }
+        }.toMap()
+        val assets = restored.values.flatMap { it.files.entries }.associate { it.toPair() }
+        val next = AccountIndex(accounts = restored, assets = assets, strays = audio.keys - assets.values.map { it.trackId }.toSet())
+        if (bytes != null) damaged.save(bytes)
+        // Unlike the first import of 2.0 there is no in-memory fallback: retry the entire repair on failure.
+        persist(next)
+        repaired = true
+        return next
+    }
+
+    /** Match the phone engine's scoped lookup. A card names the song, never its account.
+     * The key is checked in place and never enters a FileRecord, a log or the repaired document. */
+    private fun recoveryCard(id: String, size: Long): Card? {
+        if (id.length != 32 || size <= 0) return null
+        val bytes = cardFile(id).downloadBytes() ?: return null
+        return try {
+            val fields = json.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true)) as? JsonObject ?: return null
+            fun field(name: String) = (fields[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (field("trackId") != id || field("key")?.matches(AUDIO_KEY) != true) return null
+            json.decodeFromJsonElement(Card.serializer(), fields).takeIf {
+                SpotifyIds.trackHex(it.uri) == id && it.format in AUDIO_FORMATS && it.bytes == size
+            }
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: CharacterCodingException) {
+            null
+        }
+    }
+
+    internal suspend fun acknowledgeRecovery() = withContext(ioDispatcher) {
+        writeLock.withLock {
+            if (_recovery.value == null) return@withLock
+            try { damaged.acknowledge(damaged.pending()) } catch (_: IOException) {
+                android.util.Log.w("DownloadStore", "recovery notice may be repeated")
+            }
+            _recovery.value = null
+        }
+    }
 
     /**
      * What 2.0 left: its index or, if it was killed while putting a new one in its place, the new one beside it. One
@@ -407,7 +481,7 @@ class DownloadStore internal constructor(
                     val songs = _found.value
                     if (songs > 0) {
                         val next = book.copy(found = 0)
-                        try { persist(next) } catch (failure: IOException) { android.util.Log.w("DownloadStore", "it will be said again", failure) }
+                        try { persist(next) } catch (_: IOException) { android.util.Log.w("DownloadStore", "it will be said again") }
                         book = next
                         _found.value = 0
                     }
@@ -548,8 +622,8 @@ class DownloadStore internal constructor(
         true
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (failure: Exception) {
-        android.util.Log.w("DownloadStore", "index not read; files retained", failure)
+    } catch (_: Exception) {
+        android.util.Log.w("DownloadStore", "index not read; files retained")
         _unreadable.value = true
         false
     }
@@ -582,7 +656,7 @@ class DownloadStore internal constructor(
      */
     suspend fun reconcile(access: AccountLocalDataCoordinator.Access) = mutate(access) {
         val current = _index.value
-        val surviving = current.files.filterValues { audioFile(it.trackId).isFile }
+        val surviving = current.files.filterValues { audioFile(it.trackId).downloadSize() != null }
         if (surviving.size != current.files.size) commit(current.copy(files = surviving))
     }
 
@@ -1153,7 +1227,7 @@ class DownloadStore internal constructor(
 
     /** The songs of nobody go too, asked for by name: they are not another account's, or they would be in its list. */
     private fun dropStraysLocked() {
-        if (book.strays.isEmpty()) return
+        if (repaired || book.strays.isEmpty()) return
         val known = book.assets.values.map { it.trackId }.toSet()
         for (id in book.strays - known) { audioFile(id).delete(); cardFile(id).delete() }
         val next = book.copy(strays = book.strays.filter { it !in known && audioFile(it).isFile }.toSet())
@@ -1195,11 +1269,16 @@ class DownloadStore internal constructor(
             // No suspending/network callback here. The queue must have really joined before GC.
             // Failure retains the physical record for retry; account data and bytes stay recoverable.
             if (!referenced) {
-                deleteAudio(uri)
+                // A new download can reuse a file whose original account was lost. Even after
+                // that new reference goes, the original copy must survive (the engine deletes by URI).
+                val retained = repaired && book.strays.isNotEmpty() &&
+                    (record.trackId in book.strays || SpotifyIds.trackHex(uri)?.let(book.strays::contains) == true)
+                if (!retained) deleteAudio(uri)
                 retired += uri
             }
         }
         val stranded = current.tracks.keys.filterNot(claimed::contains).toSet()
+        if (orphaned.isEmpty() && stranded.isEmpty() && retired.isEmpty()) return
         commit(current.copy(files = current.files - orphaned, tracks = current.tracks - stranded,
             failures = current.failures - stranded), retired)
     }
@@ -1254,6 +1333,8 @@ class DownloadStore internal constructor(
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun legacyStatus(book: AccountIndex): LegacyStatus {
+        // Recovered strays cannot be assigned or removed through the controls for 2.0.
+        if (repaired) return LegacyStatus()
         val known = if (book.strays.isEmpty()) emptySet() else book.assets.values.map { it.trackId }.toSet()
         val strays = (book.strays - known).map(::audioFile).filter { it.isFile }
         val old = book.legacy
@@ -1326,6 +1407,11 @@ class DownloadStore internal constructor(
 
         const val DIR_NAME = "downloads"
         private const val INDEX_NAME = "index.json"
+        private val AUDIO_KEY = Regex("[0-9a-fA-F]{32}")
+        // native/src/downloads.rs::format_from_name
+        private val AUDIO_FORMATS = setOf("OGG_VORBIS_96", "OGG_VORBIS_160", "OGG_VORBIS_320",
+            "MP3_96", "MP3_160", "MP3_160_ENC", "MP3_256", "MP3_320", "AAC_24", "AAC_48", "AAC_160",
+            "AAC_320", "MP4_128", "FLAC_FLAC", "FLAC_FLAC_24BIT", "XHE_AAC_12", "XHE_AAC_16", "XHE_AAC_24", "OTHER5")
 
         /** The owner every single track downloaded on its own belongs to. */
         const val SINGLES = "downloads:tracks"
