@@ -253,7 +253,7 @@ internal class GatewayPages {
     @Implementation suspend fun savedTracks(offset: Int): GatewayPage? = ask("songs:collection") { page("songs:collection", it.songs[it.collection].orEmpty(), offset) }
     @Implementation suspend fun playlistTracks(uri: String, offset: Int): GatewayPage? = ask("songs:$uri") { page("songs:$uri", it.songs[uri].orEmpty(), offset) }
     @Implementation suspend fun inLibrary(uris: List<String>): List<Boolean>? = null
-    @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean = withContext(Dispatchers.IO) {
+    @Implementation suspend fun setInLibrary(uris: List<String>, keep: Boolean, admission: (() -> Unit) -> Unit): Boolean = withContext(Dispatchers.IO) {
         try {
             MadeUpSpotify.write { account -> for (uri in uris) {
                 account.albums.removeIf { it.uri == uri }; account.artists.removeIf { it.uri == uri }

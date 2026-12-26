@@ -5064,9 +5064,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access,
     ): dev.lelonio.square.data.SpotifyLibraryWrites {
         val network = SpotifyNetworkPolicy.capture()
+        val theirs: (() -> Unit) -> Unit = { enter -> container.accountLocalData.use(access) {
+            container.accountLocalData.requireOnline(access)
+            enter()
+        } }
         return dev.lelonio.square.data.SpotifyLibraryWrites(
-            gatewayKeep = { uri, keep -> container.gateway.setInLibrary(listOf(uri), keep) },
-            gatewayFollowUser = { name, follow -> container.gateway.followUsers(listOf(name), follow) },
+            gatewayKeep = { uri, keep -> container.gateway.setInLibrary(listOf(uri), keep, theirs) },
+            gatewayFollowUser = { name, follow -> container.gateway.followUsers(listOf(name), follow, theirs) },
             rootlist = { uri, keep -> keepInRootlist(access, network, uri, keep) },
             writer = { scopes ->
                 dev.lelonio.square.data.accountWriteApi(container.accountLocalData, access,
