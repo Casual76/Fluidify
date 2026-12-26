@@ -223,7 +223,7 @@ class SpokenRequestTest {
 
     /** Pressed while the title was still being looked for: the music came back over it. */
     @Test fun whatIsDecidedAfterTheWordsWins() {
-        val later = mapOf<String, () -> Unit>("pause" to { shade.pause() }, "Play" to { shade.play() },
+        val later = mapOf<String, () -> Unit>("pause" to { shade.pause() },
             "another song" to { shade.seekToPreviousMediaItem() }, "another place in it" to { shade.seekTo(3_000) },
             "stop" to { shade.stop() }, "the car's own pause" to { car.pause() }, "«play some music»" to { shade.setMediaItem(MediaItem.Builder().setRequestMetadata(
                 MediaItem.RequestMetadata.Builder().setSearchQuery("").build()).build()) })
@@ -254,20 +254,59 @@ class SpokenRequestTest {
         assertEquals(listOf("c"), queue())
     }
 
-    /** Anybody else's Play is for the music that is there; from whoever said the words, it is for what they asked for. */
-    @Test fun aPlayIsForTheTitleOnlyFromWhoeverAskedForIt() {
-        for (theirs in listOf(true, false)) {
+    /**
+     * Whoever presses Play wants music. From who said the words it is for the title alone; from anybody else the music
+     * that is there starts now, and the title takes its place when it comes. In a car they may be two different apps.
+     */
+    @Test fun nobodysPlayIsLostAndNoneIsAgainstTheTitle() {
+        for (theirs in listOf(true, false)) for (comes in listOf(true, false)) for (askedToPlay in listOf(true, false)) {
+            val case = "from who said the words: $theirs, found: $comes, asked to play: $askedToPlay"
             player.pause(); something()
+            songs = { if (comes) listOf(track("marea"), track("marea-live")) else emptyList() }
             found = CompletableDeferred()
-            sayATitle(); car.prepare(); settle()
+            if (askedToPlay) playATitle() else { sayATitle(); car.prepare() }
+            settle()
+            assertFalse(case, player.playWhenReady)
             (if (theirs) car else shade).play(); settle()
-            assertEquals("the old music", !theirs, player.playWhenReady)
+            assertEquals("the old music, $case", !theirs, player.playWhenReady)
             found.complete(Unit); settle()
-            assertEquals(if (theirs) listOf("marea", "marea-live") else listOf("a", "b"), queue())
-            assertTrue(player.playWhenReady)
+            assertEquals(case, if (comes) listOf("marea", "marea-live") else listOf("a", "b"), queue())
+            assertEquals(case, comes || !theirs, player.playWhenReady)
         }
-        // On Android 12 Media3 lets a Play through a moment later, when the session does not know any more whose it is.
+        // A pause after that Play is a decision as ever.
+        songs = { listOf(track("marea")) }
         player.pause(); something()
+        found = CompletableDeferred()
+        playATitle(); settle()
+        shade.play(); shade.pause(); settle()
+        found.complete(Unit); settle()
+        assertEquals(listOf("a", "b"), queue())
+        assertFalse(player.playWhenReady)
+    }
+
+    /** With nothing in the queue somebody else's Play brings back the one that was left, and the title comes over it. */
+    @Test fun aPlayThatBringsBackTheOldQueueIsNotAgainstTheTitleEither() {
+        PlaybackStore(context).save(SavedPlayback(listOf(track("left")), index = 0, positionMs = 0))
+        try {
+            for (comes in listOf(true, false)) {
+                player.pause(); player.clearMediaItems(); settle()
+                songs = { if (comes) listOf(track("marea")) else emptyList() }
+                found = CompletableDeferred()
+                playATitle(); settle()
+                assertEquals(emptyList<String>(), queue())
+                shade.play(); settle()
+                assertEquals(listOf("left"), queue())
+                assertTrue(player.playWhenReady)
+                found.complete(Unit); settle()
+                assertEquals(listOf(if (comes) "marea" else "left"), queue())
+                assertTrue(player.playWhenReady)
+            }
+        } finally { PlaybackStore(context).clear() }
+    }
+
+    /** On Android 12 Media3 lets a Play through a moment later, when the session does not know any more whose it is. */
+    @Test fun aPlayThatComesLateIsStillForTheTitle() {
+        something()
         found = CompletableDeferred()
         sayATitle(); car.prepare(); settle()
         player.play(); settle()

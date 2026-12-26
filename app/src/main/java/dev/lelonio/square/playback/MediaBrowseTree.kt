@@ -349,8 +349,10 @@ class MediaBrowseTree private constructor(
         val epoch = args.getLong(I06_WIDGET_ACCOUNT_EPOCH, Long.MIN_VALUE)
         fun current() = epoch == PlaybackService.mediaAccountEpoch
         if (!current()) return@future SessionResult(androidx.media3.session.SessionError.ERROR_PERMISSION_DENIED)
-        SpokenRequest.decided()
-        when (val action = args.getString(I06_WIDGET_ACTION)) {
+        val action = args.getString(I06_WIDGET_ACTION)
+        if (action == "play" || action == "toggle" && !session.player.playWhenReady) SpokenRequest.pressed(by = controller)
+        else SpokenRequest.decided()
+        when (action) {
             "play", "pause", "toggle" -> {
                 if (!session.player.isCommandAvailable(androidx.media3.common.Player.COMMAND_PLAY_PAUSE))
                     return@future SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
@@ -540,7 +542,7 @@ class MediaBrowseTree private constructor(
      * everywhere else in the app and is the answer here.
      */
     private fun resumePlayback(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-        val revision = selectionAsked()
+        val revision = ++playbackSelectionRevision
         return accountFuture { access ->
             val saved = resumable()
             if (saved == null) {
@@ -935,9 +937,12 @@ class MediaBrowseTree private constructor(
      */
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
-        // Play and pause, stop, and all the ways to another place or song: they are the first in Media3's list.
-        if (playerCommand <= androidx.media3.common.Player.COMMAND_SEEK_FORWARD &&
-            playerCommand != androidx.media3.common.Player.COMMAND_PREPARE) SpokenRequest.decided(by = controller)
+        when (playerCommand) {
+            androidx.media3.common.Player.COMMAND_PLAY_PAUSE -> SpokenRequest.pressed(by = controller)
+            // Stop, and all the ways to another place or song.
+            in androidx.media3.common.Player.COMMAND_STOP..androidx.media3.common.Player.COMMAND_SEEK_FORWARD ->
+                SpokenRequest.decided(by = controller)
+        }
         return SessionResult.RESULT_SUCCESS
     }
 
@@ -1013,8 +1018,8 @@ class MediaBrowseTree private constructor(
      */
     private fun playSpoken(session: MediaSession, controller: MediaSession.ControllerInfo, words: String,
         positionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-        if (words.isEmpty() && session.player.mediaItemCount == 0) return resumePlayback()
         SpokenRequest.decided() // A title said before this one is not wanted any more.
+        if (words.isEmpty() && session.player.mediaItemCount == 0) return resumePlayback()
         if (words.isNotEmpty()) {
             val access = accounts.capture() ?: return nobodyIsIn()
             playbackSelectionRevision++
@@ -1047,7 +1052,7 @@ class MediaBrowseTree private constructor(
                     ++playbackSelectionRevision)
                 request.requireStanding()
                 accounts.use(current(access)) {
-                    val played = request.play.isCompleted
+                    val played = request.wanted
                     request.end() // From here on Play is the player's.
                     session.player.run {
                         setMediaItems(queue.mediaItems, queue.startIndex, queue.startPositionMs)

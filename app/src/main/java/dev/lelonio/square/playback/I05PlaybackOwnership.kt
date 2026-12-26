@@ -18,7 +18,7 @@ internal class I05PlaybackIntentPlayer(
     private fun decided() { SpokenRequest.decided(); transport() }
 
     // The Play that comes with a title is for the title, and so is what Media3 does to make it possible: neither is to
-    // start the music that is there. Anybody else's is a decision, and has counted by now: see onPlayerCommandRequest.
+    // start the music that is there. Anybody else's does: see [SpokenRequest.pressed].
     override fun play() { if (SpokenRequest.plays()) return; transport(); super.play() }
     override fun pause() { decided(); super.pause() }
     override fun setPlayWhenReady(value: Boolean) {

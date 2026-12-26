@@ -160,6 +160,8 @@ class SpokenOnASpeakerTest {
         say("Marea"); car.prepare(); settle()
         shade.play(); hears("resume")
         staysThere("somebody else's")
+        car.play(); hears("resume")
+        staysThere("and the title was let go of")
         say("Marea once more"); car.prepare(); settle()
         shade.pause(); hears("pause")
         car.play(); hears("resume")

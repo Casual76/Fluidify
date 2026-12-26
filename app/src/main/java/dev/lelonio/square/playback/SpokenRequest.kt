@@ -10,9 +10,9 @@ import kotlinx.coroutines.asContextElement
 
 /**
  * Music asked for by name, from an assistant or a car, that has to be looked for first. There is one rule: the words
- * stand until the listener decides something else. A pause, a Play, a skip, another place in the song, another list,
- * another device, the headphones taken off: from anywhere, and from when it is asked for, whenever it is then done. A
- * call that interrupts the music is nobody's decision.
+ * stand until the listener decides something else. A pause, a skip, another place in the song, another list, another
+ * device, the headphones taken off: from anywhere, and from when it is asked for, whenever it is then done. A call that
+ * interrupts the music is nobody's decision, and a Play is one only for a device that is not this phone: see [pressed].
  *
  * One at a time, as there is one listener. On the main thread.
  */
@@ -25,6 +25,12 @@ internal class SpokenRequest(
 
     /** That Play. Until it comes the songs are only to be got ready. */
     val play = CompletableDeferred<Unit>()
+
+    /** The last Play was somebody else's, for the music that is there until the songs take its place. */
+    private var others = false
+
+    /** Whether the songs are to be heard as they come. */
+    val wanted: Boolean get() = play.isCompleted || others
 
     init { current?.end(); current = this }
 
@@ -50,15 +56,26 @@ internal class SpokenRequest(
         /** For what is done now and was asked for before, like what waited its turn behind a slow speaker: it has counted. */
         val Heard: CoroutineContext = heard.asContextElement(true)
 
-        /** Something else is decided. [by] is said where it may be whoever gave the words: their Play is not against them. */
+        /** Something else is decided. [by] is said where it may be whoever gave the words, and is not to count against them. */
         fun decided(by: Any? = null) {
             if (heard.get() != true) current?.takeIf { by == null || by != it.from }?.end()
         }
 
-        /** Whether what reaches the player now is for words still being looked for, and not for the music that is there. */
-        val waiting: Boolean get() = current?.let { it.from != null && it.stands } == true && heard.get() != true
+        /**
+         * A Play comes from [by]; or a pause, where nobody can tell yet, and that one is counted when it is done. With the
+         * music on another device it is for that device, and decides. Here it starts what there is and takes nothing
+         * back: whoever presses Play wants music, and the title was asked for. In a car the words may come from one app
+         * and the Play from another.
+         */
+        fun pressed(by: Any) {
+            if (elsewhere() != null) decided(by)
+            current?.run { others = by != from }
+        }
 
-        /** A Play: whether it is for them. Nobody else's gets as far as this with the words still standing. */
+        /** Whether what reaches the player now is for words still being looked for, and not for the music that is there. */
+        val waiting: Boolean get() = current?.run { from != null && !others && stands } == true && heard.get() != true
+
+        /** A Play: whether it is for them. */
         fun plays(): Boolean = waiting.also { if (it) current?.play?.complete(Unit) }
 
         private fun elsewhere(): String? = RemoteConnect.projection.value.takeIf { it.elsewhere }?.activeDeviceId

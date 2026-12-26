@@ -496,6 +496,27 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** The widget's Play starts what there is, and the title comes over it; its other buttons decide. */
+    @Test fun aTitleOutlivesTheWidgetsPlayAndNotItsPause() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        dev.lelonio.square.data.RemoteConnect.clear()
+        Harness(this, fixture, tracks = { listOf(track("spotify:track:marea")) }).use { h ->
+            h.player.setMediaItems(listOf(item("spotify:track:a"), item("spotify:track:b")))
+            val app = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+                "dev.pampa.fluidify", Process.myPid(), Process.myUid(), 1, 1, true, Bundle.EMPTY, true)
+            for ((action, playing, stands) in listOf(Triple("play", false, true), Triple("toggle", false, true),
+                Triple("toggle", true, false), Triple("pause", true, false), Triple("next", true, false))) {
+                h.player.seekTo(0, 0); h.player.playWhenReady = playing
+                val words = SpokenRequest(from = "a car")
+                h.widget(action, who = app)
+                runCurrent()
+                assertEquals("$action, playing: $playing", stands, words.stands)
+                assertEquals("$action, playing: $playing", stands || action == "next", h.player.playWhenReady)
+                words.end()
+            }
+        }
+    }
+
     /** The same phone with the app closed and opened again by a car: whose it is is known, and Spotify is not there yet. */
     private suspend fun justStarted(): AccountLocalDataFixture {
         val before = AccountLocalDataFixture().also { it.connect() }

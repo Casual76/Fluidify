@@ -423,6 +423,30 @@ class WatchSelectionTest {
         }
     }
 
+    /** With the music on the phone, a Play on the wrist starts it, and a title still being looked for comes over it. */
+    @Test @Config(shadows = [Speaker::class])
+    fun aPlayOnTheWristIsNotAgainstATitle() {
+        Speaker.send = { device, _ -> error("nothing is for $device") }
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        RemoteConnect.clear()
+        player.setMediaItem(MediaItem.fromUri("file:///synthetic"))
+        phone.bridge.attach(session.player)
+        try {
+            val cases = listOf(Triple(Command.Play, false, true), Triple(Command.TogglePlay, false, true),
+                Triple(Command.TogglePlay, true, false), Triple(Command.Pause, true, false))
+            for ((id, case) in cases.withIndex()) {
+                val (command, playing, stands) = case
+                player.playWhenReady = playing
+                val words = SpokenRequest(from = "a car")
+                scope.async { phone.bridge.onCommand("watch", CommandEnvelope(id + 1L, command, wire)) }.answer()
+                assertEquals("$command, playing: $playing", stands, words.stands)
+                assertEquals("$command, playing: $playing", stands, player.playWhenReady)
+                words.end()
+            }
+        } finally { phone.bridge.detach() }
+    }
+
     @Test @Config(shadows = [Speaker::class])
     fun aChangeOfDeviceAfterTheSendCannotTurnItsReceiptIntoARefusal() {
         playingOn("first")

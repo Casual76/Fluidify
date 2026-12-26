@@ -765,7 +765,10 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
         }
         val session = I11WearRequestSession(app.accountLocalData, access)
         // Counted as it comes: its turn may be seconds away, behind a speaker that does not answer.
-        if (isDecision(command)) withContext(Dispatchers.Main.immediate) { SpokenRequest.decided() }
+        if (isDecision(command)) withContext(Dispatchers.Main.immediate) {
+            if (command == Command.Play || command == Command.TogglePlay && player?.playWhenReady != true) SpokenRequest.pressed(by = nodeId)
+            else SpokenRequest.decided()
+        }
         if (remote == null && !followOutput) return handleCommand(nodeId, envelope, session, null, null)
         val turn = speakerCommands.next(replaceable = isPlayPause(command),
             changesOutput = command is Command.Transfer || command is Command.PlayContext || command is Command.StartRadio)
