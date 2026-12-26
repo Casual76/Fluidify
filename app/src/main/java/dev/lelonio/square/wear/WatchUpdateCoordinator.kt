@@ -85,6 +85,8 @@ class WatchUpdateCoordinator(
     },
     /** What the manifest has that is newer than a version; a test has its own. */
     private val newerThan: (suspend (String, UpdateChannel) -> Result<AvailableAppUpdate?>)? = null,
+    /** Brings the APK of an update here, saying how far it has got; a test has its own. */
+    private val fetch: (suspend (AvailableAppUpdate, (Float) -> Unit) -> File)? = null,
     private val nameOf: suspend (String) -> String? = { node ->
         Wearable.getNodeClient(context).connectedNodes.await().firstOrNull { it.id == node }?.displayName
     },
@@ -284,8 +286,7 @@ class WatchUpdateCoordinator(
             }
             if (settleAgainst(hello.versionName)) return@launch
             if (autoUpdate && checkIsDue(hello)) {
-                val update = check(quiet = true)
-                if (update != null) push(update, requestedByUser = false)
+                find(quiet = true)?.let { push(it, requestedByUser = false) }
             }
         }
     }
@@ -341,8 +342,8 @@ class WatchUpdateCoordinator(
      * the channel, and an APK already on the watch's way is still a newer build.
      *
      * What was found on the beta line and has not left yet is not: a download that waits for the Wi-Fi,
-     * and a build kept here because the watch was far. With Stable chosen, both went to the watch all
-     * the same, hours later.
+     * or that is still coming down here, and a build kept because the watch was far. With Stable chosen,
+     * they went to the watch all the same. Whatever slips by is stopped by [leftBehind], further on.
      */
     fun onChannelChanged() {
         settingsChanged()
@@ -353,20 +354,36 @@ class WatchUpdateCoordinator(
                 else -> current
             }
         }
-        if (channel() == UpdateChannel.BETA || inFlightVersion() != null) return
+        if (channel() == UpdateChannel.BETA || (inFlightVersion() != null && _state.value !is State.Downloading)) return
         runCatching { WorkManager.getInstance(context).cancelUniqueWork(DOWNLOAD_JOB) }
         if (ready?.second?.channel == UpdateChannel.BETA.word) clearReady()
     }
+
+    /** A newer build, and the release line it was looked for on: the download carries it, and the offer says it. */
+    private class Found(val update: AvailableAppUpdate, val line: UpdateChannel)
+
+    /** Looked for on the beta line, or nobody wrote on which, and it is Stable that is chosen now: it is not to be offered. */
+    private fun leftBehind(line: String?): Boolean = channel() == UpdateChannel.STABLE && line != UpdateChannel.STABLE.word
 
     /**
      * Asks the manifest whether there is a build newer than the watch's. [quiet]: nobody asked, so a
      * manifest that cannot be reached is not a failure to tell of; it is asked again at the next hello.
      */
-    suspend fun check(quiet: Boolean = false): AvailableAppUpdate? = lock.withLock {
+    suspend fun check(quiet: Boolean = false): AvailableAppUpdate? = find(quiet)?.update
+
+    private suspend fun newest(than: String, line: UpdateChannel) = newerThan?.invoke(than, line) ?: updater.check(than, line)
+
+    private suspend fun find(quiet: Boolean = false): Found? = lock.withLock {
         val watch = _watch.value ?: return null
         val before = _state.value
         _state.value = State.Checking
-        val result = newerThan?.invoke(watch.hello.versionName, channel()) ?: updater.check(watch.hello.versionName, channel())
+        var line = channel()
+        var result = newest(watch.hello.versionName, line)
+        // The other line was chosen while the manifest was being read: what it answered is not about this one.
+        while (channel() != line) {
+            line = channel()
+            result = newest(watch.hello.versionName, line)
+        }
         result.fold(
             onSuccess = { update ->
                 val now = System.currentTimeMillis()
@@ -379,7 +396,7 @@ class WatchUpdateCoordinator(
                     noteChecked(now)
                     rememberOutcome(watch.hello.versionName, notes = null)
                 }
-                update
+                update?.let { Found(it, line) }
             },
             onFailure = {
                 Log.w(TAG, "watch update check failed: $it")
@@ -469,17 +486,17 @@ class WatchUpdateCoordinator(
         inFlightVersion()?.let { return CheckResult.Update(it) }
         // No hello yet, so no version to compare with: not "up to date", just not known.
         val watch = _watch.value ?: return CheckResult.Failed
-        val update = check()
-        if (update != null) {
-            push(update, requestedByUser = true)
-            return CheckResult.Update(update.version)
+        find()?.let { found ->
+            push(found, requestedByUser = true)
+            return CheckResult.Update(found.update.version)
         }
         if (_state.value !is State.Failed) return CheckResult.UpToDate
         // A cached update is also usable when the manifest cannot be reached.
         val cached = withContext(Dispatchers.IO) { ready }
-        if (cached != null && compareVersions(cached.second.versionName, watch.hello.versionName) > 0) {
+        if (cached != null && !leftBehind(cached.second.channel) &&
+            compareVersions(cached.second.versionName, watch.hello.versionName) > 0) {
             offer(
-                cached.first, cached.second.versionName, cached.second.sha256,
+                cached.first, cached.second.versionName, cached.second.sha256, cached.second.channel,
                 requestedByUser = true, nodeId = watch.nodeId, changelog = savedChangelog(),
             )
             return CheckResult.Update(cached.second.versionName)
@@ -507,8 +524,9 @@ class WatchUpdateCoordinator(
         link.send(nodeId, WearPaths.UPDATE_REQUEST, WearCodec.encode(UpdateCheckReply.serializer(), reply))
     }
 
-    private fun push(update: AvailableAppUpdate, requestedByUser: Boolean) {
+    private fun push(found: Found, requestedByUser: Boolean) {
         val watch = _watch.value ?: return
+        val update = found.update
         val work = OneTimeWorkRequestBuilder<WatchUpdateDownloadWorker>()
             // A download needs a network: without the constraint the worker ran at once on a phone
             // with none, failed, and burned its retries before the connection came back. And one
@@ -523,13 +541,14 @@ class WatchUpdateCoordinator(
             .setInputData(workDataOf(
                 "version" to update.version, "url" to update.downloadUrl, "sha256" to update.sha256,
                 "bytes" to update.sizeBytes, "node" to watch.nodeId, "user" to requestedByUser,
+                WORK_LINE to found.line.word,
                 // WorkManager's whole input is 10 KB: the notes are cut, and the watch gets them
                 // shorter still (see offerChecked).
                 "changelog" to UpdateChangelog.truncate(update.changelog, UpdateChangelog.WORK_MAX_CHARS),
             )).build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             DOWNLOAD_JOB,
-            pushPolicy("${update.version}@${watch.nodeId}", requestedByUser),
+            pushPolicy("${update.version}@${watch.nodeId}@${found.line.word}", requestedByUser),
             work,
         )
     }
@@ -569,27 +588,48 @@ class WatchUpdateCoordinator(
         return if (previous != null && previous != key) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
     }
 
-    suspend fun downloadAndOffer(update: AvailableAppUpdate, nodeId: String, requestedByUser: Boolean): Boolean {
+    /**
+     * Brings [update] here and offers it to the watch; true when there is nothing left to do. [line] is the
+     * release line it was found on, as the job carries it; null for a job queued before it was written there.
+     * With Stable chosen since, that is the end of it, whether it had begun or not: the next check looks for a
+     * stable one.
+     */
+    suspend fun downloadAndOffer(update: AvailableAppUpdate, nodeId: String, requestedByUser: Boolean, line: String?): Boolean {
         if (!update.sha256.matches(SHA256_HEX)) {
             _state.value = State.Failed("missing-checksum")
             return false
         }
+        if (leftBehind(line)) {
+            notDownloading()
+            return true
+        }
         val cached = withContext(Dispatchers.IO) {
             ready?.takeIf { it.second.versionName == update.version && it.second.sha256.equals(update.sha256, true) && it.first.isFile }
         }
+        val progress = { fraction: Float -> _state.value = State.Downloading(update.version, fraction.takeIf { it in 0f..1f }) }
         val file = cached?.first ?: catchingNonCancel {
-            installer.download(update) { progress ->
-                _state.value = State.Downloading(update.version, progress.progress.takeIf { it in 0f..1f })
+            try {
+                fetch?.invoke(update, progress) ?: installer.download(update) { progress(it.progress) }
+            } catch (cancelled: CancellationException) {
+                notDownloading()
+                throw cancelled
             }
         }.getOrElse {
             _state.value = State.Failed(it.message ?: "download")
             return false
+        }
+        // Chosen while it was coming down.
+        if (leftBehind(line)) {
+            if (cached == null) withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+            notDownloading()
+            return true
         }
         // A fresh download is a temporary: once copied beside the offer it is not kept twice.
         offer(
             file,
             update.version,
             update.sha256,
+            line ?: channel().word,
             requestedByUser,
             nodeId,
             temporary = cached == null,
@@ -601,6 +641,9 @@ class WatchUpdateCoordinator(
         if (success) noteChecked(System.currentTimeMillis())
         return success
     }
+
+    /** Nothing is coming down any more, and the page would go on saying so. */
+    private fun notDownloading() = _state.update { if (it is State.Downloading) State.Idle else it }
 
     /** Development builds: send an APK picked on the phone. */
     fun pushFile(uri: Uri) {
@@ -627,7 +670,7 @@ class WatchUpdateCoordinator(
                 _state.value = State.Failed("not-an-apk")
                 return@launch
             }
-            offer(file, version, sha256 = "", requestedByUser = true, temporary = true)
+            offer(file, version, sha256 = "", line = channel().word, requestedByUser = true, temporary = true)
         }
     }
 
@@ -640,6 +683,7 @@ class WatchUpdateCoordinator(
         file: File,
         version: String,
         sha256: String,
+        line: String,
         requestedByUser: Boolean,
         nodeId: String? = _watch.value?.nodeId,
         temporary: Boolean = false,
@@ -647,7 +691,7 @@ class WatchUpdateCoordinator(
         downloadUrl: String = "",
     ) {
         try {
-            offerChecked(file, version, sha256, requestedByUser, nodeId, changelog, downloadUrl)
+            offerChecked(file, version, sha256, line, requestedByUser, nodeId, changelog, downloadUrl)
         } finally {
             if (temporary) withContext(NonCancellable + Dispatchers.IO) { file.delete() }
         }
@@ -657,6 +701,7 @@ class WatchUpdateCoordinator(
         file: File,
         version: String,
         sha256: String,
+        line: String,
         requestedByUser: Boolean,
         nodeId: String?,
         changelog: String,
@@ -683,7 +728,7 @@ class WatchUpdateCoordinator(
             sizeBytes = file.length(),
             sha256 = checksum,
             requestedByUser = requestedByUser,
-            channel = channel().word,
+            channel = line,
             // The watch has a small screen and a thin pipe: a few paragraphs at most. The phone
             // keeps the longer text for its own page, beside the offer.
             changelog = UpdateChangelog.truncate(changelog, UpdateChangelog.WATCH_MAX_CHARS),
@@ -702,7 +747,10 @@ class WatchUpdateCoordinator(
         ready = saved to offer
         _state.value = State.Offered(version, notes)
         if (!link.awaitNearbyWatch(node)) _state.value = State.Failed("watch-not-nearby")
-        else if (!link.send(node, WearPaths.UPDATE_OFFER, WearCodec.encode(UpdateOffer.serializer(), offer)))
+        else if (leftBehind(line)) {
+            clearReady()
+            _state.value = State.Idle
+        } else if (!link.send(node, WearPaths.UPDATE_OFFER, WearCodec.encode(UpdateOffer.serializer(), offer)))
             _state.value = State.Failed("offer-send-failed")
     }
 
@@ -930,6 +978,9 @@ class WatchUpdateCoordinator(
         private const val KEY_OFFER_NODE = "offer_node"
         private const val KEY_OFFER_AT = "offer_at"
         private const val DOWNLOAD_JOB = "watch-update-download"
+
+        /** Where the download job has the release line its build was found on. */
+        internal const val WORK_LINE = "channel"
         private const val KEY_PUSH_JOB = "push_job"
         private const val KEY_PUSH_USER = "push_job_user"
         private const val KEY_OFFER_NOTES = "offer_notes"
