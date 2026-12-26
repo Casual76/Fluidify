@@ -18,6 +18,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.unit.dp
 import dev.antigravity.fluidengine.foundation.UpdateChannel
 import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
+import dev.lelonio.square.ui.downloads.launchDownloadChange
 import dev.lelonio.square.wear.WatchUpdateCoordinator
 import dev.lelonio.square.wear.watchUpdateFailureRes
 import dev.pampa.fluidify.wear.protocol.DownloadRequest
@@ -406,9 +407,8 @@ private fun WatchDownloadsSections(app: SquareApplication, watchKnown: Boolean) 
             subtitle = stringResource(R.string.watch_transfer_bluetooth_note),
             checked = current.preference == TransferPreference.BLUETOOTH_FIRST,
             onCheckedChange = { bluetooth ->
-                val access = remote.capture()
-                if (access != null)
-                scope.launch {
+                val access = remote.capture() ?: return@FluidToggleRow
+                scope.launchDownloadChange(app, access) {
                     remote.request(
                         DownloadRequest(preference = if (bluetooth) TransferPreference.BLUETOOTH_FIRST else TransferPreference.WIFI_FIRST),
                         access,
@@ -430,7 +430,7 @@ private fun WatchDownloadsSections(app: SquareApplication, watchKnown: Boolean) 
             if (index > 0) FluidListDivider()
             ChoiceRow(stringResource(entry.label), selected = current.qualityKbps == kbps) {
                 val access = remote.capture() ?: return@ChoiceRow
-                scope.launch { remote.request(DownloadRequest(qualityKbps = kbps), access) }
+                scope.launchDownloadChange(app, access) { remote.request(DownloadRequest(qualityKbps = kbps), access) }
             }
         }
     }

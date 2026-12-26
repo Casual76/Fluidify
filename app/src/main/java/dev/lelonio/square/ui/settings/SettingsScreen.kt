@@ -1,5 +1,6 @@
 package dev.lelonio.square.ui.settings
 
+import dev.lelonio.square.ui.downloads.launchDownloadChange
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollContent
 import dev.antigravity.fluidengine.ui.fluid.fluidOverscrollEdge
 import dev.antigravity.fluidengine.ui.fluid.rememberFluidEdgeOverscroll
@@ -1188,7 +1189,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                 subtitle = pluralStringResource(R.plurals.download_failed_count, givenUp, givenUp),
             ) {
                 val access = store.captureAccess()
-                if (access != null) scope.launch {
+                if (access != null) scope.launchDownloadChange(app, access) {
                     store.retryFailed(access)
                     dev.lelonio.square.download.DownloadService.start(context)
                 }
@@ -1235,15 +1236,12 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                     clearTitle,
                     {
                         confirmingClear = false
-                        scope.launch {
-                            try {
-                                dev.lelonio.square.download.removeAllDownloads(
-                                    access, store, settings, app.downloadQueue::stopAndJoin,
-                                    dev.lelonio.square.nativecore.NativeBridge::removeDownload,
-                                )
-                                cleared++
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                            catch (_: Exception) { sayFailed(context) }
+                        scope.launchDownloadChange(app, access) {
+                            dev.lelonio.square.download.removeAllDownloads(
+                                access, store, settings, app.downloadQueue::stopAndJoin,
+                                dev.lelonio.square.nativecore.NativeBridge::removeDownload,
+                            )
+                            cleared++
                         }
                     },
                     FluidAlertAction.Emphasis.Destructive,

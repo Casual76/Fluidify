@@ -175,6 +175,41 @@ class OldDownloadsPhoneTest {
         assertTrue("also in the playlist", old.audio(10).isFile)
     }
 
+    @Test fun fullDiskDuringSingleRemovalWarnsKeepsTheFilesAndAllowsRetry() {
+        old.twoPointZero(lists)
+        MadeUpSpotify.removed = old::remove
+        val full = java.util.concurrent.atomic.AtomicBoolean()
+        phone.signIn("alba"); phone.drop()
+        phone.newProcess { file, text ->
+            if (full.get()) throw java.io.IOException("no space")
+            dev.lelonio.square.data.writeDownloadIndexAtomically(file, text)
+        }
+        phone.open()
+        phone.until("downloads ready") { mine().size == all.size }
+        phone.settle(40)
+        val before = old.accounts.readBytes()
+        val owners = app.downloads.owners.value
+        full.set(true)
+        val warning = app.words.getString(R.string.action_failed_retry)
+        for (tap in listOf<() -> Unit>(
+            { model.toggleTrackDownload(old.track(40)) }, // remove a single
+            { model.removeDownload(trip) },               // remove a playlist
+            { model.toggleTrackDownload(old.track(2)) },  // keep a playlist song separately
+        )) {
+            ShadowToast.reset()
+            tap()
+            phone.until("storage warning") { ShadowToast.getTextOfLatestToast() == warning }
+            assertEquals(owners, app.downloads.owners.value)
+            assertTrue(before.contentEquals(old.accounts.readBytes()))
+            assertTrue(all.all { old.audio(it).isFile && old.card(it).isFile })
+        }
+        full.set(false)
+        model.toggleTrackDownload(old.track(40))
+        phone.until("retry after making space") { !old.audio(40).exists() }
+        assertFalse(old.card(40).exists())
+        assertTrue(old.audio(41).isFile && old.audio(2).isFile)
+    }
+
     @Test fun fullDiskDuringRemoveAllDoesNotEndTheLikedSongsObserver() {
         old.twoPointZero(lists)
         MadeUpSpotify.removed = old::remove
