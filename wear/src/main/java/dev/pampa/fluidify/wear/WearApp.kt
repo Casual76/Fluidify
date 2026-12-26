@@ -69,7 +69,22 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
         downloads.onPhoneAccount(explicit = !account.signedIn)
         val auth = standalone.auth
         val phone = link.accountSessions.capture()
-        if (auth.forgets(account)) scope.launch { accountGone(phone) } else auth.onAccount(account)
+        if (auth.forgets(account)) {
+            scope.launch { accountGone(phone) }
+        } else {
+            auth.onAccount(account)
+            // The phone publishes the same session again when OAuth is back. An unchanged
+            // session does not emit on accountSessions.scope, and a download may be in backoff.
+            if (phone?.session != null && !auth.hasCredential) scope.launch {
+                try {
+                    standalone.engine.signInFromPhone(phone)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("WearApp", "watch sign-in unavailable: ${failure.javaClass.simpleName}")
+                }
+            }
+        }
     }
 
     /**

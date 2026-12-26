@@ -24,6 +24,7 @@ class NativeBridgeShadow {
         starts++
         while (held) Thread.sleep(5)
         check(!refuses) { "the engine does not start" }
+        onStart(accessToken, credentialsDir)
         events = listener
     }
 
@@ -53,6 +54,7 @@ class NativeBridgeShadow {
         @Volatile var events: NativeEvents? = null
         @Volatile var starts = 0
         @Volatile var shutdowns = 0
+        @Volatile var onStart: (String, String) -> Unit = { _, _ -> }
 
         /** The start takes its time, for as long as this is true. */
         @Volatile var held = false
@@ -68,6 +70,6 @@ class NativeBridgeShadow {
         @Volatile private var song = ""
         @Volatile private var place = 0L
 
-        fun reset() { events = null; starts = 0; shutdowns = 0; held = false; refuses = false; silent = false; playingHere = "{}"; names = "[]"; loads.clear(); song = ""; place = 0 }
+        fun reset() { events = null; starts = 0; shutdowns = 0; onStart = { _, _ -> }; held = false; refuses = false; silent = false; playingHere = "{}"; names = "[]"; loads.clear(); song = ""; place = 0 }
     }
 }

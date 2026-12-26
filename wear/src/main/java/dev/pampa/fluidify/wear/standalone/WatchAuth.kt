@@ -2,6 +2,8 @@ package dev.pampa.fluidify.wear.standalone
 
 import android.content.Context
 import android.util.Log
+import dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority
+import dev.pampa.fluidify.wear.link.PhoneAccountSession
 import dev.pampa.fluidify.wear.link.PhoneLink
 import dev.pampa.fluidify.wear.protocol.AccountState
 import dev.pampa.fluidify.wear.protocol.AuthErrors
@@ -76,6 +78,28 @@ class WatchAuth(
         grant.username?.let { prefs.username = it }
         grant.clientId?.let { prefs.clientId = it }
         return grant
+    }
+
+    /** Ask before waking the radio or loading the native engine. A refusal changes nothing. */
+    internal suspend fun askForFirstLogin(phone: PhoneAccountSession.Scope): AuthGrant? {
+        if (phone.session == null || !link.accountSessions.isCurrent(phone) || hasCredential) return null
+        val grant = link.requestAuth(AuthReason.FIRST_LOGIN) ?: return null
+        return grant.takeIf { matches(phone, it) && link.accountSessions.isCurrent(phone) }
+    }
+
+    /** The engine lock and the network may both have taken time. Check again before using the loan. */
+    internal fun acceptFirstLogin(grant: AuthGrant): Boolean {
+        val phone = link.accountSessions.capture() ?: return false
+        if (hasCredential || !matches(phone, grant)) return false
+        return link.accountSessions.useIfCurrent(phone) { prefs.clientId = grant.clientId }
+    }
+
+    private fun matches(phone: PhoneAccountSession.Scope, grant: AuthGrant): Boolean {
+        val owner = grant.username ?: return false
+        return grant.ok && grant.expiresAtEpochMs > System.currentTimeMillis() &&
+            !grant.accessToken.isNullOrBlank() && !grant.clientId.isNullOrBlank() &&
+            phone.session != null && grant.accountSession == phone.session &&
+            owner == prefs.username && WatchDownloadAuthority.namespace(owner) == phone.namespace
     }
 
     /** The engine signed in: from now on it has a credential of its own. */
