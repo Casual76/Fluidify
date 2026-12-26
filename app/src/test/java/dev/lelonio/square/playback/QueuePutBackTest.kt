@@ -127,7 +127,11 @@ class QueuePutBackTest {
         assertEquals(2, ids().count { it == 3 })
     }
 
-    @Test fun undoBeforeTheSpeakerPublishesTheRemovalRestoresTheSongOnce() {
+    @Test fun undoBeforeTheSpeakerPublishesTheRemovalRestoresTheSongOnce() = undoOnSpeaker(repeating = false)
+
+    @Test fun undoRestoresOneCopyWhenTheNextLapStillHasTheSameUid() = undoOnSpeaker(repeating = true)
+
+    private fun undoOnSpeaker(repeating: Boolean) {
         SpotifyNetworkPolicy.setManual(false)
         val policy = SpotifyNetworkPolicy.bindNative(enter = { AutoCloseable {} }) {}
         val projection = org.robolectric.util.ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<RemoteConnect.Projection>>(
@@ -141,13 +145,13 @@ class QueuePutBackTest {
             settle()
         }
         try {
-            publish(0, 1, 2)
-            val row = QueueRow(songs[1].toQueueItem(), 1, songs[0].uri, songs[2].uri, copies = 1,
+            if (repeating) publish(0, 1, 2, 0, 1, 2) else publish(0, 1, 2)
+            val row = QueueRow(songs[1].toQueueItem(), 1, songs[0].uri, songs[2].uri, copies = if (repeating) 2 else 1,
                 device = "speaker", uid = "u1")
             val answer = scope.async { controller.putBack(row) }
             settle()
             assertEquals(false, answer.isCompleted)
-            publish(0, 2)
+            if (repeating) publish(0, 2, 0, 1, 2) else publish(0, 2)
             shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
             val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (!answer.isCompleted && System.nanoTime() < until) settle()

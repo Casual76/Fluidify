@@ -51,8 +51,10 @@ internal data class QueueRow(
     fun sameOutput() = device == null || RemoteConnect.projection.value.let { it.elsewhere && it.activeDeviceId == device }
 
     fun missingOnSpeaker() = device == null || RemoteConnect.projection.value.let { current ->
-        current.elsewhere && current.activeDeviceId == device && current.queue.current != null &&
-            current.queue.items.none { it.uid == uid }
+        if (!current.elsewhere || current.activeDeviceId != device || current.queue.current == null) return@let false
+        // Repeat can put the same uid in several laps, and a set_queue can renumber every uid.
+        if (copies == Int.MAX_VALUE) current.queue.items.none { it.uid == uid }
+        else current.queue.items.count { it.uri == item.mediaId } < copies
     }
 
     /** The controller guesses immediately. Wait for this occurrence to leave the speaker and its service mirror. */
