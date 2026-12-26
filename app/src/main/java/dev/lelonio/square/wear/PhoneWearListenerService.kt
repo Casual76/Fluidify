@@ -29,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * waited behind it, the watch gave up and said so, and the phone paused much
  * later. A question now runs on its own, with the callback waiting only a moment
  * for it, so the next message is taken at once; it is answered within its own
- * budget either way. The bridge takes remote Play/Pause in order on a separate worker so a slow
+ * budget either way. The bridge takes remote playback controls in order on a separate worker so a slow
  * speaker cannot hold up volume or library actions. Other commands stay in the callback.
  */
 class PhoneWearListenerService : WearableListenerService() {

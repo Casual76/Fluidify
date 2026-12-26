@@ -38,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -201,6 +202,56 @@ class WatchSelectionTest {
             assertEquals(2, sent.size)
             assertTrue(sent[0].contains("\"pause\"") && sent[1].contains("\"resume\""))
         } finally { release.countDown(); RemoteConnect.clear() }
+    }
+
+    @Test @Config(shadows = [Speaker::class])
+    fun aSlowPauseCannotBeOvertakenBySkipsSelectionOrTransfer() {
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        val order = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        Speaker.send = { _, body ->
+            val name = org.json.JSONObject(body).getJSONObject("command").getString("endpoint")
+            if (name == "pause") { entered.countDown(); check(release.await(8, TimeUnit.SECONDS)) }
+            order.add(name)
+        }
+        val remote = dev.lelonio.square.data.RemotePlayback("speaker", "Speaker", "spotify:track:now", "Now",
+            "Artist", "", "", "", 0, 60_000, true, false, false, false)
+        playingOn("speaker")
+        ReflectionHelpers.getField<MutableStateFlow<dev.lelonio.square.data.RemotePlayback?>>(RemoteConnect, "_playback").value = remote
+        player.setMediaItem(MediaItem.fromUri("file:///synthetic"))
+        phone.bridge.attach(session.player)
+        phone.bridge.browseTree = tree
+        phone.bridge.tracksOf = { order.add("selection"); emptyList() }
+        val transfer = scope.async {
+            val request = RemoteConnect.requests.first() as RemoteConnect.TransferRequest.HereConfirmed
+            order.add("transfer")
+            request.done.complete(true)
+        }
+        fun press(id: Long, command: Command) = scope.async {
+            phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire))
+        }.answer()
+        try {
+            press(1, Command.Pause)
+            assertTrue(entered.await(3, TimeUnit.SECONDS))
+            press(2, Command.Next)
+            press(3, Command.Previous)
+            press(4, Command.PlayContext("spotify:playlist:test"))
+            press(5, Command.Transfer(PhoneWearBridge.PHONE_DEVICE_ID))
+            press(6, Command.Play)
+            settle()
+            assertTrue(order.isEmpty())
+            release.countDown()
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (order.size < 6 && System.nanoTime() < until) { settle(); Thread.sleep(5) }
+            assertEquals(listOf("pause", "skip_next", "skip_prev", "selection", "transfer", "resume"), order)
+        } finally {
+            release.countDown()
+            transfer.cancel()
+            phone.bridge.detach()
+            RemoteConnect.clear()
+        }
     }
 
     @Test @Config(shadows = [Speaker::class])

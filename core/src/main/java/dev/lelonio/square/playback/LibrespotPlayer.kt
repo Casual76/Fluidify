@@ -1982,6 +1982,9 @@ class LibrespotPlayer(
         Thread(task, "square-remote").apply { isDaemon = true }
     }
 
+    /** Completes after the commands already submitted by the media session. */
+    fun afterRemoteCommands(): ListenableFuture<Unit> = Futures.submit(java.util.concurrent.Callable { Unit }, remoteCommands)
+
     /** Runs [block] on [remoteCommands]; dropped once the player has been released. */
     private fun offThread(block: () -> Unit) {
         val permit = runCatching { dev.lelonio.square.data.SpotifyNetworkPolicy.capture() }.getOrNull() ?: return
