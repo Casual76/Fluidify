@@ -31,7 +31,10 @@ class VecchiDownloadOrologioTest {
     /** The watch goes off: nothing of the app may catch it. */
     private class Off : Error()
     private val folders = mutableListOf<File>()
-    @After fun tidy() = folders.forEach { it.deleteRecursively() }
+    @After fun tidy() {
+        folders.forEach { it.deleteRecursively() }
+        WatchDownloadFiles.readLists = { it.readText() }
+    }
 
     private inner class Disk {
         private val base = ApplicationProvider.getApplicationContext<Context>()
@@ -291,6 +294,57 @@ class VecchiDownloadOrologioTest {
         val store = disk.open()
         store.isAllThere()
         assertEquals(6, store.offlineTracks(run).size)
+    }
+
+    /** The account's own list, and not the older one: it used to become an empty list, and the next one kept took its place. */
+    @Test fun aDamagedListIsPutAsideBeforeAnythingIsWritten() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        disk.open().isAllThere()
+        val root = File(disk.downloads, "accounts/${WatchDownloadAuthority.namespace("alba")}")
+        val list = File(root, "owners.json")
+        fun asides() = root.list().orEmpty().filter { it.startsWith("owners.json.damaged") }.sorted()
+        for ((time, broken) in listOf("", "[{\"uri\":", "null").withIndex()) {
+            list.writeText(broken)
+            val store = disk.open()
+            assertTrue("said", store.lostLists() && store.owners.value.isEmpty())
+            assertEquals("nothing is moved by only looking", broken, list.readText())
+            val files = store.forAccount(store.authority.capture()!!)
+            files.keep(run, "Corsa"); files.setTracks(run, songs.take(6), whole = true)
+            assertEquals(minOf(time + 1, 2), asides().size)
+            assertEquals("the first stays", "", File(root, asides().first()).readText())
+            assertEquals("no song has gone", songs.map(::song).sorted(), disk.kept())
+            assertTrue("and they are found again", disk.open().isComplete(run))
+        }
+    }
+
+    /** What nobody wants any more is thrown away, but after a list was damaged nobody knows what was wanted. */
+    @Test fun withADamagedListNoOlderSongIsThrownAway() {
+        val disk = Disk(); disk.assignedByTheBeta()
+        disk.betaStore().let { it.forAccount(it.authority.capture()!!).drop(run) } // songs 0..3 are only there
+        File(disk.own, "owners.json").writeText("[{")
+        val store = disk.open()
+        val files = store.forAccount(store.authority.capture()!!)
+        files.keep(home, "Casa"); files.setTracks(home, songs.drop(4), whole = true)
+        store.dropLegacyDuplicates()
+        assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
+    }
+
+    /** The disk did not answer: the list may be whole, so nothing takes its place, and it is there when the disk is. */
+    @Test fun aListTheDiskDidNotGiveIsNotWrittenOver() {
+        val disk = Disk(); disk.from201(); disk.signedIn("alba")
+        disk.open().isAllThere()
+        val list = File(disk.downloads, "accounts/${WatchDownloadAuthority.namespace("alba")}/owners.json")
+        val before = list.readBytes()
+        WatchDownloadFiles.readLists = { throw java.io.IOException("the disk does not answer") }
+        val store = disk.open()
+        val files = store.forAccount(store.authority.capture()!!)
+        assertThrows(java.io.IOException::class.java) { files.keep("spotify:playlist:nuova", "Nuova") }
+        assertTrue("and it is said", store.saveFailed.value)
+        assertFalse("not as a damaged one", store.lostLists())
+        WatchDownloadFiles.readLists = { it.readText() }
+        assertArrayEquals(before, list.readBytes())
+        store.forAccount(store.authority.capture()!!)
+        store.isAllThere("the same process, once the disk is back")
     }
 
     @Test fun listsThatCannotBeReadAreSaidAndTheirSongsAreFoundAgain() {

@@ -27,6 +27,8 @@ internal fun PlaylistEditAlert(feedback: PlaylistEditFeedback?, onDismiss: (Long
             PlaylistEditFeedback.Reason.UNCONFIRMED -> R.string.playlist_edit_check_before_retry
             PlaylistEditFeedback.Reason.UNAVAILABLE -> R.string.playlist_edit_unavailable
             PlaylistEditFeedback.Reason.SELECTION_CHANGED -> R.string.playlist_edit_selection_changed
+            PlaylistEditFeedback.Reason.HIDDEN_ENTRIES -> R.string.playlist_edit_hidden_entries
+            PlaylistEditFeedback.Reason.UNCHECKED -> R.string.playlist_edit_unchecked
         }
         PlaylistEditAlertData(
             id = current.id,

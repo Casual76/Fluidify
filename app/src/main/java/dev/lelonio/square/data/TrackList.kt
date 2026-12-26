@@ -20,8 +20,10 @@ data class TrackRow(val uri: String, val track: CatalogTrack?, val also: String?
  *
  * @param atOnce it came in one answer. One read page after page can change on the way: a song moved to the top while the
  *   second page is asked for is in neither, and the count is right all the same. See [sure].
+ * @param inFull every entry is a song with its name, so that a place in [tracks] is the same place in the list. False
+ *   when something is in the list and not in [tracks], a podcast say, which [whole] allows. Null when there is no telling.
  */
-class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolean = true) {
+class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolean = true, val inFull: Boolean? = null) {
     val tracks: List<CatalogTrack> get() = rows.mapNotNull { it.track }
 
     /** What was read, to be told from another reading. */

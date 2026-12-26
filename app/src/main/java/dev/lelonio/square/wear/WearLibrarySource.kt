@@ -54,6 +54,8 @@ class WearLibrarySource internal constructor(
     private val albumSize: suspend (uri: String, artistUri: String) -> Int? = { uri, artist -> app.gateway.albumSize(uri, artist) },
     /** This list was read whole for the first time, in more than one answer: the watch is to ask for it once more. */
     private val askAgain: (uri: String) -> Unit = { app.wearBridge.watchDownloads.askAgain(it) },
+    /** The time of day, which is still the same clock after the phone was turned off. */
+    private val clock: () -> Long = System::currentTimeMillis,
     private val songsIn: suspend (uri: String) -> TrackList = { app.spotifyBackend.songsIn(it) },
 ) {
     constructor(app: SquareApplication) : this(app, app.accountLocalData)
@@ -340,12 +342,24 @@ class WearLibrarySource internal constructor(
         }.also { if (here == null) accounts.requireOnline(access) }
     }
 
-    /** As [TrackList.sure], against the reading before for the watch; and with every song under the one address it is listed at. */
+    /**
+     * As [TrackList.sure], against the reading before for the watch; and with every song under the one address it is listed at.
+     *
+     * Two alike a moment apart are one: an old copy that Spotify gives twice in two minutes is the same old copy, and a watch
+     * asked to go through one new list again ([askAgain]) goes through all of them. So they count [READINGS_APART_MS] apart,
+     * from the first. No longer than that takes: a playlist that changes every day, read twice a quarter of an hour apart,
+     * is believed on the day or never. A list the watch has nothing of does not wait at all: see [stillEmpty].
+     */
     private fun isSure(access: Access, uri: String, read: TrackList): Boolean = accounts.use(access) {
         val prints = prints(access)
-        val sure = read.sure(prints.getString(uri, null)) && read.rows.none { it.also != null }
+        val before = prints.getString(uri, null)
+        // 3.0.0 wrote no time: that reading is an old one.
+        val apart = clock() - prints.getLong("$uri$READ_AT", 0)
+        val sure = read.sure(before.takeIf { apart >= READINGS_APART_MS }) && read.rows.none { it.also != null }
         // Two in a row: after one that is not whole, or that came at once, the next is the first again.
-        prints.edit().run { if (read.whole && !read.atOnce) putString(uri, read.print) else remove(uri) }.apply()
+        if (!read.whole || read.atOnce) prints.edit().remove(uri).remove("$uri$READ_AT").apply()
+        // The same again leaves the first where it is, unless the clock was put back and it is still to come.
+        else if (read.print != before || apart < 0) prints.edit().putString(uri, read.print).putLong("$uri$READ_AT", clock()).apply()
         sure
     }
 
@@ -443,6 +457,9 @@ class WearLibrarySource internal constructor(
         private const val DOWNLOADS_FROM = 200
         /** What was read last of the lists a watch keeps, as [TrackList.print]: nothing of what is in them. */
         private const val READ_LISTS_PREFS = "wear_read_lists"
+        /** After a list's address: when it was first read as it is. */
+        private const val READ_AT = " at"
+        private const val READINGS_APART_MS = 10 * 60_000L
         // The old global wear-home.json and preferences stay untouched and unassigned.
 
         private const val MADE_FOR_YOU_PREFS = "wear_made_for_you"

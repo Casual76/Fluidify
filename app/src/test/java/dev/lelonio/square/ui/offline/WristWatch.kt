@@ -15,7 +15,9 @@ import kotlinx.coroutines.runBlocking
  */
 internal class WristWatch(private val app: SquareApplication, private val old: OldDownloads, private val before3: Boolean,
     private val list: String, var has: List<Int>) {
-    private val phoneSide = WearLibrarySource(app, app.accountLocalData, stillEmpty = { has.isEmpty() }, songsIn = { app.spotifyBackend.songsIn(it) })
+    /** A watch goes through its lists at night: each [refresh] is a day after the one before. */
+    private var now = System.currentTimeMillis()
+    private val phoneSide = WearLibrarySource(app, app.accountLocalData, stillEmpty = { has.isEmpty() }, clock = { now }, songsIn = { app.spotifyBackend.songsIn(it) })
 
     /** What happens on the phone while the watch waits for the next page. */
     var between: () -> Unit = {}
@@ -27,6 +29,7 @@ internal class WristWatch(private val app: SquareApplication, private val old: O
         runCatching { if (offset > 0) between(); phoneSide.context(app.accountLocalData.capture()!!, list, offset, 200) }.getOrNull()
 
     fun refresh() = runBlocking {
+        now += 24 * 60 * 60_000L
         val read = mutableListOf<String>()
         val had = has.map(old::uri)
         var offset = 0

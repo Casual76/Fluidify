@@ -7,4 +7,6 @@
     <string name="playlist_edit_check_before_retry">Spotify hat nicht bestätigt. Sieh in deiner Bibliothek nach, bevor du es erneut versuchst.</string>
     <string name="playlist_edit_unavailable">Playlists können gerade nicht bearbeitet werden. Prüfe die Verbindung und das angemeldete Konto vor einem weiteren Versuch.</string>
     <string name="playlist_edit_selection_changed">Die Playlist hat sich geändert. Wähle den Titel noch einmal.</string>
+    <string name="playlist_edit_hidden_entries">Diese Playlist enthält Einträge, die hier nicht angezeigt werden. Entferne den Titel in der Spotify-App.</string>
+    <string name="playlist_edit_unchecked">Die Playlist lässt sich nicht prüfen, deshalb wurde nichts entfernt. Versuche es gleich noch einmal oder nutze die Spotify-App.</string>
 </resources>

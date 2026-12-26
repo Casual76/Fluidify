@@ -46,7 +46,7 @@ class PlaylistRevocationFeedbackTest {
         val detail = MutableStateFlow(MainViewModel.PlaylistState(uri = row.uri, name = row.name))
         val service = Service()
         val edits = PlaylistEdits(backgroundScope, account.accounts, library, detail, { service },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {},
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {}, readAgain = { error("Not used") },
             onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             inDoubt = { _, uri -> doubts += uri; said })
         return Fixture(account, service, edits, detail)

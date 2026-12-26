@@ -7,4 +7,6 @@
     <string name="playlist_edit_check_before_retry">Spotify ने पुष्टि नहीं की। फिर कोशिश करने से पहले लाइब्रेरी में देखें।</string>
     <string name="playlist_edit_unavailable">अभी प्लेलिस्ट में बदलाव उपलब्ध नहीं हैं। फिर से कोशिश करने से पहले कनेक्शन और लॉग इन किए गए खाते की जाँच करें।</string>
     <string name="playlist_edit_selection_changed">प्लेलिस्ट बदल गई है। गाना फिर से चुनें।</string>
+    <string name="playlist_edit_hidden_entries">इस प्लेलिस्ट में ऐसे आइटम हैं जो यहाँ नहीं दिखते। गाना हटाने के लिए Spotify ऐप का इस्तेमाल करें।</string>
+    <string name="playlist_edit_unchecked">प्लेलिस्ट की जाँच नहीं हो सकी, इसलिए कुछ भी नहीं हटाया गया। थोड़ी देर बाद फिर कोशिश करें या Spotify ऐप का इस्तेमाल करें।</string>
 </resources>

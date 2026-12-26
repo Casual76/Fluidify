@@ -42,6 +42,9 @@ class WebApiAccount internal constructor(
     }
     val isReady: Boolean get() = _clientId.value != null && tokens.isLoggedIn && identityProblem == null
 
+    /** The key was in a file that could not be read any more: as one that has expired, it is connected again. */
+    internal val keyLost: Boolean get() = _clientId.value != null && !tokens.isLoggedIn && FILE_NAME_TOKENS in TokenFile.begunAnew
+
     private fun captureIdentityGuard(): () -> Unit {
         val native = authority.binding() ?: throw NativeAccountRequired()
         val owner = prefs.getString(KEY_ACCOUNT, null)

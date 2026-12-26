@@ -1453,6 +1453,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val page = _playlist.value
                 if (page.uri == uri) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
             },
+            // The gateway only: it counts its entries and says what each of them is.
+            readAgain = { uri -> container.gateway.readAll { offset -> container.gateway.playlistTracks(uri, offset) } },
             // A slow network is no reason to refuse a rename.
             onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             inDoubt = { access, _ -> changeInDoubt(access, null) },
@@ -1647,6 +1649,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             connected = container.webApi.isReady,
             incomplete = container.webApi.isReady && !grantIsComplete(),
             error = webApiIdentityMessage(),
+            expired = container.webApi.keyLost,
         ),
     )
     val webApi: StateFlow<WebApiState> = _webApi.asStateFlow()
@@ -3992,6 +3995,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _downloadRemoval.value = DownloadRemoval(access, uri, page.name, fromWatch = true)
             return
         }
+        // Without its own token this phone cannot let the watch in, nor prepare the songs for it; one that is in already
+        // may still fetch them by itself, so it is asked all the same.
+        if (keep && !container.tokenStore.isLoggedIn) say(R.string.watch_songs_sign_in_again, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Info)
         viewModelScope.launch { requestOnWatch(uri, page.name, keep, page.artworkUrl, access) }
     }
 

@@ -731,14 +731,42 @@ class TelefonoNuovoOrologio201Test {
         return asked
     }
 
+    /** What of [old] goes: the last word on each collection, when it is to keep it, and the settings. */
+    private val goes = listOf("spotify:playlist:seconda" to true, null to true)
+
     @Test fun whatThe201PhoneLeftWaitingGoes() = runBlocking {
         for (version in listOf(24L, 29L, 41L)) {
             val account = after201(old)
             account.connect("alba")
-            assertEquals("$version", old.map { it.owner to it.keep }, hello(account, version))
+            assertEquals("$version: kept and then removed does not come back", goes, hello(account, version))
             assertEquals("$version: once", emptyList<Any>(), hello(account, version))
+            // Nothing in it but what goes: nothing stays. And removed and then kept is kept.
+            val again = after201(listOf(old[0].copy(keep = false), old[0], old[1]))
+            again.connect("alba")
+            assertEquals("$version", listOf(old[0], old[1]).map { it.owner to it.keep }, hello(again, version))
+            assertTrue("the removal stays where it was", "false" in left.getString("pending", "")!!)
+            val only = after201(listOf(old[1]))
+            only.connect("alba")
+            assertEquals(1, hello(only, version).size)
             assertFalse(left.contains("pending"))
         }
+    }
+
+    /** Removed on the phone in 2.0.1 with the watch away, and kept again from the wrist while 3.0.0 looked elsewhere. */
+    @Test fun anOldRemovalDoesNotDeleteWhatWasKeptAgainFromTheWrist() = runBlocking {
+        val uri = "spotify:playlist:prima"
+        val song = "spotify:track:" + "1".padStart(22, '0')
+        val store = vecchia.v201.WatchDownloadStore(dev.lelonio.square.data.accountDataTestContext())
+        store.keep(uri, "Prima"); store.setTracks(uri, listOf(song))
+        store.partFile(song)!!.run { parentFile!!.mkdirs(); writeText("audio") }
+        assertTrue(store.adopt(song, "{}") && store.has(song))
+        val account = after201(listOf(vecchia.v201.DownloadRequest(uri, keep = false)))
+        account.connect("alba")
+        // 2.0.1's WatchDownloads.onRequest, with whatever arrives.
+        for ((owner, keep) in hello(account, 24)) if (owner != null) { if (keep) store.keep(owner, "") else store.drop(owner) }
+        store.invalidateAll()
+        assertTrue("still in the list", store.isKept(uri))
+        assertTrue("and on the disk", store.has(song))
     }
 
     /** 3.0.0 has been there: what it asked since is newer, and an old removal could take away what was asked again. */
@@ -763,7 +791,7 @@ class TelefonoNuovoOrologio201Test {
         account.connect("bruno")
         assertEquals(emptyList<Any>(), hello(account, 24)); untouched()
         account.connect("alba")
-        assertEquals(old.size, hello(account, 24).size)
+        assertEquals(goes, hello(account, 24))
         // Nobody was in, or nobody looked.
         val nobody = after201(old, who = null)
         nobody.connect("alba")
@@ -777,7 +805,7 @@ class TelefonoNuovoOrologio201Test {
         assertEquals(emptyList<Any>(), hello(two, 24))
         val own = after201(old + vecchia.v201.DownloadRequest("spotify:user:alba:collection", "Preferiti"))
         own.connect("alba")
-        assertEquals(old.size + 1, hello(own, 24).size)
+        assertEquals(goes.size + 1, hello(own, 24).size)
         // Unreadable.
         val broken = after201(old).apply { connect("alba") }
         left.edit().putString("pending", "[{").commit()

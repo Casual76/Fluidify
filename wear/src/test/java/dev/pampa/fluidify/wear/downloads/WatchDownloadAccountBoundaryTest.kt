@@ -59,6 +59,7 @@ class WatchDownloadAccountBoundaryTest {
         }
         fun files() = downloads.store.forAccount(authority.capture()!!)
     }
+    @org.junit.After fun theDiskAnswers() { WatchDownloadFiles.readLists = { it.readText() } }
     private fun sidecar() = """{"uri":"$track","format":"OGG_VORBIS_160","name":"Synthetic song","artists":[]}"""
     private fun arrive(files: WatchDownloadFiles) {
         files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
@@ -81,6 +82,25 @@ class WatchDownloadAccountBoundaryTest {
         assertTrue(f.downloads.store.owners.value.isEmpty())
         assertFalse(f.downloads.onRequest(DownloadRequest(owner, "late A", accountSession = phone.session, accountNamespace = phone.namespace)))
         assertFalse(f.authority.isCurrent(access))
+    }
+
+    /** The disk does not give the lists: a removal said to be done would come back with them, and the phone would not ask again. */
+    @Test fun aRemovalIsNotConfirmedWhileTheListsCannotBeRead() = runTest {
+        val f = Fixture(backgroundScope)
+        val phone = f.phone("synthetic-A", "a-1")
+        fun asks(keep: Boolean, id: String) = f.downloads.onRequest(DownloadRequest(owner, "A", keep = keep, requestId = id,
+            accountSession = phone.session, accountNamespace = phone.namespace))
+        assertTrue(asks(keep = true, id = "keep"))
+        f.native("synthetic-A")
+        val list = File(f.context.filesDir, "downloads/accounts/${phone.namespace}/owners.json")
+        val before = list.readBytes()
+        WatchDownloadFiles.readLists = { throw java.io.IOException("the disk does not answer") }
+        assertFalse("not done", asks(keep = false, id = "drop"))
+        WatchDownloadFiles.readLists = { it.readText() }
+        assertArrayEquals(before, list.readBytes())
+        assertTrue("the same request, asked again", asks(keep = false, id = "drop"))
+        assertTrue(f.downloads.store.owners.value.isEmpty())
+        assertFalse(owner in list.readText())
     }
 
     @Test fun aToBToARetainsFilesAndDatesAndOfflineRestartNeedsNoPhoneCorrelation() = runTest {

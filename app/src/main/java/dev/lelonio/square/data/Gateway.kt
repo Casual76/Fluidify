@@ -442,7 +442,8 @@ class Gateway(private val keys: PathfinderKeys) {
                     named(loaded, nameless, runCatching { addresses() }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull())?.let { return it }
                 }
-                return TrackList(loaded, whole = all && nameless == 0, atOnce = pages == 1)
+                return TrackList(loaded, whole = all && nameless == 0, atOnce = pages == 1,
+                    inFull = if (all) loaded.size == entries && loaded.all { it.track != null } else null)
             }
             offset = next
         }

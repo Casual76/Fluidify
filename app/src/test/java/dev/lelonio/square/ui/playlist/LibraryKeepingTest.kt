@@ -46,7 +46,7 @@ class LibraryKeepingTest {
         val writes = mutableListOf<Write>()
         var rootlist = emptyList<CatalogPlaylist>()
         val edits = PlaylistEdits(scope, account.accounts, library, page, { error("Not used") },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {}, readAgain = { error("Not used") })
         val keeping = LibraryKeeping(scope, account.accounts, edits, albums, artists, { listOf(page) + entries.showing(it) },
             write = { _, uri, keep -> Write(uri, keep).also { writes += it }.answer.await() },
             rowOf = { uri -> rootlist.firstOrNull { it.uri == uri } },
