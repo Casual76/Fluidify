@@ -7,6 +7,17 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
+/**
+ * The admission of a change asked under [access] ([SpotifyNetworkPolicy.Permit.dispatchWithAdmission]): the engine's
+ * session is taken for it with the account held, so nobody signs in between looking at whose it is and taking it.
+ */
+internal fun AccountLocalDataCoordinator.onlyFor(access: AccountLocalDataCoordinator.Access): (() -> Unit) -> Unit = { enter ->
+    use(access) {
+        requireOnline(access)
+        enter()
+    }
+}
+
 /** A mutation carries one account, network revision and fixed credential through the HTTP queue. */
 internal suspend fun accountWriteApi(
     accounts: AccountLocalDataCoordinator,
@@ -19,10 +30,7 @@ internal suspend fun accountWriteApi(
 ): SpotifyApi {
     val tokenGeneration = tokens.generation
     val native = withContext(Dispatchers.IO) {
-        permit.dispatchWithAdmission(admission = { enter -> accounts.use(access) {
-            accounts.requireOnline(access)
-            enter()
-        } }, requireNativeScope = requireNativeScope) { nativeToken(scopes) }
+        permit.dispatchWithAdmission(accounts.onlyFor(access), requireNativeScope) { nativeToken(scopes) }
     }
     currentCoroutineContext().ensureActive()
     accounts.requireOnline(access)

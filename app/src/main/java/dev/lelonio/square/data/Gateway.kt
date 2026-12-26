@@ -123,9 +123,14 @@ class Gateway(private val keys: PathfinderKeys) {
      * Not playlists: the gateway refuses them, and Spotify's own clients keep a
      * playlist in the rootlist instead (NativeBridge.setInRootlist).
      *
+     * [admission] is whoever asked ([onlyFor]), looked at again as the change
+     * leaves, which then goes with the engine's session of that moment and no
+     * other: the keys are read first, and with a bad network that is time
+     * enough for another account to have signed in.
+     *
      * Square `53e50d63`.
      */
-    suspend fun setInLibrary(uris: List<String>, keep: Boolean): Boolean {
+    suspend fun setInLibrary(uris: List<String>, keep: Boolean, admission: ((() -> Unit) -> Unit)? = null): Boolean {
         if (uris.isEmpty()) return true
         if (SpotifyNetworkPolicy.manual.value) return false
         keys.refresh()
@@ -139,6 +144,7 @@ class Gateway(private val keys: PathfinderKeys) {
                 } else {
                     """{"libraryItemUris":[$list]}"""
                 },
+                admission = admission,
             )
             GatewayAnswers.accepted(answer)
         }
@@ -149,8 +155,8 @@ class Gateway(private val keys: PathfinderKeys) {
             .getOrDefault(false)
     }
 
-    /** Follows or unfollows people by username, as the web player does; true when it took. */
-    suspend fun followUsers(usernames: List<String>, follow: Boolean): Boolean {
+    /** Follows or unfollows people by username, as the web player does; true when it took. [admission] as in [setInLibrary]. */
+    suspend fun followUsers(usernames: List<String>, follow: Boolean, admission: ((() -> Unit) -> Unit)? = null): Boolean {
         if (usernames.isEmpty()) return true
         if (SpotifyNetworkPolicy.manual.value) return false
         keys.refresh()
@@ -161,6 +167,7 @@ class Gateway(private val keys: PathfinderKeys) {
                     operation = if (follow) "followUsers" else "unfollowUsers",
                     hash = keys.followUsers,
                     variables = """{"usernames":[$list]}""",
+                    admission = admission,
                 ),
             )
         }
@@ -459,10 +466,11 @@ class Gateway(private val keys: PathfinderKeys) {
         return if (known.isEmpty()) TrackList(all, whole = true, atOnce = false) else null
     }
 
-    private suspend fun query(operation: String, hash: String, variables: String): String {
+    private suspend fun query(operation: String, hash: String, variables: String,
+        admission: ((() -> Unit) -> Unit)? = null): String {
         val permit = SpotifyNetworkPolicy.capture()
         return withContext(Dispatchers.IO) {
-            permit.dispatch { NativeBridge.gatewayQuery(
+            permit.dispatchWithAdmission(admission ?: { it() }, requireNativeScope = admission != null) { NativeBridge.gatewayQuery(
                 operation,
                 hash,
                 variables,

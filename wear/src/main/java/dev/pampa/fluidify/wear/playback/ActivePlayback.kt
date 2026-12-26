@@ -129,6 +129,11 @@ class ActivePlayback(
             _errors.tryEmit(NO_OUTPUT)
             return
         }
+        // The phone's music, asked for by whoever is on the phone, and a watch that is still of who was there before.
+        if (handoff && parts.auth.phoneIsAnothers) {
+            _errors.tryEmit(AckErrors.TRANSFER)
+            return
+        }
         parts.router.choose(output)
         // Already the watch: picking headphones or the speaker in the output list only moves the
         // sound, which the service follows by itself. A request from the phone still moves its music.
@@ -166,7 +171,17 @@ class ActivePlayback(
             try {
                 if (!parts.engine.awaitConnected(CONNECT_WAIT_MS)) Log.w(TAG, "watch not in Connect yet; trying anyway")
                 val watchId = parts.prefs.deviceId
-                if (remote.transferAndWait(watchId) && playingHere()) return@launch
+                val phoneWas = remote.account()
+                val transfer = remote.prepareTransfer(watchId)
+                if (remote.awaitTransfer(transfer) && playingHere()) return@launch
+                // The phone changed account before the watch could hear of it: what follows would play its music as
+                // whoever was there before.
+                if (transfer.accountRefused && !parts.auth.phoneIsStillOurs(phoneWas) || parts.auth.phoneIsAnothers) {
+                    Log.i(TAG, "the phone is of another account; not moved")
+                    _errors.tryEmit(AckErrors.TRANSFER)
+                    backToPhone()
+                    return@launch
+                }
                 // A transfer that landed late counts too: every step first looks.
                 if (playingNow()) return@launch
                 Log.i(TAG, "the phone's transfer did not start the watch; pulling")
@@ -270,6 +285,8 @@ class ActivePlayback(
      */
     suspend fun signedOut(forgetCredentials: suspend () -> Unit = { standalone().auth.signOut() }) {
         val parts = standalone()
+        // Set by who is going: it would stop the music of whoever comes after.
+        local.sleep(cancel = true)
         if (_mode.value == PlaybackMode.WATCH || local.isConnected) {
             moveRevision++
             moveJob?.cancel()
@@ -317,9 +334,12 @@ class ActivePlayback(
     override fun playQueueIndex(index: Int, uri: String) = front.playQueueIndex(index, uri)
     override suspend fun addToQueue(uri: String): Boolean {
         val onWatch = _mode.value == PlaybackMode.WATCH
+        // Of the watch's own player, and not the account the phone has last said: at a sign-out the next one is known a
+        // moment before this player has stopped. And taken now, for the watch may look for the song for a while.
+        val owner = if (onWatch) local.owner() else null
         if (front.addToQueue(uri)) return true
         // The phone took the music back while the watch's player was waking: its queue is the queue now.
-        return onWatch && _mode.value == PlaybackMode.PHONE && remote.addToQueue(uri)
+        return onWatch && _mode.value == PlaybackMode.PHONE && remote.addToQueueOf(owner, uri)
     }
     override fun startRadio() = front.startRadio()
     override fun setVolume(level: Float, deviceId: String?) = front.setVolume(level, deviceId)

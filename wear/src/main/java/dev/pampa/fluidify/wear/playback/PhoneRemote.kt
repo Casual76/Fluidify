@@ -222,7 +222,14 @@ class PhoneRemote(
 
     override fun playQueueIndex(index: Int, uri: String) = dispatch(Command.PlayQueueIndex(index, uri), null)
 
-    override suspend fun addToQueue(uri: String): Boolean = confirmed(Command.AddToQueue(uri))
+    override suspend fun addToQueue(uri: String): Boolean = confirmed(prepared(Command.AddToQueue(uri)))
+
+    /** [addToQueue], if the phone is of [owner], who asked. Its session may be another one meanwhile, not its account. */
+    internal suspend fun addToQueueOf(owner: String?, uri: String): Boolean {
+        // Prepared first: the request goes with the account it was prepared under, and that is the one looked at.
+        val request = prepared(Command.AddToQueue(uri))
+        return owner != null && account()?.namespace == owner && confirmed(request)
+    }
 
     override fun startRadio() {
         val uri = nowPlaying.value.snapshot?.track?.uri ?: return
@@ -239,7 +246,8 @@ class PhoneRemote(
     internal fun prepareTransfer(deviceId: String): I12CommandRequest =
         link.prepare(Command.Transfer(deviceId), I12CommandTimeouts.TRANSFER_ACK_MS)
 
-    suspend fun transferAndWait(deviceId: String): Boolean = awaitTransfer(prepareTransfer(deviceId))
+    /** The account the phone has said it is of, as it stands now. */
+    internal fun account(): dev.pampa.fluidify.wear.link.PhoneAccountSession.Scope? = link.account()
 
     internal suspend fun awaitTransfer(request: I12CommandRequest, onConfirmed: () -> Unit = {}): Boolean {
         val ack = request.await()
@@ -271,12 +279,13 @@ class PhoneRemote(
     }
 
     override suspend fun addToPlaylist(playlistUri: String, trackUri: String): Boolean {
-        return confirmed(Command.AddToPlaylist(playlistUri, trackUri))
+        return confirmed(prepared(Command.AddToPlaylist(playlistUri, trackUri)))
     }
 
-    /** Sends [command] and waits for the phone's word on it; anything but a yes is said on [errors]. */
-    private suspend fun confirmed(command: Command): Boolean {
-        val request = link.prepare(command, I12CommandTimeouts.forCommand(command))
+    private fun prepared(command: Command) = link.prepare(command, I12CommandTimeouts.forCommand(command))
+
+    /** Sends [request] and waits for the phone's word on it; anything but a yes is said on [errors]. */
+    private suspend fun confirmed(request: I12CommandRequest): Boolean {
         val ack = request.await()
         val current = request.ifCurrent {
             if (ack?.ok != true) _errors.tryEmit(ack?.error ?: dev.pampa.fluidify.wear.protocol.AckErrors.UNREACHABLE)

@@ -287,7 +287,7 @@ class TokenFileTest {
         assertFalse(account.keyLost)
     }
 
-    /** What only this phone's key opens stays on this phone; the rest moves as before. */
+    /** What only this phone's key opens stays on this phone, and so do the listens it has still to send; the rest moves as before. */
     @Test fun theTwoFilesDoNotMoveToAnotherPhone() {
         val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
             .first { it.resolve("settings.gradle.kts").isFile && it.resolve("soloist/src/main").isDirectory }
@@ -297,7 +297,8 @@ class TokenFileTest {
             val nodes = (rules.getElementsByTagName(way).item(0) as org.w3c.dom.Element).getElementsByTagName("exclude")
             val out = (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
                 .map { it.getAttribute("domain") to it.getAttribute("path") }
-            assertEquals(way, listOf("file" to "soloist/", "sharedpref" to "$own.xml", "sharedpref" to "$web.xml"), out)
+            assertEquals(way, listOf("file" to "soloist/", "file" to "listens/", "sharedpref" to "$own.xml",
+                "sharedpref" to "$web.xml"), out)
         }
     }
 }

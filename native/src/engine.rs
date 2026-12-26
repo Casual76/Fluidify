@@ -1090,12 +1090,14 @@ fn start_impl(
     // rather than sit on a song that never starts. See the patch in audio_key
     // (C18, from Square a9d42238 and e71a746c).
     librespot_core::audio_key::on_playback_refusal(report_key_refusal);
-    spawn_event_pump(
-        events_rx,
-        listener,
-        cache_dir.to_string(),
-        !legacy,
-    );
+    // Whoever this device has a credential of: with no network too, what is
+    // heard from here on is theirs. Nobody yet at a first login.
+    let kept = kept_credentials(&recipe);
+    let account = kept.as_ref().and_then(|kept| kept.username.clone()).filter(|name| !name.is_empty());
+    let listens = events::waiting::root(credentials_dir);
+    events::waiting::sweep(&listens);
+    events::waiting::discard_unnamed(cache_dir);
+    spawn_event_pump(events_rx, listener, listens, account, !legacy);
 
     let up = SESSION_UP.get_or_init(|| tokio::sync::watch::channel(false).0);
     let _ = up.send(false);
@@ -1134,7 +1136,7 @@ fn start_impl(
     // Whether this device has been in before. A kept credential is one the
     // access point issued to it, so a failure with it is the network's; a
     // device with only a token is a login screen waiting for an answer.
-    let has_kept = kept_credentials(&recipe).is_some();
+    let has_kept = kept.is_some();
 
     let handle_id = NEXT_ENGINE_HANDLE.fetch_add(1, Ordering::SeqCst) + 1;
     let initial_lease = if legacy { network.lease().ok() } else { None };
@@ -2035,7 +2037,8 @@ pub fn refresh_cluster() -> EngineResult<()> {
 fn spawn_event_pump(
     events: std::sync::mpsc::Receiver<Pump>,
     listener: EventListener,
-    state_dir: String,
+    listens: std::path::PathBuf,
+    account: Option<String>,
     managed_network: bool,
 ) {
     std::thread::Builder::new()
@@ -2086,7 +2089,7 @@ fn spawn_event_pump(
                             // is hearing the same track, and only the socket it
                             // will be reported over has changed.
                             Some(history) => history.rebind(session),
-                            None => history = Some(History::new(session, state_dir.clone())),
+                            None => history = Some(History::new(session, listens.clone(), account.as_deref())),
                         }
                         continue;
                     }
@@ -2188,8 +2191,16 @@ fn spawn_event_pump(
 /// event that says so.
 struct History {
     events: EventService,
-    /// Where the in-progress listen is kept, so a killed process loses nothing.
-    state_dir: String,
+    /// Where every account's listens wait; see `events::waiting`.
+    listens: std::path::PathBuf,
+    /// The directory of the account that is listening: the listen in progress
+    /// is kept there, so a killed process loses nothing, and so are the ones
+    /// that cannot be sent yet. None until it is known who that is, and a
+    /// listen of nobody's is not kept.
+    state_dir: Option<String>,
+    /// Finished listens of that account which its queue could not take, oldest
+    /// first. On the disk too, where there is room for them; see `events::pending`.
+    aside: Vec<String>,
     session_id: String,
     /// The context every listen is attributed to, once one has been started.
     context_uri: String,
@@ -2221,21 +2232,15 @@ struct Playing {
 }
 
 impl History {
-    fn new(session: Session, state_dir: String) -> Self {
+    /// `account` is whose credential the engine started with; `session` is the
+    /// placeholder that never connects, so nothing is sent from here.
+    fn new(session: Session, listens: std::path::PathBuf, account: Option<&str>) -> Self {
         let session_id = session.session_id();
-        let events = EventService::new(session);
-        // Whatever the last run was in the middle of when it went away, and
-        // what it heard offline — sent if this run starts with a connection,
-        // otherwise kept for the session that brings one.
-        if CONNECTED.load(Ordering::SeqCst) && events.allowed() {
-            events::pending::flush(&state_dir, &events);
-            events::outbox::flush(&state_dir, &events);
-        } else {
-            events::pending::to_outbox(&state_dir);
-        }
-        History {
-            events,
-            state_dir,
+        let mut history = History {
+            events: EventService::new(session),
+            listens,
+            state_dir: None,
+            aside: Vec::new(),
             session_id: if session_id.is_empty() {
                 events::random_id()
             } else {
@@ -2244,7 +2249,37 @@ impl History {
             context_uri: String::new(),
             current: None,
             durations: std::collections::HashMap::new(),
+        };
+        if let Some(account) = account {
+            history.heard_by(account);
         }
+        history
+    }
+
+    /// Says whose the listens are from here on.
+    ///
+    /// One in progress under another name is let go of here and stays where it
+    /// was written, with whoever was hearing it: it goes when they are back.
+    fn heard_by(&mut self, account: &str) {
+        let dir = events::waiting::directory(&self.listens, account);
+        if self.state_dir.as_ref() == Some(&dir) {
+            return;
+        }
+        self.current = None;
+        self.context_uri.clear();
+        // Whatever the last run was in the middle of when it went away.
+        self.aside = events::pending::to_outbox(&dir);
+        self.state_dir = Some(dir);
+    }
+
+    /// Offers the queue once more what it could not take.
+    fn offer(&mut self) {
+        let Some(dir) = &self.state_dir else { return };
+        if self.aside.is_empty() {
+            return;
+        }
+        events::outbox::take(dir, &mut self.aside);
+        self.remember();
     }
 
     /// Points the reporting at a new session, keeping the listen in progress.
@@ -2254,10 +2289,20 @@ impl History {
     /// longer has. Everything else about the listen is unchanged, which is the
     /// point: the network went away, the music did not.
     fn rebind(&mut self, session: Session) {
+        let account = session.username();
+        if account.is_empty() {
+            // Of nobody known: nothing goes with it.
+            log::warn!("a session that does not say whose it is; the listens wait");
+            return;
+        }
+        self.heard_by(&account);
         let session_id = session.session_id();
         self.events = EventService::new(session);
-        // A new session is a connected one: whatever was heard offline goes now.
-        events::outbox::flush(&self.state_dir, &self.events);
+        // A new session is a connected one: whatever its account heard offline goes now.
+        self.offer();
+        if let Some(dir) = &self.state_dir {
+            events::outbox::flush(dir, &self.events);
+        }
         self.session_id = if session_id.is_empty() {
             events::random_id()
         } else {
@@ -2309,9 +2354,9 @@ impl History {
                         playing.ending = false;
                     }
                     playing.position_ms = *position_ms;
+                    // Once a second, which is what this event arrives at.
+                    self.remember();
                 }
-                // Once a second, which is what this event arrives at.
-                self.remember();
             }
 
             // A pause ends the stretch that was being listened to.
@@ -2405,6 +2450,8 @@ impl History {
         let playback_id = events::random_id();
         self.events.new_playback(&playback_id, &self.session_id);
 
+        self.offer();
+
         let duration_ms = self.durations.get(&uri).copied().unwrap_or(0);
         self.current = Some(Playing {
             uri,
@@ -2420,23 +2467,22 @@ impl History {
         self.remember();
     }
 
-    /// Keeps the in-progress listen on disk; see `events::pending`.
+    /// Keeps on disk the in-progress listen, when there is one, and the ones
+    /// the queue has not taken; see `events::pending`.
     fn remember(&self) {
-        let Some(playing) = self.current.as_ref() else {
+        let Some(dir) = self.state_dir.as_ref() else {
             return;
         };
-        events::pending::write(
-            &self.state_dir,
-            &events::pending::Pending {
-                track_hex: playing.hex.clone(),
-                playback_id: playing.playback_id.clone(),
-                context_uri: self.context_uri.clone(),
-                start_ms: playing.start_ms,
-                position_ms: playing.position_ms,
-                duration_ms: playing.duration_ms,
-                started_at: playing.started_at,
-            },
-        );
+        let playing = self.current.as_ref().map(|playing| events::pending::Pending {
+            track_hex: playing.hex.clone(),
+            playback_id: playing.playback_id.clone(),
+            context_uri: self.context_uri.clone(),
+            start_ms: playing.start_ms,
+            position_ms: playing.position_ms,
+            duration_ms: playing.duration_ms,
+            started_at: playing.started_at,
+        });
+        events::pending::write(dir, &self.aside, playing.as_ref());
     }
 
     fn finish(&mut self, reason: EndReason) {
@@ -2449,6 +2495,7 @@ impl History {
         if playing.position_ms.saturating_sub(playing.start_ms) < MIN_LISTEN_MS
             && !matches!(reason, EndReason::TrackDone)
         {
+            self.remember();
             return;
         }
         // Running off the end means the whole track was heard, whatever the
@@ -2463,9 +2510,9 @@ impl History {
             end_ms
         };
 
-        // Sent, so it must not be sent again on the next start.
-        events::pending::clear(&self.state_dir);
-
+        let Some(dir) = self.state_dir.as_ref() else {
+            return;
+        };
         let listen = Listen {
             track_hex: &playing.hex,
             playback_id: &playing.playback_id,
@@ -2479,9 +2526,15 @@ impl History {
         };
         // No session to send it through: kept until there is one; see
         // events::outbox. Posting it now would only lose it.
-        if !CONNECTED.load(Ordering::SeqCst) || !self.events.track_transition(&listen) {
-            events::outbox::append(&self.state_dir, &listen);
+        let sent = CONNECTED.load(Ordering::SeqCst) && self.events.track_transition(&listen);
+        // Neither gone nor safe with the others: set aside, and not written over
+        // by the next one; see `offer`.
+        if !sent && !events::outbox::append(dir, &listen) {
+            self.aside.push(events::outbox::row(&listen));
+            let over = self.aside.len().saturating_sub(events::pending::MAX_ASIDE);
+            self.aside.drain(..over);
         }
+        self.remember();
     }
 }
 
@@ -3891,19 +3944,251 @@ mod tests {
         (0..n).map(|i| format!("spotify:track:{i}")).collect()
     }
 
+    fn listens_dir() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("fluidify-listens-{}", events::random_id()))
+    }
+
+    /// The session the engine starts with, which never connects.
+    fn nobody() -> Session {
+        Session::new_with_network(SessionConfig::default(), None, NetworkLease::denied())
+    }
+
+    /// A connected session of `account`, with nobody at the other end (see
+    /// `events::SENT`), and the network it goes through.
+    fn session_of(account: &str) -> (Session, NetworkAuthority) {
+        let network = NetworkAuthority::new(NetworkSnapshot { revision: 0, manual: false });
+        let session = Session::new_with_network(SessionConfig::default(), None, network.lease().unwrap());
+        session.set_username(account);
+        (session, network)
+    }
+
+    /// The listens that went out with `account`'s sessions, as (track, last ms).
+    fn sent_by(account: &str) -> Vec<(String, u32)> {
+        events::SENT.lock().unwrap().iter()
+            .filter(|(whose, body)| whose == account && body.starts_with("12\t"))
+            .map(|(_, body)| {
+                let part: Vec<&str> = body.split('\t').collect();
+                (part[36].to_string(), part[12].parse().unwrap())
+            })
+            .collect()
+    }
+
+    const FIRST: &str = "spotify:track:0000000000000000000001";
+    const SECOND: &str = "spotify:track:0000000000000000000002";
+
+    fn heard(uri: &str, ms: u32) -> (String, u32) {
+        (hex_id(uri), ms)
+    }
+    fn plays(history: &mut History, uri: &str, until: u32) {
+        let track_id = SpotifyUri::from_uri(uri).unwrap();
+        history.observe(&PlayerEvent::Playing { play_request_id: 1, track_id: track_id.clone(), position_ms: 0 });
+        history.observe(&PlayerEvent::PositionChanged { play_request_id: 1, track_id, position_ms: until });
+    }
+    fn pauses(history: &mut History, uri: &str, at: u32) {
+        let track_id = SpotifyUri::from_uri(uri).unwrap();
+        history.observe(&PlayerEvent::Paused { play_request_id: 1, track_id, position_ms: at });
+    }
+
+    /// D02: what an account heard with no network, and what it was hearing when
+    /// the app was killed, went out with the session of the next one to sign in.
+    #[tokio::test]
+    async fn listens_wait_for_the_account_that_heard_them() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        let mut offline = History::new(nobody(), dir.clone(), Some("offline-a"));
+        plays(&mut offline, FIRST, 60_000);
+        pauses(&mut offline, FIRST, 60_000);
+        plays(&mut offline, SECOND, 40_000);
+        drop(offline);
+
+        // Somebody else signs in, on an engine that had no credential to start with.
+        CONNECTED.store(true, Ordering::SeqCst);
+        let mut other = History::new(nobody(), dir.clone(), None);
+        other.rebind(session_of("offline-b").0);
+        plays(&mut other, SECOND, 50_000);
+        pauses(&mut other, SECOND, 50_000);
+        assert_eq!(sent_by("offline-b"), [heard(SECOND, 50_000)], "only what the second one heard");
+        assert!(sent_by("offline-a").is_empty());
+
+        // The first one is back, and its listens go: all of them, once.
+        let mut back = History::new(nobody(), dir.clone(), None);
+        back.rebind(session_of("offline-a").0);
+        back.rebind(session_of("offline-a").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("offline-a"), [heard(FIRST, 60_000), heard(SECOND, 40_000)]);
+        assert_eq!(sent_by("offline-b").len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// D02 with the network there: signing out closes the engine's network
+    /// first and stops the music after, so the song that was on is left over.
+    #[tokio::test]
+    async fn the_song_on_while_signing_out_waits_for_its_own_account() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(true, Ordering::SeqCst);
+        let dir = listens_dir();
+        let (session, network) = session_of("leaving-a");
+        let mut leaving = History::new(nobody(), dir.clone(), Some("leaving-a"));
+        leaving.rebind(session);
+        plays(&mut leaving, FIRST, 50_000);
+        // What `retire_network_owner` does, and then the pause of the teardown.
+        network.close();
+        CONNECTED.store(false, Ordering::SeqCst);
+        pauses(&mut leaving, FIRST, 50_000);
+        assert!(sent_by("leaving-a").is_empty());
+
+        CONNECTED.store(true, Ordering::SeqCst);
+        History::new(nobody(), dir.clone(), None).rebind(session_of("leaving-b").0);
+        assert!(events::SENT.lock().unwrap().iter().all(|(whose, _)| whose != "leaving-b"));
+
+        History::new(nobody(), dir.clone(), None).rebind(session_of("leaving-a").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("leaving-a"), [heard(FIRST, 50_000)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The same account loses the network and finds it again, and the app is
+    /// closed and opened again: nothing is lost, and nothing goes twice.
+    #[tokio::test]
+    async fn the_same_account_loses_nothing_to_the_network_or_to_a_restart() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(true, Ordering::SeqCst);
+        let dir = listens_dir();
+        let mut history = History::new(nobody(), dir.clone(), Some("staying"));
+        history.rebind(session_of("staying").0);
+        plays(&mut history, FIRST, 20_000);
+        CONNECTED.store(false, Ordering::SeqCst);
+        pauses(&mut history, FIRST, 30_000);
+        plays(&mut history, SECOND, 20_000);
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("staying").0);
+        assert_eq!(sent_by("staying"), [heard(FIRST, 30_000)], "the one that ended with no network");
+        pauses(&mut history, SECOND, 70_000);
+        assert_eq!(sent_by("staying")[1..], [heard(SECOND, 70_000)], "the one that went on across it, whole");
+
+        plays(&mut history, FIRST, 80_000);
+        drop(history);
+        History::new(nobody(), dir.clone(), Some("staying")).rebind(session_of("staying").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("staying")[2..], [heard(FIRST, 80_000)], "the one the app was closed on");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The disk is full as a song ends, and has room again by the next one.
+    #[tokio::test]
+    async fn a_listen_the_queue_could_not_take_goes_with_the_next_song() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        // In place of the queue, something that can be neither read nor written.
+        let queue = std::path::PathBuf::from(events::waiting::directory(&dir, "full")).join("listen-outbox");
+        std::fs::create_dir_all(&queue).unwrap();
+        let mut history = History::new(nobody(), dir.clone(), Some("full"));
+        plays(&mut history, FIRST, 60_000);
+        pauses(&mut history, FIRST, 60_000);
+        std::fs::remove_dir(&queue).unwrap();
+        plays(&mut history, SECOND, 50_000);
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("full").0);
+        pauses(&mut history, SECOND, 50_000);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("full"), [heard(FIRST, 60_000), heard(SECOND, 50_000)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The queue takes nothing for song after song, and the app is closed and
+    /// opened again meanwhile.
+    #[tokio::test]
+    async fn a_queue_that_takes_nothing_for_many_songs_loses_none_of_them() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        let home = std::path::PathBuf::from(events::waiting::directory(&dir, "stuck"));
+        std::fs::create_dir_all(home.join("listen-outbox")).unwrap();
+        let mut history = History::new(nobody(), dir.clone(), Some("stuck"));
+        plays(&mut history, FIRST, 60_000);
+        pauses(&mut history, FIRST, 60_000);
+        plays(&mut history, SECOND, 50_000);
+        pauses(&mut history, SECOND, 50_000);
+        plays(&mut history, FIRST, 40_000);
+        drop(history);
+        let mut history = History::new(nobody(), dir.clone(), Some("stuck"));
+        plays(&mut history, SECOND, 30_000);
+        pauses(&mut history, SECOND, 30_000);
+        std::fs::remove_dir(home.join("listen-outbox")).unwrap();
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("stuck").0);
+        history.rebind(session_of("stuck").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("stuck"), [heard(FIRST, 60_000), heard(SECOND, 50_000), heard(FIRST, 40_000), heard(SECOND, 30_000)]);
+        assert!(!home.join("pending-listen").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Nothing at all can be written: they wait in memory, and not without end.
+    #[tokio::test]
+    async fn listens_wait_for_a_disk_that_takes_nothing_and_only_so_many() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        let home = std::path::PathBuf::from(events::waiting::directory(&dir, "nothing"));
+        let taken = [home.join("listen-outbox"), home.join("pending-listen.tmp")];
+        for name in &taken { std::fs::create_dir_all(name).unwrap(); }
+        let mut history = History::new(nobody(), dir.clone(), Some("nothing"));
+        let most = events::pending::MAX_ASIDE as u32;
+        for song in 0..most + 3 {
+            plays(&mut history, FIRST, 10_000 + song);
+            pauses(&mut history, FIRST, 10_000 + song);
+        }
+        assert!(!home.join("pending-listen").exists());
+        for name in &taken { std::fs::remove_dir(name).unwrap(); }
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("nothing").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let expected: Vec<_> = (3..most + 3).map(|song| heard(FIRST, 10_000 + song)).collect();
+        assert_eq!(sent_by("nothing"), expected, "the newest, oldest first");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// An engine whose session comes back as somebody else: the listen in
+    /// progress, and where it was being heard, are not the newcomer's.
+    #[tokio::test]
+    async fn a_session_of_another_account_does_not_take_over_the_listen_in_progress() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(true, Ordering::SeqCst);
+        let dir = listens_dir();
+        let mut history = History::new(nobody(), dir.clone(), Some("before"));
+        plays(&mut history, FIRST, 30_000);
+        // One that does not say whose it is takes nothing either.
+        history.rebind(session_of("").0);
+        history.rebind(session_of("after").0);
+        pauses(&mut history, FIRST, 45_000);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert!(events::SENT.lock().unwrap().iter().all(|(whose, _)| whose != "after"));
+        let kept = std::path::PathBuf::from(events::waiting::directory(&dir, "before"));
+        assert!(kept.join("pending-listen").is_file(), "it waits for whoever was hearing it");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// What went to the account of a run of events, as (first ms, last ms, why it ended).
     fn listens(events: impl FnOnce(&str) -> Vec<PlayerEvent>) -> Vec<(u32, u32, String)> {
-        let dir = std::env::temp_dir().join(format!("fluidify-listens-{}", events::random_id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let network = NetworkLease::denied();
-        let mut history = History::new(
-            Session::new_with_network(SessionConfig::default(), None, network), dir.to_str().unwrap().into());
+        let dir = listens_dir();
+        let mut history = History::new(nobody(), dir.clone(), Some("someone"));
         let song = "spotify:track:0000000000000000000001";
         history.durations.insert(song.into(), 200_000);
         for event in events(song) {
             history.observe(&event);
         }
-        let sent = std::fs::read_to_string(dir.join("listen-outbox")).unwrap_or_default();
+        let sent = std::fs::read_to_string(
+            std::path::Path::new(&events::waiting::directory(&dir, "someone")).join("listen-outbox")).unwrap_or_default();
         let _ = std::fs::remove_dir_all(dir);
         sent.lines().map(|line| {
             let part: Vec<&str> = line.split('\t').collect();

@@ -318,6 +318,18 @@ class WatchEngine(
             }
         }
 
+    /** Taken by a change to the account and by [stop]. Not [lock]: a download holds that one for a whole song. */
+    private val writing = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Runs [write], a change to the account, with the engine that is up: it does not go down meanwhile, so it cannot
+     * have become another account's between the caller's last look and the change.
+     */
+    suspend fun held(write: () -> Unit) = writing.withLock {
+        check(started) { "unsent: the engine is not up" }
+        write()
+    }
+
     /** Teardown waits for an in-flight native download before credentials can be removed. */
     suspend fun stopForAccountChange() = withContext(kotlinx.coroutines.NonCancellable) {
         lock.withLock { leases = 0; stop() }
@@ -327,9 +339,11 @@ class WatchEngine(
     private suspend fun stop() {
         downloadGeneration = java.util.UUID.randomUUID().toString()
         if (!started) return
-        // Blocks until the engine is down: never on the main thread.
-        withContext(Dispatchers.IO) { runCatching { NativeBridge.shutdown() } }
-        started = false
+        writing.withLock {
+            // Blocks until the engine is down: never on the main thread.
+            withContext(Dispatchers.IO) { runCatching { NativeBridge.shutdown() } }
+            started = false
+        }
         network.release()
         _status.value = EngineStatus.OFF
     }

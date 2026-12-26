@@ -33,7 +33,8 @@ class I12ActivePlaybackRegressionTest {
         /** A player that never comes up: whatever is asked of it waits. */
         val local = LocalControls(context, scope.backgroundScope, ArtStore(context),
             offlineTracks = { listOf(dev.lelonio.square.data.CatalogTrack(it, "Kept", "Artist", durationMs = 1_000)) },
-            bind = { com.google.common.util.concurrent.SettableFuture.create() })
+            bind = { com.google.common.util.concurrent.SettableFuture.create() },
+            owner = { "a" })
         val active = ActivePlayback(scope.backgroundScope, remote, { local },
             { error("Unconfirmed handback must not start or inspect the standalone engine") })
         val song = PlaybackSnapshot(1, System.currentTimeMillis(), source = PlaybackSource.WATCH,
@@ -86,6 +87,59 @@ class I12ActivePlaybackRegressionTest {
         f.h.ack()
         runCurrent()
         assertTrue(answer.getCompleted())
+    }
+
+    /** The watch looks for the song, the phone takes the music back, and it is not the same account's any more. */
+    private fun TestScope.songLeftToThePhone(before: (I12CommandHarness) -> Unit = {}, meanwhile: (I12CommandHarness) -> Unit): Pair<Fixture, kotlinx.coroutines.Deferred<Boolean>> {
+        val f = Fixture(this)
+        f.mode().value = PlaybackMode.PHONE
+        runCurrent()
+        f.mode().value = PlaybackMode.WATCH
+        before(f.h)
+        val answer = backgroundScope.async { f.active.addToQueue("spotify:track:x") }
+        repeat(200) { runCurrent(); if (!f.local.isConnected) Thread.sleep(5) }
+        assertTrue(f.local.isConnected)
+        meanwhile(f.h)
+        f.mode().value = PlaybackMode.PHONE
+        f.local.stop()
+        runCurrent()
+        return f to answer
+    }
+
+    @Test fun aSongAskedBySomebodyWhoHasGoneIsNotPutInTheNextOnesQueue() = runTest {
+        val (f, answer) = songLeftToThePhone { it.account("b", "b-1", 2) }
+        assertTrue(f.h.sent.isEmpty())
+        assertFalse(answer.getCompleted())
+    }
+
+    /** The phone has said that somebody else is in, and the watch's own player, still the last one's, is about to stop. */
+    @Test fun aSongAskedOfThePlayerOfWhoHasGoneIsNotTakenForTheNextOnes() = runTest {
+        val (f, answer) = songLeftToThePhone(before = { it.account("b", "b-1", 2) }) {}
+        assertTrue(f.h.sent.isEmpty())
+        assertFalse(answer.getCompleted())
+    }
+
+    /** The phone's app has started again: another session, and the same person. */
+    @Test fun aNewSessionOfTheSameAccountStillTakesTheSong() = runTest {
+        val (f, answer) = songLeftToThePhone { it.account("a", "a-2", 2) }
+        assertEquals("a-2", f.h.sent.single().accountSession)
+        f.h.ack()
+        runCurrent()
+        assertTrue(answer.getCompleted())
+    }
+
+    /** A refusal of the account is told from any other: after it nothing else is tried with the watch's own. */
+    @Test fun onlyARefusalOfTheAccountIsTakenForOne() = runTest {
+        val h = I12CommandHarness()
+        for ((error, refused) in listOf("account-changed" to true, "transfer" to false)) {
+            val request = h.prepare(Command.Transfer("watch"), 11_000)
+            val answer = backgroundScope.async { request.await() }
+            runCurrent()
+            h.delivery.onAck(CommandAck(h.sent.last().id, false, error = error))
+            runCurrent()
+            assertTrue(answer.isCompleted)
+            assertEquals(refused, request.accountRefused)
+        }
     }
 
     @Test fun emissionAndBufferingCannotStopWatchBeforePositiveConsumerConfirmation() = runTest {

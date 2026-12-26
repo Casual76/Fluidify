@@ -1882,6 +1882,16 @@ class PlaybackServiceReviewTest {
         } finally { PlaybackService.authenticatedAccount() }
     }
 
+    /** Set by who has gone: it stopped the music of who came after. */
+    @Test fun theSleepTimerGoesWithTheAccount() {
+        SleepTimer.inMinutes(20)
+        try {
+            PlaybackService.disconnectAccount()
+            assertNull(SleepTimer.endsAt.value)
+            main.idle()
+        } finally { PlaybackService.authenticatedAccount(); SleepTimer.cancel() }
+    }
+
     /** Ten minutes awake, then a sleep in which the wait should have ended: the timers of a phone stand still meanwhile. */
     private fun sleepThroughTheEnd() {
         main.idleFor(Duration.ofMinutes(10).plusSeconds(1))
@@ -5507,6 +5517,20 @@ class PlaybackServiceReviewTest {
         store.sync()
         assertEquals(1, store.load()?.index)
         assertEquals(42_000L, store.load()?.positionMs)
+    }
+
+    /** Signing out throws the queue away at once; the player still has it, and its last words are not to bring it back. */
+    @Test fun theQueueOfAnAccountOnItsWayOutIsNotSavedAgain() {
+        choose()
+        main.idle()
+        accountLifecycle.invalidate()
+        try {
+            store.clear()
+            ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+            assertNull(store.load())
+        } finally { PlaybackService.authenticatedAccount() }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        assertEquals("of whoever is in, as ever", tracks.map { it.uri }, store.load()?.tracks?.map { it.uri })
     }
 
     // ------------------------------------------------------------------ sequences at random

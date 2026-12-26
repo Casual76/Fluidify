@@ -3288,6 +3288,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun savePlayback() {
         if (showsAnotherDevice) return
+        // Of an account on its way out: signing out has thrown it away already, and the next one would find it.
+        if (accountLifecycle.blocked) return
         // Local files own the active timeline even with Spotify parked behind it.
         // Their original timeline and effective shuffle permutation are saved together.
         val queue = queue ?: return saveTimeline()
@@ -3718,6 +3720,8 @@ class PlaybackService : MediaLibraryService() {
             accountLifecycle.invalidate()
             // The song it was about goes with the account.
             NetworkWait.set(NetworkWait.missing.value)
+            // And so does the hour it was to stop at: it stopped the music of the next one.
+            SleepTimer.cancel()
             activeService?.localDataNativeVerified = false
             activeService?.container?.accountLocalData?.revoke()
             activeService?.container?.downloadQueue?.stop()

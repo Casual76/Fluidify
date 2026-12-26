@@ -473,3 +473,40 @@ fn manual_bootstrap_without_receipt_then_canonical_source_and_relogin_use_distin
     assert!(temp.audio().exists());
     crate::engine::shutdown();
 }
+
+/// D02 and D12 through the engine's own start: what is heard with no network
+/// waits with the account whose credential is on the device, not in the cache.
+#[test]
+fn what_is_heard_offline_waits_with_the_account_the_engine_started_for() {
+    let _serial=SOURCE_TEST.lock().unwrap();
+    let temp=Temp::new(); temp.seed();
+    let home=temp.0.join("librespot"); std::fs::create_dir_all(home.join("reusable")).unwrap();
+    let waiting=|account: &str| std::fs::read_to_string(PathBuf::from(crate::events::waiting::directory(
+        &temp.0.join("listens"),account)).join("listen-outbox")).unwrap_or_default().lines().count();
+    // Of before 3.0.2, with no name and the hour of a clock that was ahead: not given to whoever is in now.
+    let ahead=crate::events::now_ms()+60*60*1000;
+    std::fs::write(home.join("listen-outbox"),
+        format!("{ID}\told\t{URI}\t0\t40000\t80000\tplaybtn\ttrackdone\t{ahead}\n")).unwrap();
+    std::fs::write(home.join("pending-listen"),format!("{ID}\tolder\t{URI}\t0\t40000\t80000\t{ahead}")).unwrap();
+    let mut revision=40;
+    for (account,before) in [("synthetic-a",[0,0]),("synthetic-b",[1,0]),("synthetic-a",[1,1])] {
+        std::fs::write(home.join("reusable/credentials.json"),
+            format!(r#"{{"username":"{account}","auth_type":1,"auth_data":"AQ=="}}"#)).unwrap();
+        temp.bind("A","namespace-A"); revision+=1;
+        let policy=NetworkAuthority::new(Snapshot { revision,manual:true });
+        policy.set_dispatch_observer(Arc::new(|_| Err(Error::unavailable("no network in this test"))));
+        let (tx,_rx)=std::sync::mpsc::channel();
+        crate::engine::start_host(home.to_str().unwrap(),Snapshot { revision,manual:true },tx,
+            Box::new(|_| Box::new(Pcm(Arc::new(AtomicUsize::new(0))))),policy).unwrap();
+        struct Stop; impl Drop for Stop { fn drop(&mut self) { crate::engine::shutdown(); } } let _stop=Stop;
+        assert_eq!([waiting("synthetic-a"),waiting("synthetic-b")],before);
+        crate::engine::load_queue(vec![URI.into()],0,true,0,"".into(),false).unwrap();
+        let deadline=std::time::Instant::now()+Duration::from_secs(10);
+        while waiting(account)==before[usize::from(account=="synthetic-b")] {
+            assert!(std::time::Instant::now()<deadline,"the listen was not kept"); std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    assert_eq!([waiting("synthetic-a"),waiting("synthetic-b")],[2,1]);
+    assert!(!home.join("listen-outbox").exists() && !home.join("pending-listen").exists());
+    crate::downloads::clear_source();
+}

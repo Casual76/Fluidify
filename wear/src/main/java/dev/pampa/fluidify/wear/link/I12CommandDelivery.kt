@@ -19,9 +19,13 @@ class I12CommandRequest internal constructor(
 ) {
     private val started = AtomicBoolean()
 
+    /** The phone answered that its account is not the one this was asked under. */
+    @Volatile var accountRefused = false
+        private set
+
     suspend fun await(): CommandAck? {
         if (!started.compareAndSet(false, true)) return null
-        return reply()
+        return reply().also { accountRefused = it?.error == ACCOUNT_CHANGED }
     }
 
     /** Short, synchronous result publication under the same phone-account authority. */

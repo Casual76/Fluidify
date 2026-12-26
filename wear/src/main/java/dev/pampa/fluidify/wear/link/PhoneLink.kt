@@ -56,6 +56,9 @@ interface CommandChannel {
     /** [send], waiting up to [timeoutMs] for the answer: for commands the phone takes a while over. */
     suspend fun send(command: Command, timeoutMs: Long): CommandAck? = send(command)
 
+    /** Whose phone it is, by its own last word; null when it has not said. */
+    fun account(): PhoneAccountSession.Scope? = null
+
     /** Captures the destination now, before a UI coroutine can run under another account. */
     fun prepare(command: Command, timeoutMs: Long): I12CommandRequest =
         I12CommandRequest({ send(command, timeoutMs) }, { effect -> effect(); true })
@@ -325,6 +328,8 @@ class PhoneLink(
      * phone could not be reached or did not answer in time.
      */
     override suspend fun send(command: Command): CommandAck? = send(command, I12CommandTimeouts.forCommand(command))
+
+    override fun account(): PhoneAccountSession.Scope? = accountSessions.capture()
 
     override suspend fun send(command: Command, timeoutMs: Long): CommandAck? = prepare(command, timeoutMs).await()
 
