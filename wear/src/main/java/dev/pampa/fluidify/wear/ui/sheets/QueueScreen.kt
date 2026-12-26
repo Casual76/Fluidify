@@ -2,12 +2,14 @@ package dev.pampa.fluidify.wear.ui.sheets
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ListSubHeader
 import androidx.wear.compose.material3.Text
@@ -22,11 +24,12 @@ import dev.pampa.fluidify.wear.protocol.QueueWindow
 import dev.pampa.fluidify.wear.ui.common.Thumb
 import dev.pampa.fluidify.wear.ui.common.WatchList
 import dev.pampa.fluidify.wear.ui.common.failedRow
+import dev.pampa.fluidify.wear.ui.common.staleRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
 
 /**
- * What plays next, asked of the phone when the screen opens. A tap jumps there.
+ * What plays next, asked of the phone when the screen opens and at every song. A tap jumps there.
  *
  * Read-only on purpose: reordering a queue with a finger on a 200 dp circle is
  * the kind of thing that works in a demo and nowhere else, and the phone does it
@@ -42,7 +45,11 @@ fun QueueScreen(
     var window by remember { mutableStateOf<QueueWindow?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(attempt) {
+    // The song and whose player it is on, not the snapshot a second that carries them. Read once, the window went on
+    // calling «now playing» a song that was over, and the one that had begun was still among the next.
+    val nowState = controls.nowPlaying.collectAsStateWithLifecycle()
+    val playingNow by remember(controls) { derivedStateOf { nowState.value.snapshot?.let { it.source to it.track?.uri } } }
+    LaunchedEffect(attempt, playingNow) {
         failed = false
         load().fold(onSuccess = { window = it }, onFailure = { failed = true })
     }
@@ -50,6 +57,7 @@ fun QueueScreen(
     val failedText = dev.pampa.fluidify.wear.ui.browse.phoneFailedText()
     val retryText = stringResource(R.string.retry)
     val emptyText = stringResource(R.string.queue_empty)
+    val staleText = stringResource(R.string.not_updated)
     WatchList(title = stringResource(R.string.queue)) {
         val current = window
         when {
@@ -65,6 +73,7 @@ fun QueueScreen(
                 // shuffle on, that is not the order of the list.
                 val upcoming = current.items.dropWhile { it.index != current.currentIndex }.drop(1)
                     .ifEmpty { current.items.filter { it.index > current.currentIndex && playing == null } }
+                if (failed) staleRow(staleText, retryText) { attempt++ }
                 if (playing != null) {
                     item { ListSubHeader { Text(stringResource(R.string.now_playing)) } }
                     item(key = "q${playing.index}") {
