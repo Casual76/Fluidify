@@ -295,14 +295,22 @@ class WatchSelectionTest {
         playingOn("speaker")
         try {
             val lease = dev.lelonio.square.data.accountConnectLease(account.accounts, checkNotNull(account.accounts.capture()))
+            val turns = dev.lelonio.square.playback.SpeakerCommands()
+            val first = turns.next(replaceable = true)
             val result = async {
-                dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(backgroundScope, "speaker", false, lease)
+                first.run {
+                    dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(backgroundScope, "speaker", false, lease)
+                }
             }
             runCurrent()
             assertTrue(entered.await(3, TimeUnit.SECONDS))
+            val following = async { turns.next(replaceable = false).run { true } }
+            runCurrent()
+            assertFalse(following.isCompleted)
             advanceTimeBy(7_500)
             runCurrent()
             assertTrue(result.isCompleted)
+            assertTrue(following.isCompleted && following.await())
             assertFalse(result.await())
             assertEquals(1, sends.get())
         } finally {

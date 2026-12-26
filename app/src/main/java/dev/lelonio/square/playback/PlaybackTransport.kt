@@ -61,8 +61,7 @@ internal class SpeakerCommands {
 object PlaybackTransport {
 
     /**
-     * One send to the device the listener saw. JNI can block for 30 s, longer than the watch's 8 s
-     * command budget. Await the worker from the caller so a timeout can answer without waiting for JNI.
+     * One send to the device the listener saw. The 7 s wait also bounds an older or stalled native worker.
      * A late receipt never changes playback: only the Connect update says whether the music moved.
      */
     internal suspend fun setRemotePlaying(

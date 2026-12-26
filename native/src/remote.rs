@@ -618,6 +618,17 @@ pub fn devices_json() -> String {
     format!("[{}]", devices.join(","))
 }
 
+// Finish transport I/O before the phone's 7 s wait and the watch's 8 s reply budget.
+// Queue writes and the transfer fallback retain their own, longer receipt window.
+fn command_timeout(body: &str) -> std::time::Duration {
+    let json = serde_json::from_str::<serde_json::Value>(body).ok();
+    match json.as_ref().and_then(|v| v["command"]["endpoint"].as_str()) {
+        Some("resume" | "pause" | "skip_next" | "skip_prev" | "play" | "seek_to" |
+             "set_shuffling_context" | "set_options") => std::time::Duration::from_secs(6),
+        _ => engine::CALL_TIMEOUT,
+    }
+}
+
 /// Sends one command to another device.
 ///
 /// `body` is the JSON Spotify's own clients send, so the caller names the
@@ -637,7 +648,7 @@ pub fn command(device_id: &str, body: String) -> engine::EngineResult<()> {
     // Once: a skip or an add to the queue that is sent again after a 5xx the
     // server had in fact acted on is a second skip, a second copy in the queue.
     handle
-        .block_on(engine::within(engine::CALL_TIMEOUT, "the command", async move {
+        .block_on(engine::within(command_timeout(&body), "the command", async move {
             session
                 .spclient()
                 .request_with_options(
@@ -732,6 +743,18 @@ mod tests {
         let mut cluster = Cluster::new();
         cluster.active_device_id = id.into();
         cluster
+    }
+
+    #[test]
+    fn playback_cannot_occupy_the_command_lane_for_the_general_timeout() {
+        for endpoint in ["pause", "resume", "skip_next", "skip_prev", "play", "seek_to", "set_options"] {
+            let body = serde_json::json!({"command":{"endpoint":endpoint}}).to_string();
+            assert!(super::command_timeout(&body).as_secs() < 7);
+        }
+        for endpoint in ["add_to_queue", "set_queue", "transfer"] {
+            let body = serde_json::json!({"command":{"endpoint":endpoint}}).to_string();
+            assert_eq!(super::command_timeout(&body), super::engine::CALL_TIMEOUT);
+        }
     }
 
     #[test]

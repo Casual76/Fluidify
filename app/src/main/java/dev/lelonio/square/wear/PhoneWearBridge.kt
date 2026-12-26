@@ -761,9 +761,9 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
                             apply(envelope.command, session, remote) { requestedPlaying = it }
                         }
                     }
-                    if (turn == null) perform() else {
-                        // The reply budget includes time in line. Expired waiters cannot run later.
-                        val work = scope.async(start = CoroutineStart.UNDISPATCHED) { turn.run { perform() } }
+                    if (turn == null) perform() else turn.run {
+                        // Expiry releases the turn even if a blocking worker is still unwinding.
+                        val work = scope.async(start = CoroutineStart.UNDISPATCHED) { perform() }
                         try { work.await() } finally { work.cancel() }
                     }
                 }
