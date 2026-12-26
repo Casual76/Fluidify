@@ -2430,6 +2430,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else -> R.string.senza_rete_azione
     }
 
+    /** Whether [withoutNetwork] has nothing to say, for a button that is on the screen while that changes. */
+    internal val reachesSpotify: StateFlow<Boolean> =
+        combine(SpotifyNetworkPolicy.manual, presence, container.accountLocalData.access) { _, _, _ -> withoutNetwork() == null }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     /**
      * A change, or a download, needs a session and nothing else: a slow network is still one. With no network at all
      * there is none, whatever the engine believes.

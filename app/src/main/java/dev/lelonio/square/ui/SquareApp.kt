@@ -3011,8 +3011,13 @@ fun SquareApp(
 
                 RootSharedTrack(
                     menus = menus,
+                    canAdd = viewModel.reachesSpotify,
                     onPlay = { track -> playSelection(listOf(track), 0, null, false, "", 0L) },
-                    onAddToPlaylist = { track -> openAddToPlaylist(track.uri, track.name) },
+                    onAddToPlaylist = { track ->
+                        val opens = viewModel.withoutNetwork() == null
+                        openAddToPlaylist(track.uri, track.name) // or it says why not
+                        opens
+                    },
                 )
 
                 // Over everything, including the player: the same sheet is

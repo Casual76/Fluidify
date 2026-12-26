@@ -314,10 +314,14 @@ internal fun RootFriends(menus: RootMenus, viewModel: MainViewModel) {
 @Composable
 internal fun RootSharedTrack(
     menus: RootMenus,
+    /** Whether a song can be put in a playlist now: see [MainViewModel.reachesSpotify]. */
+    canAdd: kotlinx.coroutines.flow.StateFlow<Boolean>,
     onPlay: (CatalogTrack) -> Unit,
-    onAddToPlaylist: (CatalogTrack) -> Unit,
+    /** True when the playlists are there to choose from. If not, the card stays: it was all there was on the screen. */
+    onAddToPlaylist: (CatalogTrack) -> Boolean,
 ) {
     val shared = menus.shared.value
+    val adds by canAdd.collectAsStateWithLifecycle()
     MenuFirstFrame(RootMenus.SHARED, shared != null)
     var last by remember { mutableStateOf<CatalogTrack?>(null) }
     LaunchedEffect(shared) { shared?.let { last = it } }
@@ -331,10 +335,10 @@ internal fun RootSharedTrack(
         },
         onAddToPlaylist = {
             val track = menus.shared.value ?: return@SharedTrackCard
-            menus.shared.value = null
-            onAddToPlaylist(track)
+            if (onAddToPlaylist(track)) menus.shared.value = null
         },
         onDismiss = { menus.shared.value = null },
+        canAdd = adds,
     )
 }
 
