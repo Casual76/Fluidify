@@ -8,13 +8,15 @@ Sono i difetti 3, 4 e 5 di [TELEFONO-300-OROLOGIO-201.md](TELEFONO-300-OROLOGIO-
 **Riprodotto con album e playlist lunghe:** la prima passata della 2.0.1 non scaricava niente. Un album arriva senza un totale;
 una playlist letta in più pagine si crede solo se la lettura dopo è uguale, cioè la notte seguente.
 
-**Adesso**, senza mai fidarsi dello stato dell'orologio per dire che un elenco è completo:
+**Adesso.** Lo stato dell'orologio serve solo a sapere che di una raccolta non ha niente, come nella 3.0.0:
 - **Album:** il telefono chiede alla discografia dell'artista quanti brani ha l'album. Se il numero è lo stesso, l'elenco è completo
   e il download parte alla prima passata. Se non risponde entro tre secondi o non torna, resta il `total + 1`.
-- **Playlist lunga:** la regola delle due letture uguali **non cambia**. Alla prima lettura il telefono si segna di far ripartire
-  l'orologio 2.0.1 dopo circa 90 secondi, con una richiesta vuota che non cambia niente. La seconda lettura arriva così in un paio
-  di minuti, non di notte. Succede una volta sola per playlist. Vale anche per i Brani che ti piacciono
-  oltre i 200.
+- **Playlist lunga appena tenuta:** dopo la prima lettura il telefono fa ripartire l'orologio 2.0.1 in circa 90 secondi, con una
+  richiesta vuota che non cambia niente. Alla seconda passata l'orologio ha già detto di non averne nessun brano, quindi può
+  ricevere l'elenco senza perdere niente. Vale anche per i Brani che ti piacciono oltre i 200. Una volta sola per playlist.
+- **Playlist lunga già piena** (seconda revisione): la ripartenza le fa ripassare tutte, quindi due letture uguali contano solo se fra la
+  prima e la seconda è passata **almeno un'ora**. Quelle più vicine non spostano l'ora della prima. Le letture scritte dalla
+  3.0.0, senza ora, valgono come vecchie.
 - **Quando la ripartenza non parte:** si decide allo scadere dei 90 secondi, sull'ultima parola dell'orologio. Un telefono appena
   svegliato, come di notte, non ha ancora sentito niente: prima legge quello che l'orologio ha lasciato nel Data Layer. Se lì la
   playlist ha già dei brani, oppure non c'è scritto niente o non si riesce a leggere, si aspetta la notte. Quindi anche il primo
@@ -28,7 +30,9 @@ un brano alla prima lettura: due prove già esistenti (`HalfAnswersTest`) sono c
 
 **Che cosa resta possibile**
 - Se Spotify dà la stessa copia vecchia di una playlist lunga in due letture di fila, i brani aggiunti dopo quella copia spariscono
-  dall'orologio finché l'elenco non si aggiorna. Era già così; con la ripartenza le prime due letture possono essere più vicine.
+  dall'orologio finché l'elenco non si aggiorna. Era già così, e ora serve almeno un'ora fra le due.
+- Una playlist fino a 200 brani arriva in una risposta sola e si crede subito, come nella 3.0.0: una copia vecchia può ancora toglierle
+  un brano, e la ripartenza le fa fare una lettura in più.
 - Un album da cui Spotify toglie davvero un brano lo perde anche sull'orologio.
 
 **Dove resta lento come nella 3.0.0:** album di artisti vari, edizioni che la discografia non mostra, album oltre i primi 50 di ogni
@@ -67,10 +71,13 @@ per chi l'ha installata. Lo spostamento è una scrittura sola.
 | `fy-301-rosso`: prove nuove col codice della 3.0.0 | 34 prove, 8 cadute, almeno due per ogni difetto |
 | `fy-301-vicine`, prima della revisione: ponte, download, account, accesso, gateway, aggiornamenti, senza rete | PASS: 79 classi, 509 prove, 0 cadute, 0 saltate |
 | `fy-301b-rosso`: processo appena nato, con la regola di prima della revisione | 35 prove, 3 cadute, come devono |
-| `fy-301b-vicine`, codice finale: le stesse classi vicine | PASS: 79 classi, 514 prove, 0 cadute, 0 saltate |
+| `fy-301b-vicine`, prima della seconda revisione: le stesse classi vicine | PASS: 79 classi, 514 prove, 0 cadute, 0 saltate |
 
 La corsa rossa ha ancora la prima forma delle prove sulla playlist lunga, prima di scartare l'altra strada; le prove della ripartenza
 sono venute dopo. I commit sono stati provati insieme, non uno per uno.
+
+**Seconda revisione (26/12):** le due correzioni sulle vecchie rimozioni e sull'ora fra due letture, con le loro prove, sono scritte ma
+**non ancora compilate né eseguite**: la VM serviva ad altri. Girano con la serie completa.
 
 ## Non provato
 

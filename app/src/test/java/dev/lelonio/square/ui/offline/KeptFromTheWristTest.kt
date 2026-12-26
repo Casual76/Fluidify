@@ -57,48 +57,108 @@ class KeptFromTheWristTest {
     @Before fun prepare() = clean()
     @After fun clear() { EnginePages.addresses = null; MadeUpSpotify.records = emptyMap(); phone.dispose() }
 
-    private fun song(n: Int): CatalogTrack = old.track(n).copy(artistUri = "spotify:artist:band")
+    /** An address 2.0.1 can file: [OldDownloads]' own are longer than an id can be. */
+    private fun uri(n: Int) = "spotify:track:" + n.toString().padStart(22, '0')
+    private fun song(n: Int): CatalogTrack = old.track(n).copy(uri = uri(n), artistUri = "spotify:artist:band")
     private fun spotify(list: String, songs: List<Int>) { MadeUpSpotify.account("alba").songs[list] = songs.map(::song) }
 
-    /** A 2.0.1 watch with [has] of [list], and one pass of its WatchDownloadWorker.refreshTrackLists. */
-    private inner class Watch(val list: String, has: List<Int> = emptyList()) {
-        val store = vecchia.v201.WatchDownloadStore(accountDataTestContext()).apply { keep(list, "Kept"); setTracks(list, has.map(old::uri)) }
+    /**
+     * A 2.0.1 watch that keeps [lists], with those songs of each. [telling], the phone has what it said at the end of the
+     * pass before; otherwise nothing it said ever arrives, or it is old.
+     */
+    private inner class Watch(vararg lists: Pair<String, List<Int>>, telling: Boolean = false) {
+        constructor(list: String, has: List<Int> = emptyList()) : this(list to has)
+        val store = vecchia.v201.WatchDownloadStore(accountDataTestContext()).apply {
+            for ((list, has) in lists) { keep(list, "Kept"); setTracks(list, has.map(::uri)) }
+        }
+        private var said = emptyList<vecchia.v201.WatchDownloadOwner>()
+        private var now = System.currentTimeMillis()
         val again = mutableListOf<String>()
-        val source = WearLibrarySource(app, app.accountLocalData, stillEmpty = { false }, askAgain = { again += it })
-        val has get() = store.owners.value.single().tracks.map { it.takeLast(3).toInt() }
-        fun pass() = runBlocking {
-            vecchia.v201.CompleteTrackList.read(2_000, 200) { offset, limit ->
-                runCatching { source.context(app.accountLocalData.captureOnline()!!, list, offset, limit) }.getOrNull()
+        val source = WearLibrarySource(app, app.accountLocalData, askAgain = { again += it }, clock = { now },
+            stillEmpty = { uri -> telling && said.any { it.uri == uri && it.tracks == 0 } })
+        fun of(list: String) = store.owners.value.single { it.uri == list }.tracks.map { it.takeLast(3).toInt() }
+        val has get() = of(store.owners.value.single().uri)
+
+        /** One pass of its WatchDownloadWorker.refreshTrackLists, over everything it keeps: at night, or sooner. */
+        fun pass(seconds: Long = 24 * 60 * 60) = runBlocking {
+            now += seconds * 1_000
+            for (owner in store.owners.value) vecchia.v201.CompleteTrackList.read(2_000, 200) { offset, limit ->
+                runCatching { source.context(app.accountLocalData.captureOnline()!!, owner.uri, offset, limit) }.getOrNull()
                     ?.let { vecchia.v201.WearCodec.decode(vecchia.v201.ContextPage.serializer(), WearCodec.encode(ContextPage.serializer(), it)) }
-            }?.let { store.setTracks(list, it.second, it.first) }
+            }?.let { store.setTracks(owner.uri, it.second, it.first) }
+            said = store.ownerStatus()
         }
     }
 
     @Test fun anAlbumComesInTheFirstPass() { Watch(album).run { pass(); assertEquals(songs, has) } }
 
-    /** A long one is believed when it is read twice alike, as before: only, the second reading is asked for at once. */
+    /** A long one just kept is asked for again at once, and comes: the watch has said by then that it has nothing of it. */
     @Test fun aLongPlaylistIsAskedForAgainAndComes() {
-        Watch(long).run {
+        Watch(long to emptyList(), telling = true).run {
             pass()
             assertEquals(listOf(long), again)
-            pass(); assertEquals(songs, has)
+            pass(90); assertEquals(songs, has)
             spotify(long, songs + 13)
             pass(); pass()
             assertEquals("only for the first reading there is", listOf(long), again)
             assertEquals(songs + 13, has)
         }
+        // What it said has not arrived: at night, then, with the second reading.
+        phone.dispose(); clean(); forget()
+        Watch(long).run { pass(); pass(90); assertEquals(emptyList<Int>(), has); pass(); assertEquals(songs, has) }
         // Read by halves there is nothing to compare: it is not asked for again.
-        phone.dispose(); clean(); MadeUpSpotify.cutShort = mapOf("songs:$long" to 7)
+        phone.dispose(); clean(); forget(); MadeUpSpotify.cutShort = mapOf("songs:$long" to 7)
         Watch(long).run { pass(); assertEquals(emptyList<String>(), again) }
     }
 
-    /** As before: what is not there is believed when it is not there twice, however soon that is. */
+    private val readings get() = app.getSharedPreferences("wear_read_lists:" + app.accountLocalData.capture()!!.namespace, 0)
+    private fun forget() { readings.edit().clear().commit() }
+
+    /** What is not there is believed when it is not there in two readings apart. */
     @Test fun aSongReallyTakenOutGoesAtTheSecondReading() {
         Watch(long, songs).run {
             pass(); assertEquals(songs, has)
             spotify(long, songs - 4)
             pass(); assertEquals("once may be an old copy", songs, has)
-            pass(); assertEquals(songs - 4, has)
+            // However many times, close together; and they do not put off the hour from the first.
+            repeat(3) { pass(19 * 60); assertEquals(songs, has) }
+            pass(3 * 60 + 1); assertEquals(songs - 4, has)
+        }
+    }
+
+    /** Astra, 26/12: a new list has the watch go through all of them again, and Spotify gives an old copy of another both times. */
+    @Test fun aNewListDoesNotCostAnotherItsLastSong() {
+        val full = "spotify:playlist:full"
+        val all = (1..301).toList()
+        MadeUpSpotify.songsAtOnce = 100
+        for (new in listOf(long, album)) for (readBefore in listOf(true, false)) {
+            forget()
+            spotify(full, all); spotify(long, songs); spotify(album, songs)
+            Watch(full to all, new to emptyList(), telling = true).run {
+                for (n in all) { store.partFile(uri(n))!!.run { parentFile!!.mkdirs(); writeText("audio") }; assertTrue(store.adopt(uri(n), "{}")) }
+                // Its own nights, before the new one is there.
+                if (readBefore) { spotify(new, emptyList()); pass(); pass(); spotify(new, songs) }
+                spotify(full, all - 301)
+                pass(); pass(90)
+                store.invalidateAll()
+                assertEquals("$new, $readBefore", all, of(full))
+                assertTrue("$new, $readBefore: on the disk", store.has(uri(301)))
+                assertEquals("$new, $readBefore: and the new one comes", songs, of(new))
+                // The right copy is back by night.
+                spotify(full, all); pass(); assertEquals(all, of(full))
+            }
+        }
+    }
+
+    /** 3.0.0 wrote what it had read and not when; and a clock put back must not leave a list waiting for ever. */
+    @Test fun aReadingWithNoTimeAndAClockPutBack() {
+        Watch(long).run { pass() }
+        readings.edit().remove("$long at").commit()
+        Watch(long).run { pass(1); assertEquals("an old one, and this is the second", songs, has) }
+        forget()
+        Watch(long).run {
+            pass(); pass(-30L * 24 * 60 * 60); assertEquals(emptyList<Int>(), has)
+            pass(60 * 60); assertEquals(songs, has)
         }
     }
 
@@ -106,7 +166,7 @@ class KeptFromTheWristTest {
     @Test fun noListThatIsShortTakesASongAway() {
         val short = mapOf<String, () -> Unit>(
             "cut short" to { MadeUpSpotify.cutShort = mapOf("songs:$long" to 7) },
-            "a song with no data" to { MadeUpSpotify.noData = setOf(old.uri(4)); EnginePages.addresses = { throw IOException("503") } },
+            "a song with no data" to { MadeUpSpotify.noData = setOf(uri(4)); EnginePages.addresses = { throw IOException("503") } },
             "the gateway mute" to { MadeUpSpotify.mute = setOf("songs:$long", "discography") },
             "the engine's list short, the album's count right" to { spotify(album, songs - 4) },
             "the album's count of another edition" to { MadeUpSpotify.records = mapOf(album to 13) },
