@@ -101,7 +101,7 @@ class WatchListenerService : WearableListenerService() {
             // phone's music follows through Spotify Connect (see ActivePlayback.moveToWatch).
             // On the main thread: the watch's media controller belongs to the thread that builds
             // it, and this callback's thread is gone a few seconds after it returns.
-            WearPaths.HANDOFF_TO_WATCH -> app.scope.launch { app.playback.moveToWatch(app.standalone.router.best, fromPhone = true) }
+            WearPaths.HANDOFF_TO_WATCH -> app.scope.launch { app.playback.moveToWatch(app.standalone.router.bestNow(), fromPhone = true) }
             WearPaths.AUTH_GRANT -> WearCodec.decodeOrNull(dev.pampa.fluidify.wear.protocol.AuthGrant.serializer(), event.data)
                 ?.let { app.link.onAuthGrant(it) }
             // The phone signed out: so does the watch, and its own playback stops first.

@@ -646,6 +646,12 @@ class LibrespotPlayer(
      */
     var onEnginePlaying: ((String) -> Unit)? = null
 
+    /**
+     * The song on screen is over by itself, whatever comes after it, the same song included. Media3 cannot tell: with
+     * its clock a moment short of the end the next song looks like a skip, and another round of this one like nothing.
+     */
+    var onSongEnded: (() -> Unit)? = null
+
     /** Another device of the account asked for this volume here, raw 0..65535. */
     var onConnectVolume: ((Int) -> Unit)? = null
 
@@ -658,12 +664,12 @@ class LibrespotPlayer(
 
     /**
      * Whether music the engine starts by itself — a Spotify Connect transfer, another device
-     * pointing this one at a song — takes audio focus here, as a play pressed on this side does.
+     * pointing this one at a song — stops when Android gives it no audio focus, as a play pressed
+     * on this side does. The focus is asked for either way.
      *
-     * Off on the phone, where it has its own way of picking up a transfer. On the watch, where a
-     * handoff is the usual way music arrives, without it nothing listened for "becoming noisy": the
-     * earbuds disconnecting moved the song to the speaker instead of pausing it, and a call did
-     * not pause it either.
+     * Off on the phone until its first play of its own: with the app behind the others Android 15
+     * refuses, and music sent from a PC would stop at once. It sounds without the focus then, and
+     * the headphones taken off still pause it; see [AudioFocusController.hearHeadphonesWithoutFocus].
      */
     var takeFocusOnEnginePlay: Boolean = false
 
@@ -2016,6 +2022,13 @@ class LibrespotPlayer(
                 engine("seek") { NativeBridge.seek(positionMs) }
             }
 
+            // The same song twice in a row. The engine keeps silent after a step until the song is another one (see
+            // engine::leaving), and between two copies it never is: the second one was not heard, and after two
+            // seconds and a half the music went on to the song after it. A load says which row is meant.
+            queue.items.getOrNull(from)?.uri == queue.items.getOrNull(target)?.uri -> {
+                pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+            }
+
             // A step either way is a skip, and Spirc has to be the one making
             // it: reloading the queue for a skip would restart the context and
             // show up on other devices as a new session rather than a next.
@@ -2773,8 +2786,8 @@ class LibrespotPlayer(
         }
         // It is waited for as one chosen here: the headphones taken off, a call, are heard of only by who has the focus.
         // Not over another app that is heard: the music may have been sent here paused, and nobody has said so yet (D-1).
-        if (playWhenReady && !enginePlays && (takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.anotherAppSounds) {
-            focus.requestFocus(takeBack = false)
+        if (playWhenReady && !enginePlays && (focus.anotherAppSounds || !focus.requestFocus(takeBack = false))) {
+            focus.hearHeadphonesWithoutFocus()
         }
         invalidateState()
     }
@@ -3113,7 +3126,10 @@ class LibrespotPlayer(
             queue.items.any { it.uri == uri }
         ) return
         val hadEnded = trackEnded
-        if (type == "end_of_track") endedSincePlaying = true
+        if (type == "end_of_track") {
+            endedSincePlaying = true
+            onSongEnded?.invoke()
+        }
         if (type == "playing" && endedSincePlaying) {
             endedSincePlaying = false
             turn++
@@ -3310,13 +3326,13 @@ class LibrespotPlayer(
             "playing" -> {
                 // Music this side did not start (see [takeFocusOnEnginePlay]): asked for now, and
                 // refused means something else has the output, so it stops rather than talk over it.
-                if (((takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focus.requestFocus(takeBack = false)) ||
-                    focus.isPlaybackSuppressed
-                ) {
+                val focused = focus.requestFocus(takeBack = false)
+                if ((takeFocusOnEnginePlay || needsFocusOnEnginePlay) && !focused || focus.isPlaybackSuppressed) {
                     wantPlay = false
                     engine("pause", pauseCommand)
                     return
                 }
+                if (!focused) focus.hearHeadphonesWithoutFocus()
                 playbackState = Player.STATE_READY
                 playWhenReady = true
                 wantPlay = true

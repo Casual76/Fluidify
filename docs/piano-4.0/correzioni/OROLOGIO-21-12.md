@@ -190,7 +190,7 @@ Punti di `REV-OROLOGIO-3.md`, sopra `t3/fluidify-4` a `5a11850f`, col lettore co
 | **1** | Una playlist scaricata, scelta a orologio fermo, restava in attesa per sempre | Il lettore comune ora rimanda anche la lista che il motore spento aveva rifiutato (B-9). In più il motore non si spegne più fra un servizio e il successivo. Se non parte, si legge perché, il tasto torna su Play e il Play dopo riprova | `standalone/WatchPlaybackService.kt`, `WatchEngine.kt`, `LocalControls.kt` | `aListPickedBefore*`, `aListPickedAtRest*`, `anEngineThatDoesNotStart*` |
 | **2** | Dopo un riposo i brani in coda passavano nella playlist scelta dopo | Restano nella coda in cui erano | `LibrespotPlayer.restore` (un parametro, il telefono non cambia), `WatchQueueMemory.kt` | `aSongAddedBeforeARest*` |
 | **3** | I due minuti potevano scadere mentre l'orologio leggeva una lista | Ogni richiesta li fa ripartire | `LocalControls.kt` | `aListAskedFor*`, `aSongAskedFor*` |
-| **4** | Play premuto e brano che non arriva: il motore non si spegneva più | Dopo quindici minuti senza musica l'orologio si riposa (al più diciassette, il controllo è ogni due). Brano e coda restano, col tasto Play | `LocalControls.kt` | `aSongThatNeverComes*` |
+| **4** | Play premuto e brano che non arriva: il motore non si spegneva più | Dopo quindici minuti senza musica l'orologio si riposa (al più diciassette, il controllo è ogni due; dal 26/12 dopo i quindici la musica non parte più da sola, ma con l'orologio che dorme non è ancora provato). Brano e coda restano, col tasto Play | `LocalControls.kt` | `aSongThatNeverComes*` |
 | **5** | Il secondo riposo senza rete perdeva i secondi | Già risolto dal lettore comune (R-3): qui c'è la prova che lo tiene fermo | nessuno | `aSongThatNeverLoaded*` |
 | **6** | «Impostazioni Bluetooth» tagliato in tedesco e portoghese | **Non fatto**: la frase è in `strings.xml`, del ramo dei testi. Vedi sotto | | |
 | **7** | L'ultima playlist restava anche cambiando account | Si dimentica con la credenziale | `WatchAuth.kt`, `StandalonePrefs.kt` | `anotherAccountDoesNotResume*` |
@@ -209,7 +209,7 @@ Bluetooth». Poi va aggiunta `headphone_picker_unavailable` all'elenco di `aShor
 | Chi suona (C-4, C-5) | Giusto. Un PC in pausa non blocca più Play; uno che suona tiene la musica anche alla fine di un brano scaricato | |
 | Volume | Come prima: l'orologio non chiama `setConnectVolume`, quindi un PC abbassa i campioni e non il volume di sistema | `NativeBridge.kt`, `setConnectVolume` |
 | Brano scelto da Spotify a fine lista (C-6) | **Era sbagliato, corretto.** Il lettore lo richiedeva, ma il servizio scartava la seconda richiesta | `WatchPlaybackService.kt`, `adoptPlayingTrack` |
-| Limite dell'attesa | **Mancava.** Quello di un'ora lo mette il servizio del telefono; qui valgono i quindici minuti del punto 4 | `LibrespotPlayer.kt:1606`, `waitIsOver` |
+| Limite dell'attesa | **Mancava.** Quello di un'ora lo mette il servizio del telefono; qui valgono i quindici minuti del punto 4. Dal 26/12 lo mette anche il servizio dell'orologio | `LibrespotPlayer.kt:1606`, `waitIsOver` |
 | Brani tutti non disponibili (C-3) | **Da fare.** La musica si ferma senza dire perché: `WearApp` non risponde a `onNothingPlayable`, e sull'orologio non c'è la frase | `LibrespotPlayer.kt:1737`, `WearApp.kt` |
 | Attesa della rete | **Da fare.** Il tasto resta su pausa e non c'è scritto che si aspetta. Mancano le frasi | `LibrespotPlayer.kt:1595`, `waitingForSong` |
 | Play con un PC che suona e il motore vuoto | **Da fare.** Il tasto torna su Play e basta; sul telefono compare l'altro dispositivo | `LibrespotPlayer.kt:1527`, `leaveTheMusicElsewhere` |
@@ -238,6 +238,9 @@ vecchio ignora il dato nuovo; con un telefono vecchio l'orologio torna alle sue 
 
 ## Cose da sapere
 
+- **Dalle correzioni del 26/12 per la 3.0.2**, scritte ma mai compilate né provate: «Ascolta qui» aspetta le cuffie tre secondi, poi
+  dice «Collega le cuffie»; una pausa o un'altra scelta fatta intanto, anche sul telefono, annulla il tocco senza avviso.
+  Una telefonata tiene pronto il lettore per un quarto d'ora al massimo.
 - Chi aveva spento gli aggiornamenti automatici **solo sull'orologio** e li ha accesi sul telefono, da ora li riceve: vale la
   scelta del telefono.
 - Al 200 % su 192 dp qualche parola lunga va ancora a capo a metà. Al 130 % i nomi no; può capitare nelle spiegazioni lunghe

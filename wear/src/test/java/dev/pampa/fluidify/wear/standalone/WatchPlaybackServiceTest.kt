@@ -12,13 +12,23 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.lelonio.square.data.CatalogTrack
 import dev.pampa.fluidify.wear.R
 import dev.pampa.fluidify.wear.WearApp
+import dev.pampa.fluidify.wear.link.I12CommandHarness
+import dev.pampa.fluidify.wear.link.LinkStatus
+import dev.pampa.fluidify.wear.link.WatchState
 import dev.pampa.fluidify.wear.playback.ActivePlayback
+import dev.pampa.fluidify.wear.playback.PhoneRemote
+import dev.pampa.fluidify.wear.playback.PlaybackMode
+import dev.pampa.fluidify.wear.protocol.PlaybackSnapshot
+import dev.pampa.fluidify.wear.protocol.PlaybackSource
+import dev.pampa.fluidify.wear.protocol.RepeatMode
+import dev.pampa.fluidify.wear.protocol.TrackInfo
 import dev.pampa.fluidify.wear.testing.NativeBridgeShadow
 import dev.pampa.fluidify.wear.testing.QuietFileObserverShadow
 import dev.pampa.fluidify.wear.ui.common.ErrorMessages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -33,6 +43,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.util.ReflectionHelpers
+import java.io.File
 import java.time.Duration
 
 /**
@@ -52,6 +64,7 @@ class WatchPlaybackServiceTest {
     private val local = LocalControls(app, scope, app.art,
         offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri.startsWith("spotify:track:")) listOf(track(uri.substringAfterLast(':'))) else emptyList() },
         fullyKept = { it == "spotify:playlist:p" },
+        prefs = app.standalone.prefs,
         bind = { context ->
             val service = Robolectric.buildService(WatchPlaybackService::class.java).create()
             services += service
@@ -60,15 +73,22 @@ class WatchPlaybackServiceTest {
                 app.packageName, 0, 0, 0, 0, true, android.os.Bundle.EMPTY, true))!!.token).buildAsync()
         },
         memory = app.standalone.queueMemory,
-        wait = app.standalone.wait)
+        wait = app.standalone.wait,
+        songEnds = app.standalone.songEnds,
+        heldByACall = { app.standalone.heldByACall() })
     private val errors = mutableListOf<String>()
 
     private fun track(name: String) = CatalogTrack("spotify:track:$name", name, "Artist", durationMs = 200_000)
 
+    private fun output(type: Int) = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+
+    /** What the watch has to play from, with nobody told that it changed. */
+    private fun outputsAre(vararg types: Int) =
+        shadowOf(app.getSystemService(AudioManager::class.java)).setOutputDevices(types.map(::output))
+
     @Before fun setUp() {
         NativeBridgeShadow.reset()
-        val audio = app.getSystemService(AudioManager::class.java)
-        shadowOf(audio).setOutputDevices(listOf(AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER).build()))
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         // Signed in before: a stored credential's shape, no real account or blob.
         app.standalone.auth.credentialsDir.resolve("reusable").resolve("credentials.json").apply { parentFile!!.mkdirs() }
             .writeText("""{"auth_type":1,"username":"synthetic","auth_data":"AQ=="}""")
@@ -325,6 +345,319 @@ class WatchPlaybackServiceTest {
         engine.onEvent("playing", "spotify:track:x", 0L)
         settle { song() == "x" }
         assertTrue(shown!!.isPlaying)
+    }
+
+    private fun says(what: String, name: String) = NativeBridgeShadow.events!!.onEvent(what, "spotify:track:$name", 0L)
+
+    /** Play on "c", and it does not come: the engine takes what it is told, and says nothing, until [comes]. */
+    private fun waitingForASong() {
+        playTheList(at = "b")
+        NativeBridgeShadow.silent = true
+        local.playContext("spotify:playlist:p", "spotify:track:c", label = "Lista")
+        settle { song() == "c" }
+        says("loading", "c"); says("unavailable", "c")
+        settle()
+    }
+
+    private fun comes(name: String) {
+        NativeBridgeShadow.silent = false
+        says("playing", name)
+    }
+
+    /** Looked at every two minutes, the wait had ended at the sixteenth: the network back at 15:10 started the music by itself. */
+    @Test fun musicThatComesPastTheEndOfTheWaitDoesNotStart() {
+        waitingForASong()
+        main.idleFor(Duration.ofSeconds(15 * 60 + 10))
+        assertTrue("the round of two minutes has seen it first", local.isConnected)
+        comes("c")
+        settle { shown?.playWhenReady == false }
+        settle()
+        assertFalse("it starts by itself", shown!!.isPlaying)
+        assertTrue(app.standalone.wait.words.value in setOf(R.string.rete_non_tornata, R.string.rete_brano_non_caricato))
+        // A Play is somebody's: it plays, and the word goes.
+        local.setPlaying(true)
+        settle { shown?.isPlaying == true }
+        main.idleFor(Duration.ofMinutes(1))
+        assertTrue(shown!!.isPlaying)
+        assertEquals(null, app.standalone.wait.words.value)
+    }
+
+    @Test fun musicThatComesBeforeTheEndOfTheWaitStarts() {
+        waitingForASong()
+        main.idleFor(Duration.ofSeconds(14 * 60 + 50))
+        comes("c")
+        settle { shown?.isPlaying == true }
+        main.idleFor(Duration.ofMinutes(1))
+        assertTrue(shown!!.isPlaying)
+    }
+
+    /** Another song asked for at the fourteenth minute is waited for a quarter of an hour of its own. */
+    @Test fun askingAgainStartsTheWaitAgain() {
+        waitingForASong()
+        main.idleFor(Duration.ofMinutes(14))
+        local.playQueueIndex(3, "spotify:track:d")
+        settle { song() == "d" }
+        says("loading", "d"); says("unavailable", "d")
+        main.idleFor(Duration.ofMinutes(3))
+        comes("d")
+        settle { shown?.isPlaying == true }
+        settle()
+        assertTrue("the wait of the song before ends this one", shown!!.isPlaying)
+    }
+
+    private val focusListener get() =
+        shadowOf(app.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener
+
+    private fun aCallComes() {
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        settle { shown?.isPlaying == false }
+    }
+
+    /** Longer than the two minutes a pause is given: the player went, and the end of the call gave the music to nobody. */
+    @Test fun aLongCallGivesTheMusicBack() {
+        playTheList(at = "b")
+        aCallComes()
+        main.idleFor(Duration.ofMinutes(6))
+        settle()
+        assertTrue("the player has gone", local.isConnected)
+        focusListener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        settle { shown?.isPlaying == true }
+        assertEquals("b", song())
+        assertEquals(1, services.size)
+        // With the headphones taken off during it nothing is to come back: a pause like any other.
+        aCallComes()
+        app.sendBroadcast(android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idleFor(Duration.ofMinutes(5))
+        settle { !local.isConnected }
+    }
+
+    /** And one that never ends does not hold the engine and the Wi-Fi for good. */
+    @Test fun aCallWithoutAnEndLetsThePlayerGo() {
+        playTheList(at = "b")
+        aCallComes()
+        main.idleFor(Duration.ofMinutes(18))
+        settle { !local.isConnected }
+        assertEquals("b", song())
+    }
+
+    /** «At the end of the song»: with the clock short of the end the next song looked like a skip, and a round of this one like nothing. */
+    @Test fun theSleepTimerStopsAtTheEndOfTheSongWhateverComesNext() {
+        for ((repeat, next) in listOf(RepeatMode.ONE to "b", RepeatMode.OFF to "c")) {
+            playTheList(at = "b")
+            local.setRepeat(repeat)
+            settle { shown?.repeat == repeat }
+            local.sleep(minutes = null, atTrackEnd = true, cancel = false)
+            assertTrue(shown!!.sleep!!.atTrackEnd)
+            // With no Connect device the player itself goes on, and the engine plays what it is given.
+            NativeBridgeShadow.events!!.onEvent("end_of_track", "spotify:track:b", 0L)
+            settle { shown?.sleep == null && song() == next }
+            settle()
+            assertFalse("repeat=$repeat: the music goes on", shown!!.isPlaying)
+            assertFalse(shown!!.playWhenReady)
+            // The timer is spent: the next song goes on to the one after it.
+            local.setRepeat(RepeatMode.OFF)
+            local.setPlaying(true)
+            settle { shown?.isPlaying == true }
+            NativeBridgeShadow.events!!.onEvent("end_of_track", "spotify:track:$next", 0L)
+            settle { shown?.isPlaying == true && song() == (next[0] + 1).toString() }
+        }
+    }
+
+    /** The headphones went back in their case with the question still on the wrist: it was about them, not the speaker. */
+    @Test fun theHeadphonesQuestionAnsweredWithoutThemStartsNothing() {
+        app.standalone.prefs.lastContext = "spotify:playlist:p"
+        val said = mutableListOf<String>()
+        scope.launch { app.playback.errors.collect { said += it } }
+        main.idle()
+        HeadphonesPrompt.listen(app)
+        main.idleFor(Duration.ofSeconds(4))
+        // The list is read on a thread of its own, and only then would the player be woken.
+        repeat(3) { settle() }
+        assertEquals(listOf(ActivePlayback.NO_OUTPUT), said)
+        assertFalse("the last playlist starts from the speaker", app.local.isConnected)
+        assertEquals(PlaybackMode.PHONE, app.playback.mode.value)
+    }
+
+    /** Picked in the list, then forbidden in Altro: it was hidden from the list, and went on sounding. */
+    @Test fun theSpeakerPickedAndThenForbiddenIsNotPlayedFrom() {
+        val router = app.standalone.router
+        router.refresh()
+        val speaker = router.outputs.value.single()
+        router.choose(speaker)
+        playTheList(at = "b")
+        assertEquals(speaker, router.best)
+        val sound = ReflectionHelpers.getField<WearAudioOutput>(services.last().get(), "output")
+        assertTrue(sound.allowed)
+        router.allowSpeaker(false)
+        assertEquals(null, router.best)
+        main.idle()
+        assertFalse("the engine still hands over its sound", sound.allowed)
+        settle { shown?.isPlaying == false }
+        // Nor does the next Play, without headphones.
+        local.setPlaying(true)
+        settle()
+        settle { shown?.isPlaying == false }
+
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        router.refresh()
+        assertEquals(LocalOutput.Kind.HEADPHONES, router.best?.kind)
+        main.idle()
+        assertTrue(sound.allowed)
+        local.setPlaying(true)
+        settle { shown?.isPlaying == true }
+        settle()
+        assertTrue(shown!!.isPlaying)
+    }
+
+    /** Tapped as soon as it is there, the question is answered before the headphones are an output: they are a moment away. */
+    @Test fun headphonesOnTheirWayAreWaitedForAMoment() {
+        val router = app.standalone.router
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        val found = scope.async { router.headphonesWithin(3_000) }
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(found.isCompleted)
+        audio.addOutputDevice(output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), true)
+        settle { found.isCompleted }
+        assertEquals(LocalOutput.Kind.HEADPHONES, found.getCompleted()?.kind)
+        // Gone for good, they are not waited for longer.
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val none = scope.async { router.headphonesWithin(3_000) }
+        main.idleFor(Duration.ofSeconds(4))
+        assertTrue(none.isCompleted)
+        assertEquals(null, none.getCompleted())
+    }
+
+    /** Gone between the choice and the moment they are looked for: the list still has them, and Android would play from the speaker. */
+    @Test fun headphonesGoneBeforeTheyAreFoundLetNothingOut() {
+        val router = app.standalone.router
+        outputsAre(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        router.refresh()
+        playTheList(at = "b")
+        val sound = ReflectionHelpers.getField<WearAudioOutput>(services.last().get(), "output")
+        assertTrue(sound.allowed)
+        outputsAre()
+        router.choose(router.best)
+        main.idle()
+        assertEquals("the list knows already: the test says nothing", LocalOutput.Kind.HEADPHONES, router.best?.kind)
+        assertEquals(null, sound.preferredDevice)
+        assertFalse("the engine still hands over its sound", sound.allowed)
+        // The list hears of it, and there is the speaker, which is allowed.
+        outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        router.refresh()
+        main.idle()
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, sound.preferredDevice?.type)
+        assertTrue("the music does not come back", sound.allowed)
+    }
+
+    /** «Ascolta qui» is about the music there was at the tap: a pause while the headphones come, or another choice, and it is over. */
+    @Test fun whatIsChosenWhileTheHeadphonesComeTakesThePlaceOfTheQuestion() {
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        val router = app.standalone.router
+        class Wrist(plays: Boolean) {
+            private val phone = WatchState(File.createTempFile("asked-", ".json").apply { delete() })
+            private var seq = 0L
+            val said = mutableListOf<String>()
+
+            fun phoneSays(plays: Boolean) {
+                val now = System.currentTimeMillis()
+                phone.accept(PlaybackSnapshot(++seq, now, source = PlaybackSource.PHONE, sampledAtEpochMs = now,
+                    track = TrackInfo("spotify:track:z", "Z", durationMs = 3_600_000), isPlaying = plays, playWhenReady = plays))
+                main.idle()
+            }
+
+            init { phoneSays(plays) }
+            val active = ActivePlayback(scope, PhoneRemote(scope, phone, I12CommandHarness()), { local }, { app.standalone })
+            init { scope.launch { active.errors.collect { said += it } } }
+
+            fun answers(meanwhile: Wrist.() -> Unit) {
+                main.idle()
+                active.listenHere { router.headphonesWithin(3_000) }
+                main.idleFor(Duration.ofSeconds(1))
+                meanwhile()
+                audio.addOutputDevice(output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), true)
+            }
+        }
+        app.standalone.prefs.lastContext = "spotify:playlist:p"
+        fun nothingMovesAfter(what: String, plays: Boolean, choice: Wrist.() -> Unit) {
+            val wrist = Wrist(plays)
+            wrist.answers(choice)
+            repeat(2) { settle() }
+            assertEquals(what, PlaybackMode.PHONE, wrist.active.mode.value)
+            assertFalse("$what, and the watch's last list starts", local.isConnected)
+            assertFalse(what, ActivePlayback.NO_OUTPUT in wrist.said)
+            outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            router.refresh()
+        }
+        nothingMovesAfter("a pause on the phone", plays = true) { phoneSays(plays = false) }
+        nothingMovesAfter("a pause and Play again on the phone", plays = true) { phoneSays(plays = false); phoneSays(plays = true) }
+        nothingMovesAfter("a pause here", plays = true) { active.setPlaying(false) }
+        nothingMovesAfter("music begun on the phone", plays = false) { phoneSays(plays = true) }
+        nothingMovesAfter("another list", plays = false) { active.playContext("spotify:playlist:q") }
+        nothingMovesAfter("another device", plays = false) { active.transfer("synthetic-pc") }
+        // Left alone, it is answered as it was asked.
+        val moved = Wrist(plays = true)
+        moved.answers {}
+        settle { moved.active.mode.value == PlaybackMode.WATCH }
+        assertEquals(LocalOutput.Kind.HEADPHONES, router.chosen.value?.kind)
+    }
+
+    /** With no music on the phone, and nothing touched meanwhile, the last list played here starts when the headphones come. */
+    @Test fun theLastListStartsWhenTheHeadphonesCome() {
+        app.standalone.prefs.lastContext = "spotify:playlist:p"
+        val active = withThePhoneAway()
+        active.listenHere { app.standalone.router.headphonesWithin(3_000) }
+        main.idleFor(Duration.ofSeconds(1))
+        assertFalse(local.isConnected)
+        shadowOf(app.getSystemService(AudioManager::class.java)).addOutputDevice(output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), true)
+        settle { shown?.isPlaying == true && song() == "a" }
+        assertEquals(PlaybackMode.WATCH, active.mode.value)
+    }
+
+    /** The watch's own controls, the phone out of reach and every list kept here. */
+    private fun withThePhoneAway(): ActivePlayback {
+        val phone = I12CommandHarness().apply { status.value = LinkStatus.UNREACHABLE }
+        val remote = PhoneRemote(scope, WatchState(File.createTempFile("away-", ".json").apply { delete() }), phone)
+        return ActivePlayback(scope, remote, { local }, { app.standalone }, keptOnWatch = { true })
+    }
+
+    /**
+     * The headphones connected with the watch not playing, when nobody keeps its list of outputs: they were not in it,
+     * and the playlist was refused with the headphones on, or sent to the speaker.
+     */
+    @Test fun headphonesConnectedMeanwhileAreWhereAKeptPlaylistPlays() {
+        for (speaker in listOf(false, true)) {
+            outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            app.standalone.router.refresh()
+            app.standalone.router.allowSpeaker(speaker)
+            val active = withThePhoneAway()
+            val said = mutableListOf<String>()
+            scope.launch { active.errors.collect { said += it } }
+            outputsAre(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+            val picked = if (speaker) "d" else "c"
+            active.playContext("spotify:playlist:p", "spotify:track:$picked")
+            settle { shown?.isPlaying == true && song() == picked }
+            assertEquals("speaker=$speaker", emptyList<String>(), said)
+            assertEquals("speaker=$speaker", LocalOutput.Kind.HEADPHONES, app.standalone.router.chosen.value?.kind)
+        }
+    }
+
+    /** A playlist kept here, the phone away: with nowhere to play it the player is not woken; with the speaker it plays. */
+    @Test fun aKeptPlaylistWakesThePlayerOnlyWithSomewhereToPlayIt() {
+        val active = withThePhoneAway()
+        val said = mutableListOf<String>()
+        scope.launch { active.errors.collect { said += it } }
+        app.standalone.prefs.speakerAllowed = false
+        main.idle()
+        active.playContext("spotify:playlist:p")
+        repeat(3) { settle() }
+        assertEquals(listOf(ActivePlayback.NO_OUTPUT), said)
+        assertEquals("the player starts, and the speaker with it", 0, services.size)
+
+        app.standalone.prefs.speakerAllowed = true
+        active.playContext("spotify:playlist:p", "spotify:track:c")
+        settle { shown?.isPlaying == true && song() == "c" }
+        assertEquals(PlaybackMode.WATCH, active.mode.value)
+        assertEquals(1, said.size)
     }
 
     @Test fun anEngineThatDoesNotStartIsSaidAndTheNextPlayTriesAgain() {

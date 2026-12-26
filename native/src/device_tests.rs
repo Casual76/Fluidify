@@ -119,6 +119,31 @@ fn a_song_followed_by_another_ends_early_for_the_crossfade() {
     assert_eq!(ends_heard(&[URI, OTHER], false, false), (vec![true], OTHER.to_string()));
 }
 
+/// The timer «at the end of the song» takes the crossfade away while a song plays: it plays to its real end.
+#[test]
+fn a_song_whose_crossfade_is_taken_away_plays_to_its_end() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(3_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut device = device(&rt);
+    engine::set_quality(160, 1_000).unwrap();
+    engine::load_queue(vec![URI.into(), OTHER.into()], 0, true, 0, String::new(), false).unwrap();
+    rt.block_on(device.drain());
+    r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+    engine::set_crossfade(0).unwrap();
+    let mut ends = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while device.current_uri() == URI {
+        assert!(Instant::now() < deadline, "not over: {ends:?}");
+        for event in device.listen() {
+            if let PlayerEvent::EndOfTrack { early, .. } = event { ends.push(early); }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    r.settled();
+    assert_eq!(ends, [false]);
+}
+
 /// R-16: the queue goes past a song the account cannot play, and stays on one that only did not load.
 #[test]
 fn only_a_song_that_cannot_be_played_is_passed() {
@@ -186,6 +211,103 @@ fn a_pause_holds_while_songs_are_refused() {
     assert_eq!(device.current_uri(), OTHER);
     r.settled();
     assert!(device.listen().iter().any(|e| matches!(e, PlayerEvent::Playing { .. } | PlayerEvent::Loading { .. })));
+}
+
+/// Asks `device` for the next song as another one does, on a thread of its own: it used never to come back.
+fn asked_for_the_next(mut device: OfflineCommands, picked: Option<&'static str>) -> (OfflineCommands, bool) {
+    let (done, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let taken = device.next_from_the_account(picked);
+        let _ = done.send((device, taken));
+    });
+    answer.recv_timeout(Duration::from_secs(10)).expect("still looking for it, and no other command is read")
+}
+
+/// A row picked on a PC and taken off this queue a moment before: refused, the song goes on, and the next command is heard.
+#[test]
+fn a_song_picked_elsewhere_and_gone_from_the_queue_is_refused() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    const GONE: &str = "spotify:track:0000000000000000000003";
+    const LAST: &str = "spotify:track:0000000000000000000004";
+    for repeat_all in [false, true] {
+        let mut r = Rig::new(60_000);
+        let rt = engine::runtime_handle().unwrap();
+        let mut device = device(&rt);
+        engine::set_repeat(repeat_all, false).unwrap();
+        engine::load_queue(vec![URI.into(), OTHER.into(), LAST.into()], 0, true, 0, String::new(), false).unwrap();
+        rt.block_on(device.drain());
+        let (device, taken) = asked_for_the_next(device, Some(GONE));
+        assert!(!taken);
+        assert_eq!((device.current_uri().as_str(), device.next_uri()), (URI, Some(OTHER)), "the queue has moved");
+        // One that is there is gone to, past the others.
+        let (device, taken) = asked_for_the_next(device, Some(LAST));
+        assert!(taken);
+        assert_eq!(device.current_uri(), LAST);
+        // Already passed: there only if the list starts over.
+        let (device, taken) = asked_for_the_next(device, Some(OTHER));
+        assert_eq!(taken, repeat_all);
+        assert_eq!(device.current_uri(), if repeat_all { OTHER } else { LAST });
+        // With no song named, the end of the list is the end.
+        let (device, taken) = asked_for_the_next(device, None);
+        assert!(taken);
+        assert_eq!(device.current_uri(), if repeat_all { LAST } else { "" });
+        engine::set_repeat(false, false).unwrap();
+        r.settled();
+    }
+}
+
+/// Taken off the queue on this phone, while the list the device was given goes on holding it. On repeat that list was
+/// believed: with nothing after the song that plays, the search came to nothing and stopped it.
+#[test]
+fn a_song_taken_off_the_queue_here_is_refused_and_the_music_goes_on() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    const GONE: &str = "spotify:track:0000000000000000000003";
+    for (left, next) in [(vec![URI], None), (vec![URI, OTHER], Some(OTHER))] {
+        let uris = |rows: &[&str]| rows.iter().map(|uri| uri.to_string()).collect::<Vec<_>>();
+        let mut r = Rig::new(60_000);
+        let rt = engine::runtime_handle().unwrap();
+        let mut device = device(&rt);
+        engine::set_repeat(true, false).unwrap();
+        engine::load_queue(uris(&[&left[..], &[GONE]].concat()), 0, true, 0, String::new(), false).unwrap();
+        rt.block_on(device.drain());
+        r.next("that it plays", |e| matches!(e, PlayerEvent::Playing { .. }).then_some(()));
+        engine::set_queue_order(uris(&left), 0).unwrap();
+        rt.block_on(device.drain());
+        assert_eq!(device.next_uri(), next, "the row is still there");
+        device.listen();
+        let (mut device, taken) = asked_for_the_next(device, Some(GONE));
+        assert!(!taken);
+        assert_eq!((device.current_uri().as_str(), device.next_uri()), (URI, next), "the queue has moved");
+        r.settled();
+        assert!(!device.listen().iter().any(|e| matches!(e, PlayerEvent::Stopped { .. })), "the music is stopped");
+        engine::set_repeat(false, false).unwrap();
+        r.settled();
+    }
+}
+
+/// The first song of a shuffled list, on repeat, is passed over at every refill: with 81 songs the rows shown never
+/// hold it again, and picked from a list shown before it was looked for round after round.
+#[test]
+fn a_song_the_repeated_queue_never_comes_back_to_is_refused() {
+    let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let mut r = Rig::new(60_000);
+    let rt = engine::runtime_handle().unwrap();
+    let mut device = device(&rt);
+    engine::set_repeat(true, false).unwrap();
+    let others = (101..=180).map(|n| format!("spotify:track:{n:022}"));
+    engine::load_queue(std::iter::once(URI.to_string()).chain(others).collect(), 0, true, 0, String::new(), false).unwrap();
+    rt.block_on(device.drain());
+    device.shuffled_as_by_a_transfer();
+    let (device, taken) = asked_for_the_next(device, None);
+    assert!(taken);
+    let shown = |device: &OfflineCommands| (device.current_uri(), device.next_uri().map(str::to_owned));
+    let before = shown(&device);
+    assert_ne!(before.0, URI);
+    let (device, taken) = asked_for_the_next(device, Some(URI));
+    assert!(!taken);
+    assert_eq!(shown(&device), before, "the queue has moved");
+    engine::set_repeat(false, false).unwrap();
+    r.settled();
 }
 
 /// B-5: what the catalogue refuses is refused at once, whatever `Error` it comes in;

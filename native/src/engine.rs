@@ -1948,6 +1948,17 @@ pub fn set_bitrate(bitrate_kbps: i32) -> EngineResult<()> {
     Ok(())
 }
 
+/// Changes the crossfade alone, in place: with the timer «at the end of the song» a
+/// song plays to its real end, and the quality in use stays as it is.
+pub fn set_crossfade(crossfade_ms: i32) -> EngineResult<()> {
+    let crossfade = crossfade_ms.max(0) as u32;
+    let mut guard = engine_lock();
+    let engine = guard.as_mut().ok_or("engine not started")?;
+    engine.recipe.player_config.crossfade_duration_ms = crossfade;
+    engine.player.set_crossfade(crossfade);
+    Ok(())
+}
+
 /// Gets a session and a Connect device, when there is none.
 ///
 /// This is the whole answer to a network drop. librespot's Spirc builder is

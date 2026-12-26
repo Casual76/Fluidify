@@ -74,10 +74,25 @@ class WatchPlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * The output is told where the listener lets the music out, and opened only once that has been found: the
+     * headphones can be gone since the list was read, and with no device named the system would play from the
+     * speaker. The list hears of it a moment later, and this is done again.
+     */
+    private fun nameTheOutput() {
+        val router = app.standalone.router
+        val device = router.deviceFor(router.best)
+        // Closed first, and opened last: nothing sounds in between.
+        if (device == null) output.allowed = false
+        output.preferredDevice = device
+        if (device != null) output.allowed = true
+    }
+
     override fun onCreate() {
         super.onCreate()
         app.standalone.router.acquire()
         output = WearAudioOutput()
+        nameTheOutput()
         player = LibrespotPlayer(
             this,
             Looper.getMainLooper(),
@@ -87,6 +102,8 @@ class WatchPlaybackService : MediaSessionService() {
             // Not Android's own active network: over a Wi-Fi asked for by the watch itself that one can be missing,
             // and a song that did not load waited half a minute with a network that worked.
             networkPresent = { app.standalone.network.route.value != Route.NONE },
+            // Somebody asked for something: a wait under way begins again from now.
+            listenerChose = { quietSince = 0L; NativeBridge.listenerChose() },
         )
         // The engine is shared by leases; only WatchEngine stops it.
         player.shutdownEngineOnRelease = false
@@ -112,18 +129,21 @@ class WatchPlaybackService : MediaSessionService() {
             }
         })
         player.onWaitingForSong = ::noteWaiting
-        // Where the listener said, and again whenever they say somewhere else or the
-        // headphones come and go.
+        player.waitIsOver = ::endOverdueWait
+        // Not from inside the event: whoever hears of it may pause the player.
+        player.onSongEnded = { handler.post { app.standalone.songEnds.tryEmit(Unit) } }
+        app.standalone.heldByACall = { player.awaitingFocusResume }
+        // Where the listener said, and again whenever they say somewhere else, the
+        // headphones come and go, or the speaker is forbidden.
         scope.launch {
-            kotlinx.coroutines.flow.combine(app.standalone.router.chosen, app.standalone.router.outputs) { _, _ -> }
+            val router = app.standalone.router
+            kotlinx.coroutines.flow.combine(router.chosen, router.outputs, router.speakerAllowed) { _, _, _ -> }
                 .collect {
-                    val router = app.standalone.router
-                    val best = router.best
+                    nameTheOutput()
                     // The headphones went and there is nowhere the listener allows instead (the
                     // speaker is off in the settings): pause, rather than let the system's default
                     // — the speaker — carry on out loud.
-                    if (best == null && player.isPlaying) player.pause()
-                    output.preferredDevice = router.deviceFor(best)
+                    if (router.best == null && player.isPlaying) player.pause()
                 }
         }
         // Before the session is up, so that whoever binds finds the queue already there.
@@ -144,6 +164,7 @@ class WatchPlaybackService : MediaSessionService() {
      * button stays on pause over silence with no word of why (see [WatchWait]).
      */
     private fun noteWaiting() {
+        endOverdueWait()
         val wanted = player.isLocalPlaybackRequested
         val song = player.currentMediaItem?.mediaId
         // A song that is on the watch asks nothing of the network: its short load is no wait for one.
@@ -162,6 +183,20 @@ class WatchPlaybackService : MediaSessionService() {
         wait.update(wanted = wanted, waits = waits, online = online, song = song,
             quietLong = quietSince != 0L && now - quietSince >= SAY_AFTER_MS)
         player.statusLine = wait.words.value?.let(::getString)
+    }
+
+    /**
+     * A quarter of an hour with nothing heard is the end of the wait. [LocalControls] looks every two minutes, and not
+     * at all while the watch sleeps: a network that came back meanwhile started the music by itself, minutes or hours
+     * after anybody had asked for it. So it is asked here as well, before every try and for whatever does come.
+     */
+    private fun endOverdueWait(): Boolean {
+        if (quietSince == 0L || SystemClock.elapsedRealtime() - quietSince < SILENCE_MS) return false
+        Log.i(TAG, "nothing heard for too long: not waited for any longer")
+        quietSince = 0L
+        app.standalone.wait.giveUp(player.currentMediaItem?.mediaId)
+        player.pause()
+        return true
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -189,6 +224,7 @@ class WatchPlaybackService : MediaSessionService() {
         app.standalone.router.release()
         handler.removeCallbacks(idleStop)
         handler.removeCallbacks(sayTheWait)
+        app.standalone.heldByACall = { false }
         app.standalone.queueMemory.serviceDown(queue)
         session?.release()
         session = null
@@ -256,6 +292,12 @@ class WatchPlaybackService : MediaSessionService() {
 
         /** Two minutes paused and the watch stops being a Connect device (LocalControls lets go too). */
         const val IDLE_MS = 120_000L
+
+        /**
+         * Play pressed and nothing heard for this long: it is not waited for any longer. A quarter of an hour, by
+         * Alessio's choice (22/12), as on the phone (its NetworkWait.LIMIT_MS).
+         */
+        const val SILENCE_MS = 15 * 60_000L
 
         /** «In attesa della rete» is said after this long with nothing heard, as on the phone. */
         const val SAY_AFTER_MS = 2_000L

@@ -10,6 +10,8 @@ import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A place on the watch the sound can come out of. */
 data class LocalOutput(
@@ -45,14 +47,52 @@ class OutputRouter(private val context: Context, private val prefs: StandalonePr
         _chosen.value = output
     }
 
+    private val _speakerAllowed = MutableStateFlow(prefs.speakerAllowed)
+
+    /** Whether the speaker may be used at all; set by [allowSpeaker], so that what plays hears of it at once. */
+    val speakerAllowed: StateFlow<Boolean> = _speakerAllowed.asStateFlow()
+
+    fun allowSpeaker(allowed: Boolean) {
+        prefs.speakerAllowed = allowed
+        _speakerAllowed.value = allowed
+    }
+
     /**
      * The picked output while it is still connected; otherwise headphones if any
-     * are, otherwise the speaker if the listener allows it.
+     * are, otherwise the speaker. The speaker only if the listener allows it, even
+     * when it was picked before it was forbidden.
      */
     val best: LocalOutput?
-        get() = chosen.value?.takeIf { it in _outputs.value }
-            ?: _outputs.value.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
-            ?: _outputs.value.firstOrNull { it.kind == LocalOutput.Kind.SPEAKER && prefs.speakerAllowed }
+        get() {
+            val usable = _outputs.value.filter { it.kind != LocalOutput.Kind.SPEAKER || prefs.speakerAllowed }
+            return chosen.value?.takeIf { it in usable }
+                ?: usable.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
+                ?: usable.firstOrNull()
+        }
+
+    /**
+     * [best], looked for now. The list follows the system only while somebody holds the router
+     * ([acquire]): with the watch not playing it can be from before the headphones were connected,
+     * and the music was refused, or sent to the speaker, with the headphones on.
+     */
+    fun bestNow(): LocalOutput? {
+        refresh()
+        return best
+    }
+
+    /**
+     * The headphones connected now, waited for up to [waitMs]: their Bluetooth link is announced a moment before
+     * Android has them as somewhere to play. Null when none come. Main thread.
+     */
+    suspend fun headphonesWithin(waitMs: Long): LocalOutput? {
+        fun List<LocalOutput>.headphones() = firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
+        acquire()
+        try {
+            return withTimeoutOrNull(waitMs) { outputs.first { it.headphones() != null } }?.headphones()
+        } finally {
+            release()
+        }
+    }
 
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {

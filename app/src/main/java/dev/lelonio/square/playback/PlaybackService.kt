@@ -204,7 +204,15 @@ class PlaybackService : MediaLibraryService() {
                 logoutWork?.isActive == true || nativeTeardownWork?.isActive == true,
             watchWork = container.wearBridge.keepsPlaybackAlive,
             airPodsAutomation = PlaybackAirPodsMediaBridge.keepsPlaybackAlive,
+            awaitingResume = heldByACall(player),
         )
+    }
+
+    /** Paused by a call or an alarm, which gives the music back when it is over. */
+    private fun heldByACall(front: androidx.media3.common.Player): Boolean = when (front) {
+        is SoloistPlayer -> front.awaitingFocusResume
+        is LibrespotPlayer -> front.awaitingFocusResume
+        else -> false
     }
 
     private fun detachAirPodsPlayer() {
@@ -411,6 +419,98 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * How many songs the integrated player in front has let end by themselves. Told at the end itself: with no
+     * Connect device the player goes on by a skip of its own, after which nothing tells it from one by hand.
+     */
+    private var songsEnded = 0
+
+    /** Tells the engine its crossfade. A field for the tests. */
+    private var tellCrossfade: (Int) -> Unit = { NativeBridge.setCrossfade(it) }
+
+    /**
+     * The crossfade the engine is to have now: none with the end-of-track timer
+     * set. With one it goes on to the next song that much before the end, and
+     * the music the timer was to stop had already gone past it.
+     */
+    private fun engineCrossfadeMs(): Int = if (SleepTimer.atTrackEnd.value) 0 else crossfade.durationMs()
+
+    /**
+     * The engine's crossfade goes with the timer, and comes back with it. Every change is told to its end, one after
+     * the other, each with what is wanted by then: a timer taken back while the engine was still being told of it left
+     * the crossfade at nothing, whatever the settings said.
+     */
+    private suspend fun keepTheCrossfadeWithTheTimer() = SleepTimer.atTrackEnd.drop(1).collect {
+        withContext(Dispatchers.IO) { tellTheCrossfade() }
+    }
+
+    private fun tellTheCrossfade() {
+        runCatching { tellCrossfade(engineCrossfadeMs()) }
+            .onFailure { android.util.Log.w(TAG, "could not change the crossfade: $it") }
+    }
+
+    /**
+     * The end-of-track timer, watched by position.
+     *
+     * Not by waiting for the player to report moving on by itself: Spotify's
+     * player never says so. It is a SimpleBasePlayer, whose reason for a
+     * change of track is worked out from where the position was, and the
+     * engine moves on before the estimated position reaches the end - so the
+     * change arrives as something else and the music goes on. Watching the
+     * clock works the same way for every player.
+     *
+     * With a crossfade the song is faded to silence over its last seconds, and
+     * pauses on the last of them: no other comes in under it meanwhile (see
+     * [engineCrossfadeMs]). A song the listener skipped away from early is not
+     * the end of anything, and the timer moves on with them. One the engine let
+     * end by itself is, wherever the clock was: the fade can take a moment
+     * longer than the music does.
+     */
+    private suspend fun followTheEndOfTrackTimer() = SleepTimer.atTrackEnd.collectLatest { armed ->
+        if (!armed) return@collectLatest
+        var watched = player.currentMediaItem?.mediaId
+        var lastLeft = Long.MAX_VALUE
+        var ends = songsEnded
+        while (true) {
+            kotlinx.coroutines.delay(END_WATCH_MS)
+            val id = player.currentMediaItem?.mediaId
+            val ended = songsEnded != ends
+            ends = songsEnded
+            if (id != watched || ended) {
+                // In a Mix playlist Soloist lets the next song in long before this one is over.
+                val mixed = (player as? SoloistPlayer)?.changedByItself == true &&
+                    soloistLink.soloist.engine.status.value.let { it.automix || it.ownCrossfade }
+                if (ended || lastLeft <= (if (mixed) MIX_NEAR_MS else END_NEAR_MS)) {
+                    pauseApplicationPlayer()
+                    SleepTimer.cancel()
+                    return@collectLatest
+                }
+                watched = id
+                lastLeft = Long.MAX_VALUE
+                continue
+            }
+            val duration = player.duration
+            if (duration <= 0 || duration == androidx.media3.common.C.TIME_UNSET) continue
+            val left = duration - player.currentPosition
+            lastLeft = left
+            if (!player.isPlaying) continue
+
+            val fade = crossfade.durationMs().toLong()
+            if (player is LibrespotPlayer && fade > 0 && left <= fade + END_STOP_MS) {
+                if (fadeEngineOutAndPause(left - END_STOP_MS, watched)) {
+                    SleepTimer.cancel()
+                    return@collectLatest
+                }
+                continue
+            }
+            if (left <= END_STOP_MS) {
+                pauseApplicationPlayer()
+                SleepTimer.cancel()
+                return@collectLatest
+            }
+        }
+    }
+
+    /**
      * Spotify's engine down to silence over [durationMs], then paused, then put
      * back to the level it was at.
      *
@@ -573,62 +673,8 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
-        // The end-of-track timer, watched by position.
-        //
-        // Not by waiting for the player to report moving on by itself: Spotify's
-        // player never says so. It is a SimpleBasePlayer, whose reason for a
-        // change of track is worked out from where the position was, and the
-        // engine moves on before the estimated position reaches the end - so the
-        // change arrives as something else and the music goes on. Watching the
-        // clock works the same way for every player.
-        //
-        // With a crossfade the engine asks for the next track a fade early, so
-        // the song is faded to silence over those seconds and pauses on the last
-        // of them. A song the listener skipped away from early is not the end of
-        // anything, and the timer moves on with them.
-        scope.launch {
-            SleepTimer.atTrackEnd.collectLatest { armed ->
-                if (!armed) return@collectLatest
-                var watched = player.currentMediaItem?.mediaId
-                var lastLeft = Long.MAX_VALUE
-                while (true) {
-                    kotlinx.coroutines.delay(END_WATCH_MS)
-                    val id = player.currentMediaItem?.mediaId
-                    if (id != watched) {
-                        // In a Mix playlist Soloist lets the next song in long before this one is over.
-                        val mixed = (player as? SoloistPlayer)?.changedByItself == true &&
-                            soloistLink.soloist.engine.status.value.let { it.automix || it.ownCrossfade }
-                        if (lastLeft <= (if (mixed) MIX_NEAR_MS else END_NEAR_MS)) {
-                            pauseApplicationPlayer()
-                            SleepTimer.cancel()
-                            return@collectLatest
-                        }
-                        watched = id
-                        lastLeft = Long.MAX_VALUE
-                        continue
-                    }
-                    val duration = player.duration
-                    if (duration <= 0 || duration == androidx.media3.common.C.TIME_UNSET) continue
-                    val left = duration - player.currentPosition
-                    lastLeft = left
-                    if (!player.isPlaying) continue
-
-                    val fade = crossfade.durationMs().toLong()
-                    if (player is LibrespotPlayer && fade > 0 && left <= fade + END_STOP_MS) {
-                        if (fadeEngineOutAndPause(left - END_STOP_MS, watched)) {
-                            SleepTimer.cancel()
-                            return@collectLatest
-                        }
-                        continue
-                    }
-                    if (left <= END_STOP_MS) {
-                        pauseApplicationPlayer()
-                        SleepTimer.cancel()
-                        return@collectLatest
-                    }
-                }
-            }
-        }
+        scope.launch { keepTheCrossfadeWithTheTimer() }
+        scope.launch { followTheEndOfTrackTimer() }
 
         // Already read by the application object, and harmless twice: `load`
         // returns at once once the file is open.
@@ -1603,11 +1649,7 @@ class PlaybackService : MediaLibraryService() {
             else -> front.isPlaying
         }
         // A call or an alarm holds the music, and not the time of its wait (A2-11).
-        val interrupted = when (front) {
-            is SoloistPlayer -> front.awaitingFocusResume
-            is LibrespotPlayer -> front.awaitingFocusResume
-            else -> false
-        }
+        val interrupted = heldByACall(front)
         if (heard || !wanted && !interrupted) endWait() else if (waits && waitingSince == 0L) beginWait()
         var missing = if (waits) missingNow() else null
         // The network is named only after a silence: a song a moment late asks for nothing. Said once, it stays.
@@ -2092,6 +2134,7 @@ class PlaybackService : MediaLibraryService() {
         }
         engine.onWaitingForSong = { noteWaiting() }
         engine.waitIsOver = ::endOverdueWait
+        engine.onSongEnded = { if (engine === player) songsEnded++ }
         engine.onConnectVolume = { raw -> if (librespot === engine) phoneVolume.onConnect(raw) }
         engine.onSession = { outcome ->
             val revision = SpotifyNetworkPolicy.revision
@@ -2789,7 +2832,7 @@ class PlaybackService : MediaLibraryService() {
                     // In place: nothing is rebuilt and nothing has to be put
                     // back. What is playing keeps the file and the fade it
                     // started with; the next track gets the new ones.
-                    NativeBridge.setQuality(quality.bitrateKbps(), crossfade.durationMs())
+                    NativeBridge.setQuality(quality.bitrateKbps(), engineCrossfadeMs())
                 }
                     .onFailure { android.util.Log.e(TAG, "could not change the quality: $it") }
             }
@@ -2992,6 +3035,7 @@ class PlaybackService : MediaLibraryService() {
                     accountLifecycle.requireCurrent(ticket)
                     NativeBridge.setDownloadRoot(container.downloads.root.absolutePath)
                     val initial = SpotifyNetworkPolicy.snapshot()
+                    val crossfadeMs = engineCrossfadeMs()
                     nativeHandle = NativeBridge.startLocal(
                         clientId = SpotifyOAuth.CLIENT_ID,
                         deviceName = ConnectName.of(this@PlaybackService),
@@ -2999,10 +3043,12 @@ class PlaybackService : MediaLibraryService() {
                         credentialsDir = filesDir.resolve("librespot").absolutePath,
                         cacheDir = cacheDir.absolutePath,
                         language = appLanguage(), bitrateKbps = quality.bitrateKbps(),
-                        crossfadeMs = crossfade.durationMs(), sourceJson = source,
+                        crossfadeMs = crossfadeMs, sourceJson = source,
                         revision = initial.revision, manual = initial.manual, listener = engine,
                     )
                     engineStarted = true
+                    // Changed while the engine was being made, when there was nobody to tell.
+                    if (engineCrossfadeMs() != crossfadeMs) tellTheCrossfade()
                     val ownedHandle = nativeHandle
                     nativePolicyBinding = SpotifyNetworkPolicy.bindNative(
                         enter = { revision -> NativeBridge.enterNetworkScope(ownedHandle, revision) },

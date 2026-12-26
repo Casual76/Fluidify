@@ -179,6 +179,8 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             wait = standalone.wait,
             held = { change -> standalone.engine.held(change) },
             owner = { standalone.auth.own() },
+            songEnds = standalone.songEnds,
+            heldByACall = { standalone.heldByACall() },
         )
     }
 

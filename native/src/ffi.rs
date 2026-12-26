@@ -958,6 +958,16 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSet
     guard(&mut env, "SetBitrate", || engine::set_bitrate(bitrate_kbps));
 }
 
+/// Changes the crossfade from the next transition on, without touching the quality.
+#[no_mangle]
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeSetCrossfade(
+    mut env: JNIEnv,
+    _class: JClass,
+    crossfade_ms: jint,
+) {
+    guard(&mut env, "SetCrossfade", || engine::set_crossfade(crossfade_ms));
+}
+
 /// Asks for a session and a Connect device, when there is none.
 ///
 /// Returns at once; the outcome arrives as a `session` event. `force` skips

@@ -162,6 +162,23 @@ impl<'ct> ConnectState {
         Ok(Some(self.player().index.track))
     }
 
+    /// LOCAL PATCH (Fluidify): whether [`Self::next_track`], called again and
+    /// again, comes to `uri`. Asked first, because it uses up what it passes.
+    ///
+    /// Only the rows the account is shown count, which are the ones another
+    /// device can pick: every step uses one up, so the search has an end. The
+    /// context they are filled from proves nothing. The app's edits do not
+    /// reach it, and it goes on holding a song taken off the queue; and the
+    /// first song of a shuffled list is passed over at every refill.
+    pub fn comes_to(&self, uri: &str) -> bool {
+        // without a context the refill fails halfway, with the track gone already
+        self.get_context(self.fill_up_context).is_ok()
+            && self
+                .next_tracks()
+                .iter()
+                .any(|t| t.uri == uri && !t.is_unavailable())
+    }
+
     /// Move to the prev track
     ///
     /// Updates the current track to the prev track. Adds the old track

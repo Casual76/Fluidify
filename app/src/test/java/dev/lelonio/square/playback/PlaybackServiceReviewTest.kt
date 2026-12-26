@@ -87,6 +87,9 @@ class PlaybackServiceReviewTest {
     /** The engine of the sequences at random, that answers as the real one: null is one that says what the test says. */
     private var acting: ActingLibrespot? = null
 
+    /** The integrated player goes on by itself, as with the session lost. */
+    private var noDevice = false
+
     /** No engine yet: whatever is loaded into it is refused. */
     private var engineMissing = false
 
@@ -154,7 +157,7 @@ class PlaybackServiceReviewTest {
                 lastLoad = index to play
             },
             playCommand = { localPlays++; acting?.play() }, pauseCommand = { pauses++; acting?.pause() }, refreshRemoteState = {},
-            queueIsAdopted = { acting?.hasADevice != false }, nativeQueueSnapshot = { "{}" },
+            queueIsAdopted = { !noDevice && acting?.hasADevice != false }, nativeQueueSnapshot = { "{}" },
             elsewhereCommand = { connectOwner != null }, elsewhereDevice = { connectOwner },
             takeOverCommand = { reclaims++; handback += "takeOver" },
             networkPresent = { networkHere }, sessionLost = { sessionLost },
@@ -479,6 +482,22 @@ class PlaybackServiceReviewTest {
             feed.write()
             assertTrue(feed.playing && audio.audioWriteRevision > before)
         }
+    }
+
+    /** Past five minutes of a call the service took itself for idle and went, and the end of the call found no player. */
+    @Test fun aLongCallIsNoReasonToLetThePlayerGo() {
+        playingOnLibrespot()
+        val kept = { ReflectionHelpers.callInstanceMethod<PlaybackIdleFacts>(service, "idleFacts").keepsAlive }
+        val listener = focusListener
+        listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        local.onEvent("paused", tracks[1].uri, 2_000L)
+        main.idle()
+        assertFalse(local.playWhenReady)
+        assertTrue("nobody is there when the call ends", kept())
+        // The headphones taken off during it: nothing is to come back, and it is a pause like any other.
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        main.idle()
+        assertFalse(kept())
     }
 
     @Test fun callAfterTrialPlayMustReclaimTheAccountOnGain() = interruptedTrial(false)
@@ -4081,6 +4100,120 @@ class PlaybackServiceReviewTest {
         main.idleFor(Duration.ofMillis(4_000))
         assertFalse(soloist.playWhenReady)
         assertEquals(1f, soloist.outputGain)
+    }
+
+    /**
+     * «At the end of the song» on the integrated player with [seconds] of crossfade, six as it comes, the song [left]
+     * from its end a second before the test begins. What the engine is told of the crossfade is written down.
+     */
+    private fun asleepAtTheEnd(left: Long, seconds: Int = 6, repeat: Int = Player.REPEAT_MODE_OFF, test: (List<Int>) -> Unit) {
+        val told = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val tell: (Int) -> Unit = { told += it }
+        ReflectionHelpers.setField(service, "tellCrossfade", tell)
+        ReflectionHelpers.setField(service, "crossfade", dev.lelonio.square.data.CrossfadeStore(context).also { it.set(seconds) })
+        bindCallbacks()
+        local.setMediaItems(tracks.map { it.copy(durationMs = 180_000).toQueueItem() }, 1, 0L)
+        local.repeatMode = repeat
+        local.play()
+        main.idle()
+        local.onEvent("playing", tracks[1].uri, 180_000L - left)
+        main.idle()
+        pauses = 0
+        try {
+            inTheService("keepTheCrossfadeWithTheTimer")
+            inTheService("followTheEndOfTrackTimer")
+            SleepTimer.atEndOfTrack()
+            pass(1)
+            test(told)
+        } finally {
+            SleepTimer.cancel()
+            pass(1)
+        }
+    }
+
+    /** The engine went on to the next song six seconds early, and the timer went on with it. */
+    @Test fun theEndOfTrackTimerHasTheSongToItselfToTheEnd() = asleepAtTheEnd(left = 6_600) { told ->
+        assertEquals("the next song comes in under this one", listOf(0), told)
+        assertEquals("it goes down, and is not cut", 0, pauses)
+        pass(20)
+        assertEquals(1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+        assertEquals("the crossfade is not put back", listOf(0, 6_000), told)
+    }
+
+    /** And should the song be over before the fade is, however far from its end the clock was: that is the end. */
+    @Test fun aSongThatEndsByItselfIsTheEndForTheTimer() = asleepAtTheEnd(left = 6_600) {
+        local.onEvent("end_of_track", tracks[1].uri, dev.lelonio.square.nativecore.NativeBridge.END_EARLY)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        main.idle()
+        assertEquals(2, local.currentMediaItemIndex)
+        pass(2)
+        assertEquals("the music goes on all night", 1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+        assertEquals(1f, local.level.fade)
+    }
+
+    /** With no Connect device the player goes on to the next song by a skip of its own, which looked like one by hand. */
+    @Test fun aSongThatEndsWithNoConnectDeviceIsTheEndForTheTimer() = asleepAtTheEnd(left = 6_600) {
+        noDevice = true
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        main.idle()
+        assertEquals("the player goes on by itself", 2, local.currentMediaItemIndex)
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        pass(2)
+        assertEquals("the music goes on all night", 1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+    }
+
+    /** Shorter than its name says, and on «repeat one»: only the engine's word tells one round from the next. */
+    @Test fun aSongThatStartsOverIsTheEndForTheTimer() = asleepAtTheEnd(left = 2_000, seconds = 0, repeat = Player.REPEAT_MODE_ONE) {
+        assertEquals(0, pauses)
+        local.onEvent("end_of_track", tracks[1].uri, 0L)
+        local.onEvent("loading", tracks[1].uri, 0L)
+        local.onEvent("playing", tracks[1].uri, 0L)
+        pass(2)
+        assertEquals(1, pauses)
+        assertFalse(SleepTimer.atTrackEnd.value)
+    }
+
+    /** Set and taken back while the engine is still being told: the crossfade stayed at nothing for good. */
+    @Test fun aTimerTakenBackAtOnceGivesTheCrossfadeBack() {
+        val told = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val tell: (Int) -> Unit = { ms -> told += ms; asked.countDown(); check(answer.await(10, TimeUnit.SECONDS)) }
+        ReflectionHelpers.setField(service, "tellCrossfade", tell)
+        ReflectionHelpers.setField(service, "crossfade", dev.lelonio.square.data.CrossfadeStore(context))
+        try {
+            inTheService("keepTheCrossfadeWithTheTimer")
+            inTheService("followTheEndOfTrackTimer")
+            SleepTimer.atEndOfTrack()
+            main.idle()
+            assertTrue(asked.await(5, TimeUnit.SECONDS))
+            SleepTimer.cancel()
+            main.idle()
+            answer.countDown()
+            pass(1)
+            assertEquals(listOf(0, 6_000), told)
+        } finally {
+            answer.countDown()
+            SleepTimer.cancel()
+            pass(1)
+        }
+    }
+
+    /** A song left by hand is not the end of anything, there too. */
+    @Test fun aSkipInTheLastSecondsTakesTheTimerAlong() = asleepAtTheEnd(left = 6_600) {
+        local.seekToNextMediaItem()
+        main.idle()
+        local.onEvent("loading", tracks[2].uri, 0L)
+        local.onEvent("playing", tracks[2].uri, 0L)
+        pass(2)
+        assertEquals(0, pauses)
+        assertTrue(local.isLocalPlaybackRequested)
+        assertTrue(SleepTimer.atTrackEnd.value)
     }
 
     /** R-21: said a crossfade early, the end of the last song is not its end yet. */

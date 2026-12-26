@@ -12,11 +12,13 @@ internal data class PlaybackIdleFacts(
     val nativeWork: Boolean = false,
     val watchWork: Boolean = false,
     val airPodsAutomation: Boolean = false,
+    /** A call holds the music and gives it back at its end: a player let go meanwhile has nobody to give it to. */
+    val awaitingResume: Boolean = false,
 ) {
     // Buffering alone can be a paused prepare() with no operation behind it. Active loading is
     // retained by playWhenReady/nativeWork; a stale status must not own the engine indefinitely.
     val keepsAlive: Boolean get() = visible || controllerConnected || playing || playWhenReady ||
-        remoteActive || downloading || nativeWork || watchWork || airPodsAutomation
+        remoteActive || downloading || nativeWork || watchWork || airPodsAutomation || awaitingResume
 }
 
 /** Uses the owner's existing maintenance tick; owns no coroutine, timer, service, or binding. */

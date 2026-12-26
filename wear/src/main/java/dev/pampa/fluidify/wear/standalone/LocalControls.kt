@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,6 +94,10 @@ class LocalControls(
     private val held: suspend (() -> Unit) -> Unit = { it() },
     /** Whose player this is: the account the watch itself is signed in as, named as the phone names its own; null for nobody's. */
     val owner: () -> String? = { null },
+    /** A song is over by itself, by the engine's word; see [sleep]. */
+    private val songEnds: SharedFlow<Unit> = MutableSharedFlow(),
+    /** Whether a call holds the music, to give it back at its end; see [rest]. */
+    private val heldByACall: () -> Boolean = { false },
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -286,6 +291,9 @@ class LocalControls(
     private fun rest() {
         val current = controller ?: return
         if (current.isPlaying) return
+        // Paused by a call: at its end the music comes back, and a player let go meanwhile would not be there for it.
+        // For as long as a song is waited for, and no longer: the engine and the Wi-Fi are held as well.
+        if (heldByACall() && SystemClock.elapsedRealtime() - silentSince < SILENCE_MS) return restLater()
         if (current.playWhenReady) {
             // Play was pressed and the song is still on its way: not a pause, but it may come to
             // nothing. Without a network it is waited for and asked for again, and with nobody
@@ -321,6 +329,12 @@ class LocalControls(
         }
         tenure++
         placing.forEach { it.complete(false) }
+        // "At the end of this song" goes with the song: it is not to stop one played here another day.
+        if (sleepAtTrackEnd) {
+            sleepJob?.cancel()
+            sleepAtTrackEnd = false
+            sleepInfo = null
+        }
         memory.forget()
         wait.forget()
         releaseController()
@@ -597,9 +611,10 @@ class LocalControls(
         sleepInfo = null
         sleepAtTrackEnd = false
         if (!cancel && atTrackEnd) {
-            // Until the song changes by itself, or the queue ends: see the listener.
+            // Until the song is over by itself, whatever comes next, or the queue ends: see the listener.
             sleepAtTrackEnd = true
             sleepInfo = SleepInfo(atTrackEnd = true)
+            sleepJob = scope.launch { songEnds.first(); endSleep() }
         }
         if (!cancel && minutes != null) {
             val endsAt = System.currentTimeMillis() + minutes * 60_000L
@@ -615,6 +630,7 @@ class LocalControls(
     }
 
     private fun endSleep() {
+        sleepJob?.cancel()
         sleepAtTrackEnd = false
         sleepInfo = null
         controller?.pause()
@@ -801,11 +817,8 @@ class LocalControls(
         /** Paused this long, the watch lets its engine go; see [rest]. The service's own idle stop. */
         private const val IDLE_MS = WatchPlaybackService.IDLE_MS
 
-        /**
- * Play pressed and nothing heard for this long: the watch goes to rest all the same. A quarter of an hour, by Alessio's
- * choice (22/12), as on the phone (its NetworkWait.LIMIT_MS).
- */
-        private const val SILENCE_MS = 15 * 60_000L
+        /** Play pressed and nothing heard for this long: the watch goes to rest all the same. */
+        private const val SILENCE_MS = WatchPlaybackService.SILENCE_MS
 
         /** How much of the queue the queue screen is given, around the song playing. */
         private const val QUEUE_BEFORE = 3

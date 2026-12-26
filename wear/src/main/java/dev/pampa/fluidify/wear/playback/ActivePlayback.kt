@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.merge
@@ -99,11 +100,42 @@ class ActivePlayback(
     val moving: StateFlow<Boolean> = _moving.asStateFlow()
 
     private var moveJob: Job? = null
+
+    /** [listenHere], while it waits for the headphones. */
+    private var listening: Job? = null
     private var watchSelectionSeq = Long.MIN_VALUE
     // An unconfirmed handback may finish in non-interruptible JNI later. Its snapshots cannot
     // authorize stopping the watch. A new explicit output choice or confirmed handback can.
     private var holdWatchAfterHandback = false
     private var moveRevision = 0L
+
+    private val NowPlaying.plays: Boolean get() = snapshot?.let { it.isPlaying || it.playWhenReady } == true
+
+    /**
+     * «Ascolta qui»: the music moves to the [headphones], which may be a moment away. What is asked for is what there
+     * was at the tap: the phone's music if it was playing, the last thing the watch played if not. A pause before they
+     * come, or anything else chosen here or on the phone, takes its place, and nothing moves. (Next and Previous are the
+     * same music, a song further on.) Main thread.
+     */
+    fun listenHere(headphones: suspend () -> LocalOutput?) {
+        val phonePlayed = remote.nowPlaying.value.plays
+        val atTheTap = phonePlayed to local.nowPlaying.value.plays
+        listening?.cancel()
+        listening = scope.launch {
+            val otherwise = launch {
+                combine(remote.nowPlaying, local.nowPlaying) { phone, watch -> phone.plays to watch.plays }.first { it != atTheTap }
+                listening?.cancel()
+            }
+            val output = headphones()
+            otherwise.cancel()
+            // From here on it is a move like any other.
+            listening = null
+            // The phone's music follows if there was some; if not, the last thing the watch played starts, with no
+            // handoff to pull anything over it. Nothing starts when the headphones have gone since the question was
+            // put: it was about them, and never about the speaker.
+            if (moveToWatch(output, fromPhone = true, handoff = phonePlayed) && !phonePlayed) local.resumeLast()
+        }
+    }
 
     /**
      * Plays on the watch, through [output]. Whatever the phone was playing follows, once the
@@ -120,19 +152,23 @@ class ActivePlayback(
      *
      * A failure of all three is said on the watch (see [errors]) rather than leaving the player
      * waiting on "pick something to play", which is what the first version did.
+     *
+     * False when there is nowhere to play, already said: whoever asked starts nothing after it, or it
+     * would come out of the speaker with the player still showing the phone.
      */
-    fun moveToWatch(output: LocalOutput?, fromPhone: Boolean = false, handoff: Boolean = true) {
+    fun moveToWatch(output: LocalOutput?, fromPhone: Boolean = false, handoff: Boolean = true): Boolean {
+        listening?.cancel()
         val parts = standalone()
         if (output == null) {
             // No headphones, and the speaker is off in the settings: nowhere to play. Said, rather
             // than started and left to the system's default, which is the speaker.
             _errors.tryEmit(NO_OUTPUT)
-            return
+            return false
         }
         // The phone's music, asked for by whoever is on the phone, and a watch that is still of who was there before.
         if (handoff && parts.auth.phoneIsAnothers) {
             _errors.tryEmit(AckErrors.TRANSFER)
-            return
+            return false
         }
         parts.router.choose(output)
         // Already the watch: picking headphones or the speaker in the output list only moves the
@@ -144,7 +180,7 @@ class ActivePlayback(
             holdWatchAfterHandback = false
             watchSelectionSeq = remote.nowPlaying.value.snapshot?.seq ?: Long.MIN_VALUE
         }
-        if (_mode.value == PlaybackMode.WATCH && !fromPhone) return
+        if (_mode.value == PlaybackMode.WATCH && !fromPhone) return true
         watchSelectionSeq = remote.nowPlaying.value.snapshot?.seq ?: Long.MIN_VALUE
         _mode.value = PlaybackMode.WATCH
         val phone = remote.nowPlaying.value
@@ -209,6 +245,7 @@ class ActivePlayback(
                 _moving.value = false
             }
         }
+        return true
     }
 
     /** A move that did not happen: the phone is the player again, and the watch's lets go. */
@@ -284,6 +321,7 @@ class ActivePlayback(
      * only then is the credential deleted — under a running engine it could be written back.
      */
     suspend fun signedOut(forgetCredentials: suspend () -> Unit = { standalone().auth.signOut() }) {
+        listening?.cancel()
         val parts = standalone()
         // Set by who is going: it would stop the music of whoever comes after.
         local.sleep(cancel = true)
@@ -300,15 +338,19 @@ class ActivePlayback(
     }
 
     override fun transfer(deviceId: String) {
+        listening?.cancel()
         when {
-            deviceId == LocalControls.WATCH_DEVICE_ID -> moveToWatch(standalone().router.best)
+            deviceId == LocalControls.WATCH_DEVICE_ID -> moveToWatch(standalone().router.bestNow())
             _mode.value == PlaybackMode.WATCH -> moveToPhone(deviceId)
             else -> remote.transfer(deviceId)
         }
     }
 
     override fun togglePlay() = setPlaying(nowPlaying.value.snapshot?.let { !it.isPlaying && !it.playWhenReady } ?: true)
-    override fun setPlaying(playing: Boolean) = front.setPlaying(playing)
+    override fun setPlaying(playing: Boolean) {
+        listening?.cancel()
+        front.setPlaying(playing)
+    }
     override fun next() = front.next()
     override fun previous() = front.previous()
     private val _visualSeek = MutableStateFlow(0L)
@@ -318,6 +360,7 @@ class ActivePlayback(
     override fun setRepeat(mode: RepeatMode) = front.setRepeat(mode)
     override fun setLiked(liked: Boolean) = front.setLiked(liked)
     override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String) {
+        listening?.cancel()
         // No phone to play it on, but the watch has it: play it here, which is the point
         // of keeping it.
         // Known to be away, not merely not heard from yet: a cold start says UNKNOWN for a moment.
@@ -325,13 +368,15 @@ class ActivePlayback(
         if (_mode.value == PlaybackMode.PHONE && phoneAway && keptOnWatch(contextUri)) {
             // What was picked, not a handoff: the phone's last word (stale, or music still going
             // at home) must not be pulled over the playlist the listener just chose.
-            moveToWatch(standalone().router.best, handoff = false)
-            local.playContext(contextUri, startTrackUri, shuffle, label)
+            if (moveToWatch(standalone().router.bestNow(), handoff = false)) local.playContext(contextUri, startTrackUri, shuffle, label)
             return
         }
         front.playContext(contextUri, startTrackUri, shuffle, label)
     }
-    override fun playQueueIndex(index: Int, uri: String) = front.playQueueIndex(index, uri)
+    override fun playQueueIndex(index: Int, uri: String) {
+        listening?.cancel()
+        front.playQueueIndex(index, uri)
+    }
     override suspend fun addToQueue(uri: String): Boolean {
         val onWatch = _mode.value == PlaybackMode.WATCH
         // Of the watch's own player, and not the account the phone has last said: at a sign-out the next one is known a
@@ -341,7 +386,10 @@ class ActivePlayback(
         // The phone took the music back while the watch's player was waking: its queue is the queue now.
         return onWatch && _mode.value == PlaybackMode.PHONE && remote.addToQueueOf(owner, uri)
     }
-    override fun startRadio() = front.startRadio()
+    override fun startRadio() {
+        listening?.cancel()
+        front.startRadio()
+    }
     override fun setVolume(level: Float, deviceId: String?) = front.setVolume(level, deviceId)
     override fun sleep(minutes: Int?, atTrackEnd: Boolean, cancel: Boolean) = front.sleep(minutes, atTrackEnd, cancel)
     override suspend fun addToPlaylist(playlistUri: String, trackUri: String): Boolean = front.addToPlaylist(playlistUri, trackUri)

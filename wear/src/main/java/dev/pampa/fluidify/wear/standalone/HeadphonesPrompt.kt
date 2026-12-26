@@ -72,6 +72,9 @@ object HeadphonesPrompt {
     /** Gone by itself after a couple of minutes: a prompt that waits all day is clutter. */
     private const val TIMEOUT_MS = 2 * 60_000L
 
+    /** A tap as quick as the question itself comes before Android can play through them. */
+    private const val OUTPUT_WAIT_MS = 3_000L
+
     fun show(context: Context, name: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val system = context.getSystemService(NotificationManager::class.java)
@@ -123,15 +126,9 @@ object HeadphonesPrompt {
         return true
     }
 
-    /** What the prompt's button does: the music moves to the headphones. Main thread; see MainActivity. */
+    /** What the prompt's button does: see [dev.pampa.fluidify.wear.playback.ActivePlayback.listenHere]. Main thread; see MainActivity. */
     fun listen(app: WearApp) {
         dismiss(app)
-        app.standalone.router.refresh()
-        val headphones = app.standalone.router.outputs.value.firstOrNull { it.kind == LocalOutput.Kind.HEADPHONES }
-        val phonePlaying = app.remote.nowPlaying.value.snapshot?.let { it.isPlaying || it.playWhenReady } == true
-        // The phone's music follows if there is some; if not, the last thing the watch
-        // played starts, with no handoff to pull anything over it.
-        app.playback.moveToWatch(headphones, fromPhone = true, handoff = phonePlaying)
-        if (!phonePlaying) app.local.resumeLast()
+        app.playback.listenHere { app.standalone.router.headphonesWithin(OUTPUT_WAIT_MS) }
     }
 }

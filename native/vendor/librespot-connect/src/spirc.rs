@@ -2287,6 +2287,17 @@ impl SpircTask {
     }
 
     fn handle_next(&mut self, track_uri: Option<String>) -> Result<(), Error> {
+        // LOCAL PATCH (Fluidify): a row picked on another device may have been
+        // taken off this queue a moment before. It was looked for past the end
+        // of the queue, for ever, and no other command was read again. Refused
+        // before anything moves: the song that plays goes on.
+        if let Some(uri) = &track_uri {
+            let is_current = self.connect_state.current_track(|t| t.uri == *uri);
+            if !is_current && !self.connect_state.comes_to(uri) {
+                return Err(Error::not_found("the track to skip to is not in the queue"));
+            }
+        }
+
         self.last_advance = Some(Instant::now());
         let continue_playing = self.connect_state.is_playing();
         // LOCAL PATCH: every advance, so a burst of them is visible as a burst,
@@ -2303,13 +2314,14 @@ impl SpircTask {
 
         if !has_next_track {
             has_next_track = loop {
-                let index = self.connect_state.next_track()?;
+                // LOCAL PATCH (Fluidify): the end of the queue is the end, whatever is looked for
+                if self.connect_state.next_track()?.is_none() {
+                    break false;
+                }
 
                 let current_uri = self.connect_state.current_track(|t| &t.uri);
-                if matches!(track_uri, Some(ref track_uri) if current_uri != track_uri) {
-                    continue;
-                } else {
-                    break index.is_some();
+                if !matches!(track_uri, Some(ref track_uri) if current_uri != track_uri) {
+                    break true;
                 }
             };
         };
@@ -2678,6 +2690,20 @@ impl OfflineCommands {
     #[doc(hidden)]
     pub fn play_from_the_account(&mut self) {
         self.0.handle_play();
+    }
+
+    /// Another device asking for the next song, or for the row it picked in the
+    /// queue it shows. Whether it was done.
+    #[doc(hidden)]
+    pub fn next_from_the_account(&mut self, picked: Option<&str>) -> bool {
+        self.0.handle_next(picked.map(str::to_owned)).is_ok()
+    }
+
+    /// The list in a shuffled order that begins with the current track, as one
+    /// handed over by another device is.
+    #[doc(hidden)]
+    pub fn shuffled_as_by_a_transfer(&mut self) {
+        self.0.connect_state.shuffle_new().unwrap();
     }
 
     /// The volume the account shows for this device.

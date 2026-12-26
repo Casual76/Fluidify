@@ -50,6 +50,13 @@ class WearAudioOutput : NativeAudioSink {
         }
 
     /**
+     * False with nowhere the listener lets the music out. No device named is the system's choice, and that is the
+     * speaker: the pause that follows is heard by the engine a moment later, and the first of the song came out. Only
+     * the sound is held back: the track is left as it is, since a write on a paused one never returns.
+     */
+    @Volatile var allowed = true
+
+    /**
      * Writes in a row that moved no sound, and whether the failure of the track was already said:
      * see [write]. Only the engine's audio thread touches them.
      */
@@ -88,6 +95,10 @@ class WearAudioOutput : NativeAudioSink {
 
     override fun write(data: ByteBuffer, sizeInBytes: Int, sampleRate: Int, channels: Int) {
         if (discarding || released) return
+        if (!allowed) {
+            pace(sizeInBytes, sampleRate, channels)
+            return
+        }
         val output = synchronized(this) { ensureTrack(sampleRate, channels) }
         if (output == null) {
             // No track to give the sound to: the write must still take as long as the sound does,
