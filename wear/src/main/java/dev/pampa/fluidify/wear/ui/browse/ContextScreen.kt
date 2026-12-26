@@ -184,7 +184,7 @@ fun ContextScreen(
                         modifier = song.modifier,
                         selected = true.takeIf { track.uri == playingUri },
                         onClick = {
-                            app.controls.playContext(uri, startTrackUri = track.uri, label = loaded.title, startIndex = index)
+                            app.controls.playContext(uri, startTrackUri = track.uri, label = loaded.title, startCopy = songs.copyAt(index))
                             onPlaying()
                         },
                         onLongClick = song.onLongClick,
@@ -212,6 +212,12 @@ fun ContextScreen(
         destructive = true,
         confirmLabel = stringResource(R.string.orologio_drop_confirm),
     )
+}
+
+/** Which copy of its song the one at [row] is, from zero: a list can have the same one more than once. */
+internal fun List<LibraryItem>.copyAt(row: Int): Int {
+    val uri = this[row].uri
+    return subList(0, row).count { it.uri == uri }
 }
 
 /** The places of a list by themselves, for rows told apart by where they are: nothing is copied to make them. */

@@ -94,7 +94,7 @@ class I15AirPodsBatteryUiTest {
         override fun setShuffle(enabled: Boolean) = command()
         override fun setRepeat(mode: RepeatMode) = command()
         override fun setLiked(liked: Boolean) = command()
-        override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startIndex: Int?) = command()
+        override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) = command()
         override fun playQueueIndex(index: Int, uri: String) = command()
         override suspend fun addToQueue(uri: String): Boolean = command()
         override fun startRadio() = command()

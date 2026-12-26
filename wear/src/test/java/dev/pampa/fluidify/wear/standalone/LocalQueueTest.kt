@@ -17,6 +17,9 @@ import dev.lelonio.square.playback.PlayQueue
 import dev.pampa.fluidify.wear.link.ArtStore
 import dev.pampa.fluidify.wear.playback.ActivePlayback
 import dev.pampa.fluidify.wear.protocol.AckErrors
+import dev.pampa.fluidify.wear.protocol.LibraryItem
+import dev.pampa.fluidify.wear.protocol.LibraryKind
+import dev.pampa.fluidify.wear.ui.browse.copyAt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -115,7 +118,7 @@ class LocalQueueTest {
     private val asked = mutableListOf<String>()
 
     /** A playlist with the same song in it twice, as it is kept here. */
-    private var twice = listOf("a", "b", "a", "c")
+    private val twice = listOf("a", "b", "a", "c")
 
     /** How long Spotify takes to answer. */
     private var reading = CompletableDeferred(Unit)
@@ -440,26 +443,30 @@ class LocalQueueTest {
         assertTrue(errors.isEmpty())
     }
 
-    private fun pickFromTheListWithTwo(row: Int) {
-        local.playContext("spotify:playlist:twice", "spotify:track:a", label = "Doppia", startIndex = row)
+    /** Taps [row] of the list with a song in it twice, as [onScreen] has it. */
+    private fun pickFromTheListWithTwo(onScreen: List<String>, row: Int) {
+        val rows = onScreen.map { LibraryItem("spotify:track:$it", it, "Artist", LibraryKind.TRACK) }
+        local.playContext("spotify:playlist:twice", rows[row].uri, label = "Doppia", startCopy = rows.copyAt(row))
         settle { player.names() == twice }
     }
 
     /** The second copy tapped played the first, and what came after was the song after that one. */
     @Test fun ofTwoCopiesOfASongTheOneTappedPlays() {
         playTheList(at = "l")
-        pickFromTheListWithTwo(row = 2)
-        assertEquals(2, player.index)
-        pickFromTheListWithTwo(row = 0)
+        pickFromTheListWithTwo(twice, row = 2)
+        settle { player.index == 2 }
+        pickFromTheListWithTwo(twice, row = 0)
         settle { player.index == 0 }
     }
 
-    /** The song between the two has not come to the watch: the row on screen is one further than here. */
-    @Test fun andTheNearestToItWhereTheWatchHasFewerRows() {
-        twice = listOf("a", "a", "c")
+    /** The first two songs on screen have not come to the watch: the row of the first copy is that of the second here. */
+    @Test fun alsoWhereTheWatchHasFewerRowsThanTheScreen() {
+        val onScreen = listOf("x", "y") + twice
         playTheList(at = "l")
-        pickFromTheListWithTwo(row = 2)
-        assertEquals(1, player.index)
+        pickFromTheListWithTwo(onScreen, row = 4)
+        settle { player.index == 2 }
+        pickFromTheListWithTwo(onScreen, row = 2)
+        settle { player.index == 0 }
     }
 
     /** The first of two songs picked is still being looked for when the second plays: found, it does not stop it. */

@@ -440,7 +440,7 @@ class LocalControls(
         return written.isSuccess
     }
 
-    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startIndex: Int?) {
+    override fun playContext(contextUri: String, startTrackUri: String?, shuffle: Boolean, label: String, startCopy: Int) {
         prefs?.let {
             it.lastContext = contextUri
             it.lastContextLabel = label
@@ -458,10 +458,11 @@ class LocalControls(
                 return@launch
             }
             // Null: no song was asked for. Below zero: it is not in the list.
-            // In the list more than once, it is the copy at the row tapped; and the nearest to it, when what is kept here
-            // has fewer rows than the screen (the rule of PlayQueue.nearestIndexOf).
+            // In the list more than once, it is the copy tapped, and the last one where there are not so many. A song is on
+            // the disk for all of its copies or for none, so they are counted the same here as on screen, and rows are not.
             val at = startTrackUri?.let { uri ->
-                tracks.indices.filter { tracks[it].uri == uri }.minByOrNull { kotlin.math.abs(it - (startIndex ?: 0)) } ?: -1
+                val copies = tracks.indices.filter { tracks[it].uri == uri }
+                copies.getOrNull(startCopy) ?: copies.lastOrNull() ?: -1
             }
             // Never another in its place: what is kept here can be without it, and the first of the list used to play.
             // By itself where it can still be had, and else what was playing goes on.
