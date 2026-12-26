@@ -188,6 +188,8 @@ class OldDownloadsUiTest {
         settings()
         assertTrue(reach(word(R.string.old_downloads_strays)))
         compose.onNodeWithText("12 brani, ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(reach(word(R.string.download_index_hidden_songs)))
+        compose.onNodeWithText(word(R.string.download_index_hidden_songs), useUnmergedTree = true).assertIsDisplayed()
         openClearConfirmation()
         compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
             .assertIsDisplayed()
@@ -197,6 +199,7 @@ class OldDownloadsUiTest {
         runBlocking { account.connect("alba") }
         old.twoPointZero(lists)
         settings()
+        assertEquals(false, reach(word(R.string.download_index_hidden_songs)))
         openClearConfirmation()
         compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
             .assertDoesNotExist()
@@ -229,6 +232,8 @@ class OldDownloadsUiTest {
             val words = app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration)
                 .apply { setLocale(java.util.Locale.forLanguageTag(language)) }).resources
             val (one, many) = listOf(1, 300).map { words.getQuantityString(R.plurals.old_downloads_found, it, it) }
+            val hidden = words.getString(R.string.download_index_hidden_songs)
+            assertTrue(language, words.getString(R.string.downloaded_tracks) in hidden)
             println("$language | $one | $many | ${words.getString(R.string.old_downloads_strays)}")
             for (said in listOf(one, many)) assertTrue("$language: $said", words.getString(R.string.downloaded_tracks) in said)
             assertTrue(one, "1" in one && "300" !in one); assertTrue(many, "300" in many)

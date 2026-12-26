@@ -1086,7 +1086,13 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     var clearAccount by remember { mutableStateOf<dev.lelonio.square.data.AccountLocalDataCoordinator.Access?>(null) }
     val scope = rememberCoroutineScope()
 
-    Section(stringResource(R.string.downloads)) {
+    // The collapsed notice has room for only two lines. Keep the full instructions here as well.
+    Section(
+        title = stringResource(R.string.downloads),
+        footnote = if (somebody != null && old.afterRepair && old.strays > 0) {
+            stringResource(R.string.download_index_hidden_songs)
+        } else null,
+    ) {
         // The audio plus everything kept beside it. Counted rather than
         // summed from the index, because the Canvases are video and a library
         // of them is not a rounding error next to the music.

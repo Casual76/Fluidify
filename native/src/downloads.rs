@@ -967,7 +967,10 @@ mod tests {
         let id = "00000000000000000000000000000001";
         let mut card = json!({"uri":uri, "trackId":id, "format":"MP3_160", "durationMs":1200,
             "key":"00112233445566778899aabbccddeeff", "bytes":fs::metadata(&audio).unwrap().len()});
-        assert!(reusable(&card, uri, id, &audio, 0));
+        // A 160 kbps copy saves the transfer at the same or a lower quality, not for an upgrade.
+        assert!(reusable(&card, uri, id, &audio, format_rank(preferred_formats(96)[0])));
+        assert!(reusable(&card, uri, id, &audio, format_rank(preferred_formats(160)[0])));
+        assert!(!reusable(&card, uri, id, &audio, format_rank(preferred_formats(320)[0])));
         assert!(!reusable(&card, uri, "other", &audio, 0));
         assert!(!reusable(&card, "other", id, &audio, 0));
         card["bytes"] = json!(1);

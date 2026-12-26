@@ -190,7 +190,7 @@ class DownloadStore internal constructor(
     /** The downloads of 2.0 still waiting to know whose they are: how many songs are really there, and their weight. */
     data class LegacyStatus(val pending: Boolean = false, val collections: Int = 0, val files: Int = 0, val bytes: Long = 0,
         /** Songs nobody can name: they cannot be given to anybody, only removed with all the others. */
-        val strays: Int = 0, val strayBytes: Long = 0)
+        val strays: Int = 0, val strayBytes: Long = 0, val afterRepair: Boolean = false)
     class LegacyAssignment internal constructor(
         internal val store: DownloadStore,
         internal val access: AccountLocalDataCoordinator.Access,
@@ -1380,7 +1380,7 @@ class DownloadStore internal constructor(
         val old = book.legacy?.takeUnless { repaired }
         val there = old?.files.orEmpty().values.filter { audioFile(it.trackId).isFile }
         return LegacyStatus(old != null, old?.owners.orEmpty().size, there.size, there.sumOf { it.bytes },
-            straySizes.size, straySizes.values.sum())
+            straySizes.size, straySizes.values.sum(), afterRepair = repaired)
     }
 
     // ------------------------------------------------------------- internals
