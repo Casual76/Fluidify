@@ -185,4 +185,5 @@
     <string name="watch_downloads_legacy_assign">Eski indirmeleri ata…</string>
     <string name="watch_downloads_legacy_confirm">Onayla: %1$s hesabına ata</string>
     <string name="watch_downloads_legacy_later">Atamadan sakla</string>
+    <string name="fluid_update_bad_file_name">Güncelleme bu dosya adıyla kaydedilemiyor.</string>
 </resources>

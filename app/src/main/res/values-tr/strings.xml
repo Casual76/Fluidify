@@ -558,4 +558,5 @@
     <string name="wrapped_share_failed">Paylaşılacak görsel hazırlanamadı.</string>
     <string name="wrapped_paused">Duraklatıldı</string>
     <string name="wrapped_position">Hikâye %1$d / %2$d</string>
+    <string name="fluid_update_bad_file_name">Güncelleme bu dosya adıyla kaydedilemiyor.</string>
 </resources>

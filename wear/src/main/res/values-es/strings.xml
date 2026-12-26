@@ -186,4 +186,5 @@
     <string name="watch_downloads_legacy_assign">Asignar descargas antiguas…</string>
     <string name="watch_downloads_legacy_confirm">Confirmar: asignar a %1$s</string>
     <string name="watch_downloads_legacy_later">Conservar sin asignar</string>
+    <string name="fluid_update_bad_file_name">No se puede guardar la actualización con este nombre de archivo.</string>
 </resources>

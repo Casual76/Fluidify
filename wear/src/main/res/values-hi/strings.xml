@@ -185,4 +185,5 @@
     <string name="watch_downloads_legacy_assign">पुराने डाउनलोड को खाते से जोड़ें…</string>
     <string name="watch_downloads_legacy_confirm">पुष्टि करें: %1$s से जोड़ें</string>
     <string name="watch_downloads_legacy_later">खाते से जोड़े बिना रखें</string>
+    <string name="fluid_update_bad_file_name">इस फ़ाइल नाम से अपडेट सेव नहीं किया जा सकता।</string>
 </resources>
