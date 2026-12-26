@@ -255,6 +255,47 @@ class WatchSelectionTest {
     }
 
     @Test @Config(shadows = [Speaker::class])
+    fun pauseQueuedBehindThisPhonePausesThePhoneAfterTheTransfer() {
+        val phone = TelefonoVero(context, account).apply { fromTheWatch = emptyMap() }
+        val wire = checkNotNull(account.accounts.capture()).requestSession
+        val reply = CompletableDeferred<CommandAck>()
+        phone.arrives = { path, data ->
+            if (path == WearPaths.ACK) {
+                val ack = WearCodec.decode(CommandAck.serializer(), data)
+                if (ack.id == 2L) reply.complete(ack)
+            }
+        }
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Speaker.send = { device, _ -> sent.add(device) }
+        var pauses = 0
+        phone.bridge.attach(object : ForwardingPlayer(player) {
+            override fun pause() { pauses++ }
+        })
+        playingOn("speaker")
+        val transfer = scope.async { RemoteConnect.requests.first() as RemoteConnect.TransferRequest.HereConfirmed }
+        fun press(id: Long, command: Command) = scope.async {
+            phone.bridge.onCommand("watch", CommandEnvelope(id, command, wire))
+        }.answer()
+        try {
+            press(1, Command.Transfer(PhoneWearBridge.PHONE_DEVICE_ID))
+            val request = transfer.answer()
+            press(2, Command.Pause)
+            settle()
+            assertFalse(reply.isCompleted)
+            assertEquals(0, pauses)
+            RemoteConnect.clear() // The speaker is no longer active when the transfer succeeds.
+            request.done.complete(true)
+            assertTrue(reply.answer().ok)
+            assertEquals(1, pauses)
+            assertTrue(sent.isEmpty())
+        } finally {
+            transfer.cancel()
+            phone.bridge.detach()
+            RemoteConnect.clear()
+        }
+    }
+
+    @Test @Config(shadows = [Speaker::class])
     fun aChangeOfDeviceAfterTheSendCannotTurnItsReceiptIntoARefusal() {
         playingOn("first")
         Speaker.send = { _, _ -> playingOn("second") }

@@ -20,9 +20,11 @@ internal class SpeakerCommands {
     private val queue = ArrayDeque<Turn>()
     private var latest: Turn? = null
 
-    @Synchronized fun next(replaceable: Boolean): Turn {
+    @Synchronized fun changingOutput() = queue.any { it.changesOutput }
+
+    @Synchronized fun next(replaceable: Boolean, changesOutput: Boolean = false): Turn {
         val replaced = if (replaceable && queue.size > 1 && queue.last().replaceable) queue.removeLast() else null
-        val turn = Turn(replaceable)
+        val turn = Turn(replaceable, changesOutput)
         queue.addLast(turn)
         latest = turn
         if (queue.size == 1) turn.ready.complete(true)
@@ -30,7 +32,7 @@ internal class SpeakerCommands {
         return turn
     }
 
-    inner class Turn(val replaceable: Boolean) {
+    inner class Turn(val replaceable: Boolean, val changesOutput: Boolean) {
         val ready = CompletableDeferred<Boolean>()
         fun current() = synchronized(this@SpeakerCommands) { latest === this }
 

@@ -727,12 +727,14 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
 
     private val speakerCommands = dev.lelonio.square.playback.SpeakerCommands()
 
-    /** Capture the device and login in arrival order, before letting the listener take the next message. */
+    /** Keep the original login. Only a preceding output-changing command can redirect a queued gesture. */
     suspend fun onCommand(nodeId: String, envelope: CommandEnvelope) {
         link.noteWatchSeen()
-        val remote = remoteTransport(envelope.command)
+        val command = envelope.command
+        val followOutput = isTransport(command) && speakerCommands.changingOutput()
+        val remote = remoteTransport(command)
         // Legacy selections and transfers need the account announcement before admission.
-        val announceAside = remote != null && isPlayPause(envelope.command)
+        val announceAside = (remote != null || followOutput) && isPlayPause(command)
         if (envelope.accountSession == null && !announceAside) tellOldWatch(nodeId)
         val access = WearCommandAccess.capture(app.accountLocalData, envelope, answersWithoutSession(nodeId)) ?: run {
             val ack = CommandAck(envelope.id, false, error = "account-changed")
@@ -741,16 +743,18 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             return
         }
         val session = I11WearRequestSession(app.accountLocalData, access)
-        if (remote == null) return handleCommand(nodeId, envelope, session, null, null)
-        val turn = speakerCommands.next(replaceable = isPlayPause(envelope.command))
+        if (remote == null && !followOutput) return handleCommand(nodeId, envelope, session, null, null)
+        val turn = speakerCommands.next(replaceable = isPlayPause(command),
+            changesOutput = command is Command.Transfer || command is Command.PlayContext || command is Command.StartRadio)
         scope.launch {
             if (envelope.accountSession == null && announceAside) launch { tellOldWatch(nodeId) }
-            handleCommand(nodeId, envelope, session, remote, turn)
+            handleCommand(nodeId, envelope, session, remote, turn, followOutput)
         }
     }
 
     private suspend fun handleCommand(nodeId: String, envelope: CommandEnvelope, session: I11WearRequestSession,
         remote: RemoteConnect.Projection?, turn: dev.lelonio.square.playback.SpeakerCommands.Turn?,
+        followOutput: Boolean = false,
     ) {
         var requestedPlaying: Boolean? = null
         val result = try {
@@ -758,7 +762,8 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
                 i11WearCommandResult(envelope.command, COMMAND_WAIT_MS) {
                     suspend fun perform() = withPlaybackUse {
                         withContext(Dispatchers.Main.immediate) {
-                            apply(envelope.command, session, remote) { requestedPlaying = it }
+                            val target = if (followOutput) remoteTransport(envelope.command) else remote
+                            apply(envelope.command, session, target) { requestedPlaying = it }
                         }
                     }
                     if (turn == null) perform() else turn.run {
@@ -835,12 +840,15 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
     private fun isPlayPause(command: Command) =
         command == Command.Play || command == Command.Pause || command == Command.TogglePlay
 
-    private fun remoteTransport(command: Command) = when (command) {
+    private fun isTransport(command: Command) = when (command) {
         Command.Play, Command.Pause, Command.TogglePlay, Command.Next, Command.Previous,
         is Command.PlayQueueIndex, is Command.PlayContext, is Command.StartRadio, is Command.AddToQueue,
-        is Command.SeekTo, is Command.SetShuffle, is Command.SetRepeat, is Command.Transfer ->
-            RemoteConnect.projection.value.takeIf { it.elsewhere || command is Command.Transfer }
-        else -> null
+        is Command.SeekTo, is Command.SetShuffle, is Command.SetRepeat, is Command.Transfer -> true
+        else -> false
+    }
+
+    private fun remoteTransport(command: Command) = RemoteConnect.projection.value.takeIf {
+        isTransport(command) && (it.elsewhere || command is Command.Transfer)
     }
 
     /** Applies [command]; returns an error string, or null when it was applied. Main thread. */
