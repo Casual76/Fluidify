@@ -63,7 +63,10 @@ class PlaylistEditUiTest {
         override suspend fun create(name: String): CatalogPlaylist = error("Unused synthetic create")
         override suspend fun rename(uri: String, name: String) { renames++; renameReply.await() }
         override suspend fun delete(uri: String) { error("Unused synthetic delete") }
-        override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) { removedCopy = copy.number; removeReply.await() }
+        override suspend fun remove(uri: String, trackUri: String, copy: SongCopy): List<String> {
+            removedCopy = copy.number
+            return detail.value.tracks.map { it.uri }.also { removeReply.await() }
+        }
     }
     private lateinit var edits: PlaylistEdits
     private val context get() = ApplicationProvider.getApplicationContext<Context>()

@@ -1430,9 +1430,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             rootlistHas = { playlist -> rootlistUris()?.let { playlist in it } },
                         ).set(uri, keep = false)
                     }
-                    override suspend fun remove(uri: String, trackUri: String, copy: dev.lelonio.square.ui.playlist.SongCopy) {
+                    override suspend fun remove(uri: String, trackUri: String, copy: dev.lelonio.square.ui.playlist.SongCopy): List<String> {
                         val permit = permission()
-                        withContext(Dispatchers.IO) {
+                        return withContext(Dispatchers.IO) {
                             accounts.requireOnline(access)
                             permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.of, copy.added, copy.others) }
                         }
@@ -4578,13 +4578,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             val list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
             // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
-            val tracks = list.rows.mapNotNull { row ->
-                // The date it has there is of another list.
-                row.track ?: container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri)?.copy(addedAt = null)
-            }
+            val tracks = list.shown { uri -> container.downloads.takeIf { it.isDownloaded(uri) }?.trackOf(uri) }
 
             ensurePlaylistRequest(ticket)
             source?.complete(list)
+            playlistEdits.leftOut(uri, list.rows.filter { it.track == null }.map { it.also ?: it.uri })
             publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = false))
 
             // Stamped with the version it was read from, so the next open can ask

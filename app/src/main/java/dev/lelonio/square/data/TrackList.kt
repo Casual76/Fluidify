@@ -24,6 +24,12 @@ data class TrackRow(val uri: String, val track: CatalogTrack?, val also: String?
 class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolean = true) {
     val tracks: List<CatalogTrack> get() = rows.mapNotNull { it.track }
 
+    /** What a page shows of it. [kept]: a song that is on this phone, for one that came with no name. */
+    fun shown(kept: (uri: String) -> CatalogTrack?): List<CatalogTrack> = rows.mapNotNull { row ->
+        // The date and the listed address it has on the phone are of another list.
+        row.track ?: kept(row.uri)?.copy(addedAt = null, listedAs = row.also)
+    }
+
     /** What was read, to be told from another reading. */
     val print: String get() = java.security.MessageDigest.getInstance("SHA-256")
         .digest(rows.joinToString("\n") { it.uri }.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -51,7 +57,7 @@ class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolea
             val others = read.filter { it.uri !in songs.toSet() }
             val same = if (others.size == unnamed.size) unnamed.zip(others).toMap() else emptyMap()
             return TrackList(songs.map { uri ->
-                same[uri]?.let { TrackRow(it.uri, it, also = uri) } ?: TrackRow(uri, named[uri], unread = uri !in named)
+                same[uri]?.let { TrackRow(it.uri, it.copy(listedAs = uri), also = uri) } ?: TrackRow(uri, named[uri], unread = uri !in named)
             } + (if (same.isEmpty()) others.map { TrackRow(it.uri, it) } else emptyList()), whole = false)
         }
     }

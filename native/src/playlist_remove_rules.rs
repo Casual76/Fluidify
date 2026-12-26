@@ -82,6 +82,13 @@ pub fn find(rows: &[Row], chosen: &Chosen) -> Result<usize, Refusal> {
     Ok(at)
 }
 
+/// The songs of the list, an address to a line. The app holds its page against
+/// them once one is out: a page that is not this list has to be read again.
+pub fn songs(rows: &[Row]) -> String {
+    let songs = rows.iter().map(|row| row.uri.as_str()).filter(|uri| uri.starts_with("spotify:track:"));
+    songs.collect::<Vec<_>>().join("\n")
+}
+
 /// The page's dates are written to the second, the list's to the millisecond.
 fn same_moment(a: i64, b: i64) -> bool {
     (a - b).abs() <= 1_000
@@ -271,6 +278,12 @@ mod tests {
         assert_eq!(find(&rows(&["B", "C"]), &copy("A", 0, 1)), Err(Refusal::Missing));
         assert!(Refusal::Missing.error().starts_with("missing:"));
         assert!(Refusal::Changed.error().starts_with("changed:"));
+    }
+
+    #[test]
+    fn the_songs_of_the_list_are_said_in_order_and_nothing_else_is() {
+        let list = rows(&["spotify:track:a", "spotify:episode:e", "spotify:local:f", "spotify:track:b", "spotify:track:a"]);
+        assert_eq!(songs(&list), "spotify:track:a\nspotify:track:b\nspotify:track:a");
     }
 
     #[test]

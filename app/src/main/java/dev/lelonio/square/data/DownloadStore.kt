@@ -734,7 +734,7 @@ class DownloadStore internal constructor(
         return snapshot.owners[ownerUri].orEmpty().mapIndexedNotNull { index, uri ->
             val track = snapshot.tracks[uri] ?: return@mapIndexedNotNull null
             val occurrence = occurrences.getOrNull(index)?.takeIf { it.uri == uri }
-            track.copy(addedAt = occurrence?.addedAt)
+            track.copy(addedAt = occurrence?.addedAt, listedAs = null)
         }
     }
 

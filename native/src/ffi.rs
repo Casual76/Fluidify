@@ -552,7 +552,7 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRem
     playlist_uri: JString,
     track_uri: JString,
     copy_json: JString,
-) {
+) -> jstring {
     let strings = read_string(&mut env, &playlist_uri).and_then(|playlist| {
         Ok((playlist, read_string(&mut env, &track_uri)?, read_string(&mut env, &copy_json)?))
     });
@@ -560,10 +560,10 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRem
         Ok(strings) => strings,
         Err(message) => {
             let _ = env.throw_new(EXCEPTION, format!("unsent: {message}"));
-            return;
+            return JObject::null().into_raw() as jstring;
         }
     };
-    guard(&mut env, "RemoveFromPlaylist", || {
+    guard_string(&mut env, "RemoveFromPlaylist", || {
         let (copy, of, added, others) = serde_json::from_str::<(usize, usize, i64, Vec<(String, i64)>)>(&raw)
             .map_err(|e| format!("unsent: no copy chosen: {e}"))?;
         playlists::remove_track(&playlist, &Chosen { uri: &track, copy, of, added, others: &others })

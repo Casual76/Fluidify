@@ -48,8 +48,11 @@ internal interface PlaylistEditService {
     suspend fun create(name: String): CatalogPlaylist
     suspend fun rename(uri: String, name: String)
     suspend fun delete(uri: String)
-    /** Takes out the [copy] that was touched, or throws; [WriteFailure] reads what is known of it then. */
-    suspend fun remove(uri: String, trackUri: String, copy: SongCopy)
+    /**
+     * Takes out the [copy] that was touched, or throws; [WriteFailure] reads what is known of it then. Answers the songs
+     * of the playlist it was found in, itself included: see [apart].
+     */
+    suspend fun remove(uri: String, trackUri: String, copy: SongCopy): List<String>
 }
 
 /**
@@ -105,6 +108,8 @@ internal class PlaylistEdits(
     /** What was let go, and where it stood, for «Undo». */
     private val letGo = mutableMapOf<String, CatalogPlaylist>()
     private val order = RowOrder()
+    /** What sets a playlist apart from its page even when it has just been read: that does not make the page an old one. */
+    private val knownApart = mutableMapOf<String, Set<String>>()
 
     init {
         scope.launch { accounts.access.collect { syncAccount() } }
@@ -119,6 +124,7 @@ internal class PlaylistEdits(
         changes.clear()
         letGo.clear()
         order.clear()
+        knownApart.clear()
         latest.clear()
         revision++
         destinationChanged()
@@ -133,6 +139,8 @@ internal class PlaylistEdits(
     fun detailOpened() { detailGeneration++; destinationChanged() }
     fun dismiss(id: Long) { mutableFeedback.value = mutableFeedback.value.filterNot { it.id == id } }
     fun readVersion(): Long { syncAccount(); return revision }
+    /** These [songs] of [uri] are not on its page, and never will be: they are not to be had here, or have no name. */
+    fun leftOut(uri: String, songs: List<String>) { knownApart[uri] = knownApart[uri].orEmpty() + songs }
 
     fun mergeLibraryRead(rows: List<CatalogPlaylist>, startedAt: Long): List<CatalogPlaylist> {
         syncAccount()
@@ -278,6 +286,7 @@ internal class PlaylistEdits(
         val id = ++sequence
         if (chosen) mutableRemovals.update { it + PlaylistRemoval(id, page.tracks, at) }
         fun asked() = mutableRemovals.value.first { it.id == id }
+        var old = false
         return write(PlaylistEditFeedback.Operation.REMOVE, uri, track.name, place = page.name,
             valid = uri.startsWith("spotify:playlist:") && (access == null || sameSignIn(access)),
             prepare = {
@@ -287,10 +296,11 @@ internal class PlaylistEdits(
                 stopDetailRead(uri)
             },
             // Said as the copy that was touched, and never as its place in this page: see [SongCopy].
-            action = { spotify -> spotify.remove(uri, track.uri, checkNotNull(asked().let { songCopy(it.tracks, it.index) })) },
+            action = { spotify -> asked().let { spotify.remove(uri, it.tracks[it.index].listed, checkNotNull(songCopy(it.tracks, it.index))) } },
             // The reading this one stopped starts again, and another try from the playlist as it is.
             unconfirmed = { if (detail.value.uri == uri) readAgain(uri) },
-        ) {
+            then = { if (old && detail.value.uri == uri) readAgain(uri) },
+        ) { listed ->
             val gone = asked()
             val left = gone.tracks.filterIndexed { index, _ -> index != gone.index }
             // Those chosen from the same rows and still waiting follow theirs, which may have moved up by one.
@@ -298,10 +308,14 @@ internal class PlaylistEdits(
                 if (it.id == id || it.tracks !== gone.tracks) it
                 else PlaylistRemoval(it.id, left, if (it.index > gone.index) it.index - 1 else it.index)
             } }
-            if (detail.value.uri == uri) {
-                if (detail.value.tracks === gone.tracks) detail.value = detail.value.copy(tracks = left, loading = false, loadingMore = false)
-                else readAgain(uri) // a newer content reader owns the rows now
-            }
+            if (detail.value.uri != uri) return@write
+            if (detail.value.tracks !== gone.tracks) { old = true; return@write } // a newer content reader owns the rows now
+            // It was found in the playlist as it is now. A page of before, whose reading this may have stopped, is read
+            // again, and until then it is not the whole playlist to whoever copies it.
+            val uneven = apart(listed, gone.tracks)
+            old = detail.value.incomplete || uneven == null || !knownApart[uri].orEmpty().containsAll(uneven)
+            if (uneven != null) knownApart[uri] = knownApart[uri].orEmpty() + uneven
+            detail.value = detail.value.copy(tracks = left, loading = false, loadingMore = false, incomplete = old)
         }.also { job -> job.invokeOnCompletion { mutableRemovals.update { all -> all.filterNot { it.id == id } } } }
     }
 

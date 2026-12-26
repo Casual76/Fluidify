@@ -4,6 +4,7 @@ import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.collectionQueueTracks
 import dev.lelonio.square.ui.requests.RequestOwnership
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -35,6 +36,8 @@ class PlaylistEditsTest {
     }
     private class Service : PlaylistEditService {
         val calls = mutableListOf<Call>()
+        /** The songs of the playlist a removal finds: those of the page, unless a test has it changed by somebody else. */
+        var listed: () -> List<String> = { emptyList() }
         // Deliberately non-cooperative, so cancelling/losing authority must still fence the receipt.
         private suspend fun call(call: Call): CatalogPlaylist? {
             calls += call
@@ -43,7 +46,8 @@ class PlaylistEditsTest {
         override suspend fun create(name: String) = checkNotNull(call(Call("create", "", name)))
         override suspend fun rename(uri: String, name: String) { call(Call("rename", uri, name)) }
         override suspend fun delete(uri: String) { call(Call("delete", uri)) }
-        override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) { call(Call("remove", uri, trackUri, copy.number, copy)) }
+        override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) =
+            listed().also { call(Call("remove", uri, trackUri, copy.number, copy)) }
     }
 
     private inner class Harness(val account: AccountLocalDataFixture, scope: CoroutineScope) {
@@ -51,7 +55,7 @@ class PlaylistEditsTest {
         val detail = MutableStateFlow(MainViewModel.PlaylistState(
             uri = a.uri, name = a.name, tracks = listOf(first, second), saved = true, mine = true, editable = true,
         ))
-        val service = Service()
+        val service = Service().also { it.listed = { detail.value.tracks.map(CatalogTrack::listed) } }
         val invalidated = mutableListOf<String>()
         val readers = RequestOwnership()
         var reloaded = 0
@@ -243,6 +247,89 @@ class PlaylistEditsTest {
         runCurrent()
         assertEquals(listOf(first), h.detail.value.tracks)
         assertTrue("and no row waits for ever", h.edits.removals.value.isEmpty())
+    }
+
+    /**
+     * The page is a copy of last week, its reading stopped by the removal: a song put in since is not on it, and «Add all»
+     * copied what there was as if it were the playlist.
+     */
+    @Test fun aPageThatIsNotThePlaylistIsReadAgainOnceTheSongIsOut() = runTest {
+        val h = harness()
+        h.service.listed = { listOf(first.uri, second.uri, "spotify:track:new") }
+        h.edits.remove(first, 0)
+        runCurrent()
+        h.service.calls.single().success()
+        runCurrent()
+        assertEquals(listOf(second), h.detail.value.tracks)
+        assertEquals(1, h.reloaded)
+        assertTrue(h.detail.value.incomplete)
+        assertNull("not all of it, and nobody copies it as if it were", h.detail.value.collectionQueueTracks())
+        assertTrue("the song did come out, and nothing is said", h.edits.feedback.value.isEmpty())
+
+        // That reading is stopped by the next removal: the page is still not the playlist, whatever is known of it.
+        h.edits.remove(second, 0)
+        runCurrent()
+        h.service.calls[1].success()
+        runCurrent()
+        assertEquals(2, h.reloaded)
+    }
+
+    /** Songs that are never on the page, for they are not to be had here, do not have it read again at every removal. */
+    @Test fun whatThePageLeavesOutDoesNotMakeItAnOldOne() = runTest {
+        val h = harness()
+        val third = first.copy(uri = "spotify:track:c", addedAt = null)
+        h.detail.value = h.detail.value.copy(tracks = listOf(first, second, third))
+        h.edits.leftOut(a.uri, listOf("spotify:track:grey"))
+        h.service.listed = { listOf("spotify:track:grey") + h.detail.value.tracks.map { it.uri } }
+        h.edits.remove(first, 0)
+        runCurrent()
+        h.service.calls[0].success()
+        runCurrent()
+        assertEquals(0, h.reloaded)
+        assertNotNull(h.detail.value.collectionQueueTracks())
+        // One that nobody had said is looked at once, and then it is known too.
+        h.service.listed = { listOf("spotify:track:grey", "spotify:track:untitled") + h.detail.value.tracks.map { it.uri } }
+        h.edits.remove(second, 0)
+        runCurrent()
+        h.service.calls[1].success()
+        runCurrent()
+        assertEquals(1, h.reloaded)
+        h.detail.value = h.detail.value.copy(incomplete = false) // read again, and it still has no name
+        h.edits.remove(third, 0)
+        runCurrent()
+        h.service.calls[2].success()
+        runCurrent()
+        assertEquals(1, h.reloaded)
+    }
+
+    @Test fun aPageAndItsPlaylistAreHeldOneAgainstTheOther() {
+        val (x, y, z) = listOf("x", "y", "z").map { first.copy(uri = it) }
+        assertEquals(emptySet<String>(), apart(listOf("x", "y", "x"), listOf(x, y, x)))
+        assertEquals(setOf("new"), apart(listOf("x", "new", "y"), listOf(x, y)))
+        assertEquals("gone since", setOf("z"), apart(listOf("x", "y"), listOf(x, z, y)))
+        assertEquals("one more copy of it", setOf("x"), apart(listOf("x", "y", "x"), listOf(x, y)))
+        assertNull("the same songs in another order", apart(listOf("y", "x"), listOf(x, y)))
+        assertEquals(emptySet<String>(), apart(listOf("original"), listOf(x.copy(listedAs = "original"))))
+    }
+
+    /**
+     * The playlist has A, and the page plays X, the copy of it licensed here. X was asked out: it was never in the list,
+     * or it was another song that somebody had put there meanwhile.
+     */
+    @Test fun aSongShownUnderAnotherAddressIsAskedOutUnderItsOwn() = runTest {
+        val h = harness()
+        val shown = first.copy(uri = "spotify:track:licensed", listedAs = "spotify:track:original")
+        val real = second.copy(uri = "spotify:track:licensed")
+        h.detail.value = h.detail.value.copy(tracks = listOf(real, shown))
+        h.edits.remove(shown, 1)
+        runCurrent()
+        val call = h.service.calls.single()
+        assertEquals("spotify:track:original", call.name)
+        assertEquals("the only copy of that one", SongCopy(0, of = 1, FirstAdded, listOf(real.uri to SecondAdded)), call.copy)
+        call.success()
+        runCurrent()
+        assertEquals(listOf(real), h.detail.value.tracks)
+        assertEquals(0, h.reloaded)
     }
 
     /**

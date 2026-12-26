@@ -48,7 +48,7 @@ class PlaylistEntriesTest {
                     override suspend fun create(name: String) = CatalogPlaylist("spotify:playlist:new", name)
                     override suspend fun rename(uri: String, name: String) = Unit
                     override suspend fun delete(uri: String) = Unit
-                    override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) { removals++ }
+                    override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) = listOf(track.uri).also { removals++ }
                 } }, invalidate = { uri, _ -> entries.invalidate(uri) },
                 stopDetailRead = { ownership.invalidate() }, reloadDetail = {},
                 currentDetail = { entries.activeState },

@@ -35,7 +35,7 @@ class PlaylistNameReceiptTest {
                 override suspend fun create(name: String) = CatalogPlaylist("spotify:playlist:new", name)
                 override suspend fun rename(uri: String, name: String) { writes++ }
                 override suspend fun delete(uri: String) = Unit
-                override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) = Unit
+                override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) = listOf(trackUri)
             } }, invalidate = { _, _ -> }, stopDetailRead = { ownership.invalidate() }, reloadDetail = {})
         // This is the production callback called by MainViewModel when nameOf completes.
         val ticket = PlaylistReadTicket(ownership.begin(), account.accounts,

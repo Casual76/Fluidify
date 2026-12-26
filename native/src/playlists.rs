@@ -409,7 +409,8 @@ fn uris_of(list: &SelectedListContent) -> (usize, Vec<&str>) {
     })
 }
 
-/// Removes the `chosen` copy of a track, as the page knows it.
+/// Removes the `chosen` copy of a track, as the page knows it, and answers the
+/// songs of the list it was found in ([`playlist_remove_rules::songs`]).
 ///
 /// Never by the page's position. The page leaves rows out and can be older than
 /// the list, so its positions belong to another list: this one used to send
@@ -420,7 +421,7 @@ fn uris_of(list: &SelectedListContent) -> (usize, Vec<&str>) {
 /// with `missing:` or `changed:`; with `unsent:` when the list could not be read,
 /// or not as it is now ([`fresh_head`]). `refused:` is Spotify's own no. Any other
 /// error may be of a removal that went.
-pub fn remove_track(playlist_uri: &str, chosen: &playlist_remove_rules::Chosen) -> EngineResult<()> {
+pub fn remove_track(playlist_uri: &str, chosen: &playlist_remove_rules::Chosen) -> EngineResult<String> {
     let unsent = |e: String| format!("unsent: {e}");
     if !chosen.uri.starts_with("spotify:track:") {
         return Err(unsent(format!("not a track: {}", chosen.uri)));
@@ -437,7 +438,7 @@ async fn remove_copy(
     id: &SpotifyId,
     base62: &str,
     chosen: &playlist_remove_rules::Chosen<'_>,
-) -> EngineResult<()> {
+) -> EngineResult<String> {
     let list = crate::engine::within(WHOLE_LIST, "the playlist read", read_rows(session, id, base62))
         .await
         .map_err(|e| format!("unsent: {e}"))??;
@@ -462,7 +463,7 @@ async fn remove_copy(
     let reason = match send_change(session, base62, &list.revision, op).await {
         Ok(reply) if !reply.resulting_revisions.is_empty() || went(&reply) => {
             superseded().changed(base62, &list.revision, None);
-            return Ok(());
+            return Ok(playlist_remove_rules::songs(&list.rows));
         }
         Ok(_) => "the playlist came back without the change in it".to_string(),
         Err(Unanswered::Refused(reason)) => return Err(format!("refused: {reason}")),
@@ -471,7 +472,7 @@ async fn remove_copy(
     // Lost, or not a proof: the row and its neighbours are looked at.
     let gone = look_again(session, id, base62, &list.revision, (at.saturating_sub(1), 3), went).await.unwrap_or(false);
     superseded().changed(base62, &list.revision, if gone { None } else { Some(Instant::now() + MAYBE_REMOVED) });
-    if gone { Ok(()) } else { Err(reason) }
+    if gone { Ok(playlist_remove_rules::songs(&list.rows)) } else { Err(reason) }
 }
 
 /// The playlist row by row to its end, whatever windows a long one comes in.

@@ -642,14 +642,17 @@ object NativeBridge {
      * Not a position: a page leaves rows out, and can be older than the list.
      * The copy is found in the list as it is now, and when it is not there as
      * the page says, nothing is sent. Throws; [WriteFailure] reads why. Blocking.
+     *
+     * Answers the songs of that list, by address and in order, the one taken out
+     * included: with others in it than the page has, the page is an old one.
      */
-    fun removeFromPlaylist(playlistUri: String, trackUri: String, copy: Int, of: Int, added: Long, others: List<Pair<String, Long>>) =
+    fun removeFromPlaylist(playlistUri: String, trackUri: String, copy: Int, of: Int, added: Long, others: List<Pair<String, Long>>): List<String> =
         nativeRemoveCopyFromPlaylist(playlistUri, trackUri, buildJsonArray {
             add(copy)
             add(of)
             add(added)
             addJsonArray { others.forEach { (uri, date) -> addJsonArray { add(uri); add(date) } } }
-        }.toString())
+        }.toString()).split('\n')
 
     /**
      * Puts a track in Liked Songs, or takes it out.
@@ -940,7 +943,7 @@ object NativeBridge {
         playlistUri: String,
         trackUri: String,
         copyJson: String,
-    )
+    ): String
     private external fun nativeCollectionUri(): String
     private external fun nativeRootlist(): String
     private external fun nativeContextTracks(contextUri: String): String
