@@ -42,6 +42,9 @@ class OrologioQueueFollowsTest {
     private val songs = listOf("Alba", "Brezza", "Corrente")
     private var at = 0
     private var phoneAnswers = true
+    /** Where the phone's queue is, when it is behind what the watch already shows. */
+    private var phoneAt: Int? = null
+    private var empty = false
     private var reads = 0
 
     private fun snapshot(positionMs: Long = 0): PlaybackSnapshot = sampleSnapshot().let {
@@ -50,8 +53,12 @@ class OrologioQueueFollowsTest {
     private val controls = FakeControls(snapshot())
 
     /** The phone's window: the song that plays, one before it, and what comes after. */
-    private fun window() = QueueWindow(currentIndex = at, total = songs.size,
-        items = songs.indices.filter { it >= at - 1 }.map { QueueEntry(it, "spotify:track:$it", songs[it], "Artista") })
+    private fun window(): QueueWindow {
+        if (empty) return QueueWindow(currentIndex = -1, total = 0, items = emptyList())
+        val at = phoneAt ?: at
+        return QueueWindow(currentIndex = at, total = songs.size,
+            items = songs.indices.filter { it >= at - 1 }.map { QueueEntry(it, "spotify:track:$it", songs[it], "Artista") })
+    }
 
     private fun open() {
         compose.setContent {
@@ -91,6 +98,50 @@ class OrologioQueueFollowsTest {
         val asked = reads
         publish(positionMs = 30_000)
         assertEquals(asked, reads)
+    }
+
+    /** A skip: the watch shows the next song at once, and the phone makes it a moment later. */
+    @Test fun aQueueAskedForBeforeThePhoneHasSkippedIsAskedForAgain() {
+        open()
+        phoneAt = 0
+        at = 1
+        compose.mainClock.autoAdvance = false
+        publish()
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+        phoneAt = null
+        // The phone says the same song, which is no news.
+        publish(positionMs = 700)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(true, selected("Brezza"))
+        compose.onNodeWithText("Alba").assertDoesNotExist()
+        val asked = reads
+        compose.mainClock.advanceTimeBy(5_000)
+        assertEquals("once they agree it is not asked for again", asked, reads)
+    }
+
+    /** Another device's song, that the phone's queue does not have: a few times and no more. */
+    @Test fun aQueueThatNeverAgreesIsNotAskedForForEver() {
+        phoneAt = 0
+        at = 1
+        publish()
+        open()
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        assertEquals(5, reads)
+    }
+
+    @Test fun anEmptyQueueThatCouldNotBeReadAgainIsNotSaidToBeEmpty() {
+        empty = true
+        open()
+        compose.onNodeWithText(app.getString(R.string.queue_empty)).assertExists()
+        phoneAnswers = false
+        at = 1
+        publish()
+        compose.onNodeWithText(app.getString(R.string.queue_empty)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(R.string.not_updated)).assertExists()
     }
 
     @Test fun aQueueThatCouldNotBeReadAgainStaysAndSaysItIsOld() {

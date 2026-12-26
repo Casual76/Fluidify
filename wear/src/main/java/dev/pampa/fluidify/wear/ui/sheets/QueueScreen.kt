@@ -27,6 +27,11 @@ import dev.pampa.fluidify.wear.ui.common.failedRow
 import dev.pampa.fluidify.wear.ui.common.staleRow
 import dev.antigravity.fluidengine.wear.components.loadingItem
 import dev.antigravity.fluidengine.wear.components.noticeItem
+import kotlinx.coroutines.delay
+
+/** How many times more the queue is asked for while it is not that of the song playing, and how far apart. */
+private const val Rereads = 4
+private const val RereadMs = 500L
 
 /**
  * What plays next, asked of the phone when the screen opens and at every song. A tap jumps there.
@@ -51,7 +56,20 @@ fun QueueScreen(
     val playingNow by remember(controls) { derivedStateOf { nowState.value.snapshot?.let { it.source to it.track?.uri } } }
     LaunchedEffect(attempt, playingNow) {
         failed = false
-        load().fold(onSuccess = { window = it }, onFailure = { failed = true })
+        // A skip shows the next song at the press, before the phone has made it (PhoneRemote.next): asked that soon, the
+        // phone still answers with the queue of the song before, and its word that the song is the new one changes
+        // nothing here. So the two have to agree, or it is asked again; for a moment only, because a phone that shows
+        // another device may never say the same.
+        for (attemptsLeft in Rereads downTo 0) {
+            val answer = load().getOrElse {
+                failed = true
+                return@LaunchedEffect
+            }
+            window = answer
+            val playing = playingNow?.second
+            if (playing == null || answer.items.isEmpty() || answer.items.any { it.index == answer.currentIndex && it.uri == playing }) return@LaunchedEffect
+            if (attemptsLeft > 0) delay(RereadMs)
+        }
     }
     val loadingText = stringResource(R.string.loading)
     val failedText = dev.pampa.fluidify.wear.ui.browse.phoneFailedText()
@@ -63,7 +81,8 @@ fun QueueScreen(
         when {
             current == null && failed -> failedRow(failedText, retryText) { attempt++ }
             current == null -> loadingItem(loadingText)
-            current.items.isEmpty() -> noticeItem(emptyText)
+            // Empty before, and by now nobody knows: that it was is not the answer.
+            current.items.isEmpty() -> if (failed) staleRow(staleText, retryText) { attempt++ } else noticeItem(emptyText)
             else -> {
                 // What is playing, then what comes after it. The songs already played stay out:
                 // the window carries a few for the phone's sake, and on a watch they are only
