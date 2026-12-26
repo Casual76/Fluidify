@@ -143,7 +143,7 @@ class TelefonoNuovoOrologio201Test {
         player.repeatMode = Player.REPEAT_MODE_ONE
         SleepTimer.inMinutes(20)
         phone.bridge.attach(player)
-        ReflectionHelpers.setField(phone.bridge, "likedLookup", "spotify:track:uno" to true)
+        phone.app.likedTracks.recordConfirmed("spotify:track:uno", true)
         ReflectionHelpers.setField(phone.bridge, "albumLookup", "spotify:track:uno" to "spotify:album:al")
         val before = System.currentTimeMillis()
         val sent = phone.says()
@@ -178,7 +178,7 @@ class TelefonoNuovoOrologio201Test {
         assertEquals(emptySet<String>(), lost(phone.says()))
         val player = player(song("spotify:track:uno", "Uno"))
         phone.bridge.attach(player)
-        ReflectionHelpers.setField(phone.bridge, "likedLookup", "spotify:track:uno" to false)
+        phone.app.likedTracks.recordConfirmed("spotify:track:uno", false)
         player.going = false
         for (soloist in listOf(false, true)) {
             SoloistFront.active.value = soloist
@@ -271,7 +271,7 @@ class TelefonoNuovoOrologio201Test {
         val reasons = AckErrors::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String } + "account-changed"
         val known = Class.forName("vecchia.v201.AckErrors").declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }
         assertEquals("the new ones, each «That didn't work» on 2.0.1",
-            setOf("phone-outdated", "phone-signed-out", "controls-reconnecting", "queue-source", "queue-unconfirmed", "account-changed"), reasons.toSet() - known.toSet())
+            setOf("phone-outdated", "phone-signed-out", "controls-reconnecting", "queue-source", "queue-unconfirmed", "playlist-unconfirmed", "account-changed"), reasons.toSet() - known.toSet())
         val phone = signedIn()
         phone.bridge.attach(player(song("spotify:track:uno", "Uno")))
         val first = read(phone.says())

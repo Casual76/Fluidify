@@ -33,11 +33,12 @@ internal class TelefonoVero(context: Context, val account: AccountLocalDataFixtu
     val items = mutableMapOf<String, ByteArray>()
     /** What the watch does as a message reaches it. */
     @Volatile var arrives: (String, ByteArray) -> Unit = { _, _ -> }
+    val app: SquareApplication
     val bridge: PhoneWearBridge
     init {
         // No manifest is asked for, and no setting is waiting to go.
         context.getSharedPreferences("square_watch", 0).edit().putBoolean("auto_update", false).putBoolean("settings_pending", false).commit()
-        val app = SquareApplication()
+        app = SquareApplication()
         ReflectionHelpers.callInstanceMethod<Unit>(app, "attachBaseContext", ReflectionHelpers.ClassParameter.from(Context::class.java, context))
         ReflectionHelpers.setField(app, "accountLocalData\$delegate", lazyOf(account.accounts))
         val link = WearLink(app, connectedNodes = { emptyList() }, readItem = { checkNotNull(fromTheWatch)[it] },
