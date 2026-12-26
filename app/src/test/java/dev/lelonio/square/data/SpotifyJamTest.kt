@@ -101,6 +101,40 @@ class SpotifyJamTest {
         assertEquals("current GET", asked.last())
     }
 
+    @Test fun anIncompleteRefreshKeepsTheWayOutAfterPlaybackMovesAway() = runTest {
+        fixture.connect()
+        answer(session)
+        assertTrue(SpotifyJam.start(fixture.accounts, "device-1"))
+        SpotifyJam.confirmedDevice = { false }
+        for (partial in listOf("""{"session_id":"s1"}""", """{"session_id":"s1","join_session_token":"abc"}""")) {
+            answer(partial)
+            SpotifyJam.refresh(fixture.accounts)
+            assertEquals(true, SpotifyJam.session.value?.ownedByMe)
+        }
+        answer("")
+        assertTrue(SpotifyJam.end(fixture.accounts))
+        assertEquals("end DELETE", asked.last())
+        assertNull(SpotifyJam.session.value)
+    }
+
+    @Test fun aGuestCanStillLeaveAfterBadJsonButAnExplicitAbsenceClearsTheJam() = runTest {
+        fixture.connect()
+        val guest = session.replace("true", "false")
+        answer(guest)
+        assertTrue(SpotifyJam.join(fixture.accounts, "AbCdEf123456", "device-1"))
+        answer("{")
+        SpotifyJam.refresh(fixture.accounts)
+        answer("")
+        assertTrue(SpotifyJam.leave(fixture.accounts))
+        assertEquals("leave POST", asked.last())
+        answer(guest)
+        SpotifyJam.refresh(fixture.accounts)
+        assertEquals("s1", SpotifyJam.session.value?.id)
+        answer("")
+        SpotifyJam.refresh(fixture.accounts)
+        assertNull(SpotifyJam.session.value)
+    }
+
     @Test
     fun `reset forgets the Jam`() = runTest {
         fixture.connect()

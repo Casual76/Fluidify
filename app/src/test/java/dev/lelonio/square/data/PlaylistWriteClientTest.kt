@@ -61,6 +61,20 @@ class PlaylistWriteClientTest {
         .post("{}".toRequestBody("application/json".toMediaType())).build()
     private fun OkHttpClient.close() { connectionPool.evictAll(); dispatcher.executorService.shutdownNow() }
 
+    @Test fun jamActionsKeepTheFirstAnswerEvenForAZeroWaitOrSameHostRedirect() {
+        for (method in listOf("GET", "POST", "DELETE")) {
+            for ((code, first) in listOf(503 to response("503 Service Unavailable", "Retry-After: 0\r\n"),
+                    303 to response("303 See Other", "Location: /again\r\n"))) {
+                Server { if (it == 1) first else response("200 OK") }.use { server ->
+                    val body = if (method == "GET") null else ByteArray(0).toRequestBody(null)
+                    val action = Request.Builder().url(server.url).method(method, body).build()
+                    SpotifyJam.http.newCall(action).execute().use { assertEquals(code, it.code) }
+                    assertEquals(1, server.requests.get())
+                }
+            }
+        }
+    }
+
     @Test fun refusedCredentialRateLimitAndTemporaryFailureDoNotReplayWrite() {
         for (status in listOf("401 Unauthorized", "403 Forbidden", "429 Too Many Requests", "503 Service Unavailable")) {
             Server { response(status, "Retry-After: 0\r\n") }.use { server ->
