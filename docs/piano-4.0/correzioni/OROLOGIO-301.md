@@ -15,8 +15,9 @@ una playlist letta in più pagine si crede solo se la lettura dopo è uguale, ci
   richiesta vuota che non cambia niente. Alla seconda passata l'orologio ha già detto di non averne nessun brano, quindi può
   ricevere l'elenco senza perdere niente. Vale anche per i Brani che ti piacciono oltre i 200. Una volta sola per playlist.
 - **Playlist lunga già piena** (seconda revisione): la ripartenza le fa ripassare tutte, quindi due letture uguali contano solo se fra la
-  prima e la seconda è passata **almeno un'ora**. Quelle più vicine non spostano l'ora della prima. Le letture scritte dalla
-  3.0.0, senza ora, valgono come vecchie.
+  prima e la seconda sono passati **almeno dieci minuti**. Quelle più vicine non spostano l'ora della prima. Le letture scritte dalla
+  3.0.0, senza ora, valgono come vecchie. Un'ora, come nella prima stesura, era troppo: una playlist che cambia ogni giorno, letta
+  due volte a un quarto d'ora, non sarebbe stata creduta mai.
 - **Quando la ripartenza non parte:** si decide allo scadere dei 90 secondi, sull'ultima parola dell'orologio. Un telefono appena
   svegliato, come di notte, non ha ancora sentito niente: prima legge quello che l'orologio ha lasciato nel Data Layer. Se lì la
   playlist ha già dei brani, oppure non c'è scritto niente o non si riesce a leggere, si aspetta la notte. Quindi anche il primo
@@ -30,7 +31,7 @@ un brano alla prima lettura: due prove già esistenti (`HalfAnswersTest`) sono c
 
 **Che cosa resta possibile**
 - Se Spotify dà la stessa copia vecchia di una playlist lunga in due letture di fila, i brani aggiunti dopo quella copia spariscono
-  dall'orologio finché l'elenco non si aggiorna. Era già così, e ora serve almeno un'ora fra le due.
+  dall'orologio finché l'elenco non si aggiorna. Era già così, e ora servono almeno dieci minuti fra le due.
 - Una playlist fino a 200 brani arriva in una risposta sola e si crede subito, come nella 3.0.0: una copia vecchia può ancora toglierle
   un brano, e la ripartenza le fa fare una lettura in più. **Limite scelto (26/12):** con due letture anche qui, un brano tolto
   davvero resterebbe sul polso un giro in più, per tutti, per evitare un caso raro.
@@ -77,11 +78,18 @@ per chi l'ha installata. Lo spostamento è una scrittura sola.
 La corsa rossa ha ancora la prima forma delle prove sulla playlist lunga, prima di scartare l'altra strada; le prove della ripartenza
 sono venute dopo. I commit sono stati provati insieme, non uno per uno.
 
-**Seconda revisione (26/12):** le due correzioni sulle vecchie rimozioni e sull'ora fra due letture, con le loro prove, sono scritte ma
+**Seconda revisione (26/12):** le due correzioni sulle vecchie rimozioni e sui dieci minuti fra due letture, con le loro prove, sono scritte ma
 **non ancora compilate né eseguite**: la VM serviva ad altri. Girano con la serie completa.
+
+## Per la 3.0.2
+- Confermare le assenze brano per brano, e non l'elenco intero: vale così anche per le playlist che cambiano ogni giorno.
+- Non fidarsi all'infinito di «non ho niente di questa playlist» dopo averle già dato dei brani.
+- Una playlist svuotata davvero resta sull'orologio.
 
 ## Non provato
 
+- La catena intera della ripartenza. La decisione e il messaggio sono provati sul ponte vero, le letture con l'orologio 2.0.1 simulato, ma nella
+  prova con due playlist la seconda passata la fa partire la prova, non il messaggio.
 - Spotify vero: se la discografia dà il numero giusto. Se non torna non si perde niente, ma l'album resta lento come nella 3.0.0.
   **Da provare con un album e una playlist oltre i 200 brani.**
 - Android vero: se la ripartenza parte puntuale con il telefono in tasca. Se tarda, tarda anche il download.

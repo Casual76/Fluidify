@@ -347,7 +347,8 @@ class WearLibrarySource internal constructor(
      *
      * Two alike a moment apart are one: an old copy that Spotify gives twice in two minutes is the same old copy, and a watch
      * asked to go through one new list again ([askAgain]) goes through all of them. So they count [READINGS_APART_MS] apart,
-     * from the first. A list the watch has nothing of does not wait for that: see [stillEmpty].
+     * from the first. No longer than that takes: a playlist that changes every day, read twice a quarter of an hour apart,
+     * is believed on the day or never. A list the watch has nothing of does not wait at all: see [stillEmpty].
      */
     private fun isSure(access: Access, uri: String, read: TrackList): Boolean = accounts.use(access) {
         val prints = prints(access)
@@ -458,7 +459,7 @@ class WearLibrarySource internal constructor(
         private const val READ_LISTS_PREFS = "wear_read_lists"
         /** After a list's address: when it was first read as it is. */
         private const val READ_AT = " at"
-        private const val READINGS_APART_MS = 60 * 60_000L
+        private const val READINGS_APART_MS = 10 * 60_000L
         // The old global wear-home.json and preferences stay untouched and unassigned.
 
         private const val MADE_FOR_YOU_PREFS = "wear_made_for_you"

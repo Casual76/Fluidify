@@ -120,30 +120,53 @@ class KeptFromTheWristTest {
             pass(); assertEquals(songs, has)
             spotify(long, songs - 4)
             pass(); assertEquals("once may be an old copy", songs, has)
-            // However many times, close together; and they do not put off the hour from the first.
-            repeat(3) { pass(19 * 60); assertEquals(songs, has) }
-            pass(3 * 60 + 1); assertEquals(songs - 4, has)
+            // However many times, close together; and they do not put off the ten minutes from the first.
+            repeat(3) { pass(3 * 60); assertEquals(songs, has) }
+            pass(61); assertEquals(songs - 4, has)
         }
     }
 
-    /** Astra, 26/12: a new list has the watch go through all of them again, and Spotify gives an old copy of another both times. */
+    /** Never the same two days in a row, and read twice each morning, a quarter of an hour apart: what goes and what comes. */
+    @Test fun aPlaylistThatChangesEveryDayIsFollowed() {
+        Watch(long, songs).run {
+            for (day in 1..7) {
+                val today = songs.map { it + day }
+                val yesterday = has
+                spotify(long, today)
+                pass(); assertEquals("day $day, once may be an old copy", yesterday, has)
+                pass(15 * 60); assertEquals("day $day", today, has)
+            }
+        }
+    }
+
+    /**
+     * Astra, 26/12: a new list has the watch go through all of them again, and Spotify gives an old copy of another both times.
+     * The new playlist takes three answers, so it is the second pass that brings it; the album comes in the first.
+     */
     @Test fun aNewListDoesNotCostAnotherItsLastSong() {
         val full = "spotify:playlist:full"
         val all = (1..301).toList()
+        val many = (401..650).toList()
         MadeUpSpotify.songsAtOnce = 100
-        for (new in listOf(long, album)) for (readBefore in listOf(true, false)) {
+        for ((new, its) in listOf(long to many, album to songs)) for (readBefore in listOf(true, false)) {
+            val what = "$new, $readBefore"
             forget()
-            spotify(full, all); spotify(long, songs); spotify(album, songs)
-            Watch(full to all, new to emptyList(), telling = true).run {
+            spotify(full, all); spotify(new, its)
+            Watch(full to all, telling = true).run {
                 for (n in all) { store.partFile(uri(n))!!.run { parentFile!!.mkdirs(); writeText("audio") }; assertTrue(store.adopt(uri(n), "{}")) }
                 // Its own nights, before the new one is there.
-                if (readBefore) { spotify(new, emptyList()); pass(); pass(); spotify(new, songs) }
+                if (readBefore) { pass(); pass() }
+                again.clear()
+                store.keep(new, "Kept")
                 spotify(full, all - 301)
-                pass(); pass(90)
+                pass()
+                assertEquals("$what: only the long one waits", if (new == long) emptyList<Int>() else its, of(new))
+                assertEquals("$what: and asks for another pass", new == long, new in again)
+                pass(90)
                 store.invalidateAll()
-                assertEquals("$new, $readBefore", all, of(full))
-                assertTrue("$new, $readBefore: on the disk", store.has(uri(301)))
-                assertEquals("$new, $readBefore: and the new one comes", songs, of(new))
+                assertEquals(what, all, of(full))
+                assertTrue("$what: on the disk", store.has(uri(301)))
+                assertEquals("$what: and the new one comes", its, of(new))
                 // The right copy is back by night.
                 spotify(full, all); pass(); assertEquals(all, of(full))
             }
