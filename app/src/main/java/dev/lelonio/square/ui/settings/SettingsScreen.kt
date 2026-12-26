@@ -1101,7 +1101,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
                 R.string.download_storage_used,
                 android.text.format.Formatter.formatShortFileSize(
                     context,
-                    files.values.sumOf { it.bytes } + extrasBytes,
+                    files.values.sumOf { it.bytes } + extrasBytes + if (somebody != null) old.strayBytes else 0L,
                 ),
             ),
         )
@@ -1119,7 +1119,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             )
         }
 
-        // Songs of before that nobody can name any more: there, and only «Remove all downloads» takes them away.
+        // Include songs left unassigned by a repair, even if this account has no other downloads.
         if (old.strays > 0 && somebody != null) {
             FluidListDivider()
             InfoRow(
@@ -1171,7 +1171,7 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
             }
         }
 
-        if (files.isNotEmpty() || old.strays > 0 && somebody != null) {
+        if (somebody != null && (files.isNotEmpty() || old.strays > 0)) {
             FluidListDivider()
             ActionRow(stringResource(R.string.remove_all_downloads), destructive = true) {
                 clearAccount = store.captureAccess()
@@ -1193,10 +1193,11 @@ private fun DownloadsSection(onOldDownloads: () -> Unit) {
     }
 
     val clearTitle = stringResource(R.string.remove_all_downloads)
-    val clearMessage = stringResource(R.string.remove_all_downloads_confirm).let { said ->
-        if (!likedSongs) said
-        else said + " " + stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs))
-    }
+    val clearMessage = listOfNotNull(
+        stringResource(R.string.remove_all_downloads_confirm),
+        if (old.strays > 0) stringResource(R.string.download_clear_unassigned) else null,
+        if (likedSongs) stringResource(R.string.download_clear_turns_off, stringResource(R.string.download_liked_songs)) else null,
+    ).joinToString(" ")
     val cancelLabel = stringResource(R.string.cancel)
     FluidAlert(
         item = if (confirmingClear) clearAccount else null,

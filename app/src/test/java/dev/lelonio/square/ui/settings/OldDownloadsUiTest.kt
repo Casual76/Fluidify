@@ -174,6 +174,34 @@ class OldDownloadsUiTest {
     @Test fun straysLight() = strays(false, 1f, "senza-elenco-chiaro")
     @Test @Config(qualifiers = "it-rIT-w320dp-h640dp-mdpi") fun straysOnANarrowPhoneInLargeType() = strays(false, 2f, "senza-elenco-stretto-200")
 
+    private fun openClearConfirmation() {
+        assertTrue(reach(word(R.string.remove_all_downloads)))
+        compose.onNodeWithText(word(R.string.remove_all_downloads), useUnmergedTree = true).performClick()
+        compose.onNodeWithText(word(R.string.remove_all_downloads_confirm), substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test fun hiddenSongsAloneShowTheirSizeAndTheOtherAccountWarning() {
+        runBlocking { account.connect("alba") }
+        old.twoPointZero(lists)
+        old.accounts.writeText("")
+        settings()
+        assertTrue(reach(word(R.string.old_downloads_strays)))
+        compose.onNodeWithText("12 brani, ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        openClearConfirmation()
+        compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test fun noWarningWhenAllSongsAreAssigned() {
+        runBlocking { account.connect("alba") }
+        old.twoPointZero(lists)
+        settings()
+        openClearConfirmation()
+        compose.onNodeWithText(word(R.string.download_clear_unassigned), substring = true, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
     /** The one notice for the songs found again, as the root draws it. */
     private fun found(songs: Int, dark: Boolean, scale: Float, name: String) {
         val words = app.resources.getQuantityString(R.plurals.old_downloads_found, songs, songs)

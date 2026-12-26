@@ -10,7 +10,8 @@
         <item quantity="one">%1$d brano, %2$s</item>
         <item quantity="other">%1$d brani, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">Vecchi download non riconosciuti</string>
+    <string name="old_downloads_strays">Download non riconosciuti</string>
+    <string name="download_clear_unassigned">Verranno eliminati anche i download non riconosciuti. Potrebbero appartenere a un altro account.</string>
     <string name="download_index_rebuilt">Ho ripristinato i download. Trovi i brani recuperati in Brani scaricati, senza le playlist.</string>
     <string name="download_index_hidden_songs">Ho ricostruito l’elenco senza le playlist. I brani che non ho potuto verificare o associare a un account restano sul telefono, nascosti.</string>
     <plurals name="old_downloads_found">

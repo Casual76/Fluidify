@@ -10,7 +10,8 @@
         <item quantity="one">%1$d Titel, %2$s</item>
         <item quantity="other">%1$d Titel, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">Nicht erkannte alte Downloads</string>
+    <string name="old_downloads_strays">Nicht erkannte Downloads</string>
+    <string name="download_clear_unassigned">Auch nicht erkannte Downloads werden gelöscht. Sie könnten zu einem anderen Konto gehören.</string>
     <string name="download_index_rebuilt">Die Downloads sind wieder da. Die geretteten Songs findest du ohne ihre Playlists unter „Heruntergeladene Songs“.</string>
     <string name="download_index_hidden_songs">Ich habe die Liste ohne Playlists wiederhergestellt. Songs, die ich nicht prüfen oder einem Konto zuordnen konnte, bleiben auf dem Handy ausgeblendet.</string>
     <plurals name="old_downloads_found">

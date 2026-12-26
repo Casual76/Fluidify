@@ -10,7 +10,8 @@
         <item quantity="one">%1$d canción, %2$s</item>
         <item quantity="other">%1$d canciones, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">Descargas antiguas no reconocidas</string>
+    <string name="old_downloads_strays">Descargas no reconocidas</string>
+    <string name="download_clear_unassigned">También se eliminarán las descargas no reconocidas. Pueden pertenecer a otra cuenta.</string>
     <string name="download_index_rebuilt">He restaurado las descargas. Los temas recuperados están en Canciones descargadas, sin sus listas.</string>
     <string name="download_index_hidden_songs">He reconstruido la lista sin las playlists. Las canciones que no he podido verificar o asignar a una cuenta siguen en el teléfono, ocultas.</string>
     <plurals name="old_downloads_found">

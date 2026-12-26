@@ -10,7 +10,8 @@
         <item quantity="one">%1$d song, %2$s</item>
         <item quantity="other">%1$d songs, %2$s</item>
     </plurals>
-    <string name="old_downloads_strays">Old downloads not recognised</string>
+    <string name="old_downloads_strays">Unrecognised downloads</string>
+    <string name="download_clear_unassigned">Unrecognised downloads will also be deleted. They may belong to another account.</string>
     <string name="download_index_rebuilt">Downloads are back. Recovered songs are in Downloaded songs without their playlists.</string>
     <string name="download_index_hidden_songs">I rebuilt the list without playlists. Songs I couldn’t verify or match to an account stay hidden on this phone.</string>
     <plurals name="old_downloads_found">

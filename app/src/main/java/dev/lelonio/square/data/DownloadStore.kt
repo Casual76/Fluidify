@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
+import java.nio.file.Files
 import dev.pampa.fluidify.wear.protocol.logic.songsAfterReading
 
 /**
@@ -213,6 +214,8 @@ class DownloadStore internal constructor(
     private val legacyFile = File(root, INDEX_NAME)
     private var book = AccountIndex()
     private val _legacy = MutableStateFlow(LegacyStatus())
+    // Sizes before a new download can replace the file at a different quality. Guarded by writeLock.
+    private val straySizes = mutableMapOf<String, Long>()
     val legacy: StateFlow<LegacyStatus> = _legacy.asStateFlow()
     private val _found = MutableStateFlow(0)
     /** How many songs were found again with no list of 2.0's, for the account that has them, until [takeFound]. */
@@ -1123,6 +1126,7 @@ class DownloadStore internal constructor(
                     files = current.files + (trackUri to record),
                     failures = current.failures - trackUri,
                 ),
+                completedId = record.trackId,
             )
             _progress.value = _progress.value - trackUri
             updateOwnerStates()
@@ -1214,7 +1218,7 @@ class DownloadStore internal constructor(
         deleteAudio: (String) -> Unit,
     ) = mutate(access) { pruneLocked(access, deleteAudio) }
 
-    /** Clear only this account. Never delete the shared native root, sidecars or extras tree. */
+    /** Clear this account and the unassigned songs covered by the confirmation in Settings. */
     suspend fun clearAll(
         access: AccountLocalDataCoordinator.Access,
         deleteAudio: (String) -> Unit,
@@ -1226,12 +1230,20 @@ class DownloadStore internal constructor(
         File(root, "audio").walk().filter { it.isFile && ".part" in it.name }.toList().forEach { it.delete() }
     }
 
-    /** The songs of nobody go too, asked for by name: they are not another account's, or they would be in its list. */
+    /** Only the explicit "Remove all" reaches here. Keep every other account's files and outstanding requests. */
     private fun dropStraysLocked() {
-        if (repaired || book.strays.isEmpty()) return
-        val known = book.assets.values.map { it.trackId }.toSet()
-        for (id in book.strays - known) { audioFile(id).delete(); cardFile(id).delete() }
-        val next = book.copy(strays = book.strays.filter { it !in known && audioFile(it).isFile }.toSet())
+        if (book.strays.isEmpty()) return
+        val protectedIds = book.assets.values.mapTo(mutableSetOf()) { it.trackId }
+        for (other in book.accounts.values + listOfNotNull(book.legacy)) {
+            other.files.values.mapTo(protectedIds) { it.trackId }
+            other.owners.values.forEach { songs -> songs.mapNotNullTo(protectedIds, SpotifyIds::trackHex) }
+        }
+        for (id in book.strays - protectedIds) {
+            if (!safeShardId(id)) continue
+            Files.deleteIfExists(audioFile(id).toPath())
+            Files.deleteIfExists(cardFile(id).toPath())
+        }
+        val next = book.copy(strays = book.strays.intersect(protectedIds))
         persist(next)
         book = next
         _legacy.value = legacyStatus(next)
@@ -1270,8 +1282,8 @@ class DownloadStore internal constructor(
             // No suspending/network callback here. The queue must have really joined before GC.
             // Failure retains the physical record for retry; account data and bytes stay recoverable.
             if (!referenced) {
-                // A new download can reuse a file whose original account was lost. Even after
-                // that new reference goes, the original copy must survive (the engine deletes by URI).
+                // A request alone is no reason to remove a stray. Only a committed completion
+                // takes its id out of strays, even if the engine reused the bytes already here.
                 val retained = repaired && book.strays.isNotEmpty() &&
                     (record.trackId in book.strays || SpotifyIds.trackHex(uri)?.let(book.strays::contains) == true)
                 if (!retained) deleteAudio(uri)
@@ -1333,14 +1345,19 @@ class DownloadStore internal constructor(
     private fun digest(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
+    private fun safeShardId(id: String) = id.length > 2 && id.none { it == '.' || it == '/' || it == '\\' }
+
     private fun legacyStatus(book: AccountIndex): LegacyStatus {
-        // Recovered strays cannot be assigned or removed through the controls for 2.0.
-        if (repaired) return LegacyStatus()
         val known = if (book.strays.isEmpty()) emptySet() else book.assets.values.map { it.trackId }.toSet()
-        val strays = (book.strays - known).map(::audioFile).filter { it.isFile }
-        val old = book.legacy
+        straySizes.clear()
+        for (id in book.strays - known) {
+            if (safeShardId(id)) audioFile(id).downloadSize()?.let { straySizes[id] = it }
+        }
+        // The size is public in Settings. A repaired index never offers the old assignment dialog.
+        val old = book.legacy?.takeUnless { repaired }
         val there = old?.files.orEmpty().values.filter { audioFile(it.trackId).isFile }
-        return LegacyStatus(old != null, old?.owners.orEmpty().size, there.size, there.sumOf { it.bytes }, strays.size, strays.sumOf { it.length() })
+        return LegacyStatus(old != null, old?.owners.orEmpty().size, there.size, there.sumOf { it.bytes },
+            straySizes.size, straySizes.values.sum())
     }
 
     // ------------------------------------------------------------- internals
@@ -1380,12 +1397,18 @@ class DownloadStore internal constructor(
         persistIndex(indexFile, json.encodeToString(AccountIndex.serializer(), next))
     }
 
-    private fun commit(index: Index, retiredAssets: Set<String> = emptySet()) {
+    private fun commit(index: Index, retiredAssets: Set<String> = emptySet(), completedId: String? = null) {
         val access = checkNotNull(accounts.capture())
+        val reclaimed = completedId?.takeIf { it in book.strays }
         val next = book.copy(accounts = book.accounts + (access.namespace to index),
-            assets = (book.assets + index.files) - retiredAssets)
+            assets = (book.assets + index.files) - retiredAssets,
+            strays = if (reclaimed == null) book.strays else book.strays - reclaimed)
         persist(next)
         book = next
+        if (reclaimed != null) straySizes.remove(reclaimed)?.let { bytes ->
+            val status = _legacy.value
+            _legacy.value = status.copy(strays = straySizes.size, strayBytes = status.strayBytes - bytes)
+        }
         accounts.use(access) { publish(index) }
     }
 

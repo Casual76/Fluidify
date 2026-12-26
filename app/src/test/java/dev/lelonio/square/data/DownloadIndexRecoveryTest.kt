@@ -3,6 +3,7 @@ package dev.lelonio.square.data
 
 import dev.lelonio.square.data.DownloadStore.Companion.SINGLES
 import dev.lelonio.square.data.DownloadStore.Recovery
+import dev.pampa.fluidify.wear.protocol.SpotifyIds
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -31,19 +32,18 @@ class DownloadIndexRecoveryTest {
     private fun open(write: (File, String) -> Unit = ::writeDownloadIndexAtomically) =
         DownloadStore(context, Dispatchers.Unconfined, write, fixture.accounts)
 
-    // Single digits have the same value in base 62 and hex.
     private fun uri(n: Int) = "spotify:track:" + n.toString().padStart(22, '0')
-    private fun id(n: Int) = n.toString().padStart(32, '0')
+    private fun id(n: Int) = checkNotNull(SpotifyIds.trackHex(uri(n)))
     private fun track(n: Int) = CatalogTrack(uri(n), "Before $n", "Artist")
     private fun audio(n: Int) = File(root, "audio/00/" + id(n).drop(2))
     private fun card(n: Int) = File(root, "meta/00/" + id(n).drop(2) + ".json")
-    private fun record(n: Int) = DownloadStore.FileRecord(id(n), "MP3_160", 5, 160, n.toLong())
+    private fun record(n: Int) = DownloadStore.FileRecord(id(n), "MP3_160", audio(n).length(), 160, n.toLong())
 
     private fun song(n: Int) {
         audio(n).apply { parentFile!!.mkdirs(); writeText("song$n") }
         card(n).apply {
             parentFile!!.mkdirs()
-            writeText("""{"v":1,"uri":"${uri(n)}","trackId":"${id(n)}","format":"MP3_160","bytes":5,
+            writeText("""{"v":1,"uri":"${uri(n)}","trackId":"${id(n)}","format":"MP3_160","bytes":${audio(n).length()},
                 "key":"$key","fileId":"0000000000000000000000000000000000000000","downloadedAt":$n,
                 "artists":[{"name":"Artist"}],"name":"Card $n","album":"Album","durationMs":1234}""")
         }
@@ -112,9 +112,9 @@ class DownloadIndexRecoveryTest {
 
     @Test fun emptyOrGarbageNeverGivesFilesToWhoeverIsSignedInAndNewDownloadsWork() = runBlocking {
         fixture.connect()
-        song(1)
-        val original = card(1).readBytes()
         for (bad in listOf(byteArrayOf(), "{broken".toByteArray(), byteArrayOf(-1, -2))) {
+            song(1)
+            val original = card(1).readBytes()
             index.writeBytes(bad)
             val store = open()
             store.checkSongs()
@@ -122,6 +122,8 @@ class DownloadIndexRecoveryTest {
             assertFalse(store.unreadable.value)
             assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value)
             assertNull(store.beginLegacyAssignment(access, again = true))
+            assertEquals(1, store.legacy.value.strays)
+            assertEquals(5L, store.legacy.value.strayBytes)
             store.acknowledgeRecovery()
             store.addSingle(access, track(2))
             assertEquals(listOf(uri(2)), store.pending())
@@ -132,16 +134,73 @@ class DownloadIndexRecoveryTest {
             assertNull(next.recovery.value)
             assertTrue(next.isDownloaded(uri(2)))
             assertFalse(next.isDownloaded(uri(1)))
-            // A new explicit request can reuse the same physical file. Its removal must not unlink it.
+            // Cancelling a request before the engine replies must leave the unassigned copy alone.
             next.addSingle(access, track(1))
-            next.onCompleted(access, uri(1), record(1))
             next.removeSingle(access, uri(1))
-            val again = open()
-            again.pruneOrphans(access) { fail("Removed an unassigned song") }
-            again.clearAll(access) { assertEquals(uri(2), it) }
+            next.pruneOrphans(access) { fail("Deleted before completion") }
             assertEquals("song1", audio(1).readText())
             assertArrayEquals(original, card(1).readBytes())
+            assertEquals(1, next.legacy.value.strays)
+            // After completion the ordinary last-owner rule applies, even across a restart.
+            next.addSingle(access, track(1))
+            next.onCompleted(access, uri(1), record(1))
+            assertEquals(0, next.legacy.value.strays)
+            assertEquals(0L, next.legacy.value.strayBytes)
+            next.removeSingle(access, uri(1))
+            val again = open()
+            again.pruneOrphans(access) { assertEquals(uri(1), it); audio(1).delete(); card(1).delete() }
+            assertFalse(audio(1).exists() || card(1).exists())
+            assertTrue(again.isDownloaded(uri(2)))
+            again.clearAll(access) { assertEquals(uri(2), it); audio(2).delete(); card(2).delete() }
         }
+    }
+
+    @Test fun twoThousandHiddenSongsTakeSpaceUntilExplicitlyCleared() = runBlocking {
+        fixture.connect()
+        val songs = 1..2_000
+        songs.forEach(::song)
+        val bytes = songs.sumOf { audio(it).length() }
+        index.writeText("")
+        val store = open()
+        store.checkSongs()
+        assertEquals(2_000, store.legacy.value.strays)
+        assertEquals(bytes, store.legacy.value.strayBytes)
+        val again = open()
+        again.checkSongs()
+        assertEquals(store.legacy.value, again.legacy.value)
+        assertTrue(songs.all { audio(it).isFile && card(it).isFile })
+        again.clearAll(access) { fail("No song assigned to the account") }
+        assertEquals(0, again.legacy.value.strays)
+        assertEquals(0L, again.legacy.value.strayBytes)
+        assertTrue(songs.none { audio(it).exists() || card(it).exists() })
+        assertArrayEquals(byteArrayOf(), archive.listFiles()!!.single().readBytes())
+    }
+
+    @Test fun clearingTheHiddenSongsDoesNotClearAnotherAccountsDownloads() = runBlocking {
+        fixture.connect()
+        open().keep(1)
+        song(2)
+        song(3)
+        tear()
+        val store = open()
+        store.checkSongs(1)
+        assertEquals(2, store.legacy.value.strays)
+        store.addSingle(access, track(2))
+        audio(2).writeText("a larger replacement")
+        store.onCompleted(access, uri(2), record(2))
+        assertEquals(1, store.legacy.value.strays)
+        assertEquals(5L, store.legacy.value.strayBytes)
+        fixture.connect("account-b")
+        store.checkSongs()
+        store.clearAll(access) { fail("Deleted another account’s download") }
+        assertFalse(audio(3).exists() || card(3).exists())
+        assertEquals(0, store.legacy.value.strays)
+        fixture.connect()
+        val again = open()
+        assertTrue(again.ready())
+        assertEquals(setOf(uri(1), uri(2)), again.files.value.keys)
+        for (n in 1..2) assertTrue(audio(n).isFile && card(n).isFile)
+        assertEquals(0, again.legacy.value.strays)
     }
 
     @Test fun anIncompleteRecordOrADamagedCardNeverAuthorisesPlaybackOrCopying() = runBlocking {
