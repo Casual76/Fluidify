@@ -17,6 +17,25 @@ pub struct Row {
     pub added: i64,
 }
 
+impl Row {
+    /// The same row in two answers, one of which may leave its date out.
+    fn is(&self, other: &Row) -> bool {
+        self.uri == other.uri && (self.added == other.added || self.added == 0 || other.added == 0)
+    }
+}
+
+/// The copy of a song the listener touched, as the page knows it.
+pub struct Chosen<'a> {
+    pub uri: &'a str,
+    /// Which one, from zero, `of` how many.
+    pub copy: usize,
+    pub of: usize,
+    /// When it was put in, in milliseconds; 0 when the page does not know.
+    pub added: i64,
+    /// Some of the page's other rows, by song and date: see [`find`].
+    pub others: &'a [(String, i64)],
+}
+
 /// Why there is no row to remove. Nothing has been sent in either case, and the
 /// word the message starts with says which to the app (`WriteFailure`).
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -36,30 +55,27 @@ impl Refusal {
     }
 }
 
-/// The row holding the copy of `uri` the listener chose: number `copy`, from
-/// zero, of as many as `added` has entries, each the moment that copy was put in
-/// as the page knows it (0 when it does not).
+/// The row holding the copy that was touched.
 ///
 /// The number of copies has to be the same: with one more or one less there is
-/// no telling which is which. The dates catch what the number cannot, a copy
-/// moved or swapped for another since the page was read. They only count when
-/// the two sides are seen to speak of the same dates, at least one being equal,
-/// so a list whose dates are missing or written otherwise goes by the number.
-pub fn find(rows: &[Row], uri: &str, copy: usize, added: &[i64]) -> Result<usize, Refusal> {
-    let copies: Vec<usize> =
-        rows.iter().enumerate().filter(|(_, row)| row.uri == uri).map(|(index, _)| index).collect();
-    if copies.is_empty() {
+/// no telling which is which. And the row has to be the one the page knew: the
+/// song may have been taken out and put in again since, and that is another row.
+/// Its date says so, as long as the page and the list write dates the same way,
+/// which one of the page's other rows found here with its own date shows. Where
+/// they do not, or there is no date, the number is all there is.
+pub fn find(rows: &[Row], chosen: &Chosen) -> Result<usize, Refusal> {
+    let mut copies = rows.iter().enumerate().filter(|(_, row)| row.uri == chosen.uri).map(|(index, _)| index);
+    let count = copies.clone().count();
+    if count == 0 {
         return Err(Refusal::Missing);
     }
-    if copies.len() != added.len() || copy >= copies.len() {
-        return Err(Refusal::Changed);
-    }
-    let at = copies[copy];
-    if copies.len() > 1 {
-        let (here, there) = (added[copy], rows[at].added);
-        let known = here > 0 && there > 0;
-        let comparable = added.iter().any(|&page| copies.iter().any(|&index| same_moment(page, rows[index].added)));
-        if known && comparable && !same_moment(here, there) {
+    let at = copies.nth(chosen.copy).filter(|_| count == chosen.of).ok_or(Refusal::Changed)?;
+    let known = chosen.added > 0 && rows[at].added > 0;
+    if known && !same_moment(chosen.added, rows[at].added) {
+        let comparable = |(uri, added): &(String, i64)| {
+            rows.iter().any(|row| row.uri == *uri && row.added > 0 && same_moment(*added, row.added))
+        };
+        if chosen.others.iter().any(comparable) {
             return Err(Refusal::Changed);
         }
     }
@@ -68,7 +84,7 @@ pub fn find(rows: &[Row], uri: &str, copy: usize, added: &[i64]) -> Result<usize
 
 /// The page's dates are written to the second, the list's to the millisecond.
 fn same_moment(a: i64, b: i64) -> bool {
-    a > 0 && b > 0 && (a - b).abs() <= 1_000
+    (a - b).abs() <= 1_000
 }
 
 /// One answer about a playlist: the whole of it, or a window.
@@ -84,7 +100,10 @@ pub struct Page {
 pub struct Reading {
     pub revision: Vec<u8>,
     pub rows: Vec<Row>,
-    length: Option<usize>,
+    /// A window did not say which revision it is of. It was asked to, and is not
+    /// known not to, but a long playlist must not hang on that: see [`Reading::still`].
+    pub unnamed: bool,
+    length: Option<i32>,
     more: bool,
 }
 
@@ -99,8 +118,7 @@ impl Reading {
             Some(bytes) if !bytes.is_empty() => bytes.clone(),
             _ => return Err("unsent: the playlist did not say which revision it is at".into()),
         };
-        let length = page.length.map(|length| length.max(0) as usize);
-        let mut reading = Reading { revision, rows: Vec::new(), length, more: true };
+        let mut reading = Reading { revision, rows: Vec::new(), unnamed: false, length: page.length, more: true };
         reading.take(page)?;
         Ok(reading)
     }
@@ -111,10 +129,12 @@ impl Reading {
     }
 
     pub fn take(&mut self, page: Page) -> Result<(), String> {
+        let same_length = page.length.is_some() && page.length == self.length;
         match &page.revision {
             Some(bytes) if *bytes == self.revision => {}
             Some(_) => return Err("changed: the playlist changed while it was being read".into()),
-            None => return Err("unsent: a part of the playlist did not say which revision it is of".into()),
+            None if same_length => self.unnamed = true,
+            None => return Err("unsent: a part of the playlist did not say which list it is of".into()),
         }
         let (pos, truncated, rows) = match page.contents {
             Some(contents) => contents,
@@ -129,7 +149,7 @@ impl Reading {
         // Its own count, when it gives one: a list cut short is not a list
         // where the song is missing.
         self.more = match self.length {
-            Some(length) => self.rows.len() < length,
+            Some(length) => self.rows.len() < length.max(0) as usize,
             None => truncated,
         };
         if self.more && empty {
@@ -137,40 +157,28 @@ impl Reading {
         }
         Ok(())
     }
+
+    /// Whether the list, asked for again once its rows were read, is still the
+    /// one they were read of. A revision never comes back, so nothing changed in
+    /// between, and windows that did not name theirs are of this one.
+    pub fn still(&self, revision: Option<&[u8]>) -> Result<(), String> {
+        if revision == Some(&self.revision[..]) { Ok(()) } else { Err("changed: the playlist changed while it was being read".into()) }
+    }
 }
 
-/// What an answer, or a fresh reading, shows of a list after a removal.
-pub struct Seen<'a> {
-    pub length: Option<usize>,
-    /// The index of the first of [items].
-    pub pos: usize,
-    /// Whether rows were left out after them.
-    pub truncated: bool,
-    pub items: Vec<&'a str>,
-}
-
-/// Whether what is `seen` shows that the row `at` went from the list `before`.
+/// Whether a list of `length` rows, seen from `pos` on as `rows`, is the list
+/// `before` without its row `at`: that length, every row where it should be now,
+/// and the place the row was in among them.
 ///
-/// A list that came back whole says it by itself: one copy fewer of the song,
-/// whatever else others changed meanwhile. That a copy is left proves nothing
-/// against it, or taking one of two out would never be believed. Of a long list
-/// only a window is seen: it has to be one row shorter, with every row in the
-/// window where it should be now. Anything else is not a proof.
-pub fn removed(before: &[Row], at: usize, seen: &Seen) -> bool {
-    let (Some(row), Some(shorter)) = (before.get(at), before.len().checked_sub(1)) else {
+/// Anything else proves nothing. One copy fewer can be another one, taken out by
+/// somebody else while this change was lost; and so can one row fewer.
+pub fn removed(before: &[Row], at: usize, length: Option<usize>, pos: usize, rows: &[Row]) -> bool {
+    let Some(left) = before.len().checked_sub(1) else {
         return false;
     };
-    let whole = seen.pos == 0
-        && !seen.truncated
-        && seen.length.unwrap_or(seen.items.len()) == seen.items.len()
-        && (!seen.items.is_empty() || shorter == 0);
-    if whole {
-        let left = seen.items.iter().filter(|uri| **uri == row.uri).count();
-        return left + 1 == before.iter().filter(|other| other.uri == row.uri).count();
-    }
-    let now = |index: usize| before.get(if index < at { index } else { index + 1 }).map(|row| row.uri.as_str());
-    seen.length == Some(shorter)
-        && seen.items.iter().enumerate().all(|(index, uri)| now(seen.pos + index) == Some(*uri))
+    let now = |index: usize| before.get(if index < at { index } else { index + 1 });
+    let around = pos <= at.saturating_sub(1) && pos + rows.len() >= left.min(at + 1);
+    length == Some(left) && around && rows.iter().enumerate().all(|(index, row)| now(pos + index).is_some_and(|due| due.is(row)))
 }
 
 #[cfg(test)]
@@ -179,18 +187,23 @@ mod tests {
 
     const DAY: i64 = 86_400_000;
 
-    fn rows(uris: &[&str]) -> Vec<Row> {
-        uris.iter().enumerate().map(|(day, uri)| Row { uri: uri.to_string(), added: (day as i64 + 1) * DAY }).collect()
+    fn row(uri: &str, added: i64) -> Row {
+        Row { uri: uri.into(), added }
     }
-    fn page(revision: &[u8], length: i32, pos: i32, uris: &[&str]) -> Page {
+    /// Each put in a day after the one above it.
+    fn rows(uris: &[&str]) -> Vec<Row> {
+        uris.iter().zip(1..).map(|(uri, day)| row(uri, day * DAY)).collect()
+    }
+    fn page(revision: Option<&[u8]>, length: i32, pos: i32, uris: &[&str]) -> Page {
         Page {
-            revision: Some(revision.to_vec()),
+            revision: revision.map(<[u8]>::to_vec),
             length: Some(length),
             contents: Some((pos, pos + (uris.len() as i32) < length, rows(uris))),
         }
     }
-    fn seen<'a>(length: Option<usize>, pos: usize, truncated: bool, items: &[&'a str]) -> Seen<'a> {
-        Seen { length, pos, truncated, items: items.to_vec() }
+    /// A copy the page has no date for.
+    fn copy(uri: &str, copy: usize, of: usize) -> Chosen<'_> {
+        Chosen { uri, copy, of, added: 0, others: &[] }
     }
 
     #[test]
@@ -198,117 +211,156 @@ mod tests {
         // The page shows [A, B]: an episode, a local file and a song not to be
         // had here are above them. Its position 0 is the episode's.
         let list = rows(&["episode", "local", "grey", "A", "B"]);
-        assert_eq!(find(&list, "A", 0, &[0]), Ok(3));
-        assert_eq!(find(&list, "B", 0, &[0]), Ok(4));
+        assert_eq!(find(&list, &copy("A", 0, 1)), Ok(3));
+        assert_eq!(find(&list, &copy("B", 0, 1)), Ok(4));
     }
 
     #[test]
     fn of_two_copies_the_one_that_was_touched() {
         let list = rows(&["episode", "local", "A", "B", "A"]);
-        assert_eq!(find(&list, "A", 0, &[0, 0]), Ok(2));
-        assert_eq!(find(&list, "A", 1, &[0, 0]), Ok(4));
-        // The page's dates have no milliseconds.
-        let list = vec![Row { uri: "A".into(), added: DAY + 417 }, Row { uri: "A".into(), added: 2 * DAY + 996 }];
-        assert_eq!(find(&list, "A", 1, &[DAY, 2 * DAY]), Ok(1));
+        assert_eq!(find(&list, &copy("A", 0, 2)), Ok(2));
+        assert_eq!(find(&list, &copy("A", 1, 2)), Ok(4));
     }
 
     #[test]
-    fn an_old_copy_of_the_page_still_finds_a_song_that_is_there_once() {
-        // Read as [A, B]; two songs were put on top from the web since.
-        assert_eq!(find(&rows(&["X", "Y", "A", "B"]), "A", 0, &[DAY]), Ok(2));
+    fn an_old_copy_of_the_page_still_finds_a_song_that_never_moved_from_the_list() {
+        // Read as [A, B]; two songs were put on top from the web since. The page
+        // has no milliseconds.
+        let list = [row("X", 8 * DAY), row("Y", 9 * DAY), row("A", DAY + 417), row("B", 2 * DAY + 996)];
+        let others = [("B".to_string(), 2 * DAY)];
+        assert_eq!(find(&list, &Chosen { added: DAY, others: &others, ..copy("A", 0, 1) }), Ok(2));
     }
 
     #[test]
     fn an_old_copy_of_the_page_with_another_number_of_copies_removes_nothing() {
         // Read as [A, B, A]: one of the two went, or a third came.
-        assert_eq!(find(&rows(&["B", "A"]), "A", 1, &[0, 0]), Err(Refusal::Changed));
-        assert_eq!(find(&rows(&["A", "B", "A", "A"]), "A", 1, &[0, 0]), Err(Refusal::Changed));
-        assert_eq!(find(&rows(&["A"]), "A", 1, &[0]), Err(Refusal::Changed));
+        assert_eq!(find(&rows(&["B", "A"]), &copy("A", 1, 2)), Err(Refusal::Changed));
+        assert_eq!(find(&rows(&["B", "A"]), &copy("A", 0, 2)), Err(Refusal::Changed));
+        assert_eq!(find(&rows(&["A", "B", "A", "A"]), &copy("A", 1, 2)), Err(Refusal::Changed));
+        assert_eq!(find(&rows(&["A"]), &copy("A", 1, 1)), Err(Refusal::Changed));
     }
 
     #[test]
-    fn a_copy_moved_or_swapped_since_the_page_was_read_removes_nothing() {
-        let copy = |added| Row { uri: "A".into(), added };
-        // The first copy was moved under the second one.
-        assert_eq!(find(&[copy(2 * DAY), copy(DAY)], "A", 0, &[DAY, 2 * DAY]), Err(Refusal::Changed));
-        // The second one was taken out, and the song put in again.
-        assert_eq!(find(&[copy(DAY), copy(9 * DAY)], "A", 1, &[DAY, 2 * DAY]), Err(Refusal::Changed));
-        // The other copy is still the one it was.
-        assert_eq!(find(&[copy(DAY), copy(9 * DAY)], "A", 0, &[DAY, 2 * DAY]), Ok(0));
+    fn a_song_taken_out_and_put_in_again_is_another_row() {
+        // The page has [A of yesterday, B]. Somebody took A out, and put it back
+        // today: one copy of one, and not the one that was touched.
+        let others = [("gone".to_string(), DAY), ("B".to_string(), 2 * DAY)];
+        let touched = Chosen { added: DAY, others: &others, ..copy("A", 0, 1) };
+        assert_eq!(find(&[row("B", 2 * DAY), row("A", 9 * DAY)], &touched), Err(Refusal::Changed));
+        // So is one of two, moved under the other or put in again.
+        let other = [("A".to_string(), 2 * DAY), ("B".to_string(), 3 * DAY)];
+        let first = Chosen { added: DAY, others: &other, ..copy("A", 0, 2) };
+        assert_eq!(find(&[row("A", 2 * DAY), row("B", 3 * DAY), row("A", DAY)], &first), Err(Refusal::Changed));
+        assert_eq!(find(&[row("A", 8 * DAY), row("B", 3 * DAY), row("A", 9 * DAY)], &first), Err(Refusal::Changed));
     }
 
     #[test]
-    fn dates_that_cannot_be_compared_do_not_stop_a_removal() {
-        let copy = |added| Row { uri: "A".into(), added };
-        assert_eq!(find(&[copy(0), copy(0)], "A", 1, &[DAY, 2 * DAY]), Ok(1));
-        assert_eq!(find(&[copy(DAY), copy(0)], "A", 1, &[DAY, 2 * DAY]), Ok(1));
-        assert_eq!(find(&[copy(3 * DAY), copy(4 * DAY)], "A", 1, &[DAY, 2 * DAY]), Ok(1));
+    fn dates_written_another_way_do_not_stop_every_removal() {
+        // None of the page's other rows is found with its own date: it is the
+        // two sides that write them differently, and not this row that changed.
+        let others = [("B".to_string(), 2 * DAY)];
+        let touched = Chosen { added: DAY, others: &others, ..copy("A", 0, 1) };
+        assert_eq!(find(&[row("A", DAY / 2), row("B", DAY / 2 + DAY)], &touched), Ok(0));
+        // Nor does a date that one side leaves out.
+        assert_eq!(find(&[row("A", 0), row("B", 2 * DAY)], &touched), Ok(0));
+        assert_eq!(find(&rows(&["A", "B"]), &copy("A", 0, 1)), Ok(0));
     }
 
     #[test]
     fn a_song_that_is_not_there_is_never_taken_by_position() {
-        assert_eq!(find(&rows(&["B", "C"]), "A", 0, &[DAY]), Err(Refusal::Missing));
+        assert_eq!(find(&rows(&["B", "C"]), &copy("A", 0, 1)), Err(Refusal::Missing));
         assert!(Refusal::Missing.error().starts_with("missing:"));
         assert!(Refusal::Changed.error().starts_with("changed:"));
     }
 
     #[test]
     fn a_long_list_is_put_together_from_its_windows() {
-        let mut reading = Reading::start(page(b"r1", 5, 0, &["episode", "A"])).unwrap();
+        let mut reading = Reading::start(page(Some(b"r1"), 5, 0, &["episode", "A"])).unwrap();
         assert_eq!(reading.next(), Some(2));
-        reading.take(page(b"r1", 5, 2, &["B", "C"])).unwrap();
+        reading.take(page(Some(b"r1"), 5, 2, &["B", "C"])).unwrap();
         assert_eq!(reading.next(), Some(4));
-        reading.take(page(b"r1", 5, 4, &["A"])).unwrap();
+        reading.take(page(Some(b"r1"), 5, 4, &["A"])).unwrap();
         assert_eq!(reading.next(), None);
+        assert!(!reading.unnamed);
         // The second copy is in the last window, and its position is the whole list's.
-        assert_eq!(find(&reading.rows, "A", 1, &[0, 0]), Ok(4));
+        assert_eq!(find(&reading.rows, &copy("A", 1, 2)), Ok(4));
+    }
+
+    #[test]
+    fn windows_that_do_not_name_their_revision_need_the_list_to_have_stood_still() {
+        let mut reading = Reading::start(page(Some(b"r1"), 3, 0, &["A"])).unwrap();
+        reading.take(page(None, 3, 1, &["B", "C"])).unwrap();
+        assert!(reading.unnamed);
+        assert!(reading.still(Some(b"r1")).is_ok());
+        assert!(reading.still(Some(b"r2")).unwrap_err().starts_with("changed:"));
+        assert!(reading.still(None).is_err());
+        // One of a list of another length is of another list, and one that does
+        // not even say that could be of any.
+        let mut reading = Reading::start(page(Some(b"r1"), 3, 0, &["A"])).unwrap();
+        assert!(reading.take(page(None, 4, 1, &["B", "C"])).is_err());
+        assert!(reading.take(Page { length: None, ..page(None, 3, 1, &["B", "C"]) }).is_err());
     }
 
     #[test]
     fn a_list_that_changes_between_two_windows_is_not_a_list() {
-        let mut reading = Reading::start(page(b"r1", 4, 0, &["A", "B"])).unwrap();
-        assert!(reading.take(page(b"r2", 4, 2, &["C", "D"])).unwrap_err().starts_with("changed:"));
+        let mut reading = Reading::start(page(Some(b"r1"), 4, 0, &["A", "B"])).unwrap();
+        assert!(reading.take(page(Some(b"r2"), 4, 2, &["C", "D"])).unwrap_err().starts_with("changed:"));
     }
 
     #[test]
     fn a_list_that_is_not_all_there_is_not_searched() {
-        let mut reading = Reading::start(page(b"r1", 4, 0, &["A", "B"])).unwrap();
-        // Another window than the one asked for, none at all, or one that says nothing of itself.
-        assert!(reading.take(page(b"r1", 4, 0, &["A", "B"])).unwrap_err().starts_with("unsent:"));
-        assert!(reading.take(page(b"r1", 4, 2, &[])).unwrap_err().starts_with("unsent:"));
-        assert!(reading.take(Page { revision: None, length: None, contents: None }).unwrap_err().starts_with("unsent:"));
-        assert!(Reading::start(Page { revision: None, length: Some(1), contents: None }).is_err());
-        assert!(Reading::start(Page { revision: Some(b"r1".to_vec()), length: Some(8), contents: None }).is_err());
-        assert!(Reading::start(Page { revision: Some(b"r1".to_vec()), length: Some(0), contents: None }).unwrap().rows.is_empty());
+        let mut reading = Reading::start(page(Some(b"r1"), 4, 0, &["A", "B"])).unwrap();
+        // Another window than the one asked for, or none at all.
+        assert!(reading.take(page(Some(b"r1"), 4, 0, &["A", "B"])).unwrap_err().starts_with("unsent:"));
+        assert!(reading.take(page(Some(b"r1"), 4, 2, &[])).unwrap_err().starts_with("unsent:"));
+        let empty = |revision: Option<&[u8]>, length| Page { contents: None, length, ..page(revision, 0, 0, &[]) };
+        assert!(Reading::start(empty(None, Some(1))).is_err());
+        assert!(Reading::start(empty(Some(b"r1"), Some(8))).is_err());
+        assert!(Reading::start(empty(Some(b"r1"), Some(0))).unwrap().rows.is_empty());
     }
 
     #[test]
     fn taking_one_of_two_copies_out_is_believed() {
-        assert!(removed(&rows(&["A", "A"]), 0, &seen(None, 0, false, &["A"])));
-        assert!(removed(&rows(&["A", "B", "A"]), 2, &seen(Some(2), 0, false, &["A", "B"])));
-        // Somebody else put a song in at the same moment.
-        assert!(removed(&rows(&["A", "B", "A"]), 2, &seen(Some(3), 0, false, &["A", "B", "Z"])));
-        assert!(removed(&rows(&["A"]), 0, &seen(Some(0), 0, false, &[])));
+        let before = rows(&["A", "B", "A"]);
+        assert!(removed(&before, 2, Some(2), 0, &before[..2]));
+        assert!(removed(&before, 0, Some(2), 0, &before[1..]));
+        // An answer with no dates in it, and a list with nothing left.
+        assert!(removed(&before, 2, Some(2), 0, &[row("A", 0), row("B", 0)]));
+        assert!(removed(&rows(&["A"]), 0, Some(0), 0, &[]));
+    }
+
+    #[test]
+    fn a_copy_somebody_else_took_out_is_not_the_one_that_was_touched() {
+        // The first A was asked for and never got there; the other one went.
+        let before = rows(&["A", "B", "A"]);
+        assert!(!removed(&before, 0, Some(2), 0, &before[..2]));
+        // The same with nothing between the two: only the date tells them apart.
+        let before = rows(&["A", "A"]);
+        assert!(removed(&before, 0, Some(1), 0, &before[1..]));
+        assert!(!removed(&before, 0, Some(1), 0, &before[..1]));
     }
 
     #[test]
     fn a_list_that_did_not_change_or_says_nothing_confirms_nothing() {
         let before = rows(&["A", "B", "A"]);
-        assert!(!removed(&before, 2, &seen(Some(3), 0, false, &["A", "B", "A"])));
-        // An answer with nothing in it, with and without the rows' own frame.
-        assert!(!removed(&before, 2, &seen(None, 0, true, &[])));
-        assert!(!removed(&before, 2, &seen(None, 0, false, &[])));
+        assert!(!removed(&before, 2, Some(3), 0, &before));
+        assert!(!removed(&before, 2, None, 0, &[]));
+        assert!(!removed(&before, 2, Some(2), 0, &[]));
     }
 
     #[test]
-    fn of_a_long_list_the_length_and_the_rows_around_have_to_agree() {
+    fn a_window_has_to_show_the_place_the_row_was_in() {
         let before = rows(&["A", "B", "C", "D", "E"]);
+        let seen = |indexes: &[usize]| indexes.iter().map(|&index| before[index].clone()).collect::<Vec<_>>();
         // C went: D is where it was.
-        assert!(removed(&before, 2, &seen(Some(4), 1, true, &["B", "D", "E"])));
+        assert!(removed(&before, 2, Some(4), 1, &seen(&[1, 3, 4])));
         // One less, but another one: C is still there.
-        assert!(!removed(&before, 2, &seen(Some(4), 1, true, &["C", "D", "E"])));
-        assert!(!removed(&before, 2, &seen(Some(5), 1, true, &["B", "C", "D"])));
-        // The answer to the change shows the top of the list only.
-        assert!(removed(&before, 4, &seen(Some(4), 0, true, &["A", "B"])));
+        assert!(!removed(&before, 2, Some(4), 1, &seen(&[2, 3, 4])));
+        // The last one went: what was above it is the end now.
+        assert!(removed(&before, 4, Some(4), 3, &seen(&[3])));
+        assert!(!removed(&before, 4, Some(4), 3, &seen(&[4])));
+        // The top of the list is the same whichever of the others went.
+        assert!(!removed(&before, 4, Some(4), 0, &seen(&[0, 1])));
+        assert!(!removed(&before, 3, Some(4), 0, &seen(&[0, 1])));
     }
 }

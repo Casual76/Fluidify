@@ -12,4 +12,5 @@
     <string name="playlist_edit_refused">Spotify n’a pas accepté la modification. Réessayez plus tard ou utilisez l’application Spotify.</string>
     <string name="playlist_edit_remove_check">Spotify n’a pas confirmé. Ouvrez « %1$s » et regardez si le titre y est encore avant de réessayer.</string>
     <string name="playlist_edit_song_not_found">Le titre n’est pas dans la playlist. Si vous le voyez encore en rouvrant « %1$s », retirez-le dans l’application Spotify.</string>
+    <string name="playlist_edit_removing">Retrait en cours</string>
 </resources>

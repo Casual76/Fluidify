@@ -3,6 +3,9 @@ package dev.lelonio.square.nativecore
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
+import kotlinx.serialization.json.buildJsonArray
 
 /**
  * Events pushed from the librespot engine. Called on a native tokio worker
@@ -631,16 +634,22 @@ object NativeBridge {
     }
 
     /**
-     * Removes one copy of a track from a playlist: number [copy], from zero, of
-     * those the page shows, [added] being when each was put in (milliseconds,
-     * 0 unknown).
+     * Removes one copy of a track from a playlist: number [copy], from zero, [of]
+     * those the page shows, put in at [added] (milliseconds, 0 unknown). [others]
+     * are some of the page's other rows, by song and date: whether the list
+     * writes dates as the page does is seen from them.
      *
      * Not a position: a page leaves rows out, and can be older than the list.
      * The copy is found in the list as it is now, and when it is not there as
      * the page says, nothing is sent. Throws; [WriteFailure] reads why. Blocking.
      */
-    fun removeFromPlaylist(playlistUri: String, trackUri: String, copy: Int, added: List<Long>) =
-        nativeRemoveCopyFromPlaylist(playlistUri, trackUri, copy, Json.encodeToString(ListSerializer(Long.serializer()), added))
+    fun removeFromPlaylist(playlistUri: String, trackUri: String, copy: Int, of: Int, added: Long, others: List<Pair<String, Long>>) =
+        nativeRemoveCopyFromPlaylist(playlistUri, trackUri, buildJsonArray {
+            add(copy)
+            add(of)
+            add(added)
+            addJsonArray { others.forEach { (uri, date) -> addJsonArray { add(uri); add(date) } } }
+        }.toString())
 
     /**
      * Puts a track in Liked Songs, or takes it out.
@@ -930,8 +939,7 @@ object NativeBridge {
     private external fun nativeRemoveCopyFromPlaylist(
         playlistUri: String,
         trackUri: String,
-        copy: Int,
-        addedJson: String,
+        copyJson: String,
     )
     private external fun nativeCollectionUri(): String
     private external fun nativeRootlist(): String

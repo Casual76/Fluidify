@@ -1433,7 +1433,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val permit = permission()
                         withContext(Dispatchers.IO) {
                             accounts.requireOnline(access)
-                            permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.added) }
+                            permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.of, copy.added, copy.others) }
                         }
                     }
                 }
@@ -4498,6 +4498,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val playlistEditFeedback get() = playlistEdits.feedback
+    internal val playlistRemovals get() = playlistEdits.removals
     fun dismissPlaylistEditFeedback(id: Long) = playlistEdits.dismiss(id)
     fun playlistEditDestinationChanged() = playlistEdits.destinationChanged()
 
@@ -4577,7 +4578,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
             // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
             val tracks = list.rows.mapNotNull { row ->
-                row.track ?: container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri)
+                // The date it has there is of another list.
+                row.track ?: container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri)?.copy(addedAt = null)
             }
 
             ensurePlaylistRequest(ticket)

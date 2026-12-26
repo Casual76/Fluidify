@@ -4,6 +4,7 @@
 //! `java.lang.IllegalStateException` with the engine's error message. Kotlin
 //! therefore never has to check return codes.
 
+use crate::playlist_remove_rules::Chosen;
 use crate::{catalog, collection, downloads, engine, playlists, sink};
 use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
@@ -540,20 +541,20 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAdd
     })
 }
 
-/// The copy to remove is said as "number `copy` of these", `added_json` being
-/// when each copy the page shows was put in: never as a position, which the
-/// page does not know. See `playlists::remove_track`.
+/// The copy to remove is said as `playlist_remove_rules::Chosen`, a JSON list of
+/// its fields after the song: which copy, of how many, when it was put in, and
+/// some of the page's other rows. Never as a position, which the page does not
+/// know. See `playlists::remove_track`.
 #[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRemoveCopyFromPlaylist(
     mut env: JNIEnv,
     _class: JClass,
     playlist_uri: JString,
     track_uri: JString,
-    copy: jint,
-    added_json: JString,
+    copy_json: JString,
 ) {
     let strings = read_string(&mut env, &playlist_uri).and_then(|playlist| {
-        Ok((playlist, read_string(&mut env, &track_uri)?, read_string(&mut env, &added_json)?))
+        Ok((playlist, read_string(&mut env, &track_uri)?, read_string(&mut env, &copy_json)?))
     });
     let (playlist, track, raw) = match strings {
         Ok(strings) => strings,
@@ -563,9 +564,9 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRem
         }
     };
     guard(&mut env, "RemoveFromPlaylist", || {
-        let added = serde_json::from_str::<Vec<i64>>(&raw).map_err(|e| format!("unsent: bad copies: {e}"))?;
-        let copy = usize::try_from(copy).map_err(|_| "unsent: no copy chosen".to_string())?;
-        playlists::remove_track(&playlist, &track, copy, &added)
+        let (copy, of, added, others) = serde_json::from_str::<(usize, usize, i64, Vec<(String, i64)>)>(&raw)
+            .map_err(|e| format!("unsent: no copy chosen: {e}"))?;
+        playlists::remove_track(&playlist, &Chosen { uri: &track, copy, of, added, others: &others })
     })
 }
 

@@ -55,9 +55,12 @@ class PlaylistEditsTest {
         val invalidated = mutableListOf<String>()
         val readers = RequestOwnership()
         var reloaded = 0
+        /** What was left for the library to say, as it does with the connection gone: with no names, and of the open page. */
+        val doubts = mutableListOf<String?>()
+        var saidElsewhere = false
         val edits = PlaylistEdits(scope, account.accounts, library, detail, { service },
             invalidate = { uri, _ -> invalidated += uri },
-            stopDetailRead = { readers.invalidate() },
+            stopDetailRead = { readers.invalidate() }, inDoubt = { _, uri -> doubts += uri; saidElsewhere },
             // The real one opens the page again, which forgets what was being said of the one before.
             reloadDetail = { reloaded++; reopened() },
         )
@@ -195,16 +198,69 @@ class PlaylistEditsTest {
         h.edits.remove(first, 0)
         h.edits.remove(second, 1)
         runCurrent()
-        assertEquals(SongCopy(0, listOf(1_704_067_200_000L, 1_735_689_600_000L)), h.service.calls.single().copy)
+        assertEquals(SongCopy(0, of = 2, FirstAdded, listOf(second.uri to SecondAdded)), h.service.calls.single().copy)
         h.service.calls.single().success()
         runCurrent()
         assertEquals(listOf(second), h.detail.value.tracks)
         assertEquals(2, h.service.calls.size)
-        assertEquals(SongCopy(0, listOf(1_735_689_600_000L)), h.service.calls[1].copy)
+        assertEquals(SongCopy(0, of = 1, SecondAdded, emptyList()), h.service.calls[1].copy)
         h.service.calls[1].success()
         runCurrent()
         assertTrue(h.detail.value.tracks.isEmpty())
         assertTrue(h.edits.feedback.value.isEmpty())
+        assertEquals(0, h.reloaded)
+    }
+
+    /**
+     * [A, B, A], where the two As are one object, as a page read from the engine has them. The first is asked out, and
+     * asked out again before Spotify answers, its row still being there: the second request took the other A.
+     */
+    @Test fun theSameRowAskedOutTwiceIsAskedOnce() = runTest {
+        val h = harness()
+        val b = first.copy(uri = "spotify:track:b")
+        h.detail.value = h.detail.value.copy(tracks = listOf(first, b, first))
+        h.edits.remove(first, 0)
+        runCurrent()
+        assertEquals(listOf(0), h.edits.removals.value.map { it.index })
+        h.edits.remove(first, 0)
+        runCurrent()
+        h.service.calls.single().success()
+        runCurrent()
+        assertEquals("only the one that was touched", 1, h.service.calls.size)
+        assertEquals(listOf(b, first), h.detail.value.tracks)
+        assertTrue(h.edits.removals.value.isEmpty())
+        assertTrue(h.edits.feedback.value.isEmpty())
+
+        // The other one can be asked for by itself, and its row is then the one that waits.
+        h.edits.remove(b, 0)
+        h.edits.remove(first, 1)
+        runCurrent()
+        h.service.calls[1].success()
+        runCurrent()
+        assertEquals(listOf(0), h.edits.removals.value.map { it.index })
+        assertEquals(1, h.service.calls[2].copy?.of)
+        h.service.calls[2].fail()
+        runCurrent()
+        assertEquals(listOf(first), h.detail.value.tracks)
+        assertTrue("and no row waits for ever", h.edits.removals.value.isEmpty())
+    }
+
+    /**
+     * Another playlist is open by the time the answer is lost with the connection. It was said that «the change» would be
+     * looked at again when it is back, with no names, and the playlist looked at was the open one.
+     */
+    @Test fun aDoubtIsSaidByNameAndNotLeftToTheOpenPage() = runTest {
+        val h = harness().also { it.saidElsewhere = true }
+        h.edits.remove(second, 1)
+        runCurrent()
+        h.goTo()
+        connectionGoes(h)
+        h.service.calls.single().fail("the playlist change took longer than 30 s")
+        runCurrent()
+        val said = h.edits.feedback.value.single()
+        assertEquals(PlaylistEditFeedback.Reason.UNCONFIRMED, said.reason)
+        assertEquals(second.name to a.name, said.name to said.place)
+        assertEquals(emptyList<String?>(), h.doubts)
         assertEquals(0, h.reloaded)
     }
 
@@ -512,7 +568,7 @@ class PlaylistEditsTest {
         h.detail.value = h.detail.value.copy(tracks = listOf(other, first, other.copy(uri = "spotify:track:third"), second))
         h.edits.remove(second, 3)
         runCurrent()
-        assertEquals(SongCopy(1, listOf(1_704_067_200_000L, 1_735_689_600_000L)), h.service.calls.single().copy)
+        assertEquals(SongCopy(1, of = 2, SecondAdded, listOf(first.uri to FirstAdded)), h.service.calls.single().copy)
         h.service.calls.single().success()
         runCurrent()
         assertEquals(listOf(other.uri, first.uri, "spotify:track:third"), h.detail.value.tracks.map { it.uri })
@@ -520,7 +576,7 @@ class PlaylistEditsTest {
 
     @Test fun aCopyIsCountedAmongThoseOfItsSongAlone() {
         val b = CatalogTrack("spotify:track:b", "B", "Artist")
-        assertEquals(SongCopy(0, listOf(0L)), songCopy(listOf(first, b, second), 1))
+        assertEquals(SongCopy(0, of = 1, 0L, listOf(first.uri to FirstAdded, second.uri to SecondAdded)), songCopy(listOf(first, b, second), 1))
         assertEquals(1, songCopy(listOf(first, b, second), 2)?.number)
         assertNull(songCopy(listOf(first), 1))
         assertNull(songCopy(listOf(first), -1))
@@ -595,5 +651,10 @@ class PlaylistEditsTest {
         request.join()
         assertTrue("can_edit_items=false must block removal", h.service.calls.isEmpty())
         assertEquals(listOf(first, second), h.detail.value.tracks)
+    }
+
+    private companion object {
+        const val FirstAdded = 1_704_067_200_000L
+        const val SecondAdded = 1_735_689_600_000L
     }
 }

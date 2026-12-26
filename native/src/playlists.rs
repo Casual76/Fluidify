@@ -130,16 +130,17 @@ fn playlist_id(playlist_uri: &str) -> EngineResult<(SpotifyId, String)> {
 /// which this account cannot use, see the top of this file).
 ///
 /// Each chunk is one change, built from a fresh head and sent once. Whether it
-/// went in is read from the answer ([`playlist_add_rules::standing`]); when the
-/// answer is lost or says nothing, the rows where the chunk would be are read
-/// back, and if it is not there the append stops: a list that has not moved may
-/// belong to a server still at work on it, and sending again would be the chunk
-/// twice. Returns how many tracks are confirmed in; an error carries that count
-/// as `added:<n>:` in front, and what is known of the next chunk after it.
+/// went in is read from the rows of the answer ([`playlist_add_rules::landed`]);
+/// when the answer is lost or does not show them, they are read back, and if they
+/// are not there the append stops: a list that has not moved may belong to a
+/// server still at work on it, and sending again would be the chunk twice.
+/// Returns how many tracks are confirmed in; an error carries that count as
+/// `added:<n>:` in front, and what is known of the next chunk after it.
 ///
 /// `mark` is what such an error said of the first chunk of `uris`, when nobody
-/// knows how it went; empty otherwise. That chunk is looked for before anything
-/// is sent, skipped if it is there, and not sent if there is no telling.
+/// knows how it went; empty otherwise. That chunk is sent again only if the list
+/// is still the one it was sent to, and otherwise looked for: skipped if it is in
+/// its place, and the append is over if it is not.
 pub fn add_tracks(playlist_uri: &str, uris: &[String], mark: &str) -> EngineResult<usize> {
     let unsent = |e: String| playlist_add_rules::partial_error(0, &Stopped::unsent(e).error());
     if let Some(bad) = uris.iter().find(|uri| !uri.starts_with("spotify:track:")) {
@@ -181,11 +182,11 @@ async fn append_chunk(
     patience: Duration,
     sent: &AtomicBool,
 ) -> Result<(), Stopped> {
-    use playlist_add_rules::{later, standing, Outcome};
     let expected: Vec<&str> = chunk.iter().map(String::as_str).collect();
-    // The rows where a chunk sent to a list of that length is, and those just
-    // above, where it would have slid if somebody took rows out meanwhile.
-    let around = |head_len: usize| Some((head_len.saturating_sub(chunk.len()), chunk.len() * 2));
+    let landed = |place: usize, now: &SelectedListContent| {
+        let (pos, items) = uris_of(now);
+        playlist_add_rules::landed(place, &expected, list_length(now).ok(), pos, &items)
+    };
 
     let head = fresh_head(session, id, base62, patience).await.map_err(Stopped::unsent)?;
     // Refused rather than defaulted: see `playlist_remove_rules::Reading::start`.
@@ -195,21 +196,16 @@ async fn append_chunk(
     };
     let head_len = list_length(&head).map_err(Stopped::unsent)?;
 
-    if let Some(mark) = mark {
-        let rows;
-        let mut seen = seen_of(&head, &mark.revision);
-        if seen.whole().is_none() {
-            rows = read_list(session, id, base62, around(mark.head_len)).await.map_err(Stopped::unsent)?;
-            seen = seen_of(&rows, &mark.revision);
-        }
-        match later(mark.head_len, &expected, &seen) {
-            Outcome::Applied => {
-                superseded().changed(base62, &mark.revision, None);
-                return Ok(());
+    if let Some(mark) = mark.filter(|mark| !mark.never_arrived(&revision)) {
+        let there = match mark.place {
+            Some(place) => {
+                let window = (place, chunk.len());
+                look_again(session, id, base62, &mark.revision, window, |now| landed(place, now)).await.map_err(Stopped::unsent)?
             }
-            Outcome::NotApplied => {}
-            Outcome::Unknown => return Err(Stopped::Lost),
-        }
+            None => false,
+        };
+        superseded().changed(base62, &mark.revision, None);
+        return if there { Ok(()) } else { Err(Stopped::Lost) };
     }
 
     let mut add = Add::new();
@@ -223,22 +219,28 @@ async fn append_chunk(
     op.set_kind(OpKind::ADD);
     op.add = MessageField::some(add);
 
-    let went = |now: &SelectedListContent| standing(head_len, &expected, &seen_of(now, &revision));
+    let (pos, items) = uris_of(&head);
+    let place = playlist_add_rules::place(head_len, &expected, pos, &items);
     sent.store(true, Ordering::Relaxed);
-    let reason = match send_change(session, base62, &revision, op).await {
-        Ok(reply) if !reply.resulting_revisions.is_empty() || went(&reply) == Outcome::Applied => {
+    let (place_now, reason) = match send_change(session, base62, &revision, op).await {
+        Ok(reply) if !reply.resulting_revisions.is_empty() || landed(head_len, &reply) => {
             superseded().changed(base62, &revision, None);
             return Ok(());
         }
-        Ok(_) => "the playlist came back without the change in it".to_string(),
+        // Taken, by an answer that does not show the rows, as of a long list: any place will do.
+        Ok(_) => (Some(head_len), "the playlist came back without the change in it".to_string()),
         Err(Unanswered::Refused(reason)) => return Err(Stopped::Out(format!("refused: {reason}"))),
-        Err(Unanswered::Lost(reason)) => reason,
+        Err(Unanswered::Lost(reason)) => (place, reason),
     };
-
-    // The answer was lost or said nothing: look where the chunk would be.
-    let there = look_again(session, id, base62, &revision, around(head_len), |now| went(now) == Outcome::Applied).await;
+    let there = match place_now {
+        Some(place) => {
+            let window = (place, chunk.len());
+            look_again(session, id, base62, &revision, window, |now| landed(place, now)).await.unwrap_or(false)
+        }
+        None => false,
+    };
     superseded().changed(base62, &revision, if there { None } else { Some(Instant::now() + MAYBE_ADDED) });
-    if there { Ok(()) } else { Err(Stopped::Doubt(Mark { head_len, revision }, reason)) }
+    if there { Ok(()) } else { Err(Stopped::Doubt(Mark { place, revision }, reason)) }
 }
 
 /// The revisions this phone has changed: see [`playlist_revision_rules`]. For
@@ -256,9 +258,12 @@ const MAYBE_REMOVED: Duration = Duration::from_secs(120);
 /// long as the server may still be at work on it.
 const MAYBE_ADDED: Duration = Duration::from_secs(30);
 
-/// How long to wait for Spotify to give the playlist as it is, and how often to ask.
+/// How long to wait for Spotify to give the playlist as it is, and the first of
+/// the waits between two askings, each twice the one before.
 const LATE_LIST: Duration = Duration::from_secs(6);
 const ASK_AGAIN: Duration = Duration::from_millis(800);
+/// How long the reading of a whole playlist may take, however many windows it is.
+const WHOLE_LIST: Duration = Duration::from_secs(60);
 
 /// The playlist as it is now. For a moment after a change it can still come as
 /// it was before, with nothing to tell by but its revision: it is asked for
@@ -270,6 +275,7 @@ async fn fresh_head(
     patience: Duration,
 ) -> EngineResult<SelectedListContent> {
     let give_up = Instant::now() + patience;
+    let mut wait = ASK_AGAIN;
     loop {
         let head = read_list(session, id, base62, None).await?;
         let old = head.revision.as_deref().is_some_and(|revision| superseded().is_old(base62, revision, Instant::now()));
@@ -279,30 +285,34 @@ async fn fresh_head(
         if Instant::now() >= give_up {
             return Err("Spotify still gives the playlist as it was before the last change".into());
         }
-        tokio::time::sleep(ASK_AGAIN).await;
+        tokio::time::sleep(wait).await;
+        wait *= 2;
     }
 }
 
-/// Reads the rows of `window` after a change from `revision` that was not
-/// proved, until they are the `proof`. More than once only while the list is
-/// still that of before, which can be the server being late.
+/// Whether the rows of `window`, read after a change from `revision` that was not
+/// proved, are the `proof`. Read more than once only while the list may be that of
+/// before, with the server late to give the new one; an error when it stays so, or
+/// cannot be read: nothing was seen then, one way or the other.
 async fn look_again(
     session: &Session,
     id: &SpotifyId,
     base62: &str,
     revision: &[u8],
-    window: Option<(usize, usize)>,
+    window: (usize, usize),
     proof: impl Fn(&SelectedListContent) -> bool,
-) -> bool {
+) -> EngineResult<bool> {
     for wait in [Duration::ZERO, ASK_AGAIN, ASK_AGAIN * 3] {
         tokio::time::sleep(wait).await;
-        match read_list(session, id, base62, window).await {
-            Ok(now) if proof(&now) => return true,
-            Ok(now) if now.revision.as_deref() == Some(revision) => {}
-            _ => return false,
+        let now = read_list(session, id, base62, Some(window)).await?;
+        if proof(&now) {
+            return Ok(true);
+        }
+        if now.revision.as_deref().is_some_and(|other| other != revision) {
+            return Ok(false);
         }
     }
-    false
+    Err("Spotify still gives the playlist as it was before the change".into())
 }
 
 /// A change with no list to show for it.
@@ -392,23 +402,14 @@ fn list_length(list: &SelectedListContent) -> EngineResult<usize> {
     }
 }
 
-/// What `list` shows, for whoever changed it from `revision`.
-fn seen_of<'a>(list: &'a SelectedListContent, revision: &[u8]) -> playlist_add_rules::Seen<'a> {
-    playlist_add_rules::Seen {
-        same_revision: list.revision.as_deref() == Some(revision),
-        len: list.length.map(|length| length.max(0) as usize),
-        window: list.contents.as_ref().filter(|contents| contents.pos() >= 0).map(|contents| {
-            playlist_add_rules::Window {
-                pos: contents.pos() as usize,
-                truncated: contents.truncated(),
-                items: contents.items.iter().map(|item| item.uri()).collect(),
-            }
-        }),
-    }
+/// The rows `list` shows, by address, and where they start; none when it shows none.
+fn uris_of(list: &SelectedListContent) -> (usize, Vec<&str>) {
+    list.contents.as_ref().map_or((0, Vec::new()), |contents| {
+        (contents.pos().max(0) as usize, contents.items.iter().map(|item| item.uri()).collect())
+    })
 }
 
-/// Removes one copy of a track: number `copy`, from zero, of those the page
-/// shows, `added` being when each of them was put in (milliseconds, 0 unknown).
+/// Removes the `chosen` copy of a track, as the page knows it.
 ///
 /// Never by the page's position. The page leaves rows out and can be older than
 /// the list, so its positions belong to another list: this one used to send
@@ -419,17 +420,15 @@ fn seen_of<'a>(list: &'a SelectedListContent, revision: &[u8]) -> playlist_add_r
 /// with `missing:` or `changed:`; with `unsent:` when the list could not be read,
 /// or not as it is now ([`fresh_head`]). `refused:` is Spotify's own no. Any other
 /// error may be of a removal that went.
-pub fn remove_track(playlist_uri: &str, track_uri: &str, copy: usize, added: &[i64]) -> EngineResult<()> {
+pub fn remove_track(playlist_uri: &str, chosen: &playlist_remove_rules::Chosen) -> EngineResult<()> {
     let unsent = |e: String| format!("unsent: {e}");
-    if !track_uri.starts_with("spotify:track:") {
-        return Err(unsent(format!("not a track: {track_uri}")));
+    if !chosen.uri.starts_with("spotify:track:") {
+        return Err(unsent(format!("not a track: {}", chosen.uri)));
     }
     let (id, base62) = playlist_id(playlist_uri).map_err(unsent)?;
     let session = with_session(|s| s.clone()).map_err(unsent)?;
     let handle = crate::engine::runtime_handle().map_err(unsent)?;
-    let uri = track_uri.to_string();
-    let added = added.to_vec();
-    handle.block_on(async move { remove_copy(&session, &id, &base62, &uri, copy, &added).await })
+    handle.block_on(remove_copy(&session, &id, &base62, chosen))
 }
 
 /// [`remove_track`], once everything it needs is there.
@@ -437,16 +436,16 @@ async fn remove_copy(
     session: &Session,
     id: &SpotifyId,
     base62: &str,
-    uri: &str,
-    copy: usize,
-    added: &[i64],
+    chosen: &playlist_remove_rules::Chosen<'_>,
 ) -> EngineResult<()> {
-    let list = read_rows(session, id, base62).await?;
-    let at = playlist_remove_rules::find(&list.rows, uri, copy, added).map_err(|refusal| refusal.error())?;
+    let list = crate::engine::within(WHOLE_LIST, "the playlist read", read_rows(session, id, base62))
+        .await
+        .map_err(|e| format!("unsent: {e}"))??;
+    let at = playlist_remove_rules::find(&list.rows, chosen).map_err(|refusal| refusal.error())?;
     let index = i32::try_from(at).map_err(|_| "unsent: the playlist is too long".to_string())?;
 
     let mut item = Item::new();
-    item.set_uri(uri.to_string());
+    item.set_uri(chosen.uri.to_string());
     let mut rem = Rem::new();
     rem.set_from_index(index);
     rem.set_length(1);
@@ -457,17 +456,8 @@ async fn remove_copy(
     op.rem = MessageField::some(rem);
 
     let went = |now: &SelectedListContent| {
-        let contents = now.contents.as_ref().filter(|contents| contents.pos() >= 0);
-        playlist_remove_rules::removed(
-            &list.rows,
-            at,
-            &playlist_remove_rules::Seen {
-                length: now.length.map(|length| length.max(0) as usize),
-                pos: contents.map_or(0, |contents| contents.pos() as usize),
-                truncated: contents.map_or(true, |contents| contents.truncated()),
-                items: contents.map_or_else(Vec::new, |contents| contents.items.iter().map(|item| item.uri()).collect()),
-            },
-        )
+        let (pos, _, rows) = rows_of(now).unwrap_or_default();
+        playlist_remove_rules::removed(&list.rows, at, list_length(now).ok(), pos.max(0) as usize, &rows)
     };
     let reason = match send_change(session, base62, &list.revision, op).await {
         Ok(reply) if !reply.resulting_revisions.is_empty() || went(&reply) => {
@@ -479,7 +469,7 @@ async fn remove_copy(
         Err(Unanswered::Lost(reason)) => reason,
     };
     // Lost, or not a proof: the row and its neighbours are looked at.
-    let gone = look_again(session, id, base62, &list.revision, Some((at.saturating_sub(1), 3)), went).await;
+    let gone = look_again(session, id, base62, &list.revision, (at.saturating_sub(1), 3), went).await.unwrap_or(false);
     superseded().changed(base62, &list.revision, if gone { None } else { Some(Instant::now() + MAYBE_REMOVED) });
     if gone { Ok(()) } else { Err(reason) }
 }
@@ -493,6 +483,10 @@ async fn read_rows(session: &Session, id: &SpotifyId, base62: &str) -> EngineRes
         let window = read_list(session, id, base62, Some((from, ROWS_PAGE))).await.map_err(unsent)?;
         reading.take(page_of(window))?;
     }
+    if reading.unnamed {
+        let now = read_list(session, id, base62, None).await.map_err(unsent)?;
+        reading.still(now.revision.as_deref())?;
+    }
     Ok(reading)
 }
 
@@ -501,21 +495,17 @@ async fn read_rows(session: &Session, id: &SpotifyId, base62: &str) -> EngineRes
 const ROWS_PAGE: usize = 250;
 
 fn page_of(list: SelectedListContent) -> playlist_remove_rules::Page {
-    playlist_remove_rules::Page {
-        contents: list.contents.as_ref().map(|contents| {
-            let rows = contents
-                .items
-                .iter()
-                .map(|item| playlist_remove_rules::Row {
-                    uri: item.uri().to_string(),
-                    added: item.attributes.as_ref().map_or(0, |attributes| attributes.timestamp()),
-                })
-                .collect();
-            (contents.pos(), contents.truncated(), rows)
-        }),
-        length: list.length,
-        revision: list.revision,
-    }
+    playlist_remove_rules::Page { contents: rows_of(&list), length: list.length, revision: list.revision }
+}
+
+/// Where the rows of `list` start, whether some were left out after them, and the rows.
+fn rows_of(list: &SelectedListContent) -> Option<(i32, bool, Vec<playlist_remove_rules::Row>)> {
+    let contents = list.contents.as_ref()?;
+    let rows = contents.items.iter().map(|item| playlist_remove_rules::Row {
+        uri: item.uri().to_string(),
+        added: item.attributes.as_ref().map_or(0, |attributes| attributes.timestamp()),
+    });
+    Some((contents.pos(), contents.truncated(), rows.collect()))
 }
 
 /// Puts a playlist in the account's library, or takes it out.

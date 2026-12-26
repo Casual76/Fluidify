@@ -12,4 +12,5 @@
     <string name="playlist_edit_refused">Spotify değişikliği kabul etmedi. Daha sonra tekrar dene veya Spotify uygulamasını kullan.</string>
     <string name="playlist_edit_remove_check">Spotify onaylamadı. Tekrar denemeden önce “%1$s” listesini aç ve şarkının hâlâ orada olup olmadığına bak.</string>
     <string name="playlist_edit_song_not_found">Şarkı çalma listesinde bulunamadı. “%1$s” listesini yeniden açtığında hâlâ görüyorsan Spotify uygulamasından kaldır.</string>
+    <string name="playlist_edit_removing">Kaldırılıyor</string>
 </resources>

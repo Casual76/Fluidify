@@ -12,4 +12,5 @@
     <string name="playlist_edit_refused">Spotify ने बदलाव स्वीकार नहीं किया। बाद में फिर कोशिश करें या Spotify ऐप का इस्तेमाल करें।</string>
     <string name="playlist_edit_remove_check">Spotify ने पुष्टि नहीं की। फिर कोशिश करने से पहले “%1$s” खोलकर देखें कि गाना अब भी वहाँ है या नहीं।</string>
     <string name="playlist_edit_song_not_found">यह गाना प्लेलिस्ट में नहीं मिला। “%1$s” दोबारा खोलने पर भी दिखे, तो इसे Spotify ऐप से हटाएँ।</string>
+    <string name="playlist_edit_removing">हटाया जा रहा है</string>
 </resources>
