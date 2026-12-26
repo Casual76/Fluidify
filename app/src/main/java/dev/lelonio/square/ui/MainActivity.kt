@@ -477,11 +477,14 @@ class MainActivity : ComponentActivity() {
             } else {
                 // Said with the app closed, the words get here before Spotify does.
                 playbackApp.accountLocalData.awaitOnline { currentPlaybackAccess(owner) } ?: error("Spotify is not connected")
-                val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    backend.search(query, dev.lelonio.square.backend.SearchLabels(
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    backend.searchOutcome(query, dev.lelonio.square.backend.SearchLabels(
                         artist = getString(R.string.artist), album = getString(R.string.album),
                         playlist = getString(R.string.playlist)))
                 }
+                // Not answered is not «nothing by that name»: it is said, as any request that did not get through.
+                val results = (outcome as? dev.lelonio.square.backend.SearchOutcome.Success)?.results
+                    ?: error("The search was not answered")
                 if (current() && spoken.stands && results.tracks.isNotEmpty()) sendPlay(player, owner, results.tracks, 0,
                     contextLabel = getString(R.string.search))
             }

@@ -13,6 +13,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.SessionError
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.ListenableFuture
+import dev.lelonio.square.R
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.RemoteConnect
@@ -110,6 +111,18 @@ class SpokenRequestTest {
         assertEquals(0, player.currentMediaItemIndex)
         assertTrue(player.playWhenReady)
         assertTrue("$told", told.isEmpty())
+    }
+
+    /** «No results» is said of a song that is not there, and not of a network that is not. */
+    @Test fun aSearchThatFailedIsNotASongThatIsNotThere() {
+        something()
+        songs = { throw java.io.IOException("Synthetic network failure") }
+        say("Marea"); settle()
+        assertEquals(listOf(context.getString(R.string.cannot_connect)), told)
+        songs = { emptyList() }
+        say("Marea"); settle()
+        assertEquals(context.getString(R.string.no_results_for, "Marea"), told.last())
+        assertEquals("the music is left alone", listOf("a", "b"), queue())
     }
 
     /** No words at all: the queue that is there. Media3 says whether it is to play, and to get ready is not to play. */

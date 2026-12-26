@@ -770,10 +770,13 @@ class MediaBrowseTree private constructor(
         query: String,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<Void>> = accountFuture { access ->
-        val results = search(access, query)
+        val answer = runCatching { search(access, query) }
+        // Said when it failed as well: a car waits for this to come and ask for the results, and it is there that it
+        // hears that they could not be looked for. Left unsaid, its search never ended.
         accounts.use(current(access)) {
-            session.notifySearchResultChanged(browser, query, results.size, params)
+            session.notifySearchResultChanged(browser, query, answer.getOrDefault(emptyList()).size, params)
         }
+        answer.getOrThrow()
         LibraryResult.ofVoid()
     }
 
@@ -797,8 +800,9 @@ class MediaBrowseTree private constructor(
      * through the gateway first, which needs no application of the listener's
      * own, and the Web API only after it, at the ten results a page Spotify
      * allows a registered application since March 2026 (thirty answered 400).
-     * The car gets nothing rather than an error it has no way to show.
      * Square `53e50d63`.
+     *
+     * Throws [NotSearched] when Spotify could not be asked, or did not answer: nothing found is another thing.
      */
     private suspend fun search(access: Access, query: String): List<CatalogTrack> {
         engineReady(access)
@@ -806,18 +810,16 @@ class MediaBrowseTree private constructor(
         ingressTracks?.let { return it(access, node) }
         trackCache.get(current(access), node)?.let { return it }
 
-        val tracks = runCatching {
-            val labels = dev.lelonio.square.backend.SearchLabels(
-                artist = strings.getString(R.string.artist),
-                album = strings.getString(R.string.album),
-                playlist = strings.getString(R.string.playlist),
-            )
-            app.spotifyBackend.search(query, labels).tracks.take(SEARCH_LIMIT)
-        }.getOrElse {
-            if (it is kotlinx.coroutines.CancellationException) throw it
-            android.util.Log.w(TAG, "search failed: $it")
-            emptyList()
+        val labels = dev.lelonio.square.backend.SearchLabels(
+            artist = strings.getString(R.string.artist),
+            album = strings.getString(R.string.album),
+            playlist = strings.getString(R.string.playlist),
+        )
+        val outcome = app.spotifyBackend.searchOutcome(query, labels)
+        if (outcome !is dev.lelonio.square.backend.SearchOutcome.Success) {
+            throw NotSearched((outcome as? dev.lelonio.square.backend.SearchOutcome.Failure)?.cause)
         }
+        val tracks = outcome.results.tracks.take(SEARCH_LIMIT)
         if (tracks.isNotEmpty()) {
             trackCache.put(current(access), node, tracks)
             nodeLabels.put(current(access), node, strings.getString(R.string.search))
@@ -907,7 +909,7 @@ class MediaBrowseTree private constructor(
             requirePlaybackRequest(access, emptyList(), revision)
             spoken.requireStanding()
             val found = answer.getOrElse {
-                if (it is NotOnline) tell(strings.getString(R.string.wf_i06_connection_failed))
+                if (it !is kotlinx.coroutines.CancellationException) tell(strings.getString(R.string.cannot_connect))
                 throw it
             }
             if (found.isEmpty()) {
@@ -1155,6 +1157,9 @@ class MediaBrowseTree private constructor(
 
     /** Nothing can be asked of Spotify yet, which is not the same as there being nothing. */
     private class NotOnline : IllegalStateException("Spotify is not connected")
+
+    /** Spotify was asked for a song and there is no telling whether it has it. */
+    private class NotSearched(cause: Throwable?) : IllegalStateException("The search was not answered", cause)
 
     /** The shelves answered empty for want of Spotify; see [tellOnceOnline]. */
     private val untold = mutableSetOf<String>()
