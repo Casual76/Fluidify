@@ -20,6 +20,57 @@ class RootLikedAccountCacheTest {
     private val uri = "spotify:track:shared"
     private fun gateway() = Gateway(PathfinderKeys(ApplicationProvider.getApplicationContext<Context>()))
 
+    @Test fun anOldListKeepsBothNewWritesAndOnlyReplacesUnchangedHearts() = runTest {
+        val fixture = AccountLocalDataFixture()
+        val owner = fixture.connect()
+        val cache = LikedTracks(gateway(), fixture.accounts) { error("No lookup") }
+        val added = "spotify:track:added"
+        val gone = "spotify:track:gone"
+        val other = "spotify:track:other"
+        cache.recordConfirmed(gone, true)
+        val read = cache.beginRead(owner)
+        cache.recordConfirmed(added, true)
+        cache.recordConfirmed(uri, false)
+        val list = TrackList(listOf(TrackRow(uri, null), TrackRow(other, null)), whole = true, atOnce = false)
+        cache.remember(read, list)
+        assertEquals(setOf(added, other), cache.state.value)
+        assertEquals(false, cache.isLiked(uri))
+        assertEquals(false, cache.isLiked(gone))
+        cache.remember(cache.beginRead(owner), list)
+        assertEquals(setOf(uri, other), cache.state.value)
+    }
+
+    @Test fun partialEmptyAndCachedListsCannotEraseOrContradictConfirmedAnswers() = runTest {
+        val fixture = AccountLocalDataFixture()
+        val owner = fixture.connect()
+        val cache = LikedTracks(gateway(), fixture.accounts)
+        val kept = "spotify:track:kept"
+        val extra = "spotify:track:extra"
+        cache.recordConfirmed(kept, true)
+        cache.recordConfirmed(uri, false)
+        cache.rememberCopy(owner, listOf(CatalogTrack(uri, "Title", "Artist")))
+        cache.remember(cache.beginRead(owner), TrackList(listOf(TrackRow(uri, null), TrackRow(extra, null)), whole = false))
+        cache.remember(cache.beginRead(owner), TrackList(emptyList(), whole = true))
+        assertEquals(setOf(kept, extra), cache.state.value)
+        assertEquals(false, cache.isLiked(uri))
+    }
+
+    @Test fun aBatchInFlightCannotUndoOneWriteOrLoseTheOtherAnswers() = runTest {
+        SpotifyNetworkPolicy.setManual(false)
+        val fixture = AccountLocalDataFixture()
+        fixture.connect()
+        val answer = CompletableDeferred<List<Boolean>>()
+        val cache = LikedTracks(gateway(), fixture.accounts) { answer.await() }
+        val other = "spotify:track:other"
+        val batch = async { cache.ask(listOf(uri, other)) }
+        runCurrent()
+        cache.recordConfirmed(uri, false)
+        answer.complete(listOf(true, true))
+        batch.await()
+        assertEquals(setOf(other), cache.state.value)
+        assertEquals(false, cache.isLiked(uri))
+    }
+
     @Test fun aNegativeFromACannotMaskBsPositiveOrANewLoginOfA() = runTest {
         SpotifyNetworkPolicy.setManual(false)
         val fixture = AccountLocalDataFixture()

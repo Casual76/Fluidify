@@ -261,8 +261,8 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
 
     private var lastNotificationShowing: Boolean? = null
 
-    /** The answer for a track the shared set does not know about, while it is current. */
-    @Volatile private var likedLookup: Pair<String, Boolean?>? = null
+    /** Only the question belongs here. The answer always comes from the shared cache. */
+    @Volatile private var likedLookup: String? = null
     @Volatile private var likedJob: Job? = null
 
     private val listener = object : Player.Listener {
@@ -615,21 +615,19 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
     private fun likedFor(uri: String): Boolean? {
         if (!uri.startsWith("spotify:track:")) return null
         val access = app.accountLocalData.capture() ?: return null
-        if (uri in app.likedTracks.state.value) return true
-        likedLookup?.takeIf { it.first == uri }?.let { return it.second }
-        likedLookup = uri to null
+        app.likedTracks.cached(uri)?.let { return it }
+        if (likedLookup == uri) return null
+        likedLookup = uri
         likedJob?.cancel()
         likedJob = scope.launch {
-            var answer = withContext(Dispatchers.IO) { app.likedTracks.isLiked(uri) }
+            val answer = withContext(Dispatchers.IO) { app.likedTracks.isLiked(uri) }
             // Null is also "someone else is asking right now" (the car, the app): asked again once
             // that has had time to land, rather than left as an empty heart for the whole song.
             if (answer == null) {
                 delay(LIKED_RETRY_MS)
-                answer = withContext(Dispatchers.IO) { app.likedTracks.isLiked(uri) }
+                withContext(Dispatchers.IO) { app.likedTracks.isLiked(uri) }
             }
-            val published = app.accountLocalData.use(access) {
-                if (likedLookup?.first == uri) { likedLookup = uri to answer; true } else false
-            }
+            val published = app.accountLocalData.use(access) { likedLookup == uri }
             if (published) changed(urgent = true)
         }
         return null
@@ -833,8 +831,7 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
                 }
                 if (written.isFailure) return AckErrors.LIKE
                 session.use {
-                    app.likedTracks.recordConfirmed(command.uri, command.liked)
-                    if (likedLookup?.first == command.uri) likedLookup = command.uri to command.liked
+                    app.likedTracks.recordConfirmed(command.uri, command.liked, fromController = true)
                 }
                 return null
             }
