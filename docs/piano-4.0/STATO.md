@@ -6,7 +6,13 @@ Riprendibile: chi riparte legge questo file, poi [PIANO.md](PIANO.md).
 
 **26/12, 01:55 · Giro con Astra, fino alle 24:00 di oggi** (via libera di Alessio, tramite l'engine; al più 4 insieme, `xhigh` per il codice e `high` per le riletture; niente build; chi scrive non rilegge sé stesso; il codice di LibrePods non si legge). Rapporti in `Documents\Fluidify-prove\astra-26-12`.
 - **Partiti:** (1) rilettura indipendente della 3.0.1; (2) azioni che non si annullano verso Spotify e gli altri dispositivi; (3) dati che stanno solo su telefono e orologio; (4) correzione dell'indice dei download illeggibile, ramo `t3/fluidify-302-indice-download`.
-- **In fila, uno alla volta quando un posto si libera:** rientro con lo stesso account che non azzera nulla e autorizzazione dell'orologio senza token (3.0.2); caccia ai difetti su rotazione, ritorno dopo ore, testo grande e TalkBack, tablet, senza rete, elenchi vuoti ed errori. I ritrovamenti dei giri 2 e 3 li prova a smentire un Opus.
+- **Rilettura della 3.0.1: finita (02:03), «non ancora».** Tre casi verificati dall'orchestratore e in correzione, niente Gradle:
+  - guasto delle chiavi che va e viene: un file sano poteva finire da parte (`TokenFile.tryOpen`); accesso nuovo dichiarato salvato con la scrittura fallita; rimozione confermata con l'elenco dell'orologio illeggibile. Thread `mcp:10773c21…`, ramo `t3/fluidify-301-token-orologio`;
+  - una vecchia rimozione della 2.0.1 poteva togliere una playlist rimessa dal polso (`OldWatchRequests.take`); due letture uguali in 90 secondi potevano togliere un brano da una playlist già piena (`WearLibrarySource.isSure`). Thread `mcp:launch:ebe92ea5…`, ramo `t3/fluidify-301-richieste-orologio`.
+  - **Alla 3.0.2:** recupero dell'accesso sul filo principale durante un guasto (`TokenFile.kt`, `Waiting`); accesso fatto durante il guasto perso se Android chiude l'app; ora del telefono spostata indietro col timer attivo, il nuovo orario arriva tardi all'orologio (`StateCoalescer.kt:44`, usare l'orologio monotono).
+  - Dopo le correzioni, un'altra rilettura breve prima della serie completa.
+- **Partito al suo posto:** rientro in Spotify con lo stesso account senza azzerare nulla, ramo `t3/fluidify-302-rientro`.
+- **In fila:** caccia ai difetti su rotazione, ritorno dopo ore, testo grande e TalkBack, tablet, senza rete, elenchi vuoti ed errori. I ritrovamenti dei giri 2 e 3 li prova a smentire un Opus.
 - **La 3.0.1 non cambia più**, salvo un difetto che la blocca. Aggiunta una correzione a `TokenFile.kt`: `security-crypto` controlla la chiave con `containsAlias`, che da Android 12 con un guasto passeggero può dire «no»; si chiede prima con `getKey`, per non creare una chiave nuova sopra quella buona. Fino ad Android 11 anche `getKey` risponde «non c'è»: se il file ha già qualcosa dentro si fa prima una chiave di prova. **Punta del ramo: `194566b8`**, letta, non compilata.
 
 **25/12, 21:35 · 3.0.1 in preparazione, senza fretta.**
