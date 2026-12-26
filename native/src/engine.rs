@@ -2198,6 +2198,9 @@ struct History {
     /// that cannot be sent yet. None until it is known who that is, and a
     /// listen of nobody's is not kept.
     state_dir: Option<String>,
+    /// Finished listens of that account which its queue could not take, oldest
+    /// first. On the disk too, where there is room for them; see `events::pending`.
+    aside: Vec<String>,
     session_id: String,
     /// The context every listen is attributed to, once one has been started.
     context_uri: String,
@@ -2237,6 +2240,7 @@ impl History {
             events: EventService::new(session),
             listens,
             state_dir: None,
+            aside: Vec::new(),
             session_id: if session_id.is_empty() {
                 events::random_id()
             } else {
@@ -2264,8 +2268,18 @@ impl History {
         self.current = None;
         self.context_uri.clear();
         // Whatever the last run was in the middle of when it went away.
-        events::pending::to_outbox(&dir);
+        self.aside = events::pending::to_outbox(&dir);
         self.state_dir = Some(dir);
+    }
+
+    /// Offers the queue once more what it could not take.
+    fn offer(&mut self) {
+        let Some(dir) = &self.state_dir else { return };
+        if self.aside.is_empty() {
+            return;
+        }
+        events::outbox::take(dir, &mut self.aside);
+        self.remember();
     }
 
     /// Points the reporting at a new session, keeping the listen in progress.
@@ -2285,6 +2299,7 @@ impl History {
         let session_id = session.session_id();
         self.events = EventService::new(session);
         // A new session is a connected one: whatever its account heard offline goes now.
+        self.offer();
         if let Some(dir) = &self.state_dir {
             events::outbox::flush(dir, &self.events);
         }
@@ -2339,9 +2354,9 @@ impl History {
                         playing.ending = false;
                     }
                     playing.position_ms = *position_ms;
+                    // Once a second, which is what this event arrives at.
+                    self.remember();
                 }
-                // Once a second, which is what this event arrives at.
-                self.remember();
             }
 
             // A pause ends the stretch that was being listened to.
@@ -2435,11 +2450,7 @@ impl History {
         let playback_id = events::random_id();
         self.events.new_playback(&playback_id, &self.session_id);
 
-        // The last listen is still there when the queue could not take it: once
-        // more, before this one is written over it.
-        if let Some(dir) = &self.state_dir {
-            events::pending::to_outbox(dir);
-        }
+        self.offer();
 
         let duration_ms = self.durations.get(&uri).copied().unwrap_or(0);
         self.current = Some(Playing {
@@ -2456,23 +2467,22 @@ impl History {
         self.remember();
     }
 
-    /// Keeps the in-progress listen on disk; see `events::pending`.
+    /// Keeps on disk the in-progress listen, when there is one, and the ones
+    /// the queue has not taken; see `events::pending`.
     fn remember(&self) {
-        let (Some(playing), Some(dir)) = (self.current.as_ref(), self.state_dir.as_ref()) else {
+        let Some(dir) = self.state_dir.as_ref() else {
             return;
         };
-        events::pending::write(
-            dir,
-            &events::pending::Pending {
-                track_hex: playing.hex.clone(),
-                playback_id: playing.playback_id.clone(),
-                context_uri: self.context_uri.clone(),
-                start_ms: playing.start_ms,
-                position_ms: playing.position_ms,
-                duration_ms: playing.duration_ms,
-                started_at: playing.started_at,
-            },
-        );
+        let playing = self.current.as_ref().map(|playing| events::pending::Pending {
+            track_hex: playing.hex.clone(),
+            playback_id: playing.playback_id.clone(),
+            context_uri: self.context_uri.clone(),
+            start_ms: playing.start_ms,
+            position_ms: playing.position_ms,
+            duration_ms: playing.duration_ms,
+            started_at: playing.started_at,
+        });
+        events::pending::write(dir, &self.aside, playing.as_ref());
     }
 
     fn finish(&mut self, reason: EndReason) {
@@ -2485,9 +2495,7 @@ impl History {
         if playing.position_ms.saturating_sub(playing.start_ms) < MIN_LISTEN_MS
             && !matches!(reason, EndReason::TrackDone)
         {
-            if let Some(dir) = &self.state_dir {
-                events::pending::clear(dir);
-            }
+            self.remember();
             return;
         }
         // Running off the end means the whole track was heard, whatever the
@@ -2519,11 +2527,14 @@ impl History {
         // No session to send it through: kept until there is one; see
         // events::outbox. Posting it now would only lose it.
         let sent = CONNECTED.load(Ordering::SeqCst) && self.events.track_transition(&listen);
-        // Gone, or safe with the others: only then is the copy of the listen in
-        // progress taken off. Otherwise it is the only one; see `start`.
-        if sent || events::outbox::append(dir, &listen) {
-            events::pending::clear(dir);
+        // Neither gone nor safe with the others: set aside, and not written over
+        // by the next one; see `offer`.
+        if !sent && !events::outbox::append(dir, &listen) {
+            self.aside.push(events::outbox::row(&listen));
+            let over = self.aside.len().saturating_sub(events::pending::MAX_ASIDE);
+            self.aside.drain(..over);
         }
+        self.remember();
     }
 }
 
@@ -4087,6 +4098,62 @@ mod tests {
         pauses(&mut history, SECOND, 50_000);
         CONNECTED.store(false, Ordering::SeqCst);
         assert_eq!(sent_by("full"), [heard(FIRST, 60_000), heard(SECOND, 50_000)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The queue takes nothing for song after song, and the app is closed and
+    /// opened again meanwhile.
+    #[tokio::test]
+    async fn a_queue_that_takes_nothing_for_many_songs_loses_none_of_them() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        let home = std::path::PathBuf::from(events::waiting::directory(&dir, "stuck"));
+        std::fs::create_dir_all(home.join("listen-outbox")).unwrap();
+        let mut history = History::new(nobody(), dir.clone(), Some("stuck"));
+        plays(&mut history, FIRST, 60_000);
+        pauses(&mut history, FIRST, 60_000);
+        plays(&mut history, SECOND, 50_000);
+        pauses(&mut history, SECOND, 50_000);
+        plays(&mut history, FIRST, 40_000);
+        drop(history);
+        let mut history = History::new(nobody(), dir.clone(), Some("stuck"));
+        plays(&mut history, SECOND, 30_000);
+        pauses(&mut history, SECOND, 30_000);
+        std::fs::remove_dir(home.join("listen-outbox")).unwrap();
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("stuck").0);
+        history.rebind(session_of("stuck").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("stuck"), [heard(FIRST, 60_000), heard(SECOND, 50_000), heard(FIRST, 40_000), heard(SECOND, 30_000)]);
+        assert!(!home.join("pending-listen").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Nothing at all can be written: they wait in memory, and not without end.
+    #[tokio::test]
+    async fn listens_wait_for_a_disk_that_takes_nothing_and_only_so_many() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        let home = std::path::PathBuf::from(events::waiting::directory(&dir, "nothing"));
+        let taken = [home.join("listen-outbox"), home.join("pending-listen.tmp")];
+        for name in &taken { std::fs::create_dir_all(name).unwrap(); }
+        let mut history = History::new(nobody(), dir.clone(), Some("nothing"));
+        let most = events::pending::MAX_ASIDE as u32;
+        for song in 0..most + 3 {
+            plays(&mut history, FIRST, 10_000 + song);
+            pauses(&mut history, FIRST, 10_000 + song);
+        }
+        assert!(!home.join("pending-listen").exists());
+        for name in &taken { std::fs::remove_dir(name).unwrap(); }
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("nothing").0);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let expected: Vec<_> = (3..most + 3).map(|song| heard(FIRST, 10_000 + song)).collect();
+        assert_eq!(sent_by("nothing"), expected, "the newest, oldest first");
         let _ = std::fs::remove_dir_all(dir);
     }
 

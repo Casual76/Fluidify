@@ -358,11 +358,18 @@ pub mod waiting {
 ///
 /// Reported on the next start, with the position it had reached and its
 /// original timestamp. Late, but true — the alternative was silence.
+///
+/// Before it, a row each, the finished listens [`outbox`] could not take: a
+/// full disk may last more than a song, and they are not written over by it.
 pub mod pending {
-    use super::{EndReason, Listen};
+    use super::{outbox, EndReason, Listen};
     use std::path::{Path, PathBuf};
 
     const FILE_NAME: &str = "pending-listen";
+
+    /// How many finished listens wait for the queue to take them, some three
+    /// hours of music: past that the oldest go.
+    pub const MAX_ASIDE: usize = 50;
 
     pub struct Pending {
         pub track_hex: String,
@@ -378,18 +385,27 @@ pub mod pending {
         Path::new(dir).join(FILE_NAME)
     }
 
-    /// Tab-separated and hand-parsed: six values, written once a second.
-    pub fn write(dir: &str, listen: &Pending) {
-        let line = format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            listen.track_hex,
-            listen.playback_id,
-            listen.context_uri,
-            listen.start_ms,
-            listen.position_ms,
-            listen.duration_ms,
-            listen.started_at,
-        );
+    /// The listens set aside, as rows of the queue, and the one in progress;
+    /// with neither there is no file. Tab-separated and hand-parsed: seven
+    /// values for the one in progress, written once a second.
+    pub fn write(dir: &str, aside: &[String], listen: Option<&Pending>) {
+        let mut rows = aside.to_vec();
+        if let Some(listen) = listen {
+            rows.push(format!(
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                listen.track_hex,
+                listen.playback_id,
+                listen.context_uri,
+                listen.start_ms,
+                listen.position_ms,
+                listen.duration_ms,
+                listen.started_at,
+            ));
+        }
+        if rows.is_empty() {
+            let _ = std::fs::remove_file(path(dir));
+            return;
+        }
         // Through a temporary file and a rename: this runs once a second, and a
         // process killed halfway through a plain write left a truncated line
         // that `to_outbox` then threw away as malformed — the very listen this
@@ -397,44 +413,47 @@ pub mod pending {
         let target = path(dir);
         let temporary = target.with_extension("tmp");
         let _ = std::fs::create_dir_all(dir);
-        if std::fs::write(&temporary, line).is_ok() {
+        if std::fs::write(&temporary, rows.join("\n")).is_ok() {
             let _ = std::fs::rename(&temporary, &target);
         }
     }
 
-    pub fn clear(dir: &str) {
-        let _ = std::fs::remove_file(path(dir));
+    /// Moves what the last run left here into the outbox, to go with the next
+    /// session of the account it belongs to, and answers what the outbox could
+    /// not take. That stays here too: with no room for it now, it is offered
+    /// again (see [`outbox::take`]).
+    pub fn to_outbox(dir: &str) -> Vec<String> {
+        let Ok(raw) = std::fs::read(path(dir)) else {
+            return Vec::new();
+        };
+        let mut aside: Vec<String> = String::from_utf8_lossy(&raw).lines().filter_map(finished).collect();
+        outbox::take(dir, &mut aside);
+        write(dir, &aside, None);
+        aside
     }
 
-    /// Moves the interrupted listen into the outbox, to go with the next
-    /// session of the account it belongs to.
-    ///
-    /// Taken off here only once it is safe there: with no room for it, or
-    /// when it cannot be read just now, it stays for the next time.
-    pub fn to_outbox(dir: &str) {
-        let Ok(raw) = std::fs::read(path(dir)) else {
-            return;
-        };
-        let raw = String::from_utf8_lossy(&raw);
-        let parts: Vec<&str> = raw.split('\t').collect();
-        let number = |index: usize| parts[index].parse::<u32>().unwrap_or(0);
-        if parts.len() == 7 && number(4) > number(3) {
-            let listen = Listen {
-                track_hex: parts[0],
-                playback_id: parts[1],
-                context_uri: parts[2],
-                start_ms: number(3),
-                end_ms: number(4),
-                duration_ms: number(5),
-                reason_start: "playbtn",
-                reason_end: EndReason::EndPlay,
-                started_at: parts[6].parse().unwrap_or(0),
-            };
-            if !super::outbox::holds(dir, &listen) && !super::outbox::append(dir, &listen) {
-                return;
-            }
+    /// A row of this file as one of the queue's: already one if it was set
+    /// aside, otherwise the listen the app was closed on, up to where it was.
+    fn finished(row: &str) -> Option<String> {
+        let parts: Vec<&str> = row.split('\t').collect();
+        if parts.len() == 9 {
+            return Some(row.to_string());
         }
-        clear(dir);
+        let number = |index: usize| parts[index].parse::<u32>().unwrap_or(0);
+        if parts.len() != 7 || number(4) <= number(3) {
+            return None;
+        }
+        Some(outbox::row(&Listen {
+            track_hex: parts[0],
+            playback_id: parts[1],
+            context_uri: parts[2],
+            start_ms: number(3),
+            end_ms: number(4),
+            duration_ms: number(5),
+            reason_start: "playbtn",
+            reason_end: EndReason::EndPlay,
+            started_at: parts[6].parse().unwrap_or(0),
+        }))
     }
 }
 
@@ -458,9 +477,6 @@ pub mod outbox {
     const FILE_NAME: &str = "listen-outbox";
     pub const MAX_ENTRIES: usize = 500;
     pub const MAX_AGE_MS: u128 = 30 * 24 * 60 * 60 * 1000;
-
-    /// How many listens leave between one writing of the queue and the next.
-    pub const SAVE_EVERY: usize = 10;
 
     fn path(dir: &str) -> PathBuf {
         Path::new(dir).join(FILE_NAME)
@@ -486,20 +502,36 @@ pub mod outbox {
         written.is_ok() && std::fs::rename(&temporary, file).is_ok()
     }
 
-    /// Whether `listen` is here already: the app was closed after writing it
-    /// here, and before taking it off where it was.
-    pub fn holds(dir: &str, listen: &Listen) -> bool {
-        let started_at = listen.started_at.to_string();
-        read(&path(dir)).is_ok_and(|rows| rows.lines().any(|row| {
-            let parts: Vec<&str> = row.split('\t').collect();
-            parts.len() == 9 && parts[1] == listen.playback_id && parts[8] == started_at
-        }))
+    /// [`replace`], where nothing left is no file.
+    fn keep(file: &Path, lines: &[&str]) -> bool {
+        if lines.is_empty() { std::fs::remove_file(file).is_ok() } else { replace(file, lines) }
     }
 
-    /// Adds one listen; false when it could not be written. Tab-separated,
-    /// like the pending listen beside it.
+    /// Moves `rows` in here and leaves in it the ones there is no room for.
+    pub fn take(dir: &str, rows: &mut Vec<String>) {
+        rows.retain(|row| !holds(dir, row) && !add(dir, row));
+    }
+
+    /// Whether the listen of `row` is here already: the app was closed after
+    /// writing it here, and before taking it off where it was.
+    fn holds(dir: &str, row: &str) -> bool {
+        // Which playback it was, and when it began.
+        let which = |row: &str| {
+            let parts: Vec<&str> = row.split('\t').collect();
+            (parts.len() == 9).then(|| (parts[1].to_string(), parts[8].to_string()))
+        };
+        let this = which(row);
+        this.is_some() && read(&path(dir)).is_ok_and(|rows| rows.lines().any(|other| which(other) == this))
+    }
+
+    /// Adds one listen; false when it could not be written.
     pub fn append(dir: &str, listen: &Listen) -> bool {
-        let line = format!(
+        add(dir, &row(listen))
+    }
+
+    /// One listen as it is kept: tab-separated, like the one in progress.
+    pub fn row(listen: &Listen) -> String {
+        format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             listen.track_hex,
             listen.playback_id,
@@ -510,7 +542,10 @@ pub mod outbox {
             listen.reason_start,
             listen.reason_end.as_str(),
             listen.started_at,
-        );
+        )
+    }
+
+    fn add(dir: &str, line: &str) -> bool {
         let _ = std::fs::create_dir_all(dir);
         let file = path(dir);
         // With a queue that cannot be read the listen is only added to it:
@@ -519,7 +554,7 @@ pub mod outbox {
         let count = existing.as_ref().map_or(0, |rows| rows.lines().count());
         if let Some(rows) = existing.as_ref().filter(|_| count >= MAX_ENTRIES) {
             // Keep the newest: drop from the front, then add.
-            let kept: Vec<&str> = rows.lines().skip(count + 1 - MAX_ENTRIES).chain([line.as_str()]).collect();
+            let kept: Vec<&str> = rows.lines().skip(count + 1 - MAX_ENTRIES).chain([line]).collect();
             return replace(&file, &kept);
         }
         // On a line of its own, whatever a full disk or a closed app left of the last one.
@@ -552,6 +587,8 @@ pub mod outbox {
         }
         let now = now_ms();
         let mut sent = 0;
+        // What stays. The queue is written after each one that leaves, before
+        // the next: an app closed half way sends again that one at the most.
         let mut retained: Vec<&str> = Vec::new();
         for (at, line) in rows.iter().copied().enumerate() {
             let parts: Vec<&str> = line.split('\t').collect();
@@ -583,17 +620,14 @@ pub mod outbox {
                 continue;
             }
             sent += 1;
-            // An app closed half way sends again the last few, and not all of them.
-            if sent % SAVE_EVERY == 0 {
-                let left: Vec<&str> = retained.iter().chain(&rows[at + 1..]).copied().collect();
-                if !replace(&file, &left) {
-                    return;
-                }
+            let left: Vec<&str> = retained.iter().chain(&rows[at + 1..]).copied().collect();
+            if !keep(&file, &left) {
+                return;
             }
         }
         // Keep unadmitted rows atomically. Admitted posts have uncertain server delivery;
         // this is deliberately not an exactly-once delivery claim.
-        if retained.is_empty() { let _ = std::fs::remove_file(&file); } else { replace(&file, &retained); }
+        keep(&file, &retained);
         if sent > 0 {
             log::info!("reported {sent} listens heard offline");
         }
@@ -716,7 +750,7 @@ mod tests {
         // Heard with the clock an hour ahead, by who was in before it was put right.
         let ahead = now_ms() + 60 * 60 * 1000;
         outbox::append(&cache, &listen(ahead));
-        pending::write(&cache, &interrupted("q", ahead));
+        pending::write(&cache, &[], Some(&interrupted("q", ahead)));
         std::fs::write(format!("{cache}/something-else"), "x").unwrap();
         waiting::discard_unnamed(&cache);
         let left: Vec<_> = std::fs::read_dir(&cache).unwrap().map(|file| file.unwrap().file_name()).collect();
@@ -754,10 +788,10 @@ mod tests {
     #[test]
     fn a_listen_already_in_the_queue_is_not_put_there_twice() {
         let dir = scratch("twice");
-        pending::write(&dir, &interrupted("q", 5));
+        pending::write(&dir, &[], Some(&interrupted("q", 5)));
         pending::to_outbox(&dir);
         assert!(!std::path::Path::new(&dir).join("pending-listen").exists());
-        pending::write(&dir, &interrupted("q", 5));
+        pending::write(&dir, &[], Some(&interrupted("q", 5)));
         pending::to_outbox(&dir);
         assert!(!std::path::Path::new(&dir).join("pending-listen").exists());
         assert_eq!(rows(&dir), [5]);
@@ -769,7 +803,7 @@ mod tests {
         let dir = scratch("nowhere");
         let queue = std::path::Path::new(&dir).join("listen-outbox");
         std::fs::create_dir(&queue).unwrap();
-        pending::write(&dir, &interrupted("q", 5));
+        pending::write(&dir, &[], Some(&interrupted("q", 5)));
         pending::to_outbox(&dir);
         assert!(!outbox::append(&dir, &listen(6)));
         assert!(std::path::Path::new(&dir).join("pending-listen").is_file(), "the only copy there is");
@@ -830,8 +864,8 @@ mod manual_offline_reporting_tests {
         outbox::flush(dir,&events);
         assert_eq!(std::fs::read(directory.join("listen-outbox")).unwrap(),before);
         assert_eq!(admissions.load(Ordering::SeqCst),0);
-        pending::write(dir,&pending::Pending { track_hex:listen.track_hex.into(),playback_id:"interrupted".into(),
-            context_uri:listen.context_uri.into(),start_ms:0,position_ms:40_000,duration_ms:80_000,started_at:listen.started_at });
+        pending::write(dir,&[],Some(&pending::Pending { track_hex:listen.track_hex.into(),playback_id:"interrupted".into(),
+            context_uri:listen.context_uri.into(),start_ms:0,position_ms:40_000,duration_ms:80_000,started_at:listen.started_at }));
         pending::to_outbox(dir); outbox::flush(dir,&events);
         assert_eq!(std::fs::read_to_string(directory.join("listen-outbox")).unwrap().lines().count(),3);
         assert_eq!(admissions.load(Ordering::SeqCst),0);
@@ -858,10 +892,10 @@ mod manual_offline_reporting_tests {
         SENT.lock().unwrap().iter().filter(|(whose, _)| whose == account).count()
     }
 
-    /// The app may be closed at any of them: what is on the disk is never far behind what has left.
+    /// The app may be closed at any of them.
     #[tokio::test]
     async fn the_queue_on_the_disk_follows_what_is_sent() {
-        let (directory, mut events) = waiting_for("follows", 2 * outbox::SAVE_EVERY as u128 + 5, now_ms());
+        let (directory, mut events) = waiting_for("follows", 12, now_ms());
         let queue = directory.join("listen-outbox");
         let left = Arc::new(std::sync::Mutex::new(Vec::new()));
         let (seen, looked) = (left.clone(), queue.clone());
@@ -869,12 +903,10 @@ mod manual_offline_reporting_tests {
             seen.lock().unwrap().push(std::fs::read_to_string(&looked).unwrap().lines().count());
         }));
         outbox::flush(directory.to_str().unwrap(), &events);
-        let mut expected = vec![25; 10];
-        expected.extend([15; 10]);
-        expected.extend([5; 5]);
-        assert_eq!(*left.lock().unwrap(), expected);
+        let expected: Vec<usize> = (1..=12).rev().collect();
+        assert_eq!(*left.lock().unwrap(), expected, "each of them is off the disk before the next leaves");
         assert!(!queue.exists());
-        assert_eq!(sent_by("follows"), 25);
+        assert_eq!(sent_by("follows"), 12);
         let _ = std::fs::remove_dir_all(directory.parent().unwrap());
     }
 
