@@ -5,8 +5,6 @@ import android.util.Log
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import dev.pampa.fluidify.wear.link.PhoneAccountSession
@@ -211,9 +209,6 @@ class WatchDownloadStore(
         folder.walkTopDown().filter { it.isFile && !it.name.contains(".part") && it.name.endsWith(suffix) }
             .map { it.relativeTo(folder).invariantSeparatorsPath.removeSuffix(suffix) }.toSet()
 
-    private fun File.absent() = Files.notExists(toPath(), NOFOLLOW_LINKS)
-    private fun File.removeOldCopy() = absent() || (Files.isRegularFile(toPath(), NOFOLLOW_LINKS) && delete())
-
     /**
      * The beta copied instead of moving, and left every song on the watch twice. An original goes only
      * when the account's copy, song and sidecar, is the same byte for byte; any doubt and it stays. One
@@ -224,59 +219,40 @@ class WatchDownloadStore(
     fun dropLegacyDuplicates(goOn: () -> Boolean = { true }): Unit = synchronized(tidying) {
         val owner = marked("legacy-claimed") ?: return@synchronized
         if (marked("legacy-tidied") == owner) return@synchronized
-        val access = authority.capture()?.takeIf { it.namespace == owner } ?: return@synchronized
-        val files = forAccount(access)
-        val root = files.root
-        val lists = files.owners.value
-        if (!legacySettled(owner)) return@synchronized
-        val wanted = files.confirmedTracks()?.mapNotNull(SpotifyIds::trackHex)?.toSet() ?: return@synchronized
+        val root = File(base, "accounts/$owner")
+        val lists = runCatching { read(File(root, "owners.json")) }.getOrNull() ?: return@synchronized
+        val wanted = lists.flatMap { it.tracks }.mapNotNull(SpotifyIds::trackHex).toSet()
+        // A list never read yet may have any song, and so may one that was damaged.
+        val allRead = lists.all { it.tracks.isNotEmpty() } && root.list().orEmpty().none { it.startsWith("owners.json.damaged") }
         var waiting = false
         for (track in tracksIn(File(base, "meta"), ".json")) {
-            if (!goOn() || !authority.isCurrent(access)) return@synchronized
-            if (!track.matches(TRACK_PATH)) continue
+            if (!goOn()) return@synchronized
             val old = File(base, "audio/$track"); val oldSidecar = File(base, "meta/$track.json")
             val own = File(root, "audio/$track"); val ownSidecar = File(root, "meta/$track.json")
-            if (ownSidecar.absent() && own.absent() && track.replace("/", "") !in wanted) {
-                // This covers the next start even if only the old sidecar failed to go.
-                val current = files.ifUnchanged(lists) {
-                    if (!old.removeOldCopy() || !oldSidecar.removeOldCopy()) waiting = true
-                }
-                if (!current) return@synchronized
-                continue
-            }
-            if (ownSidecar.absent() && ((own.isFile && old.absent()) || (old.isFile && own.absent()))) {
+            if (!ownSidecar.isFile && old.isFile != own.isFile) {
                 // Moved without its sidecar: a switch-off between the two, just below.
-                val current = files.ifUnchanged(lists) {
+                if (own.isFile || track.replace("/", "") in wanted) {
                     own.parentFile!!.mkdirs(); ownSidecar.parentFile!!.mkdirs()
-                    val moved = own.isFile || old.renameTo(own).also { onStep() }
-                    if (!moved || !oldSidecar.renameTo(ownSidecar)) waiting = true
-                }
-                if (!current) return@synchronized
+                    if (own.isFile || old.renameTo(own).also { onStep() }) oldSidecar.renameTo(ownSidecar)
+                } else if (!allRead) waiting = true
+                else if (old.delete()) oldSidecar.delete()
                 continue
             }
             if (!own.isFile || !same(oldSidecar, ownSidecar)) continue
-            if (!old.absent() && !same(old, own)) continue
+            if (old.exists() && !same(old, own)) continue
             // The song first: cut short here, its sidecar is still what leads back to it.
-            val current = files.ifUnchanged(lists) {
-                val gone = old.removeOldCopy()
-                onStep()
-                if (!gone || !oldSidecar.removeOldCopy()) waiting = true
-            }
-            if (!current) return@synchronized
+            val gone = !old.exists() || old.delete()
+            onStep()
+            if (gone) oldSidecar.delete()
         }
         // A copy the beta was in the middle of, whose song is whole elsewhere.
         for (kind in listOf("audio", "meta")) File(root, kind).walkTopDown()
             .filter { it.isFile && it.name.endsWith(HALF_COPY) }.toList().forEach { half ->
                 val name = half.relativeTo(root).invariantSeparatorsPath.removeSuffix(HALF_COPY)
-                if (!files.ifUnchanged(lists) {
-                    if ((File(root, name).isFile || File(base, name).isFile) && !half.delete()) waiting = true
-                }) return@synchronized
+                if (File(root, name).isFile || File(base, name).isFile) half.delete()
             }
-        files.ifUnchanged(lists) {
-            if (!waiting) mark("legacy-tidied", owner)
-            files.invalidateAll()
-        }
-        Unit
+        if (!waiting) mark("legacy-tidied", owner)
+        authority.capture()?.takeIf { it.namespace == owner }?.let { runCatching { forAccount(it).invalidateAll() } }
     }
     private fun same(one: File, other: File): Boolean = runCatching {
         if (!one.isFile || !other.isFile || one.length() != other.length()) return false
@@ -296,7 +272,6 @@ class WatchDownloadStore(
         private const val TAG = "WatchDownloadStore"
         private const val HALF_COPY = ".legacy.tmp"
         private val NAMESPACE = Regex("[a-f0-9]{64}")
-        private val TRACK_PATH = Regex("[a-f0-9]{2}/[a-f0-9]{30}")
         private val tidying = Any()
         const val MAX_FAILURES = WatchDownloadFiles.MAX_FAILURES
         fun formatKbps(format: String?) = WatchDownloadFiles.formatKbps(format)

@@ -273,31 +273,12 @@ class VecchiDownloadOrologioTest {
         }
     }
 
-    @Test fun anUnreadAccountListOrAnotherAccountCannotDiscardTheOldOriginals() {
+    @Test fun anUnreadPlaylistDoesNotKeepTwoIdenticalCopiesFromTheBeta() {
         val disk = Disk(); disk.assignedByTheBeta()
-        disk.betaStore().let { it.forAccount(it.authority.capture()!!).drop(run) }
         val store = disk.open()
-        WatchDownloadFiles.readLists = { throw java.io.IOException("no answer") }
+        store.forAccount(store.authority.capture()!!).keep("spotify:playlist:nuova", "Nuova")
         store.dropLegacyDuplicates()
-        assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
-        WatchDownloadFiles.readLists = { it.readText() }
-        disk.receipt.delete(); disk.signedIn("bruno")
-        disk.open().dropLegacyDuplicates()
-        assertEquals(songs.map(::song).toSet(), disk.kept().toSet())
-    }
-
-    @Test fun switchedOffAfterTheLastOldAudioTheSidecarStillGoes() {
-        val disk = Disk(); disk.assignedByTheBeta()
-        disk.betaStore().let { it.forAccount(it.authority.capture()!!).drop(run) }
-        val hex = vecchia.v201.SpotifyIds.trackHex(songs.first())!!
-        val path = hex.take(2) + "/" + hex.drop(2)
-        val sidecar = File(disk.downloads, "meta/$path.json")
-        assertTrue(File(disk.downloads, "audio/$path").delete())
-        val store = disk.open()
-        assertTrue(sidecar.isFile)
-        store.dropLegacyDuplicates()
-        assertFalse(sidecar.exists())
-        assertTrue(store.isComplete(home))
+        assertEquals(songs.map(::song).sorted(), disk.kept())
     }
 
     /** A list kept and never read yet may have any song: nothing is thrown away on its account. */

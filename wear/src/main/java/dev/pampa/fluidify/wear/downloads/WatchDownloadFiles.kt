@@ -233,17 +233,11 @@ class WatchDownloadFiles internal constructor(
     }
 
     /** A missing, unreadable, incomplete or superseded list is never proof a song is unwanted. */
-    internal fun confirmedTracks(): Set<String>? = use {
+    private fun confirmedTracks(): Set<String>? = use {
         if (shared.unread || shared.damaged) return@use null
         val lists = confirmedLists(root) ?: return@use null
         if (lists != _owners.value || lists.any { failures.contains("partial/${it.uri}") }) return@use null
         lists.flatMap { it.tracks }.toSet()
-    }
-
-    /** A comparison of the old and new copies can be lengthy. Only its final edit holds both locks. */
-    internal fun ifUnchanged(lists: List<KeptOwner>, edit: () -> Unit): Boolean = use {
-        if (shared.unread || shared.damaged || lists !== _owners.value) false
-        else { edit(); true }
     }
 
     private fun discardUnwanted(uris: Collection<String>) {
