@@ -46,9 +46,12 @@ class OrologioQueueFollowsTest {
     private var phoneAt: Int? = null
     private var empty = false
     private var reads = 0
+    /** Every row is of the same song, on the watch's own player: only the row says which one plays. */
+    private var copies = false
+    private fun uri(row: Int) = if (copies) "spotify:track:0" else "spotify:track:$row"
 
     private fun snapshot(positionMs: Long = 0): PlaybackSnapshot = sampleSnapshot().let {
-        it.copy(track = it.track!!.copy(uri = "spotify:track:$at", title = songs[at]), positionMs = positionMs)
+        it.copy(track = it.track!!.copy(uri = uri(at), title = songs[at]), positionMs = positionMs)
     }
     private val controls = FakeControls(snapshot())
 
@@ -57,7 +60,7 @@ class OrologioQueueFollowsTest {
         if (empty) return QueueWindow(currentIndex = -1, total = 0, items = emptyList())
         val at = phoneAt ?: at
         return QueueWindow(currentIndex = at, total = songs.size,
-            items = songs.indices.filter { it >= at - 1 }.map { QueueEntry(it, "spotify:track:$it", songs[it], "Artista") })
+            items = songs.indices.filter { it >= at - 1 }.map { QueueEntry(it, uri(it), songs[it], "Artista") })
     }
 
     private fun open() {
@@ -75,7 +78,7 @@ class OrologioQueueFollowsTest {
     private fun publish(positionMs: Long = 0) {
         compose.runOnIdle {
             (controls.nowPlaying as MutableStateFlow<NowPlaying>).value =
-                NowPlaying(ReceivedSnapshot(snapshot(positionMs), Now), LinkStatus.CONNECTED)
+                NowPlaying(ReceivedSnapshot(snapshot(positionMs), Now), LinkStatus.CONNECTED, queueIndex = at.takeIf { copies })
         }
         compose.waitForIdle()
     }
@@ -95,6 +98,21 @@ class OrologioQueueFollowsTest {
         compose.onNodeWithText("Alba").assertDoesNotExist()
         assertEquals(null, selected("Corrente"))
         // The same song going on is not another question for the phone.
+        val asked = reads
+        publish(positionMs = 30_000)
+        assertEquals(asked, reads)
+    }
+
+    /** Two copies of a song in a row: the queue left open went on pointing at the first. */
+    @Test fun theSecondOfTwoCopiesIsTheOnePlaying() {
+        copies = true
+        publish()
+        open()
+        assertEquals(true, selected("Alba"))
+        at = 1
+        publish()
+        assertEquals(true, selected("Brezza"))
+        compose.onNodeWithText("Alba").assertDoesNotExist()
         val asked = reads
         publish(positionMs = 30_000)
         assertEquals(asked, reads)

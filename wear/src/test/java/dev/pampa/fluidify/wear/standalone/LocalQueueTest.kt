@@ -507,9 +507,9 @@ class LocalQueueTest {
     @Test fun ofTwoCopiesOfASongTheOneTappedPlays() {
         playTheList(at = "l")
         pickFromTheListWithTwo(twice, row = 2)
-        settle { player.index == 2 }
+        settle { player.index == 2 && local.nowPlaying.value.queueIndex == 2 }
         pickFromTheListWithTwo(twice, row = 0)
-        settle { player.index == 0 }
+        settle { player.index == 0 && local.nowPlaying.value.queueIndex == 0 }
     }
 
     /** The first two songs on screen have not come to the watch: the row of the first copy is that of the second here. */

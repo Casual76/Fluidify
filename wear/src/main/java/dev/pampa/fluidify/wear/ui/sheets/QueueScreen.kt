@@ -52,9 +52,10 @@ fun QueueScreen(
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     // The song and whose player it is on, not the snapshot a second that carries them. Read once, the window went on
-    // calling «now playing» a song that was over, and the one that had begun was still among the next.
+    // calling «now playing» a song that was over, and the one that had begun was still among the next. The row as well,
+    // which only the watch's own player says: between two copies of a song in a row nothing else changes.
     val nowState = controls.nowPlaying.collectAsStateWithLifecycle()
-    val playingNow by remember(controls) { derivedStateOf { nowState.value.snapshot?.let { it.source to it.track?.uri } } }
+    val playingNow by remember(controls) { derivedStateOf { nowState.value.run { snapshot?.let { Triple(it.source, it.track?.uri, queueIndex) } } } }
     LaunchedEffect(attempt, playingNow) {
         failed = false
         // A skip shows the next song at the press, before the phone has made it (PhoneRemote.next): asked that soon, the

@@ -773,7 +773,7 @@ class LocalControls(
             ),
             sleep = sleepInfo,
         )
-        _nowPlaying.value = NowPlaying(ReceivedSnapshot(snapshot, now), LinkStatus.CONNECTED)
+        _nowPlaying.value = NowPlaying(ReceivedSnapshot(snapshot, now), LinkStatus.CONNECTED, queueIndex = player.currentMediaItemIndex)
     }
 
     /**

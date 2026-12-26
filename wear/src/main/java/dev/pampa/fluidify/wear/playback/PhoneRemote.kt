@@ -34,6 +34,8 @@ data class NowPlaying(
     val link: LinkStatus,
     /** A command is on its way and its result is not known yet. */
     val busy: Boolean = false,
+    /** The row of the queue that plays, where it is known: on the watch's own player. Two rows can be of the same song. */
+    val queueIndex: Int? = null,
 ) {
     val snapshot: PlaybackSnapshot? get() = received?.snapshot
 
