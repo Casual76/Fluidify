@@ -41,6 +41,7 @@ struct SentQueue {
     base: Vec<String>,
     steps: Vec<QueueStep>,
     next: Vec<ProvidedTrack>,
+    accepted_at: std::time::Instant,
 }
 static SENT_QUEUE: Mutex<Option<SentQueue>> = Mutex::new(None);
 
@@ -457,7 +458,7 @@ pub fn edit_queue(device_id: &str, op: &str, uid: &str, before: &str) -> engine:
     }
 
     let generation = engine::live_generation();
-    let (edit, prev, revision) = {
+    let (mut edit, prev, revision) = {
         let Ok(guard) = CLUSTER.lock() else {
             return Err("no cluster".into());
         };
@@ -480,6 +481,7 @@ pub fn edit_queue(device_id: &str, op: &str, uid: &str, before: &str) -> engine:
         json_string(&revision),
     );
     command(device_id, body)?;
+    edit.accepted_at = std::time::Instant::now();
     if let Ok(mut sent) = SENT_QUEUE.lock() {
         if engine::live_generation() == generation {
             *sent = Some(edit);
@@ -505,7 +507,7 @@ fn plan_edit(cluster: &Cluster, sent: Option<&SentQueue>, device_id: &str, op: &
             current: player.track.as_ref().ok_or("no current song")?.uri.clone(),
             revision: player.queue_revision.clone(),
             base: player.next_tracks.iter().map(|t| t.uri.clone()).collect(),
-            steps: Vec::new(), next: Vec::new(),
+            steps: Vec::new(), next: Vec::new(), accepted_at: std::time::Instant::now(),
         }
     };
     let mut next = player.next_tracks.clone();
@@ -514,6 +516,14 @@ fn plan_edit(cluster: &Cluster, sent: Option<&SentQueue>, device_id: &str, op: &
     let position = |id: &str| next.iter().position(|t| t.uid == id)
         .or_else(|| edit.next.iter().position(|t| t.uid == id));
     let Some(at) = position(uid) else {
+        // The access point accepted a removal, but the speaker still shows this very row.
+        // Only a new swipe on it can abandon the pending edits; a slow reply alone cannot.
+        if op == "remove" && !edit.steps.is_empty()
+            && edit.accepted_at.elapsed() > std::time::Duration::from_millis(2500)
+            && player.next_tracks.iter().any(|track| track.uid == uid)
+        {
+            return plan_edit(cluster, None, device_id, op, uid, before);
+        }
         // Not a failure worth shouting about: the device has moved on and the
         // row the finger was on is already behind it.
         return Err("that track is no longer in the queue".into());
@@ -618,9 +628,10 @@ pub fn devices_json() -> String {
     format!("[{}]", devices.join(","))
 }
 
-// Finish transport I/O before the phone's 7 s wait and the watch's 8 s reply budget.
-// Queue writes and the transfer fallback retain their own, longer receipt window.
-fn command_timeout(body: &str) -> std::time::Duration {
+// Finish speaker transport I/O before the phone's 7 s wait and the watch's 8 s reply budget.
+// The phone's own Soloist needs the full window: a timed-out play hands playback back to librespot.
+fn command_timeout(device_id: &str, sibling: &str, body: &str) -> std::time::Duration {
+    if device_id == sibling { return engine::CALL_TIMEOUT; }
     let json = serde_json::from_str::<serde_json::Value>(body).ok();
     match json.as_ref().and_then(|v| v["command"]["endpoint"].as_str()) {
         Some("resume" | "pause" | "skip_next" | "skip_prev" | "play" | "seek_to" |
@@ -644,11 +655,13 @@ pub fn command(device_id: &str, body: String) -> engine::EngineResult<()> {
     let session = engine::with_session(|session| session.clone())?;
     let from = session.device_id().to_string();
     let endpoint = format!("/connect-state/v1/player/command/from/{from}/to/{device_id}");
+    let sibling = SIBLING.lock().map(|id| id.clone()).unwrap_or_default();
+    let timeout = command_timeout(device_id, &sibling, &body);
 
     // Once: a skip or an add to the queue that is sent again after a 5xx the
     // server had in fact acted on is a second skip, a second copy in the queue.
     handle
-        .block_on(engine::within(command_timeout(&body), "the command", async move {
+        .block_on(engine::within(timeout, "the command", async move {
             session
                 .spclient()
                 .request_with_options(
@@ -746,15 +759,41 @@ mod tests {
     }
 
     #[test]
-    fn playback_cannot_occupy_the_command_lane_for_the_general_timeout() {
-        for endpoint in ["pause", "resume", "skip_next", "skip_prev", "play", "seek_to", "set_options"] {
+    fn speaker_controls_finish_before_the_watch_deadline() {
+        for endpoint in ["pause", "resume", "skip_next", "skip_prev", "play", "seek_to", "set_options", "set_shuffling_context"] {
             let body = serde_json::json!({"command":{"endpoint":endpoint}}).to_string();
-            assert!(super::command_timeout(&body).as_secs() < 7);
+            assert_eq!(super::command_timeout("speaker", "soloist", &body).as_secs(), 6);
         }
         for endpoint in ["add_to_queue", "set_queue", "transfer"] {
             let body = serde_json::json!({"command":{"endpoint":endpoint}}).to_string();
-            assert_eq!(super::command_timeout(&body), super::engine::CALL_TIMEOUT);
+            assert_eq!(super::command_timeout("speaker", "soloist", &body), super::engine::CALL_TIMEOUT);
         }
+    }
+
+    #[test]
+    fn soloist_keeps_the_full_play_timeout() {
+        let body = r#"{"command":{"endpoint":"play"}}"#;
+        assert_eq!(super::command_timeout("soloist", "soloist", body), super::engine::CALL_TIMEOUT);
+    }
+
+    #[test]
+    fn a_new_swipe_can_retry_a_removal_the_speaker_never_applied() {
+        use super::{plan_edit, PlayerState, ProvidedTrack};
+        let row = |id: &str| ProvidedTrack { uri: format!("spotify:track:{id}"), uid: id.into(), ..Default::default() };
+        let mut cluster = active("speaker");
+        cluster.player_state = protobuf::MessageField::some(PlayerState {
+            track: protobuf::MessageField::some(row("now")),
+            next_tracks: vec![row("a"), row("b")],
+            ..Default::default()
+        });
+        let mut first = plan_edit(&cluster, None, "speaker", "remove", "a", "").unwrap();
+        assert!(plan_edit(&cluster, Some(&first), "speaker", "remove", "a", "").is_err());
+        first.accepted_at -= std::time::Duration::from_secs(3);
+        let retry = plan_edit(&cluster, Some(&first), "speaker", "remove", "a", "").unwrap();
+        assert_eq!(retry.next, vec![row("b")]);
+        let different = plan_edit(&cluster, Some(&first), "speaker", "remove", "b", "").unwrap();
+        assert!(different.next.is_empty());
+        assert!(plan_edit(&cluster, Some(&first), "speaker", "remove", "gone", "").is_err());
     }
 
     #[test]
