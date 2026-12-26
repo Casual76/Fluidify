@@ -639,7 +639,8 @@ class MainActivity : ComponentActivity() {
     private fun enqueueAll(tracks: List<CatalogTrack>) = enqueueRest(tracks, tracks.size)
 
     /** What is still to go of [total]. None at all has its own words, said by the intents; see i06FailureMessage. */
-    private fun enqueueRest(rest: List<CatalogTrack>, total: Int): Unit = enqueueAll(rest) said@{ added ->
+    private fun enqueueRest(rest: List<CatalogTrack>, total: Int,
+        whose: String? = playbackApp.accountLocalData.capture()?.namespace): Unit = enqueueAll(rest) said@{ added ->
         if (added == null) return@said
         val left = rest.drop(added)
         if (left.isEmpty()) AppNotices.say(this, getString(R.string.wf_root_queue_added),
@@ -648,7 +649,8 @@ class MainActivity : ComponentActivity() {
         else if (left.size < total) AppNotices.say(this,
             resources.getQuantityString(R.plurals.queue_added_part, total - left.size, total - left.size, total),
             dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Warning, group = "queue-added",
-            retry = { enqueueRest(left, total) })
+            // The notice may still be there with another account in: the songs were not for its queue.
+            retry = { if (whose == playbackApp.accountLocalData.capture()?.namespace) enqueueRest(left, total, whose) })
     }
 
     /**
