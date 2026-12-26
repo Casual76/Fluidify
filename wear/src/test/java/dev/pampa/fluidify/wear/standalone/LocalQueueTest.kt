@@ -134,6 +134,7 @@ class LocalQueueTest {
             }
         },
         fullyKept = { it.startsWith("spotify:playlist:") },
+        givenUp = { it == "spotify:track:notToBeHad" },
         bind = { app ->
             players += ServicePlayer(app, memory)
             sessions += MediaSession.Builder(app, player.player).setId("service-${players.size}").build()
@@ -418,14 +419,21 @@ class LocalQueueTest {
     }
 
     /** The phone's list on screen has a song that has not come to the watch yet: with no network, the first one played. */
-    @Test fun aSongThatIsNotOnTheWatchDoesNotStartAnotherInItsPlace() {
+    @Test fun aSongThatIsNotOnTheWatchDoesNotStartAnotherInItsPlace() =
+        withNoNetworkItIsSaid(ActivePlayback.NOT_ON_WATCH, of = "stillToCome")
+
+    /** The watch has stopped trying to download it: «not yet» would be a promise. */
+    @Test fun aSongTheWatchHasGivenUpIsNotSaidToBeOnItsWay() =
+        withNoNetworkItIsSaid(AckErrors.NOT_FOUND, of = "notToBeHad")
+
+    private fun withNoNetworkItIsSaid(error: String, of: String) {
         playTheList(at = "c")
         network(there = false)
         try {
-            local.playContext("spotify:playlist:p", "spotify:track:stillToCome", label = "Lista")
+            local.playContext("spotify:playlist:p", "spotify:track:$of", label = "Lista")
             settle { errors.isNotEmpty() }
             settle()
-            assertEquals(listOf(ActivePlayback.NOT_ON_WATCH), errors)
+            assertEquals(listOf(error), errors)
             assertEquals("c", player.now)
             assertEquals(list, player.names())
             assertTrue(player.playing)

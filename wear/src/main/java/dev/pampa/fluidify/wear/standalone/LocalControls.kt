@@ -73,6 +73,8 @@ class LocalControls(
      * the disk first (see [loadTracks]); it reads files, so it is asked off the main thread.
      */
     private val fullyKept: (String) -> Boolean = { false },
+    /** Whether the watch has stopped trying to download a song: it is not one still to come. */
+    private val givenUp: (String) -> Boolean = { false },
     /** Where the last thing played here is remembered; see [resumeLast]. */
     private val prefs: StandalonePrefs? = null,
     /** Whether a song is in Liked Songs, asked of the phone; null when it cannot say. */
@@ -468,12 +470,13 @@ class LocalControls(
             // By itself where it can still be had, and else what was playing goes on.
             val songs = if (startTrackUri == null || at != -1) tracks else {
                 val alone = if (hasNetwork()) loadTracks(startTrackUri) else null
-                // Of a list kept here, it is one still to come; of any other, one that is not there.
-                val keptHere = alone == null && withContext(Dispatchers.IO) { offlineTracks(contextUri) }.isNotEmpty()
+                // Of a list kept here, it is one still to come, unless the watch has given it up; of any other, one that
+                // is not there.
+                val toCome = alone == null && withContext(Dispatchers.IO) { !givenUp(startTrackUri) && offlineTracks(contextUri).isNotEmpty() }
                 if (!stillMine(asked) || pick != picks) return@launch
                 alone ?: run {
                     Log.w(TAG, "$startTrackUri is not in what there is of $contextUri")
-                    _errors.tryEmit(if (keptHere) ActivePlayback.NOT_ON_WATCH else dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
+                    _errors.tryEmit(if (toCome) ActivePlayback.NOT_ON_WATCH else dev.pampa.fluidify.wear.protocol.AckErrors.NOT_FOUND)
                     return@launch
                 }
             }
