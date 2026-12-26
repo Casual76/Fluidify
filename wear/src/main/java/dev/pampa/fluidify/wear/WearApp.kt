@@ -186,6 +186,7 @@ class WearApp : Application(), dev.lelonio.square.playback.CoreHost {
             songEnds = standalone.songEnds,
             heldByACall = { standalone.heldByACall() },
             decisions = decisions,
+            ownNetwork = { standalone.network.route.value != dev.pampa.fluidify.wear.standalone.Route.NONE },
         )
     }
 

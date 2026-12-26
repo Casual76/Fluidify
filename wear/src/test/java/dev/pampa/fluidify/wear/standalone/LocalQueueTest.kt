@@ -439,6 +439,20 @@ class LocalQueueTest {
     @Test fun aSongTheWatchHasGivenUpIsNotSaidToBeOnItsWay() =
         withNoNetworkItIsSaid(AckErrors.NOT_FOUND, of = "notToBeHad")
 
+    /** The phone's list on screen has a song the kept one has not yet, and another list has brought it here: it is played. */
+    @Test fun aSongAnotherListBroughtPlaysWithNoNetwork() {
+        playTheList(at = "c")
+        network(there = false)
+        try {
+            local.playContext("spotify:playlist:p", "spotify:track:kept", label = "Lista")
+            settle { player.now == "kept" && player.playing }
+            assertEquals(listOf("kept"), player.names())
+            assertTrue(errors.isEmpty())
+        } finally {
+            network(there = true)
+        }
+    }
+
     private fun withNoNetworkItIsSaid(error: String, of: String) {
         playTheList(at = "c")
         network(there = false)

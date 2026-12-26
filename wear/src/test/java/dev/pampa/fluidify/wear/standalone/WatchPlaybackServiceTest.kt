@@ -509,6 +509,18 @@ class WatchPlaybackServiceTest {
         assertFalse(shown!!.playWhenReady)
     }
 
+    /** The last look was two minutes after the one before: past the quarter of an hour, and the music came back in between. */
+    @Test fun aCallOverAfterAQuarterOfAnHourGivesNothingBack() {
+        playTheList(at = "b")
+        aCallComes()
+        main.idleFor(Duration.ofSeconds(14 * 60 + 40))
+        settle()
+        assertTrue("let go too soon", local.isConnected)
+        main.idleFor(Duration.ofSeconds(40))
+        settle { !local.isConnected }
+        assertEquals("b", song())
+    }
+
     /** And one that never ends does not hold the engine and the Wi-Fi for good. */
     @Test fun aCallWithoutAnEndLetsThePlayerGo() {
         playTheList(at = "b")

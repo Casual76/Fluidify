@@ -103,6 +103,8 @@ class LocalControls(
     private val heldByACall: () -> Boolean = { false },
     /** What the listener decides, here and elsewhere; see [start]. */
     val decisions: WatchDecisions = WatchDecisions(),
+    /** Whether the watch has a network of its own asking, which Android does not count as the active one. */
+    private val ownNetwork: () -> Boolean = { false },
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -184,9 +186,9 @@ class LocalControls(
     /** When music was last heard here, or something asked for; see [rest]. */
     private var silentSince = 0L
 
-    private fun restLater() {
+    private fun restLater(afterMs: Long = IDLE_MS) {
         main.removeCallbacks(idle)
-        main.postDelayed(idle, IDLE_MS)
+        main.postDelayed(idle, afterMs)
     }
 
     /**
@@ -297,13 +299,15 @@ class LocalControls(
         val current = controller ?: return
         if (current.isPlaying) return
         // Paused by a call: at its end the music comes back, and a player let go meanwhile would not be there for it.
-        // For as long as a song is waited for, and no longer: the engine and the Wi-Fi are held as well.
-        if (heldByACall() && SystemClock.elapsedRealtime() - silentSince < SILENCE_MS) return restLater()
+        // For as long as a song is waited for, and no longer: the engine and the Wi-Fi are held as well. So the last look
+        // is when that is over, and not two minutes after the one before: a call can end in between.
+        val left = SILENCE_MS - (SystemClock.elapsedRealtime() - silentSince)
+        if (heldByACall() && left > 0) return restLater(minOf(IDLE_MS, left))
         if (current.playWhenReady) {
             // Play was pressed and the song is still on its way: not a pause, but it may come to
             // nothing. Without a network it is waited for and asked for again, and with nobody
             // looking the engine and the Wi-Fi were held for it until the battery ran out.
-            if (SystemClock.elapsedRealtime() - silentSince < SILENCE_MS) return restLater()
+            if (left > 0) return restLater(minOf(IDLE_MS, left))
             Log.i(TAG, "play was pressed and nothing has come: not waiting any longer")
             // Said where the wait was said, or the button goes back to play with no word of why.
             if (wait.words.value != null || current.playbackState == Player.STATE_BUFFERING) {
@@ -518,9 +522,11 @@ class LocalControls(
                 copies.getOrNull(startCopy) ?: copies.lastOrNull() ?: -1
             }
             // Never another in its place: what is kept here can be without it, and the first of the list used to play.
-            // By itself where it can still be had, and else what was playing goes on.
+            // By itself where it can still be had, and else what was playing goes on. It can be here all the same, brought
+            // by another list, and that takes no network.
             val songs = if (startTrackUri == null || at != -1) tracks else {
-                val alone = if (hasNetwork()) loadTracks(startTrackUri) else null
+                val alone = withContext(Dispatchers.IO) { offlineTracks(startTrackUri) }.takeIf { it.isNotEmpty() }
+                    ?: if (hasNetwork() || ownNetwork()) loadTracks(startTrackUri) else null
                 // Of a list kept here, it is one still to come, unless the watch has given it up; of any other, one that
                 // is not there.
                 val toCome = alone == null && withContext(Dispatchers.IO) { !givenUp(startTrackUri) && offlineTracks(contextUri).isNotEmpty() }
