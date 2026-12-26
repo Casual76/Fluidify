@@ -8,9 +8,13 @@ Niente di questa lista parte senza il **sì scritto di Alessio** e il **VIA dell
 > - [x] **Controlli contro il 41:** stessa firma, SDK, 25 permessi e 18 librerie native; 16 KB; nessuna voce da orologio; non `debuggable`. R8 e `lintVital` passano. In più un `classes3.dex` di 408 metodi: il 41 era a 33 metodi dal limite di un solo file.
 > - [x] **Sorgenti glibc e GCC**, da caricare prima dell'APK: `Documents\Fluidify-sorgenti-soloist\3.0.1\`, 117 985 280 byte, SHA-256 `c30066d042fa169a548b8f7fc622a95a0791489f68d4327b38f60e1e2ed99372`. Verificato; dai sorgenti del 41 cambia solo l'etichetta.
 > - [x] Prove automatiche su `ea4d62c7`, stesso codice: 5.732 con Soloist, 5.241 senza, 0 cadute.
-> - [ ] **Emulatore**, dopo Classeviva: `Documents\Fluidify-prove\prova-301-emulatore\COPIONE.md`. Provato a secco, mai dal vivo.
+> - [x] **Emulatore, 26/12 16:40–16:50, APK firmato, quattro casi su quattro** (Android 15, senza rete, dati finti; copione, foto e registri in `Documents\Fluidify-prove\prova-301-emulatore`):
+>   - sana, poi la 42 sopra: file dell'accesso e 56 brani identici;
+>   - telefono nuovo: la 41 cade 3 volte su 3 (`PlaybackService`, `AEADBadTagException`, «Signature/MAC verification failed»), la 42 si apre 2 volte su 2 con impostazioni, brani e cronologia;
+>   - lo stesso senza la credenziale del motore: la 41 cade, la 42 mostra «Accedi con Spotify» e i dati restano nei file;
+>   - 42 installata da nuova coi dati passati: si apre alla prima.
 > - [ ] `manifest.json`: `stable` e `beta` a 3.0.1. L'orologio non esce con questa versione.
-> - **Mai provato:** l'APK firmato su qualunque dispositivo; telefoni e orologi veri; Spotify vero; un Keystore vero che sta male; un passaggio vero fra due telefoni; un orologio 2.0.1 vero.
+> - **Mai provato:** telefoni e orologi veri; il rientro completato; Spotify vero; un Keystore vero che sta male; un passaggio vero fra due telefoni; un orologio 2.0.1 vero.
 > - **Già nella 3.0.0, da togliere nella 3.0.2:** in `libsquarecore.so` si legge il percorso della cartella utente del PC (`--remap-path-prefix`). Nessuna chiave, password o email trovata.
 
 > **25/12, 20:11: esce il codice 41.** Quello che qui sotto dice «codice 40» o `4e864d88…` è superato.

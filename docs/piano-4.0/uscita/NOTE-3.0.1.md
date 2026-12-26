@@ -1,6 +1,6 @@
 # Fluidify 3.0.1 (42) · bozza delle note
 
-Serie verde il 26/12 su `ea4d62c7`, con e senza Soloist. **Da confermare sull'emulatore prima di pubblicare:** la riga sul cambio di telefono.
+Serie verde il 26/12 su `ea4d62c7`, con e senza Soloist. La riga sul cambio di telefono è confermata sull'emulatore con l'APK firmato (26/12, 16:50).
 
 ## Italiano
 
