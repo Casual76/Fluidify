@@ -2016,6 +2016,13 @@ class LibrespotPlayer(
                 engine("seek") { NativeBridge.seek(positionMs) }
             }
 
+            // The same song twice in a row. The engine keeps silent after a step until the song is another one (see
+            // engine::leaving), and between two copies it never is: the second one was not heard, and after two
+            // seconds and a half the music went on to the song after it. A load says which row is meant.
+            queue.items.getOrNull(from)?.uri == queue.items.getOrNull(target)?.uri -> {
+                pushQueue(positionMs = positionMs.coerceAtLeast(0).toInt())
+            }
+
             // A step either way is a skip, and Spirc has to be the one making
             // it: reloading the queue for a skip would restart the context and
             // show up on other devices as a new session rather than a next.

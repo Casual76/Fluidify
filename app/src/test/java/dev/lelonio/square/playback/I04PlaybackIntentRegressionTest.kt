@@ -57,6 +57,36 @@ class I04PlaybackIntentRegressionTest {
         }
     }
 
+    /** The engine opens its output after a step on a song that is another one: between two copies it never came. */
+    @Test fun theOtherOfTwoCopiesInARowIsLoadedAndNotSteppedTo() {
+        fun skip(uris: String, from: Int, forward: Boolean): Rig {
+            val r = Rig(uris.length)
+            val tracks = uris.map { PlayQueue.Track("spotify:track:$it", "$it", "Artist", durationMs = 60_000, artworkUri = null) }
+            r.player.restore(tracks, null, from, 0, Player.REPEAT_MODE_OFF, null, false, "")
+            r.finishFade()
+            r.player.play()
+            r.adopted = true
+            r.nativeSnapshot = org.json.JSONObject().put("trackUri", tracks[from].uri)
+                .put("index", from).put("tracks", org.json.JSONArray(tracks.map { it.uri })).toString()
+            r.player.onEvent("playing", tracks[from].uri, 5_000); idle()
+            assertEquals(from, r.queue.currentIndex)
+            r.loads.clear(); r.fades.clear()
+            if (forward) r.player.seekToNextMediaItem() else r.player.seekToPreviousMediaItem()
+            idle()
+            r.finishFade()
+            return r
+        }
+        for ((from, to) in listOf(0 to 1, 1 to 0)) {
+            val r = skip("aab", from, forward = to > from)
+            assertEquals("a step whose end the engine cannot tell", emptyList<Boolean>(), r.steps)
+            assertEquals(Load(listOf("a", "a", "b").map { "spotify:track:$it" }, to, true, 0), r.loads.single())
+        }
+        // With another song next to it, it is still the engine's own step.
+        val r = skip("aba", 0, forward = true)
+        assertEquals(listOf(true), r.steps)
+        assertTrue(r.loads.isEmpty())
+    }
+
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private data class Load(val uris: List<String>, val index: Int, val playing: Boolean, val position: Int)
 
@@ -73,6 +103,7 @@ class I04PlaybackIntentRegressionTest {
         var nativePlaying = false
         var adopted = false
         var nativeSnapshot = "{}"
+        val steps = mutableListOf<Boolean>()
         val player = LibrespotPlayer(RuntimeEnvironment.getApplication(), Looper.getMainLooper(), queue,
             fadeOutThen = { fades += it }, fadeIn = { fadeIns++ },
             loadQueueCommand = { uris, index, playing, position, _, _, _ ->
@@ -82,7 +113,8 @@ class I04PlaybackIntentRegressionTest {
             refreshRemoteState = {}, airPodsPauseCommand = {}, airPodsPlayCommand = {},
             playCommand = { playCommands++; nativePlaying = true },
             pauseCommand = { pauseCommands++; nativePlaying = false },
-            queueIsAdopted = { adopted }, nativeQueueSnapshot = { nativeSnapshot }).apply { shutdownEngineOnRelease = false }
+            queueIsAdopted = { adopted }, nativeQueueSnapshot = { nativeSnapshot },
+            stepCommand = { steps += it }).apply { shutdownEngineOnRelease = false }
 
         init {
             rigs += this
