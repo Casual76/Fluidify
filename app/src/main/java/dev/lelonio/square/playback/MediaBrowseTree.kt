@@ -631,7 +631,7 @@ class MediaBrowseTree private constructor(
             mediaId.startsWith(TRACK_PREFIX) -> {
                 val selected = splitTrackId(mediaId) ?: return@accountFuture notFound()
                 val tracks = tracksOf(access, selected.first)
-                val index = selected.resolve(tracks.map { it.uri }) ?: return@accountFuture notFound()
+                val index = rowOf(selected, tracks) ?: return@accountFuture notFound()
                 playables(access, selected.first, tracks)[index]
             }
             else -> browsable(access, mediaId, nodeLabels.get(access, mediaId).orEmpty(), MediaMetadata.MEDIA_TYPE_PLAYLIST)
@@ -978,7 +978,7 @@ class MediaBrowseTree private constructor(
                 if (downloaded) dropVanished(access)
                 val tracks = tracksOf(access, parentId)
                 requirePlaybackRequest(access, requested, revision)
-                val index = parts.resolve(tracks.map { it.uri })
+                val index = rowOf(parts, tracks)
                 require(index != null || parts.index == null) { "Selected shelf changed" }
                 if (index != null) {
                     // Looked at before the queue is touched. Gone from the phone it can still come from Spotify; with no
@@ -1275,6 +1275,14 @@ class MediaBrowseTree private constructor(
     /** Legacy IDs remain readable when their URI identifies exactly one row. */
     private fun splitTrackId(mediaId: String): BrowseOccurrence? =
         BrowseOccurrence.parse(mediaId, TRACK_PREFIX)
+
+    /**
+     * The row a handle is for. Among the downloads it is the song that counts: another one asked for, still waiting for
+     * the Wi-Fi, changes the collection and not the shelf, and the car went on showing rows that did nothing.
+     */
+    private fun rowOf(row: BrowseOccurrence, tracks: List<CatalogTrack>): Int? = tracks.map { it.uri }.let {
+        if (row.first.startsWith(DOWNLOAD_PREFIX)) row.follow(it) else row.resolve(it)
+    }
 
     private fun notFound(): LibraryResult<MediaItem> =
         LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE)
