@@ -65,6 +65,12 @@ const CHUNK_ATTEMPTS: u32 = 3;
 /// one, and tried again from its start that chunk would never be had.
 const CHUNK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 2 } else { 30 });
 
+/// The same for what is asked of Spotify itself before the file: what the
+/// track is, and where its file is. The library waits for those answers for as
+/// long as the line stays open. The key is left alone, for it has a limit of
+/// its own in librespot-core: see `audio_key::request`.
+const ANSWER_TIMEOUT: std::time::Duration = CHUNK_TIMEOUT;
+
 /// How long a download that is waiting for the network takes to hear that it
 /// is not wanted any more.
 const STOP_LOOK: std::time::Duration = std::time::Duration::from_millis(200);
@@ -514,6 +520,19 @@ async fn unless_stopped<T>(id: &str, work: impl std::future::Future<Output = Res
     }
 }
 
+/// What Spotify answers to `asked`, within [`ANSWER_TIMEOUT`]. The error begins
+/// with `failure`, by which the phone's queue knows a network that fails from a
+/// song that is refused (DownloadQueue.NETWORK_FAILURES).
+async fn answered<T, E: std::fmt::Display>(
+    failure: &str,
+    asked: impl std::future::Future<Output = Result<T, E>>,
+) -> Result<T, String> {
+    tokio::time::timeout(ANSWER_TIMEOUT, asked)
+        .await
+        .map_err(|_| format!("{failure}: no answer in time"))?
+        .map_err(|e| format!("{failure}: {e}"))
+}
+
 /// Asks a download in progress to stop, whatever it is waiting for.
 pub fn cancel(uri: &str) -> EngineResult<()> {
     let parsed = SpotifyUri::from_uri(uri).map_err(|e| format!("bad uri {uri}: {e}"))?;
@@ -583,7 +602,7 @@ async fn get_range(
     let mut bytes = Vec::with_capacity(length.min(total));
     while let Some(frame) = tokio::time::timeout(CHUNK_TIMEOUT, body.frame())
         .await
-        .map_err(|_| "the CDN stopped half way".to_string())?
+        .map_err(|_| "CDN body failed: it stopped half way".to_string())?
     {
         let frame = frame.map_err(|e| format!("CDN body failed: {e}"))?;
         if let Some(data) = frame.data_ref() {
@@ -601,9 +620,7 @@ async fn get_range(
 /// are silently swapped on playback would be the tracks that refuse to
 /// download, which is a difference the listener would have no way to explain.
 async fn resolve_item(session: &Session, uri: SpotifyUri) -> Result<AudioItem, String> {
-    let item = AudioItem::get_file(session, uri)
-        .await
-        .map_err(|e| format!("metadata failed: {e}"))?;
+    let item = answered("metadata failed", AudioItem::get_file(session, uri)).await?;
 
     if item.availability.is_err() {
         return Err("this track is not available on this account".to_string());
@@ -617,7 +634,7 @@ async fn resolve_item(session: &Session, uri: SpotifyUri) -> Result<AudioItem, S
     };
 
     for alternative in alternatives {
-        if let Ok(other) = AudioItem::get_file(session, alternative).await {
+        if let Ok(other) = answered("metadata failed", AudioItem::get_file(session, alternative)).await {
             if other.availability.is_ok() && !other.files.is_empty() {
                 return Ok(other);
             }
@@ -739,7 +756,7 @@ async fn fetch(session: Session, uri_text: String, kbps: i32, root: PathBuf) -> 
         }
     }
 
-    let item = resolve_item(&session, uri.clone()).await?;
+    let item = unless_stopped(&id, resolve_item(&session, uri.clone())).await?;
     let (format, file_id) = preferred_formats(kbps)
         .iter()
         .find_map(|format| item.files.get(format).map(|file| (*format, *file)))
@@ -899,10 +916,7 @@ async fn fetch_chunks(
         .open(&part)
         .map_err(|e| format!("could not open the download: {e}"))?;
 
-    let mut cdn = CdnUrl::new(file_id)
-        .resolve_audio(session)
-        .await
-        .map_err(|e| format!("could not find the file: {e}"))?;
+    let mut cdn = answered("could not find the file", CdnUrl::new(file_id).resolve_audio(session)).await?;
 
     let mut total = 0usize;
     loop {
@@ -948,10 +962,7 @@ async fn fetch_chunks(
             // A fresh set of URLs, not a fresh wait: a signed URL that expired
             // while the queue worked through a long playlist is the common
             // failure here, and sleeping does not fix it.
-            cdn = CdnUrl::new(file_id)
-                .resolve_audio(session)
-                .await
-                .map_err(|e| format!("could not find the file again: {e}"))?;
+            cdn = answered("could not find the file again", CdnUrl::new(file_id).resolve_audio(session)).await?;
         };
 
         let (bytes, size) = chunk;
@@ -1045,8 +1056,18 @@ mod tests {
         let session = Session::new_with_network(SessionConfig::default(), None,
             NetworkAuthority::new(Snapshot { revision: 0, manual: false }).lease().unwrap());
         let asked = tokio::time::timeout(std::time::Duration::from_secs(20), get_range(&session, &url, 0, 100)).await;
-        assert_eq!(asked.expect("still waiting for the rest").unwrap_err(), "the CDN stopped half way");
+        assert_eq!(asked.expect("still waiting for the rest").unwrap_err(), "CDN body failed: it stopped half way");
         drop(open);
+    }
+
+    /// Before the file, too: what the track is, and where its file is.
+    #[tokio::test]
+    async fn an_answer_that_never_comes_is_given_up() {
+        let never = std::future::pending::<Result<(), String>>();
+        let end = tokio::time::timeout(std::time::Duration::from_secs(20), answered("metadata failed", never)).await;
+        assert_eq!(end.expect("still waiting"), Err("metadata failed: no answer in time".to_string()));
+        let refused = std::future::ready(Err::<(), _>("refused"));
+        assert_eq!(answered("metadata failed", refused).await, Err("metadata failed: refused".to_string()));
     }
 
     #[tokio::test]
