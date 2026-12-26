@@ -25,6 +25,7 @@ object ErrorMessages {
         AckErrors.RADIO -> R.string.error_radio
         AckErrors.LIKE -> R.string.error_like
         AckErrors.PLAYLIST -> R.string.error_playlist
+        AckErrors.PLAYLIST_UNCONFIRMED -> R.string.orologio_playlist_unconfirmed
         ActivePlayback.NO_OUTPUT -> R.string.error_no_output
         ActivePlayback.ENGINE_NEEDS_PHONE -> R.string.engine_needs_phone
         ActivePlayback.ENGINE_SIGNED_OUT -> R.string.engine_signed_out

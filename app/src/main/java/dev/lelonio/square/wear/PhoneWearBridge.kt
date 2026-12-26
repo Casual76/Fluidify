@@ -45,6 +45,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -840,10 +841,18 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
                 return null
             }
             is Command.AddToPlaylist -> {
-                val written = catchingNonCancel {
-                    session.onlineIO { NativeBridge.addToPlaylist(command.playlistUri, command.trackUri) }
+                // On its own, and waited for from here: the call cannot be interrupted, and with the budget over the
+                // watch was told «not added», or nothing at all, of a song that was going in.
+                var begun = false
+                val writing = scope.async {
+                    catchingNonCancel {
+                        session.onlineIO {
+                            begun = true
+                            NativeBridge.addToPlaylist(command.playlistUri, command.trackUri)
+                        }
+                    }
                 }
-                return if (written.isSuccess) null else AckErrors.PLAYLIST
+                return writing.await().exceptionOrNull()?.let { playlistFailure(it, begun) }
             }
             is Command.SetVolume -> {
                 val applied = ConnectVolume.set(app, command.level, command.deviceId, session::isCurrent,
@@ -1113,8 +1122,16 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
          * The budget ran out with [command] still at work. For the queue that is no failure: a speaker
          * can take half a minute to confirm, and the request it already has goes on.
          */
-        internal fun commandTimedOut(command: Command): String =
-            if (command is Command.AddToQueue) AckErrors.QUEUE_UNCONFIRMED else commandFailure(command)
+        internal fun commandTimedOut(command: Command): String = when (command) {
+            is Command.AddToQueue -> AckErrors.QUEUE_UNCONFIRMED
+            is Command.AddToPlaylist -> AckErrors.PLAYLIST_UNCONFIRMED
+            else -> commandFailure(command)
+        }
+
+        /** Of a song for a playlist: «not added» only when it is known, because nothing was [begun] or the engine says so. */
+        internal fun playlistFailure(failure: Throwable, begun: Boolean): String =
+            if (begun && !dev.lelonio.square.nativecore.WriteFailure.of(failure).nothingDone) AckErrors.PLAYLIST_UNCONFIRMED
+            else AckErrors.PLAYLIST
 
         internal fun commandFailure(command: Command): String = when (command) {
             is Command.SetLiked -> AckErrors.LIKE

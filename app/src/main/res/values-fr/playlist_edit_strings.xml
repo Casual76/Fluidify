@@ -7,6 +7,10 @@
     <string name="playlist_edit_check_before_retry">Spotify n’a pas confirmé. Regardez dans votre bibliothèque avant de réessayer.</string>
     <string name="playlist_edit_unavailable">La modification des playlists est indisponible. Vérifiez la connexion et le compte connecté avant de réessayer.</string>
     <string name="playlist_edit_selection_changed">La playlist a changé. Choisissez à nouveau le titre.</string>
-    <string name="playlist_edit_hidden_entries">Cette playlist contient des éléments qui ne sont pas affichés ici. Pour retirer le titre, utilisez l’application Spotify.</string>
     <string name="playlist_edit_unchecked">Impossible de vérifier la playlist : rien n’a été retiré. Réessayez dans un moment ou utilisez l’application Spotify.</string>
+    <string name="playlist_edit_remove_failed">« %1$s » n’a pas été retiré de « %2$s »</string>
+    <string name="playlist_edit_refused">Spotify n’a pas accepté la modification. Réessayez plus tard ou utilisez l’application Spotify.</string>
+    <string name="playlist_edit_remove_check">Spotify n’a pas confirmé. Ouvrez « %1$s » et regardez si le titre y est encore avant de réessayer.</string>
+    <string name="playlist_edit_song_not_found">Le titre n’est pas dans la playlist. Si vous le voyez encore en rouvrant « %1$s », retirez-le dans l’application Spotify.</string>
+    <string name="playlist_edit_removing">Retrait en cours</string>
 </resources>

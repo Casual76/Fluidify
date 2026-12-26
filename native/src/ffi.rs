@@ -4,6 +4,7 @@
 //! `java.lang.IllegalStateException` with the engine's error message. Kotlin
 //! therefore never has to check return codes.
 
+use crate::playlist_remove_rules::Chosen;
 use crate::{catalog, collection, downloads, engine, playlists, sink};
 use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
@@ -557,7 +558,7 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAdd
     ) {
         (Ok(playlist), Ok(track)) => (playlist, track),
         (Err(message), _) | (_, Err(message)) => {
-            let _ = env.throw_new(EXCEPTION, message);
+            let _ = env.throw_new(EXCEPTION, format!("unsent: {message}"));
             return;
         }
     };
@@ -569,55 +570,63 @@ pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAdd
 /// L5: many tracks at the end of a playlist, or into Liked Songs when
 /// `playlist_uri` is the account's collection. The list crosses as JSON, as the
 /// queue does (see `nativeLoadQueue`). Answers how many went in; an error
-/// carries that count as `added:<n>:`.
+/// carries that count as `added:<n>:`, and `mark` is what one of those said of
+/// the first of these chunks, empty when there is nothing in doubt about it.
 #[no_mangle]
 pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeAddTracksToPlaylist(
     mut env: JNIEnv,
     _class: JClass,
     playlist_uri: JString,
     uris_json: JString,
+    mark: JString,
 ) -> jint {
-    let (playlist, raw) = match (
-        read_string(&mut env, &playlist_uri),
-        read_string(&mut env, &uris_json),
-    ) {
-        (Ok(playlist), Ok(raw)) => (playlist, raw),
-        (Err(message), _) | (_, Err(message)) => {
-            let _ = env.throw_new(EXCEPTION, message);
+    let strings = read_string(&mut env, &playlist_uri)
+        .and_then(|playlist| Ok((playlist, read_string(&mut env, &uris_json)?, read_string(&mut env, &mark)?)));
+    let (playlist, raw, mark) = match strings {
+        Ok(strings) => strings,
+        Err(message) => {
+            let _ = env.throw_new(EXCEPTION, format!("added:0:unsent: {message}"));
             return 0;
         }
     };
     guard(&mut env, "AddTracksToPlaylist", || {
-        let uris = serde_json::from_str::<Vec<String>>(&raw).map_err(|e| format!("bad track list: {e}"))?;
+        let uris =
+            serde_json::from_str::<Vec<String>>(&raw).map_err(|e| format!("added:0:unsent: bad track list: {e}"))?;
         let added = if playlist.ends_with(":collection") {
             collection::like_many(&uris)?
         } else {
-            playlists::add_tracks(&playlist, &uris)?
+            playlists::add_tracks(&playlist, &uris, &mark)?
         };
         Ok(added.min(i32::MAX as usize) as jint)
     })
 }
 
+/// The copy to remove is said as `playlist_remove_rules::Chosen`, a JSON list of
+/// its fields after the song: which copy, of how many, when it was put in, and
+/// some of the page's other rows. Never as a position, which the page does not
+/// know. See `playlists::remove_track`.
 #[no_mangle]
-pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRemoveFromPlaylist(
+pub extern "system" fn Java_dev_lelonio_square_nativecore_NativeBridge_nativeRemoveCopyFromPlaylist(
     mut env: JNIEnv,
     _class: JClass,
     playlist_uri: JString,
     track_uri: JString,
-    index: jint,
-) {
-    let (playlist, track) = match (
-        read_string(&mut env, &playlist_uri),
-        read_string(&mut env, &track_uri),
-    ) {
-        (Ok(playlist), Ok(track)) => (playlist, track),
-        (Err(message), _) | (_, Err(message)) => {
-            let _ = env.throw_new(EXCEPTION, message);
-            return;
+    copy_json: JString,
+) -> jstring {
+    let strings = read_string(&mut env, &playlist_uri).and_then(|playlist| {
+        Ok((playlist, read_string(&mut env, &track_uri)?, read_string(&mut env, &copy_json)?))
+    });
+    let (playlist, track, raw) = match strings {
+        Ok(strings) => strings,
+        Err(message) => {
+            let _ = env.throw_new(EXCEPTION, format!("unsent: {message}"));
+            return JObject::null().into_raw() as jstring;
         }
     };
-    guard(&mut env, "RemoveFromPlaylist", || {
-        playlists::remove_track(&playlist, &track, index.max(0) as u32)
+    guard_string(&mut env, "RemoveFromPlaylist", || {
+        let (copy, of, added, others) = serde_json::from_str::<(usize, usize, i64, Vec<(String, i64)>)>(&raw)
+            .map_err(|e| format!("unsent: no copy chosen: {e}"))?;
+        playlists::remove_track(&playlist, &Chosen { uri: &track, copy, of, added, others: &others })
     })
 }
 

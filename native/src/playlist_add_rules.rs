@@ -3,113 +3,114 @@
 //! `rustc --edition 2021 --test native/src/playlist_add_rules.rs`.
 //!
 //! L5 (a whole album or playlist into another playlist): the tracks go in
-//! chunks, one change per chunk, sent once. An append is not idempotent on
-//! Spotify's side (see `playlists.rs`, "Exactly one attempt"), so whether a
-//! chunk went in is read from the evidence rather than assumed, and a chunk
-//! whose outcome is unknown is never sent again blind.
+//! chunks, one change per chunk, sent once. One song alone is a chunk of one.
+//! An append is not idempotent on Spotify's side (see `playlists.rs`, "Exactly
+//! one attempt"), so whether a chunk went in is read from the rows rather than
+//! assumed, and a chunk whose outcome is unknown is never sent again blind.
+//!
+//! In doubt the append stops and says so. There is no guessing from the length
+//! alone, nor from a list that somebody else has changed meanwhile.
 
 /// How many tracks one change carries: Spotify's own clients add at most a
 /// hundred at a time, and so did the Web API's endpoint.
 pub const CHUNK: usize = 100;
 
-/// What the evidence says about one chunk.
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum Outcome {
-    /// It is in the playlist.
-    Applied,
-    /// It is certainly not: the list is as it was before.
-    NotApplied,
-    /// Nothing that can be read says either way.
-    Unknown,
+/// The rows `start..start + n`, when all of them are among `items`, which start at `pos`.
+fn at<'a, 'b>(start: usize, n: usize, pos: usize, items: &'a [&'b str]) -> Option<&'a [&'b str]> {
+    let from = start.checked_sub(pos)?;
+    items.get(from..from.checked_add(n)?)
 }
 
-/// A window of a playlist's rows, as the access point hands one back.
-pub struct Window<'a> {
-    /// The index of the first row in [items].
-    pub pos: usize,
-    /// Whether rows were left out after the window.
-    pub truncated: bool,
-    pub items: Vec<&'a str>,
+/// Whether `chunk`, sent to the end of a list of `place` rows, is seen there: in
+/// its place, and with nothing else come or gone.
+pub fn landed(place: usize, chunk: &[&str], length: Option<usize>, pos: usize, items: &[&str]) -> bool {
+    length == place.checked_add(chunk.len()) && at(place, chunk.len(), pos, items) == Some(chunk)
 }
 
-impl Window<'_> {
-    /// Whether rows `start..start + n` are all inside the window and equal
-    /// `chunk`, in order. `None` when the window does not cover them.
-    fn holds_at(&self, start: usize, chunk: &[&str]) -> Option<bool> {
-        let end = start.checked_add(chunk.len())?;
-        if start < self.pos || end > self.pos + self.items.len() {
+/// Where `chunk` will be told by, once sent to the end of a list of `length`
+/// rows: `None` when these are its last rows already, or when those are not
+/// among `items` and may be. Then a list pushed down by somebody else's songs
+/// shows them in that place just as well.
+pub fn place(length: usize, chunk: &[&str], pos: usize, items: &[&str]) -> Option<usize> {
+    let Some(last) = length.checked_sub(chunk.len()) else { return Some(length) };
+    at(last, chunk.len(), pos, items).filter(|end| *end != chunk).map(|_| length)
+}
+
+/// The list a chunk nobody answered for was sent to, and its [`place`] there.
+/// The app keeps it as it is written, and hands it back when the listener has
+/// the append carry on.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct Mark {
+    pub place: Option<usize>,
+    pub revision: Vec<u8>,
+}
+
+impl Mark {
+    /// Whether the chunk can be sent again to the list at `revision`: only to
+    /// the very one it was sent to, which then never took it. Any other has been
+    /// changed since, by the chunk or by somebody, and rows that are not where
+    /// they would be do not say by whom.
+    pub fn never_arrived(&self, revision: &[u8]) -> bool {
+        self.revision == revision
+    }
+
+    pub fn read(text: &str) -> Option<Mark> {
+        let (place, hex) = text.split_once('-')?;
+        if hex.is_empty() || hex.len() % 2 != 0 || !hex.is_ascii() {
             return None;
         }
-        Some(self.items[start - self.pos..end - self.pos] == *chunk)
-    }
-
-    /// The whole list, from its first row and with nothing left out.
-    fn is_whole(&self) -> bool {
-        self.pos == 0 && !self.truncated
+        let bytes = (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).ok());
+        let revision = bytes.collect::<Option<Vec<u8>>>()?;
+        Some(Mark { place: if place == "x" { None } else { Some(place.parse().ok()?) }, revision })
     }
 }
 
-/// Reads the answer to the change that appended `chunk` to a list that had
-/// `head_len` rows.
-///
-/// In descending order of directness: resulting revisions (a successful ADD
-/// usually comes back without them, see `playlists.rs`); the new length being
-/// exactly the old one plus the chunk; the rows where the chunk should have
-/// landed being the chunk. A whole list whose tail is not the chunk and whose
-/// length did not move is "not applied"; anything else is unknown.
-pub fn verify_reply(
-    resulting_revisions: usize,
-    head_len: usize,
-    reply_len: Option<usize>,
-    chunk: &[&str],
-    window: Option<&Window>,
-) -> Outcome {
-    if chunk.is_empty() {
-        return Outcome::Applied;
-    }
-    if resulting_revisions > 0 {
-        return Outcome::Applied;
-    }
-    if reply_len == Some(head_len + chunk.len()) {
-        return Outcome::Applied;
-    }
-    if let Some(window) = window {
-        match window.holds_at(head_len, chunk) {
-            Some(true) => return Outcome::Applied,
-            Some(false) if window.is_whole() => return Outcome::NotApplied,
-            _ => {}
+impl std::fmt::Display for Mark {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.place {
+            Some(place) => write!(out, "{place}-")?,
+            None => write!(out, "x-")?,
         }
-        if window.is_whole() && window.items.len() == head_len {
-            return Outcome::NotApplied;
-        }
+        self.revision.iter().try_for_each(|byte| write!(out, "{byte:02x}"))
     }
-    if reply_len == Some(head_len) {
-        return Outcome::NotApplied;
-    }
-    Outcome::Unknown
 }
 
-/// Before a chunk whose answer was lost is sent again: is it already there?
-///
-/// `head_len` is the length the chunk was appended to; `now_len` and `window`
-/// are read afresh. Already there: skip it. The list is exactly as long as it
-/// was: it did not go in, and may be sent again from the fresh head. Anything
-/// else (somebody else changed the list in between, or the rows cannot be
-/// seen) is unknown, and the caller stops rather than risk a second copy.
-pub fn already_in(head_len: usize, now_len: usize, chunk: &[&str], window: Option<&Window>) -> Outcome {
-    if let Some(window) = window {
-        if window.holds_at(head_len, chunk) == Some(true) && now_len >= head_len + chunk.len() {
-            return Outcome::Applied;
+/// Why a chunk is not confirmed in.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// Certainly not in. The reason starts with `unsent:` or `refused:`.
+    Out(String),
+    /// It was sent and nobody said how it went. It can be looked for later.
+    Doubt(Mark, String),
+    /// It was looked for later, in a list changed since, and is not to be told.
+    Lost,
+}
+
+impl Stopped {
+    pub fn unsent(reason: String) -> Self {
+        Stopped::Out(format!("unsent: {reason}"))
+    }
+
+    /// As the app reads it: `WriteFailure`, and `PartialAdd` for the mark.
+    pub fn error(self) -> String {
+        match self {
+            Stopped::Out(reason) => reason,
+            Stopped::Doubt(mark, reason) => format!("doubt:{mark}:{reason}"),
+            Stopped::Lost => "the playlist has changed since, and does not tell whether the songs went in".into(),
         }
     }
-    if now_len == head_len {
-        return Outcome::NotApplied;
-    }
-    Outcome::Unknown
+}
+
+/// Whether an HTTP answer to a change is Spotify's own no, with nothing done. A
+/// server error is not, and neither is a request it gave up on: the change may
+/// have gone in before either.
+pub fn refused(status: u16) -> bool {
+    (400..500).contains(&status) && status != 408 && status != 499
 }
 
 /// The error a partly done append reports: how many tracks are confirmed in,
-/// so the app can say so and carry on from there. Read back by
+/// so the app can say so and carry on from there. `reason` is what is known of
+/// the ones after them ([`Stopped::error`]). Read back by
 /// `NativeBridge.addTracksToPlaylist`.
 pub fn partial_error(added: usize, reason: &str) -> String {
     format!("added:{added}:{reason}")
@@ -119,58 +120,91 @@ pub fn partial_error(added: usize, reason: &str) -> String {
 mod tests {
     use super::*;
 
-    fn window<'a>(pos: usize, truncated: bool, items: &[&'a str]) -> Window<'a> {
-        Window { pos, truncated, items: items.to_vec() }
-    }
-
-    #[test]
-    fn revisions_or_the_new_length_confirm_a_chunk() {
-        assert_eq!(verify_reply(1, 3, None, &["a"], None), Outcome::Applied);
-        assert_eq!(verify_reply(0, 3, Some(5), &["a", "b"], None), Outcome::Applied);
-    }
-
     #[test]
     fn the_rows_where_the_chunk_landed_confirm_it() {
-        let w = window(0, false, &["x", "y", "a", "b"]);
-        assert_eq!(verify_reply(0, 2, None, &["a", "b"], Some(&w)), Outcome::Applied);
+        assert!(landed(2, &["a", "b"], Some(4), 0, &["x", "y", "a", "b"]));
         // A window further down the list, as a long playlist comes back.
-        let w = window(200, true, &["z", "a", "b"]);
-        assert_eq!(verify_reply(0, 201, None, &["a", "b"], Some(&w)), Outcome::Applied);
+        assert!(landed(201, &["a", "b"], Some(203), 200, &["z", "a", "b"]));
+        // An ordinary song put twice, one after the other, in an answer to it.
+        assert!(landed(1, &["a"], Some(2), 0, &["a", "a"]));
     }
 
     #[test]
-    fn a_whole_list_without_the_chunk_was_not_changed() {
-        let w = window(0, false, &["x", "y"]);
-        assert_eq!(verify_reply(0, 2, Some(2), &["a"], Some(&w)), Outcome::NotApplied);
-        assert_eq!(verify_reply(0, 2, None, &["a"], Some(&w)), Outcome::NotApplied);
+    fn a_length_with_no_rows_to_it_confirms_nothing() {
+        // One row more, and only the top of the list to see: it can be another person's.
+        assert!(!landed(500, &["a"], Some(501), 0, &["x", "y"]));
+        assert!(!landed(3, &["a", "b"], Some(5), 0, &[]));
+        // [A, B, C], x sent, and [A, B, C, Y] back.
+        assert!(!landed(3, &["x"], Some(4), 0, &["A", "B", "C", "Y"]));
+        assert!(!landed(2, &["a", "b"], None, 0, &["x", "y", "a", "b"]));
     }
 
     #[test]
-    fn a_window_that_cannot_see_the_tail_says_nothing() {
-        let w = window(0, true, &["x", "y"]);
-        assert_eq!(verify_reply(0, 500, Some(523), &["a"], Some(&w)), Outcome::Unknown);
-        assert_eq!(verify_reply(0, 500, None, &["a"], None), Outcome::Unknown);
+    fn a_song_that_was_there_already_does_not_confirm_another() {
+        assert!(!landed(1, &["a"], Some(1), 0, &["a"]));
+        // [A, B, C], x in and A taken out by somebody else: not to be told.
+        assert!(!landed(3, &["x"], Some(3), 0, &["B", "C", "x"]));
+        assert!(!landed(2, &["a"], Some(4), 0, &["x", "y", "a", "q"]));
     }
 
     #[test]
-    fn a_lost_answer_for_a_chunk_already_in_is_skipped() {
-        let w = window(3, false, &["a", "b"]);
-        assert_eq!(already_in(3, 5, &["a", "b"], Some(&w)), Outcome::Applied);
+    fn songs_pushed_down_by_others_are_not_taken_for_the_ones_sent() {
+        // [P, Q, A, B] and [A, B] sent, which never got there. Somebody else put
+        // two songs on top: [X, Y, P, Q, A, B] has A and B just where the ones
+        // sent would be. So with A and B at the end already there is no place to
+        // tell them by, and a lost answer stays a doubt.
+        assert!(landed(4, &["A", "B"], Some(6), 0, &["X", "Y", "P", "Q", "A", "B"]));
+        assert_eq!(place(4, &["A", "B"], 0, &["P", "Q", "A", "B"]), None);
+        assert_eq!(place(4, &["A", "B"], 0, &["A", "B", "P", "Q"]), Some(4));
+        assert_eq!(place(1, &["A", "B"], 0, &["B"]), Some(1));
+        assert_eq!(place(0, &["A"], 0, &[]), Some(0));
     }
 
     #[test]
-    fn a_lost_answer_on_an_unchanged_list_may_be_sent_again() {
-        let w = window(0, false, &["x", "y", "z"]);
-        assert_eq!(already_in(3, 3, &["a"], Some(&w)), Outcome::NotApplied);
-        assert_eq!(already_in(3, 3, &["a"], None), Outcome::NotApplied);
+    fn an_end_that_was_not_seen_is_not_another_end() {
+        // The top of a list of four, as a long one comes: [A, B] may be under it.
+        assert_eq!(place(4, &["A", "B"], 0, &["P", "Q"]), None);
+        assert_eq!(place(4, &["A", "B"], 0, &["P", "Q", "A"]), None);
+        assert_eq!(place(4, &["A", "B"], 0, &[]), None);
+        assert_eq!(place(4, &["A", "B"], 2, &["R", "S"]), Some(4));
     }
 
     #[test]
-    fn a_list_changed_by_someone_else_stops_the_append() {
-        // Two rows more, but not ours: sending again could double ours.
-        let w = window(3, false, &["q", "r"]);
-        assert_eq!(already_in(3, 5, &["a", "b"], Some(&w)), Outcome::Unknown);
-        assert_eq!(already_in(3, 4, &["a", "b"], None), Outcome::Unknown);
+    fn only_the_list_it_was_sent_to_says_that_a_chunk_never_arrived() {
+        // The list is read at r1, which has the hundred songs, and the rows come
+        // from a reading that is still at r0, which has not. It is r1 they would
+        // be sent to again: the rows have no say in it.
+        let mark = Mark { place: Some(500), revision: b"r0".to_vec() };
+        assert!(!mark.never_arrived(b"r1"));
+        assert!(mark.never_arrived(b"r0"));
+        // Nor do songs found in pieces, or higher up, or not at all.
+        assert!(!landed(5, &["A", "B"], Some(7), 0, &["A", "1", "B", "2", "3", "4", "5"]));
+        assert!(!landed(2, &["a", "b"], Some(3), 0, &["x", "y", "b"]));
+    }
+
+    #[test]
+    fn a_mark_comes_back_as_it_was_written() {
+        let mark = Mark { place: Some(512), revision: vec![0, 0, 1, 0xfe] };
+        assert_eq!(mark.to_string(), "512-000001fe");
+        assert_eq!(Mark::read("512-000001fe"), Some(mark.clone()));
+        let unplaced = Mark { place: None, ..mark.clone() };
+        assert_eq!(unplaced.to_string(), "x-000001fe");
+        assert_eq!(Mark::read("x-000001fe"), Some(unplaced));
+        for bad in ["", "512", "512-", "y-00", "512-0", "512-zz", "512-é"] {
+            assert_eq!(Mark::read(bad), None, "{bad}");
+        }
+        assert_eq!(Stopped::Doubt(mark, "timed out".into()).error(), "doubt:512-000001fe:timed out");
+        assert_eq!(Stopped::unsent("no network".into()).error(), "unsent: no network");
+    }
+
+    #[test]
+    fn only_a_no_is_a_no() {
+        for no in [400, 401, 403, 404, 409, 429] {
+            assert!(refused(no), "{no}");
+        }
+        for maybe in [200, 408, 499, 500, 502, 503, 504] {
+            assert!(!refused(maybe), "{maybe}");
+        }
     }
 
     #[test]

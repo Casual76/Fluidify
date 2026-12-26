@@ -413,26 +413,22 @@ class SquareApplication : Application(), dev.lelonio.square.playback.CoreHost, c
     val collectionBatch: dev.lelonio.square.ui.library.CollectionBatchController by lazy {
         dev.lelonio.square.ui.library.CollectionBatchController(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            write = { destination, chunk, session ->
+            write = { destination, chunk, session, mark ->
                 val lease = dev.lelonio.square.ui.library.CollectionWriteLease.capture(accountLocalData)
                     ?.takeIf { session != null && accountLocalData.captureOnline()?.requestSession == session }
-                    ?: throw IllegalStateException(words.getString(R.string.offline_banner_no_network))
+                    ?: throw dev.lelonio.square.ui.library.CollectionWriteLease.NotSent(
+                        IllegalStateException(words.getString(R.string.offline_banner_no_network)))
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    var added = 0
-                    lease.dispatch { added = NativeBridge.addTracksToPlaylist(destination, chunk) }
-                    added
+                    lease.receipt { NativeBridge.addTracksToPlaylist(destination, chunk, mark) }
                 }
             },
-            partial = { failure ->
-                generateSequence(failure) { it.cause }
-                    .firstNotNullOfOrNull { (it as? NativeBridge.PartialAdd)?.added }
-            },
+            ended = { failure, destination, mark -> dev.lelonio.square.ui.library.chunkEnd(failure, destination, mark) },
             confirm = { destination, uris ->
                 if (destination.uri.endsWith(":collection")) uris.forEach { likedTracks.recordConfirmed(it, true) }
             },
             describe = { _, batch -> dev.lelonio.square.ui.library.batchFailureText(words.resources, batch) },
             onFinished = { batch ->
-                if (!collectionBatch.watched) {
+                if (!collectionBatch.seen(batch)) {
                     android.widget.Toast.makeText(
                         this,
                         words.resources.getQuantityString(R.plurals.batch_done, batch.added, batch.added, batch.destination.name),

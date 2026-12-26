@@ -7,6 +7,7 @@
     <string name="orologio_added_to_queue">En file : %1$s</string>
     <string name="orologio_queue_source">Le téléphone lit ses propres fichiers</string>
     <string name="orologio_queue_unconfirmed">Ajout non confirmé : voir la file</string>
+    <string name="orologio_playlist_unconfirmed">Ajout non confirmé : voir la playlist</string>
     <string name="orologio_no_volume">Volume non réglable sur cet appareil</string>
     <string name="orologio_no_other_devices">Aucun autre appareil</string>
     <string name="orologio_preparing">En préparation</string>

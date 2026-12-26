@@ -53,7 +53,15 @@ data class CatalogTrack(
      * and sorting by it then leaves the list in playlist order.
      */
     val addedAt: String? = null,
-)
+    /**
+     * The address the list it was read from has it at, when [uri] is another: Spotify gives the copy licensed here in
+     * place of the one that was put in. Of that list alone, like [addedAt].
+     */
+    val listedAs: String? = null,
+) {
+    /** What the list calls it: a change to the list has to say this one. */
+    val listed: String get() = listedAs ?: uri
+}
 
 /**
  * One line of lyrics.

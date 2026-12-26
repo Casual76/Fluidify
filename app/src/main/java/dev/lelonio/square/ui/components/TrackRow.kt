@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import dev.antigravity.fluidengine.ui.fluid.ContinuousCornerShape
 import dev.antigravity.fluidengine.ui.fluid.FluidContextAction
+import dev.antigravity.fluidengine.ui.fluid.FluidSpinner
 import dev.antigravity.fluidengine.ui.fluid.FluidMotion
 import dev.antigravity.fluidengine.ui.fluid.FluidTextStyles
 import dev.antigravity.fluidengine.ui.fluid.fluidContextMenuAnchor
@@ -188,6 +189,8 @@ internal fun SongRow(
     /** The day a song came out, for the card the «…» opens beside; see [TrackMenuButton]. */
     releaseDate: suspend (uri: String) -> String? = { null },
     margin: PaddingValues = TrackRowDefaults.Margin,
+    /** What is being done to this very row, for TalkBack: to the eye a wheel in the place of the menu, which waits. */
+    busy: String? = null,
 ) {
     TrackRow(
         title = track.name,
@@ -201,11 +204,16 @@ internal fun SongRow(
         isCurrent = isCurrent,
         playing = playing,
         unavailable = unavailable,
-        actions = actions,
+        actions = actions.takeIf { busy == null },
+        state = busy,
         contentPadding = if (actions == null) TrackRowDefaults.ContentPadding else TrackRowDefaults.MenuPadding,
         rank = rank,
         note = note,
-        trailing = actions?.let { menu -> { TrackMenuButton(track, menu, releaseDate = releaseDate) } },
+        trailing = if (busy != null) ({
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                FluidSpinner(size = 18.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }) else actions?.let { menu -> { TrackMenuButton(track, menu, releaseDate = releaseDate) } },
     )
 }
 

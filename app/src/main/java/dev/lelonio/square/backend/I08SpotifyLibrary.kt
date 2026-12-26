@@ -73,7 +73,7 @@ internal val NO_SONG = TrackRow("", null)
 /** Not playable here is still in the list: its address, with no song to put in a queue. */
 internal fun TrackDto.row(addedAt: String?): TrackRow? =
     if (uri.isBlank()) null else if (!uri.startsWith("spotify:track:")) NO_SONG
-    else TrackRow(uri, if (isPlayable == false) null else toCatalogTrack(addedAt), also = linkedFrom?.uri)
+    else TrackRow(uri, if (isPlayable == false) null else toCatalogTrack(addedAt).copy(listedAs = linkedFrom?.uri), also = linkedFrom?.uri)
 
 /** Existing transports only; setup is availability to TRY the Web API, never proof of access. */
 internal suspend fun readSpotifyRootlist(

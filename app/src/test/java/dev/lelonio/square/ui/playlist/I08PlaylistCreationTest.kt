@@ -38,10 +38,10 @@ class I08PlaylistCreationTest {
             }
             override suspend fun rename(uri: String, name: String) = error("unused")
             override suspend fun delete(uri: String) = error("unused")
-            override suspend fun remove(uri: String, trackUri: String, index: Int) = error("unused")
+            override suspend fun remove(uri: String, trackUri: String, copy: SongCopy) = error("unused")
         }
         val edits = PlaylistEdits(backgroundScope, account.accounts, library, page, { service },
-            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {}, readAgain = { error("Not used") })
+            invalidate = { _, _ -> }, stopDetailRead = {}, reloadDetail = {})
         val oldRead = edits.readVersion()
         edits.create("First").join()
         assertTrue((library.value as MainViewModel.UiState.Ready).playlists.isEmpty())

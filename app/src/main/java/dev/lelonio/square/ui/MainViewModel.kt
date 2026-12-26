@@ -897,6 +897,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openAddToPlaylist(trackUri: String?, trackTitle: String, asSheet: Boolean = true) {
       container.accountLocalData.locked {
         val account = container.accountLocalData.capture()
+        container.collectionBatch.watched = null
         _addToPlaylist.update { previous -> AddToPlaylistState(
             revision = previous.revision + 1,
             accountSession = account?.requestSession,
@@ -934,6 +935,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
       container.accountLocalData.locked {
         val account = container.accountLocalData.capture()
         val uris = dev.lelonio.square.ui.library.batchTrackUris(tracks)
+        // One of other songs already on its way is shown in the sheet too, but how it ends is not.
+        container.collectionBatch.watched = uris
         _addToPlaylist.update { previous -> AddToPlaylistState(
             revision = previous.revision + 1,
             accountSession = account?.requestSession,
@@ -949,8 +952,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = if (uris.isEmpty()) string(R.string.track_cannot_be_added) else withoutNetwork()?.let { string(it) },
         ) }
       }
-      // A batch already on its way is shown in the sheet rather than replaced.
-      container.collectionBatch.watched = true
     }
 
     /**
@@ -967,7 +968,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _addToPlaylist.compareAndSet(current, current.copy(error = string(R.string.add_failed, playlist.name)))
             return
         }
-        container.collectionBatch.watched = current.open
         container.collectionBatch.start(playlist, uris, session)
     }
 
@@ -975,12 +975,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun stopCollectionBatch() = container.collectionBatch.stop()
 
     /** The sheet's Continue: from the songs already in, not from the start. */
-    fun resumeCollectionBatch() {
-        val batch = container.collectionBatch.state.value ?: return
-        if (batch.accountSession != container.accountLocalData.captureOnline()?.requestSession) return
-        container.collectionBatch.watched = _addToPlaylist.value.open
-        container.collectionBatch.resume()
-    }
+    fun resumeCollectionBatch() { collectionBatch.value?.takeIf(::ofThisSignIn)?.let(container.collectionBatch::resume) }
+
+    /** The sheet's way on for a batch nobody can tell about: all of it, again. */
+    fun restartCollectionBatch() { if (collectionBatch.value?.let(::ofThisSignIn) == true) container.collectionBatch.restart() }
+
+    private fun ofThisSignIn(batch: dev.lelonio.square.ui.library.BatchAdd) =
+        batch.accountSession == container.accountLocalData.capture()?.requestSession
+
+    /** Where a batch with no sheet of its own stopped. «Try again» is for that one, and not for whatever was copied since. */
+    private fun sayStopped(batch: dev.lelonio.square.ui.library.BatchAdd): Unit = AppNotices.say(getApplication(),
+        batch.error ?: string(R.string.batch_stopped, batch.added, batch.total, batch.destination.name),
+        dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error, group = "not-added",
+        retry = if (!batch.resumable) null else { {
+            // With another on its way it has to wait, and is still there to be asked for.
+            if (container.collectionBatch.running) sayStopped(batch)
+            else if (ofThisSignIn(batch)) container.collectionBatch.resume(batch)
+        } })
 
     /**
      * Follows the batch for what this model shows: the "in a playlist" marks
@@ -993,11 +1004,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!batch.destination.uri.endsWith(":collection") && batch.added > 0) {
                 _inPlaylists.value = _inPlaylists.value + batch.uris.take(batch.added)
             }
-            // With the sheet closed its end is said by the app, and so is stopping half way (D5).
-            if (!container.collectionBatch.watched) batch.error?.let { why ->
-                AppNotices.say(getApplication(), why, dev.antigravity.fluidengine.ui.fluid.FluidNotificationTone.Error,
-                    group = "not-added", retry = ::resumeCollectionBatch)
-            }
+            // With its sheet closed its end is said by the app, and so is stopping half way (D5).
+            if (!batch.running && !batch.finished && !container.collectionBatch.seen(batch)) sayStopped(batch)
             val key = batch.destination.uri to batch.added
             if (!batch.running && settled != key) {
                 settled = key
@@ -1011,7 +1019,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _addToPlaylist.update { it.copy(open = false, busy = null, revision = it.revision + 1) }
         // L5: a batch carries on without the sheet and says when it is done; one
         // that is over has been seen, and is forgotten.
-        container.collectionBatch.watched = false
+        container.collectionBatch.watched = null
         container.collectionBatch.dismiss()
     }
 
@@ -1088,7 +1096,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var answered = false
             try {
                 withContext(Dispatchers.IO) {
-                    lease.dispatch {
+                    lease.receipt {
                         if (toLibrary) NativeBridge.setLiked(trackUri, !unsaving)
                         else NativeBridge.addToPlaylist(playlist.uri, trackUri)
                     }
@@ -1114,12 +1122,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) { answered = true; throw cancelled }
             catch (failure: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (!lease.accountCurrent()) return@launch
+                // A song sent to a playlist and not answered for may be in it. It is not «not added», and «Try again»
+                // would put it there twice: a heart is the same heart however often it is sent, a song is not.
+                val unknown = !toLibrary && !dev.lelonio.square.nativecore.WriteFailure.of(failure).nothingDone
+                // With the connection gone it is still known that nothing was sent, and that is said below.
+                if (!lease.accountCurrent() && (toLibrary || unknown || !lease.sameAccount())) return@launch
                 answered = true
                 val said = spotifySays(failure)
                 android.util.Log.e(TAG, "add to playlist failed: ${chain(failure)} / $said", failure)
                 val why = when {
                     unsaving -> string(R.string.remove_failed, playlist.name)
+                    unknown && asked.trackTitle.isNotBlank() -> string(R.string.pagine_add_unconfirmed, asked.trackTitle, playlist.name)
+                    unknown -> string(R.string.wf_root_collection_unconfirmed)
                     (failure as? retrofit2.HttpException)?.code() == 403 -> whyForbidden(said)
                     else -> null
                 }
@@ -1355,32 +1369,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         return dev.lelonio.square.data.accountWriteApi(accounts, access, container.webApi.tokens,
                             dev.lelonio.square.data.PLAYLIST_EDIT_SCOPES, permit)
                     }
-                    /** The engine's playlist service, so no own application is needed; see SpotifyPlaylistCreation. */
-                    private suspend fun engine(step: () -> Unit) = withContext(Dispatchers.IO) {
-                        val permit = permission()
-                        accounts.requireOnline(access)
-                        check(container.activeBackend === backend) { "Playlist source changed" }
-                        permit.dispatch(step)
+                    /**
+                     * The engine's playlist service, so no own application is needed; see SpotifyPlaylistCreation. With
+                     * the session of whoever asked and of nobody else ([onlyFor]); what stops [step] before it begins
+                     * says that nothing was sent.
+                     */
+                    private suspend fun <T> engine(step: () -> T): T = withContext(Dispatchers.IO) {
+                        var begun = false
+                        try {
+                            check(container.activeBackend === backend) { "Playlist source changed" }
+                            permission().dispatchWithAdmission(accounts.onlyFor(access), requireNativeScope = true) {
+                                begun = true
+                                step()
+                            }
+                        } catch (failure: Exception) {
+                            if (begun || failure is kotlinx.coroutines.CancellationException) throw failure
+                            throw IllegalStateException("unsent: ${failure.message}", failure)
+                        }
                     }
                     override suspend fun create(name: String): CatalogPlaylist {
                         permission()
                         accounts.requireOnline(access)
                         return dev.lelonio.square.data.SpotifyPlaylistCreation(
                             engineReady = { NativeBridge.isConnected },
-                            engineCreate = { title ->
-                                withContext(Dispatchers.IO) {
-                                    val permit = try {
-                                        permission().also {
-                                            accounts.requireOnline(access)
-                                            check(container.activeBackend === backend) { "Playlist source changed" }
-                                        }
-                                    } catch (refused: Exception) {
-                                        if (refused is kotlinx.coroutines.CancellationException) throw refused
-                                        throw IllegalStateException("unsent: ${refused.message}", refused)
-                                    }
-                                    permit.dispatch { NativeBridge.createPlaylist(title) }
-                                }
-                            },
+                            engineCreate = { title -> engine { NativeBridge.createPlaylist(title) } },
                             engineKeep = { uri -> engine { NativeBridge.keepNewPlaylist(uri, public = false) } },
                             engineName = { uri, title -> engine { NativeBridge.setPlaylistName(uri, title) } },
                             webCreate = { title ->
@@ -1429,13 +1441,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             rootlistHas = { playlist -> rootlistUris()?.let { playlist in it } },
                         ).set(uri, keep = false)
                     }
-                    override suspend fun remove(uri: String, trackUri: String, index: Int) {
-                        val permit = permission()
-                        withContext(Dispatchers.IO) {
-                            accounts.requireOnline(access)
-                            permit.dispatch { NativeBridge.removeFromPlaylist(uri, trackUri, index) }
-                        }
-                    }
+                    override suspend fun remove(uri: String, trackUri: String, copy: dev.lelonio.square.ui.playlist.SongCopy): List<String> =
+                        engine { NativeBridge.removeFromPlaylist(uri, trackUri, copy.number, copy.of, copy.added, copy.others) }
                 }
             },
             invalidate = { uri, access ->
@@ -1456,13 +1463,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             reloadDetail = { uri ->
                 val page = _playlist.value
-                if (page.uri == uri) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
+                // With no account to ask for, for the moment, what is there stays and is read again as soon as there is one.
+                if (page.uri == uri) {
+                    if (accounts.capture() != null) openPlaylist(CatalogPlaylist(uri, page.name, page.artworkUrl))
+                    else playlistSelection.awaitAvailability()
+                }
             },
-            // The gateway only: it counts its entries and says what each of them is.
-            readAgain = { uri -> container.gateway.readAll { offset -> container.gateway.playlistTracks(uri, offset) } },
             // A slow network is no reason to refuse a rename.
             onlineAllowed = { !SpotifyNetworkPolicy.manual.value },
             inDoubt = { access, _ -> changeInDoubt(access, null) },
+            sameSignIn = ::sameSignIn,
             logFailure = { android.util.Log.e(TAG, "playlist edit unconfirmed: ${chain(it)}", it) },
         )
     }
@@ -3122,15 +3132,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Albums and artists whose change was never answered: their pages say what the list says, when it has been read. */
     private val doubted = mutableSetOf<String>()
 
+    /** Whoever [access] was for is still signed in: the connection that goes takes the access with it, and not the person. */
+    private fun sameSignIn(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access): Boolean {
+        val now = container.accountLocalData.capture() ?: return container.spotifySignedIn
+        return I07RequestProof.ownerOf(now) == I07RequestProof.ownerOf(access)
+    }
+
     /**
      * A change was sent, and no answer came. Whether it got there only Spotify knows: the library is read again, even
      * after a short hole, and the change is never sent twice. True when it is not known how it went, and that has been
      * said: nobody says «it did not work» then. Main thread.
      */
     private fun changeInDoubt(access: dev.lelonio.square.data.AccountLocalDataCoordinator.Access, uri: String?): Boolean {
-        val now = container.accountLocalData.capture()
         // Another sign-in reads everything anyway, and what the one of before was doing is not its business.
-        if (now == null && !container.spotifySignedIn || now != null && I07RequestProof.ownerOf(now) != I07RequestProof.ownerOf(access)) return true
+        if (!sameSignIn(access)) return true
         uri?.let(doubted::add)
         listOf(PagesFreshness.Part.LIBRARY, PagesFreshness.Part.ALBUMS, PagesFreshness.Part.ARTISTS).forEach(freshness::reading)
         playlistSelection.awaitAvailability()
@@ -4637,6 +4652,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val playlistEditFeedback get() = playlistEdits.feedback
+    internal val playlistRemovals get() = playlistEdits.removals
     fun dismissPlaylistEditFeedback(id: Long) = playlistEdits.dismiss(id)
     fun playlistEditDestinationChanged() = playlistEdits.destinationChanged()
 
@@ -4652,7 +4668,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the active source lets the account make and change playlists. */
     val canEditPlaylists: Boolean get() = container.activeBackend.canEditPlaylists
 
-    fun createPlaylist(name: String) = playlistEdits.create(name)
+    /** [then] has the playlist this very request made; see [dev.lelonio.square.ui.playlist.PlaylistEdits.create]. */
+    fun createPlaylist(name: String, then: (CatalogPlaylist) -> Unit = {}) = playlistEdits.create(name, then)
     fun renamePlaylist(uri: String, name: String) = playlistEdits.rename(uri, name)
     fun deletePlaylist(uri: String) = playlistEdits.delete(uri)
 
@@ -4714,12 +4731,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
             val list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
             // One that is on this phone, and that Spotify could not name this time, is in the list and plays.
-            val tracks = list.rows.mapNotNull { row ->
-                row.track ?: container.downloads.takeIf { it.isDownloaded(row.uri) }?.trackOf(row.uri)
-            }
+            val tracks = list.shown { uri -> container.downloads.takeIf { it.isDownloaded(uri) }?.trackOf(uri) }
 
             ensurePlaylistRequest(ticket)
             source?.complete(list)
+            playlistEdits.leftOut(uri, list.rows.filter { it.track == null }.map { it.also ?: it.uri })
             publishRequestedPlaylist(ticket, base.copy(tracks = tracks, loadingMore = false))
 
             // Stamped with the version it was read from, so the next open can ask

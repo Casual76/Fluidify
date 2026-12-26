@@ -68,9 +68,12 @@ internal object GatewayTracks {
         val data = wrapper?.optJSONObject("data")
         val address = listOf(data?.optString("uri"), wrapper?.optString("_uri"), wrapper?.optString("uri"), data?.optString("_uri"))
             .firstOrNull { !it.isNullOrEmpty() }
+        // The song's own address can be the one of the copy licensed here: the entry's is what the list has.
+        val entry = listOf(wrapper?.optString("_uri"), wrapper?.optString("uri"))
+            .firstOrNull { it != null && it != address && it.startsWith("spotify:track:") }
         val kind = wrapper?.optString("__typename").orEmpty() + data?.optString("__typename").orEmpty()
         return when {
-            address != null -> if (address.startsWith("spotify:track:")) TrackRow(address, track(data, addedAt)) else null
+            address != null -> if (address.startsWith("spotify:track:")) TrackRow(address, track(data, addedAt)?.copy(listedAs = entry), also = entry) else null
             OTHER_KINDS.any { it in kind } -> null
             else -> NAMELESS
         }

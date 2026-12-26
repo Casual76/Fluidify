@@ -519,9 +519,14 @@
     <string name="add_playlist_to_playlist">Añadir todo a una playlist</string>
     <string name="batch_progress">Añadiendo a %3$s: %1$d de %2$d</string>
     <string name="batch_partial">%1$d de %2$d añadidos a %3$s.</string>
+    <string name="batch_confirmed">%1$d de %2$d confirmadas en %3$s.</string>
+    <string name="batch_unconfirmed">Spotify no ha confirmado las siguientes canciones. Si continúas, la app mira primero si ya están.</string>
+    <string name="batch_unknown">No se sabe si las siguientes canciones han entrado. Abre «%1$s», compruébalo y añade las que falten.</string>
     <string name="batch_stopped">Detenido: %1$d de %2$d añadidos a %3$s.</string>
     <string name="batch_stop">Detener</string>
     <string name="batch_continue">Continuar</string>
+    <string name="batch_restart">Empezar de nuevo</string>
+    <string name="batch_restart_all">Si empiezas de nuevo, todas las canciones se añaden otra vez a «%1$s», también las que ya están.</string>
     <plurals name="batch_done">
         <item quantity="one">%1$d canción añadida a %2$s</item>
         <item quantity="other">%1$d canciones añadidas a %2$s</item>

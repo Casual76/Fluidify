@@ -7,6 +7,7 @@
     <string name="orologio_added_to_queue">In coda: %1$s</string>
     <string name="orologio_queue_source">Il telefono sta suonando i suoi file</string>
     <string name="orologio_queue_unconfirmed">Non so se è entrato: guarda la coda</string>
+    <string name="orologio_playlist_unconfirmed">Non so se è entrato: guarda la playlist</string>
     <string name="orologio_no_volume">Questo dispositivo non fa regolare il volume</string>
     <string name="orologio_no_other_devices">Nessun altro dispositivo</string>
     <string name="orologio_preparing">In preparazione</string>

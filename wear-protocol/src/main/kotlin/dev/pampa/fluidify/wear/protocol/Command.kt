@@ -140,6 +140,12 @@ object AckErrors {
     /** The track could not be added to the playlist (not the account's, or the write failed). */
     const val PLAYLIST = "playlist"
 
+    /**
+     * The track was sent to the playlist and nobody said whether it went in: neither "added" nor "not added" would be
+     * true. As with [QUEUE_UNCONFIRMED], a watch from before it says "did not work", the text for a reason it does not know.
+     */
+    const val PLAYLIST_UNCONFIRMED = "playlist-unconfirmed"
+
     /** The playlist or album could not be played. */
     const val CONTEXT = "context"
 

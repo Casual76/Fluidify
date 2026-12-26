@@ -20,11 +20,15 @@ data class TrackRow(val uri: String, val track: CatalogTrack?, val also: String?
  *
  * @param atOnce it came in one answer. One read page after page can change on the way: a song moved to the top while the
  *   second page is asked for is in neither, and the count is right all the same. See [sure].
- * @param inFull every entry is a song with its name, so that a place in [tracks] is the same place in the list. False
- *   when something is in the list and not in [tracks], a podcast say, which [whole] allows. Null when there is no telling.
  */
-class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolean = true, val inFull: Boolean? = null) {
+class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolean = true) {
     val tracks: List<CatalogTrack> get() = rows.mapNotNull { it.track }
+
+    /** What a page shows of it. [kept]: a song that is on this phone, for one that came with no name. */
+    fun shown(kept: (uri: String) -> CatalogTrack?): List<CatalogTrack> = rows.mapNotNull { row ->
+        // The date and the listed address it has on the phone are of another list.
+        row.track ?: kept(row.uri)?.copy(addedAt = null, listedAs = row.also)
+    }
 
     /** What was read, to be told from another reading. */
     val print: String get() = java.security.MessageDigest.getInstance("SHA-256")
@@ -53,7 +57,7 @@ class TrackList(val rows: List<TrackRow>, val whole: Boolean, val atOnce: Boolea
             val others = read.filter { it.uri !in songs.toSet() }
             val same = if (others.size == unnamed.size) unnamed.zip(others).toMap() else emptyMap()
             return TrackList(songs.map { uri ->
-                same[uri]?.let { TrackRow(it.uri, it, also = uri) } ?: TrackRow(uri, named[uri], unread = uri !in named)
+                same[uri]?.let { TrackRow(it.uri, it.copy(listedAs = uri), also = uri) } ?: TrackRow(uri, named[uri], unread = uri !in named)
             } + (if (same.isEmpty()) others.map { TrackRow(it.uri, it) } else emptyList()), whole = false)
         }
     }

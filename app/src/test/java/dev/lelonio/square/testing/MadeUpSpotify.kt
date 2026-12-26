@@ -263,6 +263,11 @@ internal class EnginePages {
     @Implementation fun setPlaylistName(uri: String, name: String) = MadeUpSpotify.write { account ->
         account.playlists.replaceAll { if (it.uri == uri) it.copy(name = name) else it }
     }
+    /** Made here in the library and with its name at once: the engine does it in three steps. */
+    @Implementation fun createPlaylist(name: String): String = "spotify:playlist:made-$name".also { uri ->
+        MadeUpSpotify.write { account -> account.playlists.add(0, CatalogPlaylist(uri, name, null, account.id, true)) }
+    }
+    @Implementation fun keepNewPlaylist(playlistUri: String, public: Boolean) = Unit
 
     companion object {
         var connected: () -> Boolean = { true }

@@ -837,6 +837,23 @@ class PagineInsiemeTest {
         assertEquals(1, asked)
     }
 
+    /** Nobody can tell how far it got: it says so and asks, and does not start over on its own. */
+    @Test fun aCopyThatCannotBeToldAsksBeforeStartingOver() {
+        val lists = lists().map { it.copy(editable = true) }
+        val songs = listOf("spotify:track:x", "spotify:track:y")
+        val lost = BatchAdd(lists[0], songs, running = false, error = "Non si sa", inDoubt = true)
+        var again = 0
+        show {
+            PlaylistPicker(MainViewModel.AddToPlaylistState(open = true, trackTitle = "Album", playlists = lists, batch = songs),
+                onSelect = {}, batch = lost, onRestartBatch = { again++ })
+        }
+        compose.onNodeWithText(app.getString(R.string.batch_continue)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(R.string.batch_restart_all, lists[0].name)).assertExists()
+        assertEquals(0, again)
+        compose.onNodeWithText(app.getString(R.string.batch_restart)).performClick(); compose.waitForIdle()
+        assertEquals(1, again)
+    }
+
     /** A5: asked for one song, with the sheet open for another by the time the playlist was there, it took the other. */
     @Test fun aNewPlaylistTakesTheSongItWasAskedFor() {
         val made = CatalogPlaylist("spotify:playlist:nuova", "Nuova", editable = true)

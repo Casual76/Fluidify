@@ -2,6 +2,7 @@ package dev.lelonio.square.ui.library
 
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.SpotifyNetworkPolicy
+import dev.lelonio.square.nativecore.WriteFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -29,6 +30,25 @@ class I08CollectionWriteLeaseTest {
         fresh.dispatch { dispatches++ }; fresh.confirm { commits++ }
         assertEquals(2, dispatches)
         assertEquals(1, commits)
+    }
+
+    /** The hundred songs were in, the connection went, and the count with it: «Continue» sent them again. */
+    @Test fun whatWasWrittenIsKnownEvenWhenTheConnectionGoesRightAfter() = runTest {
+        val account = AccountLocalDataFixture(); account.connect()
+        val lease = CollectionWriteLease.capture(account.accounts)!!
+        assertEquals(100, lease.receipt { account.nativeReady = false; 100 })
+
+        // Its own failure is what is said, and not the connection's.
+        val again = AccountLocalDataFixture(); again.connect()
+        val failing = CollectionWriteLease.capture(again.accounts)!!
+        val failure = runCatching { failing.receipt { again.nativeReady = false; error("added:0:doubt:1-00:timed out") } }.exceptionOrNull()
+        assertEquals("added:0:doubt:1-00:timed out", failure?.message)
+
+        // And what was never begun is certainly not there.
+        var begun = false
+        val refused = runCatching { lease.receipt { begun = true } }.exceptionOrNull()
+        assertFalse(begun)
+        assertEquals(WriteFailure.UNSENT, WriteFailure.of(refused!!))
     }
 
     @Test fun accountReplacementCannotConfirmIntoAnotherLibraryAndFailureIsNeverReplayed() = runTest {

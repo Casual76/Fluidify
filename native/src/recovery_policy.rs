@@ -24,9 +24,46 @@ pub fn next_page(from: usize, raw_count: usize, truncated: bool) -> Result<Optio
         .ok_or_else(|| "rootlist offset overflow".into())
 }
 
+/// Where the reading of the library's list goes on after one answer; `None` when that was its end.
+///
+/// `contents` is where the page starts, how many raw entries it has and whether more follow. An answer can come
+/// without it: only one that says the list has no entries is an empty library then. Taken for the end of the list, an
+/// empty answer made every playlist "not there", and one that was being deleted left the phone and not the account.
+pub fn after_page(from: usize, length: Option<i32>, contents: Option<(i32, usize, bool)>) -> Result<Option<usize>, String> {
+    let Some((pos, count, truncated)) = contents else {
+        return if from == 0 && length == Some(0) { Ok(None) } else { Err("rootlist incomplete: an answer without entries".into()) };
+    };
+    if usize::try_from(pos).ok() != Some(from) { return Err("rootlist incomplete: unexpected page offset".into()); }
+    if count == 0 && length.is_some_and(|length| length > 0 && length as usize > from) {
+        return Err("rootlist incomplete: empty before its end".into());
+    }
+    next_page(from, count, truncated)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_answer_with_nothing_in_it_is_not_an_empty_library() {
+        // Eight playlists and none of them given, then an answer with no body at all.
+        assert!(after_page(0, Some(8), None).is_err());
+        assert!(after_page(0, None, None).is_err());
+        assert!(after_page(0, Some(8), Some((0, 0, false))).is_err());
+        assert!(after_page(250, Some(0), None).is_err());
+        // An account with no playlists says so, one way or the other.
+        assert_eq!(after_page(0, Some(0), None).unwrap(), None);
+        assert_eq!(after_page(0, Some(0), Some((0, 0, false))).unwrap(), None);
+        assert_eq!(after_page(0, None, Some((0, 0, false))).unwrap(), None);
+    }
+    #[test]
+    fn ordinary_pages_go_on_as_before() {
+        assert_eq!(after_page(0, Some(300), Some((0, 250, true))).unwrap(), Some(250));
+        assert_eq!(after_page(250, Some(300), Some((250, 50, false))).unwrap(), None);
+        // A page after the last one, of a list as long as a page.
+        assert_eq!(after_page(250, Some(250), Some((250, 0, false))).unwrap(), None);
+        assert!(after_page(250, Some(300), Some((0, 250, true))).is_err());
+        assert!(after_page(250, Some(300), Some((-1, 50, false))).is_err());
+    }
     #[test]
     fn later_pause_stop_load_play_or_skip_revokes_delayed_recovery() {
         let intent = TransportIntent::new();

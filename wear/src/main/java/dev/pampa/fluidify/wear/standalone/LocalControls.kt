@@ -464,12 +464,17 @@ class LocalControls(
     override suspend fun addToPlaylist(playlistUri: String, trackUri: String): Boolean {
         val asked = tenure
         val written = if (!engineReady(asked)) {
-            Result.failure(IllegalStateException("the engine did not start"))
+            Result.failure(IllegalStateException("unsent: the engine did not start"))
         } else {
             change(asked) { NativeBridge.addToPlaylist(playlistUri, trackUri) }
         }
             .onFailure { Log.w(TAG, "not added to the playlist: ${it.message}") }
-        if (written.isFailure) _errors.tryEmit(dev.pampa.fluidify.wear.protocol.AckErrors.PLAYLIST)
+        // «Not added» only when it is certain: an answer that was lost may be of a song that is there.
+        written.exceptionOrNull()?.let { failure ->
+            _errors.tryEmit(if (dev.lelonio.square.nativecore.WriteFailure.of(failure).nothingDone)
+                dev.pampa.fluidify.wear.protocol.AckErrors.PLAYLIST
+            else dev.pampa.fluidify.wear.protocol.AckErrors.PLAYLIST_UNCONFIRMED)
+        }
         return written.isSuccess
     }
 

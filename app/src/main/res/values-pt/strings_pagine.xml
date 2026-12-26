@@ -19,4 +19,5 @@
     <string name="pagine_shared_song">Música compartilhada</string>
     <!-- Un avviso, quando il foglio «Aggiungi» non c'è più. Il brano, poi la playlist. -->
     <string name="pagine_not_added">%1$s: não foi adicionada a %2$s.</string>
+    <string name="pagine_add_unconfirmed">%1$s: o Spotify não confirmou a adição a %2$s. Veja a playlist antes de tentar novamente.</string>
 </resources>

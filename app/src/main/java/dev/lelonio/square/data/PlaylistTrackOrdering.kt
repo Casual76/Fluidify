@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /** Dates belong to playlist occurrences. Missing or malformed dates remain unknown. */
-private fun CatalogTrack.playlistAddedInstant(): Instant? = addedAt?.let {
+internal fun CatalogTrack.playlistAddedInstant(): Instant? = addedAt?.let {
     try { Instant.parse(it) } catch (_: DateTimeParseException) { null }
 }
 

@@ -4,8 +4,9 @@ import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.lelonio.square.data.CatalogPlaylist
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.data.CatalogTrack
-import dev.lelonio.square.data.TrackList
+import dev.lelonio.square.nativecore.WriteFailure
 import dev.lelonio.square.ui.MainViewModel
+import dev.lelonio.square.ui.requests.I07RequestProof
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,16 +26,33 @@ data class PlaylistEditFeedback(
     val operation: Operation,
     val name: String,
     val reason: Reason,
+    /** The playlist a song was to come out of: it is told apart from the page, which may be another one by now. */
+    val place: String = "",
 ) {
     enum class Operation { CREATE, RENAME, DELETE, REMOVE }
-    enum class Reason { UNCONFIRMED, UNAVAILABLE, SELECTION_CHANGED, HIDDEN_ENTRIES, UNCHECKED }
+    enum class Reason {
+        UNCONFIRMED, UNAVAILABLE, SELECTION_CHANGED,
+        /** The song is not in the playlist, or not under the address the page has for it. */
+        NOT_FOUND,
+        /** The playlist could not be read as it is now, so nothing was sent. */
+        UNCHECKED,
+        /** Spotify said no. */
+        REFUSED,
+    }
 }
+
+/** A song asked out of a playlist and not gone yet: the row [index] of [tracks], as the removals before it have left them. */
+internal class PlaylistRemoval(val id: Long, val tracks: List<CatalogTrack>, val index: Int)
 
 internal interface PlaylistEditService {
     suspend fun create(name: String): CatalogPlaylist
     suspend fun rename(uri: String, name: String)
     suspend fun delete(uri: String)
-    suspend fun remove(uri: String, trackUri: String, index: Int)
+    /**
+     * Takes out the [copy] that was touched, or throws; [WriteFailure] reads what is known of it then. Answers the songs
+     * of the playlist it was found in, itself included: see [apart].
+     */
+    suspend fun remove(uri: String, trackUri: String, copy: SongCopy): List<String>
 }
 
 /**
@@ -50,20 +69,26 @@ internal class PlaylistEdits(
     private val invalidate: (String, AccountLocalDataCoordinator.Access) -> Unit,
     private val stopDetailRead: (String) -> Unit,
     private val reloadDetail: (String) -> Unit,
-    /** The playlist as Spotify has it now, null when it could not be read. A song is taken out by its place in it. */
-    private val readAgain: suspend (String) -> TrackList?,
     private val onlineAllowed: () -> Boolean = { true },
     /** A change was sent and its answer did not come; true when nobody knows how it went, and that has been said. */
     private val inDoubt: (AccountLocalDataCoordinator.Access, uri: String?) -> Boolean = { _, _ -> false },
     private val logFailure: (Exception) -> Unit = {},
+    /** The one [access] was for is still who is signed in, with or without a connection. */
+    private val sameSignIn: (AccountLocalDataCoordinator.Access) -> Boolean = { access ->
+        accounts.capture()?.let { I07RequestProof.ownerOf(it) == I07RequestProof.ownerOf(access) } == true
+    },
     private val networkService: ((AccountLocalDataCoordinator.Access, SpotifyNetworkPolicy.Permit) -> PlaylistEditService)? = null,
     private val currentDetail: () -> MutableStateFlow<MainViewModel.PlaylistState> = { detail },
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val detail get() = currentDetail()
     private val mutableFeedback = MutableStateFlow<List<PlaylistEditFeedback>>(emptyList())
     val feedback = mutableFeedback.asStateFlow()
+    private val mutableRemovals = MutableStateFlow<List<PlaylistRemoval>>(emptyList())
+    /** The songs on their way out, for their rows to say so. */
+    val removals = mutableRemovals.asStateFlow()
     private var session = accounts.capture()
+    /** Who the last session was of: the connection that goes makes another session, and not another person. */
+    private var lastIn = session
     private var presentation = 0L
     private var detailGeneration = 0L
     private var sequence = 0L
@@ -83,14 +108,8 @@ internal class PlaylistEdits(
     /** What was let go, and where it stood, for «Undo». */
     private val letGo = mutableMapOf<String, CatalogPlaylist>()
     private val order = RowOrder()
-    /**
-     * Each playlist as it was before a removal was sent, and until when that is remembered. Spotify may go on giving
-     * it for a while, to the page and to the check alike, and they would agree on places that are no more. It is
-     * forgotten because a song put back can make the playlist that again, and by time alone: the connection that
-     * falls before the answer comes back with another access, and that is when this is needed.
-     */
-    private val gone = mutableMapOf<String, List<Pair<List<String>, Long>>>()
-    private fun gone(uri: String) = gone[uri].orEmpty().filter { it.second > clock() }
+    /** What sets a playlist apart from its page even when it has just been read: that does not make the page an old one. */
+    private val knownApart = mutableMapOf<String, Set<String>>()
 
     init {
         scope.launch { accounts.access.collect { syncAccount() } }
@@ -100,22 +119,28 @@ internal class PlaylistEdits(
         val current = accounts.capture()
         if (current === session) return
         session = current
+        if (lastIn?.let(sameSignIn) == false) mutableFeedback.value = emptyList()
+        if (current != null) lastIn = current
         changes.clear()
         letGo.clear()
         order.clear()
+        knownApart.clear()
         latest.clear()
         revision++
         destinationChanged()
     }
 
+    /** What was said of the page goes with it. Not of a song asked out of a playlist: that one is answered for anywhere. */
     fun destinationChanged() {
         presentation++
-        mutableFeedback.value = emptyList()
+        mutableFeedback.value = mutableFeedback.value.filter { it.operation == PlaylistEditFeedback.Operation.REMOVE }
     }
 
     fun detailOpened() { detailGeneration++; destinationChanged() }
     fun dismiss(id: Long) { mutableFeedback.value = mutableFeedback.value.filterNot { it.id == id } }
     fun readVersion(): Long { syncAccount(); return revision }
+    /** These [songs] of [uri] are not on its page, and never will be: they are not to be had here, or have no name. */
+    fun leftOut(uri: String, songs: List<String>) { knownApart[uri] = knownApart[uri].orEmpty() + songs }
 
     fun mergeLibraryRead(rows: List<CatalogPlaylist>, startedAt: Long): List<CatalogPlaylist> {
         syncAccount()
@@ -152,10 +177,14 @@ internal class PlaylistEdits(
         detail.value = mergeDetailRead(detail.value, startedAt)
     }
 
-    fun create(name: String): Job {
+    /**
+     * [then] is given the very playlist that was made, once it is confirmed, and is not called otherwise: looked for by
+     * name after a creation that failed, it was another one of that name, and the song went in there.
+     */
+    fun create(name: String, then: (CatalogPlaylist) -> Unit = {}): Job {
         val trimmed = name.trim()
         return write(PlaylistEditFeedback.Operation.CREATE, null, trimmed, valid = trimmed.isNotEmpty(),
-            action = { it.create(trimmed) },
+            action = { it.create(trimmed) }, then = then,
         ) { created ->
             changes[created.uri] = Change(++revision, created = created, name = created.name)
             updateLibrary { listOf(created) + it.filterNot { row -> row.uri == created.uri } }
@@ -246,50 +275,57 @@ internal class PlaylistEdits(
         val uri = page.uri.orEmpty()
         // Legacy callers may omit the index only when there is exactly one possible occurrence.
         val at = if (index >= 0) index else page.tracks.indices.singleOrNull { page.tracks[it].uri == track.uri } ?: -1
-        return write(PlaylistEditFeedback.Operation.REMOVE, uri, track.name,
-            valid = uri.startsWith("spotify:playlist:"),
+        // Whether this row can be chosen is judged at the tap. From there on it is this song out of this playlist, which
+        // the page has no more part in: it can be left, or opened again, and what was asked for is done or said not to be.
+        val now = detail.value
+        val chosen = generation == detailGeneration && now.uri == uri && page.tracks.getOrNull(at)?.uri == track.uri &&
+            page.editable == true && now.editable == true && page.mine == true && now.mine == true &&
+            now.tracks === page.tracks && !now.loading && !now.loadingMore && !page.loading && !page.loadingMore
+        // On its way already. Its row is there until Spotify answers, and asked for twice it was the other copy that went.
+        if (chosen && mutableRemovals.value.any { it.tracks === page.tracks && it.index == at }) return Job().apply { complete() }
+        val id = ++sequence
+        if (chosen) mutableRemovals.update { it + PlaylistRemoval(id, page.tracks, at) }
+        fun asked() = mutableRemovals.value.first { it.id == id }
+        var old = false
+        return write(PlaylistEditFeedback.Operation.REMOVE, uri, track.name, place = page.name,
+            valid = uri.startsWith("spotify:playlist:") && (access == null || sameSignIn(access)),
             prepare = {
-                fun check() {
-                    if (access == null || !accounts.isOnlineCurrent(access)) throw CancellationException("Replaced account")
-                    val current = detail.value
-                    val row = (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }
-                    if (generation != detailGeneration || current.uri != uri ||
-                        page.editable != true || current.editable != true || row?.editable == false ||
-                        page.mine != true || current.mine != true ||
-                        current.tracks !== page.tracks || current.loading || current.loadingMore || page.loading || page.loadingMore ||
-                        at < 0 || page.tracks.getOrNull(at)?.uri != track.uri) throw Refused()
-                    // No pre-write reader may put its old rows back after the receipt.
-                    stopDetailRead(uri)
-                }
-                check()
-                // The page leaves out podcasts, local files and songs not to be had here, and may be an old copy:
-                // the place of a row in it is its place in the playlist only if the two are the same, row by row.
-                val now = try { readAgain(uri) } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { logFailure(failure); null }
-                check() // it took a while: the page, the account or the songs may be others by now
-                when {
-                    now?.inFull == null -> throw Refused(PlaylistEditFeedback.Reason.UNCHECKED)
-                    now.inFull == false -> throw Refused(PlaylistEditFeedback.Reason.HIDDEN_ENTRIES)
-                    gone(uri).any { (rows, _) -> rows == now.rows.map { it.uri } } ->
-                        throw Refused(PlaylistEditFeedback.Reason.UNCHECKED)
-                    now.rows.map { it.uri } != page.tracks.map { it.uri } -> throw Refused(oldCopy = true)
-                }
+                val listed = (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }
+                if (!chosen || listed?.editable == false) throw SelectionChanged()
+                // No pre-write reader may put its old rows back after the receipt.
+                stopDetailRead(uri)
             },
-            action = {
-                // Without an answer too: it may have been done all the same.
-                try { it.remove(uri, track.uri, at) }
-                finally { gone[uri] = gone(uri) + (page.tracks.map { row -> row.uri } to clock() + OLD_LIST_MS) }
-            },
-        ) {
-            if (generation == detailGeneration && detail.value.uri == uri) {
-                if (detail.value.tracks === page.tracks) {
-                    detail.value = detail.value.copy(
-                        tracks = page.tracks.filterIndexed { position, _ -> position != at },
-                        loading = false, loadingMore = false,
-                    )
-                } else reloadDetail(uri) // a newer content reader owns the rows now
-            }
-        }
+            // Said as the copy that was touched, and never as its place in this page: see [SongCopy].
+            action = { spotify -> asked().let { spotify.remove(uri, it.tracks[it.index].listed, checkNotNull(songCopy(it.tracks, it.index))) } },
+            // The reading this one stopped starts again, and another try from the playlist as it is.
+            unconfirmed = { if (detail.value.uri == uri) readAgain(uri) },
+            then = { if (old && detail.value.uri == uri) readAgain(uri) },
+        ) { listed ->
+            val gone = asked()
+            val left = gone.tracks.filterIndexed { index, _ -> index != gone.index }
+            // Those chosen from the same rows and still waiting follow theirs, which may have moved up by one.
+            mutableRemovals.update { all -> all.map {
+                if (it.id == id || it.tracks !== gone.tracks) it
+                else PlaylistRemoval(it.id, left, if (it.index > gone.index) it.index - 1 else it.index)
+            } }
+            if (detail.value.uri != uri) return@write
+            if (detail.value.tracks !== gone.tracks) { old = true; return@write } // a newer content reader owns the rows now
+            // It was found in the playlist as it is now. A page of before, whose reading this may have stopped, is read
+            // again, and until then it is not the whole playlist to whoever copies it.
+            val uneven = apart(listed, gone.tracks)
+            old = detail.value.incomplete || uneven == null || !knownApart[uri].orEmpty().containsAll(uneven)
+            if (uneven != null) knownApart[uri] = knownApart[uri].orEmpty() + uneven
+            detail.value = detail.value.copy(tracks = left, loading = false, loadingMore = false, incomplete = old)
+        }.also { job -> job.invokeOnCompletion { mutableRemovals.update { all -> all.filterNot { it.id == id } } } }
+    }
+
+    /** The open page is read again. It is the same page: what has just been said of it stays, a menu on its old rows does not. */
+    private fun readAgain(uri: String) {
+        val said = mutableFeedback.value
+        val shown = presentation
+        reloadDetail(uri)
+        presentation = shown
+        mutableFeedback.value = said
     }
 
     private fun updateLibrary(change: (List<CatalogPlaylist>) -> List<CatalogPlaylist>) {
@@ -301,17 +337,20 @@ internal class PlaylistEdits(
         (library.value as? MainViewModel.UiState.Ready)?.playlists?.firstOrNull { it.uri == uri }?.name
             ?: detail.value.takeIf { it.uri == uri }?.name.orEmpty()
 
-    /** Nothing was sent. [oldCopy]: the page is not what Spotify has, and is to be read again. */
-    private class Refused(val reason: PlaylistEditFeedback.Reason = PlaylistEditFeedback.Reason.SELECTION_CHANGED,
-        val oldCopy: Boolean = false) : Exception()
+    private class SelectionChanged : Exception()
 
     private fun <T> write(
         operation: PlaylistEditFeedback.Operation,
         uri: String?,
         name: String,
         valid: Boolean = true,
-        prepare: suspend () -> Unit = {},
+        place: String = "",
+        prepare: () -> Unit = {},
         action: suspend (PlaylistEditService) -> T,
+        /** It was asked for and not confirmed, and that has been said. */
+        unconfirmed: () -> Unit = {},
+        /** After the confirmation, and out of the account's lock. */
+        then: (T) -> Unit = {},
         commit: (T) -> Unit,
     ): Job {
         syncAccount()
@@ -319,37 +358,43 @@ internal class PlaylistEdits(
         val access = session?.takeIf { accounts.isOnlineCurrent(it) }
         val id = ++sequence
         val key = uri ?: "create:$id"
-        var shownAt = presentation
+        val shownAt = presentation
         val startedAt = revision
         val target = if (access != null && network != null) {
             networkService?.invoke(access, network) ?: service(access)
         } else null // original backend and original lease, never a later source
         val previous = latest.put(key, id)
-        mutableFeedback.value = mutableFeedback.value.filterNot { it.id == previous }
+        // A song asked out of a playlist ends one way or the other, and both are seen: the row goes, or this is said.
+        // Wherever the listener is by then, whatever was asked for next, with the connection or without it.
+        val always = operation == PlaylistEditFeedback.Operation.REMOVE
+        mutableFeedback.value = mutableFeedback.value.filterNot {
+            it.id == previous && it.operation != PlaylistEditFeedback.Operation.REMOVE
+        }
         val lock = if (uri == null) Mutex() else locks.getOrPut(key) { Mutex() }
         return scope.launch {
             if (!valid) return@launch
             fun report(reason: PlaylistEditFeedback.Reason) {
-                if (shownAt != presentation || latest[key] != id) return
-                mutableFeedback.value += PlaylistEditFeedback(id, operation, name, reason)
+                if (!always && (shownAt != presentation || latest[key] != id)) return
+                mutableFeedback.value += PlaylistEditFeedback(id, operation, name, reason, place)
             }
             if (access == null || network == null || !onlineAllowed()) {
                 report(PlaylistEditFeedback.Reason.UNAVAILABLE)
                 return@launch
             }
-            suspend fun ensureAllowed() {
-                currentCoroutineContext().ensureActive()
-                network.check()
-                accounts.requireOnline(access)
-                if (!onlineAllowed()) throw CancellationException("Offline source")
-            }
+            // Of a song it is said here, by its name and its playlist's: what is said of a change of the library in doubt
+            // names nothing, and looks again at the page that is open by then, which may be another one.
+            fun heard(access: AccountLocalDataCoordinator.Access, doubt: Boolean) = if (always) sameSignIn(access)
+                else !(doubt && inDoubt(access, uri)) && accounts.isOnlineCurrent(access)
+            var confirmed: (() -> Unit)? = null
             lock.withLock {
                 var dispatched = false
                 try {
-                    ensureAllowed()
-                    if (changes[uri]?.let { it.deleted && it.revision > startedAt } == true) throw Refused()
+                    currentCoroutineContext().ensureActive()
+                    network.check()
+                    accounts.requireOnline(access)
+                    if (!onlineAllowed()) throw CancellationException("Offline source")
+                    if (changes[uri]?.let { it.deleted && it.revision > startedAt } == true) throw SelectionChanged()
                     prepare()
-                    ensureAllowed() // preparing may have waited for an answer
                     if (uri != null) invalidate(uri, access)
                     dispatched = true
                     val result = action(checkNotNull(target))
@@ -358,39 +403,45 @@ internal class PlaylistEdits(
                     accounts.requireOnline(access)
                     if (!onlineAllowed()) throw CancellationException("Offline source")
                     accounts.use(access) { network.check(); commit(result) }
+                    confirmed = { then(result) }
                 } catch (_: SpotifyNetworkPolicy.Offline) {
                     // Revocation cannot confirm a dispatched write. Keep its uncertain outcome
                     // visible to the same account/destination, without replaying or committing it.
-                    if (!(dispatched && inDoubt(access, uri)) && accounts.isOnlineCurrent(access)) {
+                    if (heard(access, doubt = dispatched)) {
                         report(if (dispatched) PlaylistEditFeedback.Reason.UNCONFIRMED
                             else PlaylistEditFeedback.Reason.UNAVAILABLE)
+                        if (dispatched) unconfirmed()
                     }
                 } catch (cancelled: CancellationException) {
                     // The access went away under the question, and not whoever was asking.
-                    if (dispatched && currentCoroutineContext().isActive) inDoubt(access, uri)
+                    if (currentCoroutineContext().isActive && heard(access, doubt = dispatched) && always) {
+                        report(if (dispatched) PlaylistEditFeedback.Reason.UNCONFIRMED else PlaylistEditFeedback.Reason.UNAVAILABLE)
+                        if (dispatched) unconfirmed()
+                    }
                     throw cancelled
                 } catch (failure: Exception) {
                     currentCoroutineContext().ensureActive()
-                    val refused = failure as? Refused
-                    if (!(dispatched && inDoubt(access, uri)) && accounts.isOnlineCurrent(access) &&
-                        (dispatched || refused != null || onlineAllowed())) {
-                        if (refused == null) logFailure(failure)
-                        // Opening the page again clears what was said of it: first that, then the reason.
-                        val seen = shownAt == presentation && latest[key] == id
-                        if (seen && refused?.oldCopy == true && uri != null) {
-                            invalidate(uri, access)
-                            reloadDetail(uri)
-                            shownAt = presentation
-                        }
-                        report(refused?.reason ?: PlaylistEditFeedback.Reason.UNCONFIRMED)
+                    // Nobody is in doubt of what the engine says did not happen.
+                    val why = WriteFailure.of(failure)
+                    val online = accounts.isOnlineCurrent(access)
+                    if (heard(access, doubt = dispatched && why == WriteFailure.UNKNOWN) && (always || dispatched || onlineAllowed())) {
+                        if (failure !is SelectionChanged) logFailure(failure)
+                        report(when {
+                            failure is SelectionChanged || why == WriteFailure.CHANGED -> PlaylistEditFeedback.Reason.SELECTION_CHANGED
+                            why == WriteFailure.MISSING -> PlaylistEditFeedback.Reason.NOT_FOUND
+                            why == WriteFailure.REFUSED -> PlaylistEditFeedback.Reason.REFUSED
+                            why == WriteFailure.UNSENT -> if (always && online && onlineAllowed()) PlaylistEditFeedback.Reason.UNCHECKED
+                                else PlaylistEditFeedback.Reason.UNAVAILABLE
+                            else -> PlaylistEditFeedback.Reason.UNCONFIRMED
+                        })
+                        if (dispatched) unconfirmed()
                     }
                 } finally {
                     // Even a timeout/cancellation can have reached Spotify. Invalidate, never retry.
                     if (dispatched && uri != null && accounts.isCurrent(access)) invalidate(uri, access)
                 }
             }
+            confirmed?.invoke()
         }
     }
-
-    private companion object { const val OLD_LIST_MS = 2 * 60_000L }
 }

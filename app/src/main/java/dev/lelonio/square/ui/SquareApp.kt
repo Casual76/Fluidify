@@ -1824,6 +1824,7 @@ fun SquareApp(
                             }
                             val pageMemory = remember(entry.id) { viewModel.playlistPageMemory(entry.id) }
                             val playlist by entryState.collectAsStateWithLifecycle()
+                            val removals by viewModel.playlistRemovals.collectAsStateWithLifecycle()
                             // Re-seeded from the open playlist, album or artist.
                             // The rest of the app is themed after whatever is
                             // playing, which is right for the home page and
@@ -1952,6 +1953,9 @@ fun SquareApp(
                                             viewModel.openPlaylist(CatalogPlaylist(uri, playlist.name, playlist.artworkUrl))
                                         }
                                     }),
+                                    leaving = remember(removals, playlist.tracks) {
+                                        removals.filter { it.tracks === playlist.tracks }.map { it.index }.toSet()
+                                    },
                                     trackActionsAt = { track, sourceIndex ->
                                         trackActions(TrackMenuRequest(
                                             track = track,

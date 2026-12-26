@@ -7,6 +7,10 @@
     <string name="playlist_edit_check_before_retry">Spotify onaylamadı. Tekrar denemeden önce kitaplığına bak.</string>
     <string name="playlist_edit_unavailable">Çalma listeleri şu anda düzenlenemiyor. Yeniden denemeden önce bağlantıyı ve oturum açılan hesabı kontrol et.</string>
     <string name="playlist_edit_selection_changed">Çalma listesi değişti. Şarkıyı yeniden seç.</string>
-    <string name="playlist_edit_hidden_entries">Bu çalma listesinde burada görünmeyen öğeler var. Şarkıyı kaldırmak için Spotify uygulamasını kullan.</string>
     <string name="playlist_edit_unchecked">Çalma listesi kontrol edilemedi, bu yüzden hiçbir şey kaldırılmadı. Biraz sonra yeniden dene veya Spotify uygulamasını kullan.</string>
+    <string name="playlist_edit_remove_failed">“%1$s”, “%2$s” listesinden kaldırılmadı</string>
+    <string name="playlist_edit_refused">Spotify değişikliği kabul etmedi. Daha sonra tekrar dene veya Spotify uygulamasını kullan.</string>
+    <string name="playlist_edit_remove_check">Spotify onaylamadı. Tekrar denemeden önce “%1$s” listesini aç ve şarkının hâlâ orada olup olmadığına bak.</string>
+    <string name="playlist_edit_song_not_found">Şarkı çalma listesinde bulunamadı. “%1$s” listesini yeniden açtığında hâlâ görüyorsan Spotify uygulamasından kaldır.</string>
+    <string name="playlist_edit_removing">Kaldırılıyor</string>
 </resources>

@@ -12,6 +12,8 @@ mod downloads;
 mod playlists;
 mod rootlist_rules;
 mod playlist_add_rules;
+mod playlist_remove_rules;
+mod playlist_revision_rules;
 mod release_rules;
 mod inactive_rules;
 mod sounding;

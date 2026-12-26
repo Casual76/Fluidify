@@ -13,6 +13,7 @@ import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.Gateway
 import dev.lelonio.square.data.LikedTracks
 import dev.lelonio.square.data.PathfinderKeys
+import dev.lelonio.square.nativecore.NativeBridge
 import dev.lelonio.square.testing.NativeAccount
 import dev.lelonio.square.testing.SavedSongs
 import dev.lelonio.square.testing.SignedInApp
@@ -78,6 +79,7 @@ class NewPlaylistTest {
         store.clear()
         scope.cancel()
         NativeAccount.add = { _, _ -> }
+        NativeAccount.addMany = { list, songs, _ -> NativeAccount.add(list, songs) }
         settle()
     }
 
@@ -109,7 +111,7 @@ class NewPlaylistTest {
     @Test fun aSongThatDidNotGoInIsSaidWithTheSheetClosed() {
         val then = asked()
         model.closeAddToPlaylist()
-        NativeAccount.add = { _, _ -> throw IOException("connection reset") }
+        NativeAccount.add = { _, _ -> throw IllegalStateException("unsent: playlist read failed") }
         then(made)
         until("said") { said.isNotEmpty() }
         assertEquals(listOf(notIn("La prima")), said.map { it.text })
@@ -123,10 +125,31 @@ class NewPlaylistTest {
         assertEquals(1, said.size)
     }
 
+    /** It went in, and the answer was lost: it said «not added», and its «Try again» put it there twice. */
+    @Test fun aSongNobodyAnsweredForIsNotSaidToBeOutNorSentAgain() {
+        val then = asked()
+        model.closeAddToPlaylist()
+        NativeAccount.add = { list, songs -> sent += list to songs; throw IOException("connection reset") }
+        then(made)
+        until("said") { said.isNotEmpty() }
+        assertEquals(listOf(app.getString(R.string.pagine_add_unconfirmed, "La prima", "Nuova")), said.map { it.text })
+        assertEquals(null, said.single().retry)
+        assertEquals(1, sent.size)
+    }
+
+    @Test fun andTheSheetSaysTheSameWhenItIsOpen() {
+        NativeAccount.add = { _, _ -> throw IOException("the playlist change took longer than 30 s") }
+        model.openAddToPlaylist("spotify:track:a", "La prima")
+        model.addToPlaylist(other)
+        until("said") { sheet.error != null }
+        assertEquals(app.getString(R.string.pagine_add_unconfirmed, "La prima", "Altra"), sheet.error)
+        assertEquals(null, sheet.busy)
+    }
+
     /** Closed while the song was on its way, whichever playlist it was for. */
     @Test fun soIsOneTheSheetWasClosedOn() {
         val on = CountDownLatch(1); val go = CountDownLatch(1)
-        NativeAccount.add = { _, _ -> on.countDown(); check(go.await(8, TimeUnit.SECONDS)); throw IOException("connection reset") }
+        NativeAccount.add = { _, _ -> on.countDown(); check(go.await(8, TimeUnit.SECONDS)); throw IllegalStateException("refused: 403") }
         model.openAddToPlaylist("spotify:track:a", "La prima")
         model.addToPlaylist(other)
         until("on its way") { on.count == 0L }
@@ -170,13 +193,58 @@ class NewPlaylistTest {
         model.openAddAllToPlaylist(List(3) { CatalogTrack("spotify:track:$it", "Song $it", "Artist") }, "Ore piccole", null)
         val then = model.newPlaylistRequest().then!!
         model.closeAddToPlaylist()
-        NativeAccount.add = { _, _ -> throw IOException("connection reset") }
+        NativeAccount.add = { _, _ -> throw checkNotNull(NativeBridge.PartialAdd.from(IllegalStateException("added:0:doubt:7-0a1b:timed out"))) }
         then(made)
         until("said") { said.isNotEmpty() }
         assertEquals(checkNotNull(model.collectionBatch.value?.error), said.single().text)
-        NativeAccount.add = { list, songs -> sent += list to songs }
+        // «Try again» hands the engine what it needs to look for them first.
+        val marks = CopyOnWriteArrayList<String?>()
+        NativeAccount.addMany = { list, songs, mark -> marks += mark; sent += list to songs }
         said.single().retry!!()
         until("in") { sent.isNotEmpty() }
         assertEquals(made.uri to List(3) { "spotify:track:$it" }, sent.single())
+        assertEquals(listOf<String?>("7-0a1b"), marks.toList())
+    }
+
+    /** The sheet of another album is open as it fails: that one did not say it, and nobody else did either. */
+    @Test fun anAlbumThatFailsUnderAnotherAlbumsSheetIsSaidToo() {
+        val on = CountDownLatch(1); val go = CountDownLatch(1)
+        val album = List(3) { CatalogTrack("spotify:track:$it", "Song $it", "Artist") }
+        NativeAccount.add = { _, _ -> on.countDown(); check(go.await(8, TimeUnit.SECONDS)); throw IllegalStateException("refused: 403") }
+        model.openAddAllToPlaylist(album, "Ore piccole", null)
+        model.addToPlaylist(other)
+        until("on its way") { on.count == 0L }
+        model.closeAddToPlaylist()
+        model.openAddAllToPlaylist(List(2) { CatalogTrack("spotify:track:x$it", "X $it", "Artist") }, "Un altro disco", null)
+        go.countDown()
+        until("said") { said.isNotEmpty() }
+        assertTrue(said.single().text, app.getString(R.string.batch_partial, 0, 3, other.name) in said.single().text)
+        // The other album is copied, and «Try again» is still about the first.
+        NativeAccount.add = { list, songs -> sent += list to songs }
+        model.addToPlaylist(made)
+        until("the other album is in") { sent.size == 1 && model.collectionBatch.value?.finished == true }
+        said.single().retry!!()
+        until("the first one too") { sent.size == 2 }
+        assertEquals(other.uri to album.map { it.uri }, sent[1])
+        // While its own sheet is open it is said there, and only there.
+        settle(); said.clear()
+        NativeAccount.add = { _, _ -> throw IllegalStateException("refused: 403") }
+        model.openAddAllToPlaylist(album.take(1), "Una sola", null)
+        model.addToPlaylist(other)
+        until("stopped") { model.collectionBatch.value?.error != null }
+        settle()
+        assertEquals(emptyList<String>(), said.map { it.text })
+    }
+
+    /** With no way to look for them, trying again is not offered: it says to open the playlist. */
+    @Test fun anAlbumNobodyCanTellAboutIsNotSentAgain() {
+        model.openAddAllToPlaylist(List(3) { CatalogTrack("spotify:track:$it", "Song $it", "Artist") }, "Ore piccole", null)
+        val then = model.newPlaylistRequest().then!!
+        model.closeAddToPlaylist()
+        NativeAccount.add = { _, _ -> throw checkNotNull(NativeBridge.PartialAdd.from(IllegalStateException("added:0:the playlist has changed too much"))) }
+        then(made)
+        until("said") { said.isNotEmpty() }
+        assertTrue(said.single().text, app.getString(R.string.batch_unknown, made.name) in said.single().text)
+        assertEquals(null, said.single().retry)
     }
 }

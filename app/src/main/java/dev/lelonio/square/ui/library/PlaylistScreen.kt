@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -193,6 +194,8 @@ fun PlaylistScreen(
         { emptyList() },
     /** Source position, before sorting/filtering; required for an occurrence-specific write. */
     trackActionsAt: ((CatalogTrack, Int) -> List<dev.antigravity.fluidengine.ui.fluid.FluidContextAction>)? = null,
+    /** The songs being taken out of this playlist, by source position: their rows say so when it is not over at once. */
+    leaving: Set<Int> = emptySet(),
     /**
      * Whether this page is kept offline, and the button for it.
      *
@@ -903,8 +906,10 @@ fun PlaylistScreen(
                         icon = PhosphorIcons.Regular.Queue,
                         color = MaterialTheme.colorScheme.primary,
                     ) { onEnqueue(track) }
+                    val removing = if (visibleRows[index].index in leaving && lasting()) stringResource(R.string.playlist_edit_removing) else null
                     SongRow(
                         track = track,
+                        busy = removing,
                         isCurrent = track.uri == nowPlayingUri,
                         playing = playing,
                         onClick = { onPlay(visible, index, asContext) },
@@ -2322,4 +2327,14 @@ internal fun playlistVisibleOccurrences(
         filtered.sortedWith { a, b -> comparator.compare(a.value, b.value) }
             .let { if (descending) it.reversed() else it }
     }
+}
+
+/** Whether what is asked about has gone on for a moment. Most removals are over before: a spinner that flashes says nothing. */
+@Composable
+private fun lasting(): Boolean {
+    val over by produceState(false) {
+        kotlinx.coroutines.delay(400)
+        value = true
+    }
+    return over
 }

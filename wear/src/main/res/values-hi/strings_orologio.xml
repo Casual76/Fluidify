@@ -7,6 +7,7 @@
     <string name="orologio_added_to_queue">कतार में: %1$s</string>
     <string name="orologio_queue_source">फ़ोन अपनी फ़ाइलें चला रहा है</string>
     <string name="orologio_queue_unconfirmed">पक्का नहीं कि जुड़ा: कतार देखें</string>
+    <string name="orologio_playlist_unconfirmed">पक्का नहीं कि जुड़ा: प्लेलिस्ट देखें</string>
     <string name="orologio_no_volume">इस डिवाइस का वॉल्यूम नहीं बदल सकता</string>
     <string name="orologio_no_other_devices">कोई और डिवाइस नहीं</string>
     <string name="orologio_preparing">तैयारी हो रही है</string>

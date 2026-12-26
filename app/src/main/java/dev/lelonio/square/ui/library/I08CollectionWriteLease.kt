@@ -21,6 +21,21 @@ internal class CollectionWriteLease private constructor(
         write()
         accounts.requireOnline(access)
     }
+
+    /**
+     * [write]'s own answer, kept even when the account or the network goes away right after it: what was written is
+     * written, and asked for again it would be there twice. Throws [NotSent] when it was not even begun.
+     */
+    fun <T> receipt(write: () -> T): T {
+        var answer: Result<T>? = null
+        try { dispatch { answer = runCatching(write) } }
+        catch (gone: Exception) { if (answer == null) throw NotSent(gone) }
+        return checkNotNull(answer).getOrThrow()
+    }
+
+    /** Nothing left the phone, in the words [dev.lelonio.square.nativecore.WriteFailure] reads. */
+    class NotSent(cause: Throwable) : IllegalStateException("unsent: ${cause.message}", cause)
+
     fun confirm(commit: () -> Unit) = accounts.use(access) { network.admit(commit) }
 
     companion object {

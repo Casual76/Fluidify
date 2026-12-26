@@ -49,6 +49,18 @@ class TrackListTest {
         assertEquals("1 2 3 whole", read(saved(3, 2, song(1), song(2)), saved(3, null, song(3))).said())
     }
 
+    /** What is said beside the song is what the list has; the song's own address can be that of the copy licensed here. */
+    @Test fun theGatewaysEntryKeepsTheAddressTheListHas() {
+        val moved = """{"__typename":"TrackResponseWrapper","_uri":"${uri(4)}","data":{"__typename":"Track","uri":"${uri(3)}","name":"Song 3"}}"""
+        val list = read(playlist(3, 0, song(1), moved, notHere))!!
+        assertEquals(listOf(null, uri(4), null), list.rows.map { it.also })
+        // One that came with no more than its address, and is on this phone: with the date and the list's name of here.
+        val kept = CatalogTrack(uri(8), "Song 8", "Band", addedAt = "2020", listedAs = uri(7))
+        val page = list.shown { if (it == uri(8)) kept else null }
+        assertEquals(listOf(uri(1), uri(4), uri(8)), page.map { it.listed })
+        assertNull(page.last().addedAt)
+    }
+
     @Test fun inAnyDoubtItIsNot() {
         assertEquals("an entry with nothing in it", "1 2", read(playlist(3, 0, song(1), nothing, song(2))).said())
         assertEquals("not even an entry", "1 2", read(playlist(3, 0, song(1), null, song(2))).said())
@@ -63,22 +75,6 @@ class TrackListTest {
         assertEquals("two pages of podcasts are not one page twice", "1 whole", read(playlist(3, 0, song(1)), playlist(3, 1, podcast), playlist(3, 2, podcast)).said())
         assertEquals("empty", "", read(playlist(0, 0)).said())
         assertNull("a page that never came", read(playlist(4, 0, song(1), song(2)), null))
-    }
-
-    /** Where a song is in the list, for taking it out: only when what is seen is all there is. */
-    @Test fun aPlaceIsAPlaceOnlyWhenEveryEntryIsASongWithItsName() {
-        assertEquals(true, read(playlist(3, 0, song(1), song(2)), playlist(3, 2, song(1)))!!.inFull)
-        for ((what, entry) in listOf("a podcast" to podcast, "one that is gone" to goneTalk, "a file" to file, "not here" to notHere,
-            "no title" to untitled, "an address and no more" to addressOnly, "nothing in it" to nothing, "not even an entry" to null)) {
-            assertEquals("$what above", false, read(playlist(2, 0, entry, song(1)))!!.inFull)
-            assertEquals("$what below", false, read(playlist(2, 0, song(1), entry))!!.inFull)
-            assertEquals("$what on another page", false, read(playlist(2, 0, song(1)), playlist(2, 1, entry))!!.inFull)
-        }
-        assertNull("fewer than it says", read(playlist(3, 0, song(1), song(2)), playlist(3, 2))!!.inFull)
-        assertNull("it does not say", read(playlist(null, 0, song(1)))!!.inFull)
-        assertNull("changed while it was read", read(playlist(3, 0, song(1)), playlist(2, 1, song(2)))!!.inFull)
-        assertNull("filled in from elsewhere", read(playlist(2, 0, song(1), nothing), addresses = { listOf(uri(1), uri(5)) })!!.inFull)
-        assertNull("a source that cannot tell", TrackList.some(listOf(CatalogTrack(uri(1), "Song", "Band"))).inFull)
     }
 
     /** The engine has the addresses with no names: as many songs, and the ones that are known among them, and it says which are missing. */
@@ -112,6 +108,8 @@ class TrackListTest {
         assertEquals("the first page twice", "1 2 1 2", read(PageDto(listOf(dto(1), dto(2)), 4, "next", 0), PageDto(listOf(dto(1), dto(2)), 4, null, 0)))
         assertTrue(runCatching { read(PageDto(listOf(dto(1)), 5), PageDto(emptyList(), 5)) }.isFailure)
         assertEquals(uri(4), dto(3, from = 4).track!!.row(null)!!.also)
+        val page = TrackList(listOfNotNull(dto(3, from = 4).track!!.row("2026"), dto(5).track!!.row("2026")), whole = true).shown { null }
+        assertEquals("what plays, and what the list calls it", listOf(uri(3) to uri(4), uri(5) to uri(5)), page.map { it.uri to it.listed })
     }
 
     /** The engine gives every address and leaves out the names it could not read; how many there should be it does not say. */
@@ -123,6 +121,7 @@ class TrackListTest {
         assertEquals("the same song at another address", "1 20 3", moved.said())
         assertEquals(uri(2), moved.rows[1].also)
         assertEquals("no telling which", "1 2? 3? 20", TrackList.ofContext(asked, listOf(t(1), t(20))).said())
+        assertEquals("and its page knows both", listOf(uri(1), uri(2), uri(3)), moved.shown { null }.map { it.listed })
         assertFalse(TrackList.ofContext(asked, listOf(t(1), t(2), t(3))).whole)
     }
 
