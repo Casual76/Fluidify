@@ -2435,6 +2435,12 @@ impl History {
         let playback_id = events::random_id();
         self.events.new_playback(&playback_id, &self.session_id);
 
+        // The last listen is still there when the queue could not take it: once
+        // more, before this one is written over it.
+        if let Some(dir) = &self.state_dir {
+            events::pending::to_outbox(dir);
+        }
+
         let duration_ms = self.durations.get(&uri).copied().unwrap_or(0);
         self.current = Some(Playing {
             uri,
@@ -2479,6 +2485,9 @@ impl History {
         if playing.position_ms.saturating_sub(playing.start_ms) < MIN_LISTEN_MS
             && !matches!(reason, EndReason::TrackDone)
         {
+            if let Some(dir) = &self.state_dir {
+                events::pending::clear(dir);
+            }
             return;
         }
         // Running off the end means the whole track was heard, whatever the
@@ -2496,9 +2505,6 @@ impl History {
         let Some(dir) = self.state_dir.as_ref() else {
             return;
         };
-        // Sent, so it must not be sent again on the next start.
-        events::pending::clear(dir);
-
         let listen = Listen {
             track_hex: &playing.hex,
             playback_id: &playing.playback_id,
@@ -2512,8 +2518,11 @@ impl History {
         };
         // No session to send it through: kept until there is one; see
         // events::outbox. Posting it now would only lose it.
-        if !CONNECTED.load(Ordering::SeqCst) || !self.events.track_transition(&listen) {
-            events::outbox::append(dir, &listen);
+        let sent = CONNECTED.load(Ordering::SeqCst) && self.events.track_transition(&listen);
+        // Gone, or safe with the others: only then is the copy of the listen in
+        // progress taken off. Otherwise it is the only one; see `start`.
+        if sent || events::outbox::append(dir, &listen) {
+            events::pending::clear(dir);
         }
     }
 }
@@ -4055,6 +4064,29 @@ mod tests {
         History::new(nobody(), dir.clone(), Some("staying")).rebind(session_of("staying").0);
         CONNECTED.store(false, Ordering::SeqCst);
         assert_eq!(sent_by("staying")[2..], [heard(FIRST, 80_000)], "the one the app was closed on");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The disk is full as a song ends, and has room again by the next one.
+    #[tokio::test]
+    async fn a_listen_the_queue_could_not_take_goes_with_the_next_song() {
+        let _serial = crate::manual_offline_tests::SOURCE_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        SOLOIST_OWNS.store(false, Ordering::SeqCst);
+        CONNECTED.store(false, Ordering::SeqCst);
+        let dir = listens_dir();
+        // In place of the queue, something that can be neither read nor written.
+        let queue = std::path::PathBuf::from(events::waiting::directory(&dir, "full")).join("listen-outbox");
+        std::fs::create_dir_all(&queue).unwrap();
+        let mut history = History::new(nobody(), dir.clone(), Some("full"));
+        plays(&mut history, FIRST, 60_000);
+        pauses(&mut history, FIRST, 60_000);
+        std::fs::remove_dir(&queue).unwrap();
+        plays(&mut history, SECOND, 50_000);
+        CONNECTED.store(true, Ordering::SeqCst);
+        history.rebind(session_of("full").0);
+        pauses(&mut history, SECOND, 50_000);
+        CONNECTED.store(false, Ordering::SeqCst);
+        assert_eq!(sent_by("full"), [heard(FIRST, 60_000), heard(SECOND, 50_000)]);
         let _ = std::fs::remove_dir_all(dir);
     }
 
