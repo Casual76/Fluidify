@@ -2014,4 +2014,183 @@ class SoloistEngineTest {
             assertEquals(2, s.launcher.processes.size)
         } finally { s.engine.stop() }
     }
+
+    private class FaultyVaultKeystore(
+        private val inner: dev.antigravity.fluidengine.vault.MemoryVaultKeystore,
+    ) : dev.antigravity.fluidengine.vault.VaultKeystore by inner {
+        @Volatile var failWith: dev.antigravity.fluidengine.vault.VaultException? = null
+        override fun contains(alias: String): Boolean {
+            failWith?.let { throw it }
+            return inner.contains(alias)
+        }
+        override fun delete(alias: String) {
+            failWith?.let { throw it }
+            inner.delete(alias)
+        }
+        override fun createSecretKey(alias: String, spec: dev.antigravity.fluidengine.vault.VaultKeySpec) =
+            failWith?.let { throw it } ?: inner.createSecretKey(alias, spec)
+        override fun aesEncrypt(alias: String) =
+            failWith?.let { throw it } ?: inner.aesEncrypt(alias)
+        override fun aesDecrypt(alias: String, iv: ByteArray) =
+            failWith?.let { throw it } ?: inner.aesDecrypt(alias, iv)
+    }
+
+    private fun vaultKeySetup(): Triple<File, FaultyVaultKeystore, Pair<dev.antigravity.fluidengine.vault.VaultSection, VaultSoloistKeyStore>> {
+        val dir = Files.createTempDirectory("soloist-vault").toFile().apply { deleteOnExit() }
+        val inner = dev.antigravity.fluidengine.vault.MemoryVaultKeystore()
+        val keystore = FaultyVaultKeystore(inner)
+        val vault = dev.antigravity.fluidengine.vault.FluidVault.create(dir, keystore)
+        val section = vault.section("soloist", dev.antigravity.fluidengine.vault.VaultAccess.Device())
+        val keys = VaultSoloistKeyStore(section)
+        return Triple(dir, keystore, section to keys)
+    }
+
+    @Test
+    fun lostPhoneKeyAllowsSavingRemovingAndClearingKey() = kotlinx.coroutines.runBlocking {
+        val dir = Files.createTempDirectory("soloist-vault-lost").toFile().apply { deleteOnExit() }
+        val keystore = dev.antigravity.fluidengine.vault.MemoryVaultKeystore()
+        val section = dev.antigravity.fluidengine.vault.FluidVault.create(dir, keystore)
+            .section("soloist", dev.antigravity.fluidengine.vault.VaultAccess.Device())
+        val keys = VaultSoloistKeyStore(section)
+        val initial = setup(listOf(running to 0), paired = false, keyStore = keys)
+        assertTrue(initial.engine.setKey("old-key") { true })
+        assertEquals(ownedKey("alice", "old-key"), keys.get())
+
+        // Simulate phone change / Keystore wipe on a fresh process: files remain on disk, Keystore key is gone.
+        keystore.wipe()
+        section.lock()
+        val afterWipe = setup(listOf(running to 0), paired = false, home = initial.host.home, keyStore = keys)
+        assertTrue(runCatching { keys.get() }.exceptionOrNull() is dev.antigravity.fluidengine.vault.VaultException.Invalidated)
+        assertFalse(afterWipe.engine.facts().hasKey)
+
+        // Saving a new key recovers cleanly.
+        assertTrue(afterWipe.engine.setKey("new-key") { true })
+        assertEquals(ownedKey("alice", "new-key"), keys.get())
+        assertTrue(afterWipe.engine.facts().hasKey)
+
+        // Removing the key via setKey(null) («Togli») recovers cleanly when key is lost.
+        keystore.wipe()
+        section.lock()
+        assertTrue(afterWipe.engine.setKey(null) { true })
+        assertNull(keys.get())
+        assertFalse(afterWipe.engine.facts().hasKey)
+
+        // clearKey() also recovers cleanly when key is lost.
+        assertTrue(afterWipe.engine.setKey("again-key") { true })
+        keystore.wipe()
+        section.lock()
+        afterWipe.engine.clearKey()
+        assertNull(keys.get())
+        assertFalse(afterWipe.engine.facts().hasKey)
+    }
+
+    @Test
+    fun corruptVaultRecordOrValuesAllowSavingRemovingAndClearingKey() = kotlinx.coroutines.runBlocking {
+        val (dir, _, pair) = vaultKeySetup()
+        val (section, keys) = pair
+        val initial = setup(listOf(running to 0), paired = false, keyStore = keys)
+        assertTrue(initial.engine.setKey("old-key") { true })
+
+        // Corrupt section record (`soloist.key`) -> VaultException.CorruptSection on a fresh engine.
+        File(dir, "soloist.key").writeBytes(byteArrayOf(1, 2, 3, 4))
+        section.lock()
+        val afterCorrupt = setup(listOf(running to 0), paired = false, home = initial.host.home, keyStore = keys)
+        assertTrue(runCatching { keys.get() }.exceptionOrNull() is dev.antigravity.fluidengine.vault.VaultException.CorruptSection)
+        assertFalse(afterCorrupt.engine.facts().hasKey)
+        assertTrue(afterCorrupt.engine.setKey("after-corrupt-section") { true })
+        assertEquals(ownedKey("alice", "after-corrupt-section"), keys.get())
+        assertTrue(afterCorrupt.engine.facts().hasKey)
+
+        // Corrupt section record + setKey(null) («Togli»).
+        File(dir, "soloist.key").writeBytes(byteArrayOf(5, 6, 7, 8))
+        section.lock()
+        assertTrue(afterCorrupt.engine.setKey(null) { true })
+        assertNull(keys.get())
+
+        // Corrupt section record + clearKey().
+        assertTrue(afterCorrupt.engine.setKey("before-clear") { true })
+        File(dir, "soloist.key").writeBytes(byteArrayOf(9, 10, 11, 12))
+        section.lock()
+        afterCorrupt.engine.clearKey()
+        assertNull(keys.get())
+
+        // Corrupt values file (`soloist/values.fv`) -> VaultException.Corrupt.
+        assertTrue(afterCorrupt.engine.setKey("before-corrupt-values") { true })
+        File(dir, "soloist/values.fv").writeBytes(byteArrayOf(42, 43, 44, 45))
+        section.lock()
+        val valuesError = runCatching { keys.get() }.exceptionOrNull()
+        assertTrue(valuesError is dev.antigravity.fluidengine.vault.VaultException.Corrupt &&
+            valuesError !is dev.antigravity.fluidengine.vault.VaultException.CorruptSection)
+        assertTrue(afterCorrupt.engine.setKey("after-corrupt-values") { true })
+        assertEquals(ownedKey("alice", "after-corrupt-values"), keys.get())
+
+        File(dir, "soloist/values.fv").writeBytes(byteArrayOf(42, 43, 44, 45))
+        section.lock()
+        assertTrue(afterCorrupt.engine.setKey(null) { true })
+        assertNull(keys.get())
+
+        assertTrue(afterCorrupt.engine.setKey("before-clear-values") { true })
+        File(dir, "soloist/values.fv").writeBytes(byteArrayOf(42, 43, 44, 45))
+        section.lock()
+        afterCorrupt.engine.clearKey()
+        assertNull(keys.get())
+    }
+
+    @Test
+    fun transientInvalidationThatRecoversDuringResetKeepsOriginalKey() = kotlinx.coroutines.runBlocking {
+        val dir = Files.createTempDirectory("soloist-vault-flap").toFile().apply { deleteOnExit() }
+        val inner = dev.antigravity.fluidengine.vault.MemoryVaultKeystore()
+        var failReadsLeft = 2 // 1 for readKey(), 1 for putString(); then reset()'s keepIfTheKeyIsBack() succeeds.
+        val flapping = object : dev.antigravity.fluidengine.vault.VaultKeystore by inner {
+            override fun aesDecrypt(alias: String, iv: ByteArray): dev.antigravity.fluidengine.vault.VaultCipherOp {
+                if (failReadsLeft > 0) {
+                    failReadsLeft--
+                    throw dev.antigravity.fluidengine.vault.VaultException.Invalidated(
+                        dev.antigravity.fluidengine.vault.VaultInvalidation.KeyLost,
+                    )
+                }
+                return inner.aesDecrypt(alias, iv)
+            }
+        }
+        val section = dev.antigravity.fluidengine.vault.FluidVault.create(dir, flapping)
+            .section("soloist", dev.antigravity.fluidengine.vault.VaultAccess.Device())
+        val keys = VaultSoloistKeyStore(section)
+        val s = setup(listOf(running to 0), paired = false, keyStore = keys)
+        assertTrue(s.engine.setKey("precious-key") { true })
+        section.lock()
+
+        val err = runCatching { s.engine.setKey("replacement-key") { true } }.exceptionOrNull()
+        assertTrue("reset must abort with Unavailable if key answers again, got $err",
+            err is dev.antigravity.fluidengine.vault.VaultException.Unavailable)
+        assertEquals(ownedKey("alice", "precious-key"), keys.get())
+    }
+
+    @Test
+    fun unavailableOrUserLockedVaultFailsWithoutTouchingSavedKey() = kotlinx.coroutines.runBlocking {
+        val (_, keystore, pair) = vaultKeySetup()
+        val (section, keys) = pair
+        val s = setup(listOf(running to 0), paired = false, keyStore = keys)
+        assertTrue(s.engine.setKey("precious-key") { true })
+
+        for (error in listOf(
+            dev.antigravity.fluidengine.vault.VaultException.Unavailable(
+                dev.antigravity.fluidengine.vault.VaultUnavailability.KeystoreError,
+            ),
+            dev.antigravity.fluidengine.vault.VaultException.UserLocked(),
+        )) {
+            keystore.failWith = error
+            section.lock()
+            val saveErr = runCatching { s.engine.setKey("replacement-key") { true } }.exceptionOrNull()
+            assertTrue("expected Unavailable for $error, got $saveErr", saveErr is dev.antigravity.fluidengine.vault.VaultException.Unavailable)
+            val removeErr = runCatching { s.engine.setKey(null) { true } }.exceptionOrNull()
+            assertTrue("expected Unavailable on remove for $error, got $removeErr", removeErr is dev.antigravity.fluidengine.vault.VaultException.Unavailable)
+            val clearErr = runCatching { s.engine.clearKey() }.exceptionOrNull()
+            assertTrue("expected Unavailable on clearKey for $error, got $clearErr", clearErr is dev.antigravity.fluidengine.vault.VaultException.Unavailable)
+
+            // Once Keystore recovers, the original key must still be intact and untouched.
+            keystore.failWith = null
+            assertEquals(ownedKey("alice", "precious-key"), keys.get())
+            assertTrue(s.engine.facts().hasKey)
+        }
+    }
 }

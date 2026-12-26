@@ -4,6 +4,8 @@ package dev.lelonio.square.playback.soloist
 import android.content.Context
 import dev.antigravity.fluidengine.vault.FluidVault
 import dev.antigravity.fluidengine.vault.VaultAccess
+import dev.antigravity.fluidengine.vault.VaultException
+import dev.antigravity.fluidengine.vault.VaultSection
 import java.io.File
 
 /**
@@ -20,13 +22,21 @@ interface SoloistKeyStore {
     suspend fun set(record: String?)
 }
 
-class VaultSoloistKeyStore(context: Context) : SoloistKeyStore {
-    private val section = FluidVault.get(context).section(SECTION, VaultAccess.Device())
+class VaultSoloistKeyStore internal constructor(
+    private val section: VaultSection,
+) : SoloistKeyStore {
+    constructor(context: Context) : this(FluidVault.get(context).section(SECTION, VaultAccess.Device()))
 
     override suspend fun get(): String? = section.values.getString(KEY)
 
     override suspend fun set(record: String?) {
-        section.values.putString(KEY, record)
+        try {
+            section.values.putString(KEY, record)
+        } catch (error: VaultException) {
+            if (!isUnrecoverableVaultError(error)) throw error
+            section.reset()
+            if (record != null) section.values.putString(KEY, record)
+        }
     }
 
     companion object {
@@ -38,6 +48,13 @@ class VaultSoloistKeyStore(context: Context) : SoloistKeyStore {
             File(context.noBackupFilesDir, "fluid-vault/${FluidVault.DefaultSection}/$SECTION/values.fv").isFile
     }
 }
+
+/**
+ * True when the phone's Keystore key is permanently gone or the vault section/values are corrupt
+ * (never for [VaultException.Unavailable] or [VaultException.UserLocked], where data may still be intact).
+ */
+internal fun isUnrecoverableVaultError(error: Throwable): Boolean =
+    error is VaultException.Invalidated || error is VaultException.Corrupt
 
 /** For tests and previews. */
 class MemorySoloistKeyStore(private var record: String? = null) : SoloistKeyStore {

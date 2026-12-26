@@ -8,6 +8,7 @@
 // renewal told when a build runs out.
 package dev.lelonio.square.playback.soloist
 
+import dev.antigravity.fluidengine.vault.VaultException
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -398,7 +399,7 @@ class SoloistEngine(
     private var keyOwner: String? = null
 
     private fun hasKey(owner: String): Boolean =
-        owner == (keyOwner ?: runBlocking { keyMutex.withLock { readKey()?.owner } })
+        owner == (keyOwner ?: runBlocking { keyMutex.withLock { readKeyIfRecoverable()?.owner } })
 
     /** Called with keyMutex held. A legacy or damaged record has no provable owner. */
     private suspend fun readKey(): SoloistOwnedKey? {
@@ -407,6 +408,14 @@ class SoloistEngine(
         if (raw != null && saved == null) keys.set(null)
         keyOwner = saved?.owner.orEmpty()
         return saved
+    }
+
+    /** Called with keyMutex held. Treats lost/corrupt vault data as absent without wiping on read. */
+    private suspend fun readKeyIfRecoverable(): SoloistOwnedKey? = try {
+        readKey()
+    } catch (error: VaultException) {
+        if (!isUnrecoverableVaultError(error)) throw error
+        null
     }
 
     /**
@@ -611,7 +620,7 @@ class SoloistEngine(
     internal suspend fun reconcileAccount(username: String?) {
         val owner = username?.let(::accountDigest)
         keyMutex.withLock {
-            val saved = readKey()
+            val saved = readKeyIfRecoverable()
             if (saved != null && saved.owner != owner) {
                 keys.set(null)
                 keyOwner = ""
@@ -631,7 +640,14 @@ class SoloistEngine(
             val owner = owner() ?: return@withLock false
             fun current() = accessIsCurrent() && owner() == owner
             if (!current()) return@withLock false
-            val previous = readKey()?.takeIf { it.owner == owner }
+            var unrecoverable = false
+            val previous = try {
+                readKey()?.takeIf { it.owner == owner }
+            } catch (error: VaultException) {
+                if (!isUnrecoverableVaultError(error)) throw error
+                unrecoverable = true
+                null
+            }
             if (!current() || readState().owner?.let { it != owner } == true) return@withLock false
             val next = SoloistKeys.normalize(value)?.let { SoloistOwnedKey(owner, it) }
             withContext(NonCancellable) {
@@ -639,7 +655,7 @@ class SoloistEngine(
                     keys.set(next?.encode())
                     current()
                 } catch (error: Exception) {
-                    keys.set(previous?.encode())
+                    if (!unrecoverable && error !is VaultException.Unavailable) keys.set(previous?.encode())
                     throw error
                 }
                 if (!committed) keys.set(previous?.encode())
@@ -798,7 +814,7 @@ class SoloistEngine(
         }
         store.effectiveNow()
         runCatching { store.prune(setOf(sha)) }
-        val secret = runBlocking { keyMutex.withLock { readKey()?.takeIf { it.owner == owner }?.secret } }
+        val secret = runBlocking { keyMutex.withLock { readKeyIfRecoverable()?.takeIf { it.owner == owner }?.secret } }
         if (secret == null) {
             diagnostics.add(SoloistDiagnostics.Event.NO_KEY)
             return
