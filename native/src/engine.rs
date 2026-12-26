@@ -1096,13 +1096,7 @@ fn start_impl(
     let account = kept.as_ref().and_then(|kept| kept.username.clone()).filter(|name| !name.is_empty());
     let listens = events::waiting::root(credentials_dir);
     events::waiting::sweep(&listens);
-    if let Some(account) = &account {
-        events::waiting::adopt_unnamed(
-            cache_dir,
-            &std::path::Path::new(credentials_dir).join("reusable").join("credentials.json"),
-            &events::waiting::directory(&listens, account),
-        );
-    }
+    events::waiting::discard_unnamed(cache_dir);
     spawn_event_pump(events_rx, listener, listens, account, !legacy);
 
     let up = SESSION_UP.get_or_init(|| tokio::sync::watch::channel(false).0);

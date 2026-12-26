@@ -4,7 +4,6 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -14,9 +13,6 @@ class WaitingListensTest {
     @get:Rule val folder = TemporaryFolder()
 
     private val credentials get() = File(folder.root, "files/librespot")
-    private val cache get() = File(folder.root, "cache")
-
-    @Before fun setUp() { cache.mkdirs() }
 
     private fun signIn(account: String) = File(credentials, "reusable/credentials.json").run {
         parentFile!!.mkdirs()
@@ -29,7 +25,7 @@ class WaitingListensTest {
             writeText(text)
         }
 
-    private fun waiting() = NightlySyncWorker.listensWaiting(credentials, cache)
+    private fun waiting() = NightlySyncWorker.listensWaiting(credentials)
 
     @Test fun onlyTheOwnListensOfWhoeverIsSignedIn() {
         listens("alice", "listen-outbox", "synthetic\n")
@@ -42,14 +38,6 @@ class WaitingListensTest {
         assertFalse("an empty file is nothing to send", waiting())
         listens("alice", "pending-listen", "synthetic")
         assertTrue("the song the app was closed on", waiting())
-    }
-
-    /** From before 3.0.2: the engine decides whose they are, when it starts. */
-    @Test fun theOnesLeftInTheCacheAreLookedAtToo() {
-        File(cache, "listen-outbox").writeText("synthetic\n")
-        assertFalse(waiting())
-        signIn("alice")
-        assertTrue(waiting())
     }
 
     /** The native side works out the same name: the same value is in its own test (events.rs, ALICE). */

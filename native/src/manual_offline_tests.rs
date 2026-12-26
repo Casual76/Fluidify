@@ -460,6 +460,11 @@ fn what_is_heard_offline_waits_with_the_account_the_engine_started_for() {
     let home=temp.0.join("librespot"); std::fs::create_dir_all(home.join("reusable")).unwrap();
     let waiting=|account: &str| std::fs::read_to_string(PathBuf::from(crate::events::waiting::directory(
         &temp.0.join("listens"),account)).join("listen-outbox")).unwrap_or_default().lines().count();
+    // Of before 3.0.2, with no name and the hour of a clock that was ahead: not given to whoever is in now.
+    let ahead=crate::events::now_ms()+60*60*1000;
+    std::fs::write(home.join("listen-outbox"),
+        format!("{ID}\told\t{URI}\t0\t40000\t80000\tplaybtn\ttrackdone\t{ahead}\n")).unwrap();
+    std::fs::write(home.join("pending-listen"),format!("{ID}\tolder\t{URI}\t0\t40000\t80000\t{ahead}")).unwrap();
     let mut revision=40;
     for (account,before) in [("synthetic-a",[0,0]),("synthetic-b",[1,0]),("synthetic-a",[1,1])] {
         std::fs::write(home.join("reusable/credentials.json"),

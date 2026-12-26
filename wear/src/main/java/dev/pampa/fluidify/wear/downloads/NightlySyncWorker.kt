@@ -40,7 +40,7 @@ class NightlySyncWorker(context: Context, params: WorkerParameters) : CoroutineW
     /** Starts the engine long enough for it to send the listens it kept (native events::outbox). */
     private suspend fun reportOfflineListens() {
         val standalone = app.standalone
-        fun waiting() = listensWaiting(standalone.auth.credentialsDir, applicationContext.cacheDir)
+        fun waiting() = listensWaiting(standalone.auth.credentialsDir)
         if (!waiting()) return
         val route = standalone.network.acquire()
         try {
@@ -74,14 +74,13 @@ class NightlySyncWorker(context: Context, params: WorkerParameters) : CoroutineW
 
         /**
          * Whether the account the engine would sign in with has listens to send. They are its own
-         * only (native events::waiting), so another account's are no reason to wake up. What
-         * versions before 3.0.2 left in [cacheDir] counts too, until the engine has looked at it.
+         * only (native events::waiting), so another account's are no reason to wake up.
          */
-        internal fun listensWaiting(credentialsDir: File, cacheDir: File): Boolean {
+        internal fun listensWaiting(credentialsDir: File): Boolean {
             val account = WatchDownloadAuthority.readCredential(File(credentialsDir, "reusable/credentials.json"))?.first
                 ?: return false
             val own = credentialsDir.resolveSibling("listens").resolve(WatchDownloadAuthority.namespace(account))
-            return listOf(own, cacheDir).any { dir -> WAITING.any { File(dir, it).length() > 0 } }
+            return WAITING.any { File(own, it).length() > 0 }
         }
 
         /** Once a day, on the charger. KEEP: scheduling again is free. */
