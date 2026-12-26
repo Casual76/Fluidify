@@ -59,6 +59,7 @@ class WatchDownloadAccountBoundaryTest {
         }
         fun files() = downloads.store.forAccount(authority.capture()!!)
     }
+    @org.junit.After fun theDiskAnswers() { WatchDownloadFiles.readLists = { it.readText() } }
     private fun sidecar() = """{"uri":"$track","format":"OGG_VORBIS_160","name":"Synthetic song","artists":[]}"""
     private fun arrive(files: WatchDownloadFiles) {
         files.partFile(track)!!.apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
@@ -93,10 +94,9 @@ class WatchDownloadAccountBoundaryTest {
         f.native("synthetic-A")
         val list = File(f.context.filesDir, "downloads/accounts/${phone.namespace}/owners.json")
         val before = list.readBytes()
-        list.setReadable(false)
-        org.junit.Assume.assumeFalse("root reads everything", list.canRead())
+        WatchDownloadFiles.readLists = { throw java.io.IOException("the disk does not answer") }
         assertFalse("not done", asks(keep = false, id = "drop"))
-        list.setReadable(true)
+        WatchDownloadFiles.readLists = { it.readText() }
         assertArrayEquals(before, list.readBytes())
         assertTrue("the same request, asked again", asks(keep = false, id = "drop"))
         assertTrue(f.downloads.store.owners.value.isEmpty())

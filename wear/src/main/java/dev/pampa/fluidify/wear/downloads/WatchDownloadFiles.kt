@@ -277,7 +277,7 @@ class WatchDownloadFiles internal constructor(
         into.unread = false
         if (!ownersFile.isFile) return emptyList()
         return try {
-            WearCodec.json.decodeFromString(ListSerializer(KeptOwner.serializer()), ownersFile.readText())
+            WearCodec.json.decodeFromString(ListSerializer(KeptOwner.serializer()), readLists(ownersFile))
         } catch (failure: IOException) {
             into.unread = true
             Log.w(TAG, "kept lists not read: ${failure.javaClass.simpleName}")
@@ -376,6 +376,8 @@ class WatchDownloadFiles internal constructor(
         private const val TAG = "WatchDownloadStore"
         const val MAX_FAILURES = 3
         private const val DAMAGED = "owners.json.damaged"
+        /** A test has its own, for a disk that does not answer: file permissions stop neither root nor Windows. */
+        internal var readLists: (File) -> String = { it.readText() }
         /** "OGG_VORBIS_320" → 320; the formats without a number are the phone's MP3/AAC, which a watch never asks for. */
         fun formatKbps(format: String?): Int? = format?.substringAfterLast('_')?.toIntOrNull()
     }

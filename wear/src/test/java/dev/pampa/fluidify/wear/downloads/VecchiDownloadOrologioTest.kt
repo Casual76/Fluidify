@@ -31,7 +31,10 @@ class VecchiDownloadOrologioTest {
     /** The watch goes off: nothing of the app may catch it. */
     private class Off : Error()
     private val folders = mutableListOf<File>()
-    @After fun tidy() = folders.forEach { it.deleteRecursively() }
+    @After fun tidy() {
+        folders.forEach { it.deleteRecursively() }
+        WatchDownloadFiles.readLists = { it.readText() }
+    }
 
     private inner class Disk {
         private val base = ApplicationProvider.getApplicationContext<Context>()
@@ -332,14 +335,13 @@ class VecchiDownloadOrologioTest {
         disk.open().isAllThere()
         val list = File(disk.downloads, "accounts/${WatchDownloadAuthority.namespace("alba")}/owners.json")
         val before = list.readBytes()
-        list.setReadable(false)
-        org.junit.Assume.assumeFalse("root reads everything", list.canRead())
+        WatchDownloadFiles.readLists = { throw java.io.IOException("the disk does not answer") }
         val store = disk.open()
         val files = store.forAccount(store.authority.capture()!!)
         assertThrows(java.io.IOException::class.java) { files.keep("spotify:playlist:nuova", "Nuova") }
         assertTrue("and it is said", store.saveFailed.value)
         assertFalse("not as a damaged one", store.lostLists())
-        list.setReadable(true)
+        WatchDownloadFiles.readLists = { it.readText() }
         assertArrayEquals(before, list.readBytes())
         store.forAccount(store.authority.capture()!!)
         store.isAllThere("the same process, once the disk is back")

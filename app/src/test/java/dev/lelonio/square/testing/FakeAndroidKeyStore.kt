@@ -29,7 +29,7 @@ object FakeAndroidKeyStore {
     @Volatile var ill = false
     /** Android 12 and later, for a moment: the key cannot be had, its name is said not to be there, and a new one is made gladly. */
     @Volatile var forgetful = false
-    /** The same up to Android 11: no key and no name, without a word, and none can be made. */
+    /** The same up to Android 11: no key and no name, without a word, not even of one just made. */
     @Volatile var silent = false
     /** Comes and goes: which of the next askings for a key fail, the first being 1. */
     var failsAt = emptySet<Int>()
@@ -86,7 +86,7 @@ object FakeAndroidKeyStore {
         override fun engineInit(random: SecureRandom?) = throw UnsupportedOperationException()
         override fun engineInit(size: Int, random: SecureRandom?) = throw UnsupportedOperationException()
         override fun engineGenerateKey(): SecretKey {
-            if (ill || silent) throw ProviderException("the Keystore does not answer")
+            if (ill) throw ProviderException("the Keystore does not answer")
             // Not from this provider: that would be this very generator.
             val from = Security.getProviders("KeyGenerator.AES").first { it.name != NAME }
             return KeyGenerator.getInstance("AES", from).apply { init(256) }.generateKey().also { keys[alias] = it }
