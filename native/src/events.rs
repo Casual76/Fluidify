@@ -471,12 +471,16 @@ pub mod pending {
 /// one is closer to noise than to history.
 pub mod outbox {
     use super::{now_ms, EndReason, EventService, Listen};
-    use std::io::Write;
+    use std::io::{Seek, SeekFrom, Write};
     use std::path::{Path, PathBuf};
 
     const FILE_NAME: &str = "listen-outbox";
     pub const MAX_ENTRIES: usize = 500;
     pub const MAX_AGE_MS: u128 = 30 * 24 * 60 * 60 * 1000;
+
+    /// Takes the place of the first character of a row that has been sent: no
+    /// track's id begins with it. See [`flush`].
+    pub const SENT_MARK: char = '-';
 
     fn path(dir: &str) -> PathBuf {
         Path::new(dir).join(FILE_NAME)
@@ -579,18 +583,32 @@ pub mod outbox {
         let Ok(raw) = read(&file) else {
             return;
         };
-        let rows: Vec<&str> = raw.lines().collect();
-        // Nothing leaves that could not be taken off afterwards: on a disk that
-        // takes no writing it would leave again at every session.
-        if rows.is_empty() || !replace(&file, &rows) {
+        if raw.is_empty() {
             return;
         }
+        // Without those that left the last time, if the app was closed half way.
+        let rows: Vec<&str> = raw.lines().filter(|row| !row.starts_with(SENT_MARK)).collect();
+        // Nothing leaves that could not be taken off afterwards: on a disk that
+        // takes no writing it would leave again at every session.
+        if !keep(&file, &rows) || rows.is_empty() {
+            return;
+        }
+        let Ok(mut queue) = std::fs::OpenOptions::new().write(true).open(&file) else {
+            return;
+        };
         let now = now_ms();
         let mut sent = 0;
-        // What stays. The queue is written after each one that leaves, before
-        // the next: an app closed half way sends again that one at the most.
+        // What stays. Each one that leaves is marked where it is, before the
+        // next: an app closed half way sends again that one at the most. One
+        // byte, and not waited for down to the disk, which the system does by
+        // itself for an app that is gone: this runs where the player's events
+        // are told, and a full queue written whole at every row, five hundred
+        // times, would hold them all back.
         let mut retained: Vec<&str> = Vec::new();
-        for (at, line) in rows.iter().copied().enumerate() {
+        let mut next = 0;
+        for line in rows {
+            let at = next;
+            next += line.len() as u64 + 1;
             let parts: Vec<&str> = line.split('\t').collect();
             // A row cut short, or one the disk has spoiled.
             if parts.len() != 9 || line.contains(char::REPLACEMENT_CHARACTER) {
@@ -620,11 +638,12 @@ pub mod outbox {
                 continue;
             }
             sent += 1;
-            let left: Vec<&str> = retained.iter().chain(&rows[at + 1..]).copied().collect();
-            if !keep(&file, &left) {
+            let mark = [SENT_MARK as u8];
+            if queue.seek(SeekFrom::Start(at)).and_then(|_| queue.write_all(&mark)).is_err() {
                 return;
             }
         }
+        drop(queue);
         // Keep unadmitted rows atomically. Admitted posts have uncertain server delivery;
         // this is deliberately not an exactly-once delivery claim.
         keep(&file, &retained);
@@ -898,15 +917,24 @@ mod manual_offline_reporting_tests {
         let (directory, mut events) = waiting_for("follows", 12, now_ms());
         let queue = directory.join("listen-outbox");
         let left = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let (seen, looked) = (left.clone(), queue.clone());
+        let half_way = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (seen, looked, copy) = (left.clone(), queue.clone(), half_way.clone());
         events.before_post = Some(Box::new(move || {
-            seen.lock().unwrap().push(std::fs::read_to_string(&looked).unwrap().lines().count());
+            let now = std::fs::read_to_string(&looked).unwrap();
+            let waiting = now.lines().filter(|row| !row.starts_with(outbox::SENT_MARK)).count();
+            if waiting == 8 { *copy.lock().unwrap() = now.into_bytes(); }
+            seen.lock().unwrap().push(waiting);
         }));
         outbox::flush(directory.to_str().unwrap(), &events);
         let expected: Vec<usize> = (1..=12).rev().collect();
         assert_eq!(*left.lock().unwrap(), expected, "each of them is off the disk before the next leaves");
         assert!(!queue.exists());
         assert_eq!(sent_by("follows"), 12);
+        // Closed there: the eight that were left go at the next session, and none of the others again.
+        std::fs::write(&queue, half_way.lock().unwrap().as_slice()).unwrap();
+        outbox::flush(directory.to_str().unwrap(), &events);
+        assert_eq!(sent_by("follows"), 12 + 8);
+        assert!(!queue.exists());
         let _ = std::fs::remove_dir_all(directory.parent().unwrap());
     }
 
