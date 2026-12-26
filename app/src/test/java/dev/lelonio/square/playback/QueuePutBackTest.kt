@@ -50,11 +50,13 @@ class QueuePutBackTest {
             airPodsPauseCommand = {}, airPodsPlayCommand = {}).also { it.shutdownEngineOnRelease = false }
     }
     private val fixture = AccountLocalDataFixture().also { runBlocking { it.connect() } }
+    /** What Spotify has by the name that is said. */
+    private var found = emptyList<CatalogTrack>()
     private val session by lazy {
-        MediaLibrarySession.Builder(context, player, MediaBrowseTree(context, scope, object : SessionLikedTracks {
+        MediaLibrarySession.Builder(context, I05PlaybackIntentPlayer(player, {}, {}), MediaBrowseTree(context, scope, object : SessionLikedTracks {
             override suspend fun isLiked(uri: String) = false
             override suspend fun set(uri: String, liked: Boolean) = Unit
-        }, fixture.accounts)).setId(java.util.UUID.randomUUID().toString()).build()
+        }, fixture.accounts) { _, _ -> found }).setId(java.util.UUID.randomUUID().toString()).build()
     }
     private val controller by lazy { await(MediaController.Builder(context, session.token).buildAsync()) }
 
@@ -113,6 +115,23 @@ class QueuePutBackTest {
         play(6, at = 1)
         assertEquals(QueuePutBack.GONE, undo(removed))
         assertEquals((0..5).toList(), ids())
+    }
+
+    /** A title that nobody finds leaves the queue as it was, and «Undo» with it. One that comes is another queue. */
+    @Test fun onlyATitleThatComesMakesItAnotherQueue() {
+        fun say(words: String) = controller.setMediaItem(androidx.media3.common.MediaItem.Builder().setRequestMetadata(
+            androidx.media3.common.MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build())
+        play(6)
+        val removed = takeOut(3)
+        say("nothing by that name"); controller.play(); settle()
+        assertEquals(QueuePutBack.IN_PLACE, undo(removed))
+        assertEquals((0..5).toList(), ids())
+        val again = takeOut(3)
+        found = listOf(songs[20], songs[21])
+        say("a title"); controller.play(); settle()
+        assertEquals(listOf(20, 21), ids())
+        assertEquals(QueuePutBack.GONE, undo(again))
+        assertEquals(listOf(20, 21), ids())
     }
 
     /** C-2: the removal did not get through, and the row is back by itself: «Undo» has nothing to put. */

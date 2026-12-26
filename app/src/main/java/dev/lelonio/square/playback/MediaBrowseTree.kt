@@ -489,6 +489,7 @@ class MediaBrowseTree private constructor(
         val revision = asked ?: selectionAsked()
         return playbackRouting.withLock {
             if (revision != playbackSelectionRevision) throw kotlinx.coroutines.CancellationException("Queue selection superseded")
+            QueueSelection.queue++
             playSelection(ensurePlayerFor, live, items, start, shuffle = shuffle)
         }
     }
@@ -1075,6 +1076,7 @@ class MediaBrowseTree private constructor(
     private suspend fun resolvePlayback(access: Access, items: List<MediaItem>, startIndex: Int,
         positionMs: Long, revision: Long, markCycleAnchor: Boolean = true): MediaSession.MediaItemsWithStartPosition = playbackRouting.withLock {
         requirePlaybackRequest(access, items, revision)
+        QueueSelection.queue++
         if (items.isEmpty()) return@withLock MediaSession.MediaItemsWithStartPosition(mutableListOf(), startIndex, positionMs)
         val selected = i06PlaybackSelection(items, startIndex, markCycleAnchor)
         ensurePlayerFor(selected.uri)
@@ -1138,7 +1140,7 @@ class MediaBrowseTree private constructor(
                     librespot.enqueueOnRemote(original.item.mediaId) { enter ->
                         accounts.use(access) {
                             accounts.requireOnline(access)
-                            check(original.missingOnSpeaker() && original.selection == QueueSelection.revision)
+                            check(original.missingOnSpeaker() && original.selection == QueueSelection.queue)
                             enter()
                         }
                     }?.let { sent -> suspend { i06AddInOrder(1) { sent.await() } == 1 } }

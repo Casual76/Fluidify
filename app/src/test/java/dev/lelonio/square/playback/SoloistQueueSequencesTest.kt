@@ -957,7 +957,7 @@ class SoloistQueueSequencesTest {
 
         private fun chooses() {
             val name = "${"lpq"[listOf(0, 1, 1, 2)[dice.nextInt(4)]]}${names++}"
-            QueueSelection.revision++
+            QueueSelection.queue++
             rows.clear()
             val songs = (0..7).map { "$name-$it" }
             val theirs = name[0] == 'q' && !rig.down
