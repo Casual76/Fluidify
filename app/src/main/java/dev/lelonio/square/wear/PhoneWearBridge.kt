@@ -44,6 +44,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -729,11 +730,29 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
 
     private val speakerCommands = dev.lelonio.square.playback.SpeakerCommands()
 
+    /**
+     * A command has moved the music, and the account goes on naming the speaker it was on for a moment more: whether it
+     * has stopped doing so. Null when none has; false when it still did after all the time a command has.
+     */
+    @Volatile private var moving: Deferred<Boolean>? = null
+
+    /** The device that has the music, by the account's word; null when it is this phone, or nobody. */
+    private fun RemoteConnect.Projection.output() = activeDeviceId.takeIf { elsewhere }
+
+    /** [command] has just been taken, with the music on [left]. */
+    private fun moved(command: Command, left: String?) {
+        val chosen = (command as? Command.Transfer)?.deviceId
+        val to = chosen?.takeUnless { it == PHONE_DEVICE_ID || RemoteConnect.isThisPhone(it) }
+        moving = if (to == left) null else scope.async {
+            withTimeoutOrNull(COMMAND_WAIT_MS) { RemoteConnect.projection.first { it.output() != left } } != null
+        }
+    }
+
     /** Keep the original login. Only a preceding output-changing command can redirect a queued gesture. */
     suspend fun onCommand(nodeId: String, envelope: CommandEnvelope) {
         link.noteWatchSeen()
         val command = envelope.command
-        val followOutput = isTransport(command) && speakerCommands.changingOutput()
+        val followOutput = isTransport(command) && (speakerCommands.changingOutput() || moving?.isActive == true)
         val remote = remoteTransport(command)
         // Legacy selections and transfers need the account announcement before admission.
         val announceAside = (remote != null || followOutput) && isPlayPause(command)
@@ -766,8 +785,15 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
                 i11WearCommandResult(envelope.command, COMMAND_WAIT_MS) {
                     suspend fun perform() = withPlaybackUse {
                         withContext(Dispatchers.Main.immediate + SpokenRequest.Heard) {
+                            // Never to the speaker that has just been left: with no word of where the music is, it is
+                            // not done. One that says by itself where the music goes has nothing to wait for.
+                            if (followOutput && turn?.changesOutput != true && moving?.await() == false)
+                                return@withContext commandFailure(envelope.command)
                             val target = if (followOutput) remoteTransport(envelope.command) else remote
-                            apply(envelope.command, session, target) { requestedPlaying = it }
+                            val left = RemoteConnect.projection.value.output()
+                            apply(envelope.command, session, target) { requestedPlaying = it }.also { error ->
+                                if (error == null && turn?.changesOutput == true) moved(envelope.command, left)
+                            }
                         }
                     }
                     if (turn == null) perform() else turn.run {
