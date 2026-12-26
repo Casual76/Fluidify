@@ -4563,9 +4563,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .getOrNull()
 
-            val list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
+            var list = paged ?: accessPointTracks(base, uri, showProgress, ticket)
             ensurePlaylistRequest(ticket)
-            if (likedRead != null) container.likedTracks.remember(likedRead, list)
+            if (likedRead != null && container.likedTracks.remember(likedRead, list)) {
+                // Recheck only a possible removal. Keep the existing page in place while the pages are counted again.
+                val check = container.likedTracks.beginRead(likedRead.owner)
+                val again = try {
+                    pagedTracks(base, uri, showProgress = false, ticket = ticket)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+                ensurePlaylistRequest(ticket)
+                if (again != null && again.whole && again.rows.isNotEmpty()) {
+                    container.likedTracks.remember(check, again)
+                    list = again
+                }
+            }
             // A late page must not put a removed song back on screen or disk. Downloads still get the source as read.
             val hearts = likedRead?.let { likedTracks.value }
             val readTracks = list.rows.mapNotNull { row ->
@@ -4578,9 +4590,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val tracks = if (hearts == null) readTracks else {
                 val listed = list.rows.mapTo(mutableSetOf()) { it.uri }
                 list.rows.mapNotNullTo(listed) { it.also }
-                val kept = _playlist.value.takeIf { it.uri == uri }?.tracks.orEmpty()
-                    .filter { it.uri in hearts && it.uri !in listed }
-                kept + readTracks
+                val previous = _playlist.value.takeIf { it.uri == uri }?.tracks.orEmpty()
+                buildList {
+                    val fresh = readTracks.iterator()
+                    previous.forEachIndexed { index, track ->
+                        if (track.uri in hearts && track.uri !in listed) {
+                            while (size < index && fresh.hasNext()) add(fresh.next())
+                            add(track)
+                        }
+                    }
+                    while (fresh.hasNext()) add(fresh.next())
+                }
             }
 
             ensurePlaylistRequest(ticket)

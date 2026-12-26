@@ -76,8 +76,8 @@ class LikedTracks(
 
     internal fun beginRead(owner: AccountLocalDataCoordinator.Access) = use(owner) { Reading(owner, ++revision, now()) }
 
-    /** Membership is by address, even for an unavailable song or one playable under another address. */
-    internal fun remember(read: Reading, list: TrackList) {
+    /** True when a second paged read could confirm a removal on this very opening. */
+    internal fun remember(read: Reading, list: TrackList): Boolean {
         val found = buildSet<String> {
             for (row in list.rows) {
                 add(row.uri)
@@ -85,13 +85,13 @@ class LikedTracks(
             }
         }
         val print = if (list.whole && !list.atOnce && found.isNotEmpty()) list.print else null
-        use(read.owner) {
-            if (read.start <= lastRead) return@use
+        return use(read.owner) {
+            if (read.start <= lastRead) return@use false
             lastRead = read.start
             // Same rule as TrackList.sure: a moving page boundary can hide a song even at the right count.
             val sure = list.whole && (list.atOnce || print != null && print == lastPrint)
             lastPrint = print
-            if (found.isEmpty()) return@use
+            if (found.isEmpty()) return@use false
             val next = if (sure) found.toMutableSet() else (saved.value + found).toMutableSet()
             // A partial answer proves presence too. Only a newer or still-settling write can contradict it.
             written.entries.removeAll { it.value.revision <= read.start && it.value.until <= read.startedAt }
@@ -105,7 +105,9 @@ class LikedTracks(
             } else {
                 next.forEach { negativeUntil.remove(it); asked.remove(it) }
             }
+            val verify = !sure && print != null && saved.value.any { it !in found && it !in written }
             saved.value = next
+            verify
         }
     }
 

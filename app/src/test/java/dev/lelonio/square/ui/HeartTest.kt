@@ -199,6 +199,28 @@ class HeartTest {
     private fun page(tracks: List<CatalogTrack>) = GatewayPage(tracks, null, tracks.size)
     private fun withSong() = listOf(CatalogTrack(song, title, "Aurora Viola")) + old
 
+    @Test fun oneOpeningChecksAPagedRemovalWithoutMovingTheMissingSongToTheTop() {
+        val fresh = (1..201).map { CatalogTrack("spotify:track:long$it", "Song $it", "Artist") }
+        val cached = fresh.toMutableList().apply { add(128, CatalogTrack(song, title, "Artist")) }
+        library(cached)
+        val starts = AtomicInteger()
+        val confirm = CompletableDeferred<Unit>()
+        SavedSongs.read = { offset ->
+            if (offset == 0 && starts.incrementAndGet() == 2) confirm.await()
+            if (offset == 0) GatewayPage(fresh.take(200), 200, fresh.size)
+            else GatewayPage(fresh.drop(200), null, fresh.size)
+        }
+        model.openPlaylist(collection)
+        until("the verification started") { starts.get() == 2 }
+        assertEquals(song, model.playlist.value.tracks[128].uri)
+        assertEquals(song, kept()!!.tracks[128].uri)
+        confirm.complete(Unit)
+        until("both lists and the heart agree on the first opening") {
+            !lit && model.playlist.value.tracks == fresh && kept()?.tracks == fresh
+        }
+        assertEquals(2, starts.get())
+    }
+
     @Test fun aPartialListCanCorrectAnOldNoOnScreenAndDisk() {
         library()
         truth = false
