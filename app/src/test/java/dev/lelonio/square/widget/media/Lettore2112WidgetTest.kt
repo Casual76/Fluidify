@@ -382,6 +382,29 @@ class Lettore2112WidgetTest {
         assertFalse("the words let it through", root.findViewById<View>(R.id.media_widget_text_stack).hasOnClickListeners())
     }
 
+    /** The song, and what it waits for, are read out where the card has no room to write them; and only there. */
+    @Test fun whatTheCardHasNoRoomForIsReadOut() {
+        fun read(root: View) = root.findViewById<View>(R.id.media_widget_background).contentDescription.toString()
+        fun View.writes(id: Int) = findViewById<TextView>(id).isShown
+        val open = context.getString(R.string.widget_v2_open)
+        val waiting = song().copy(wait = NetworkWait.Line.NETWORK, playbackSpeed = 0f)
+        val words = context.getString(R.string.rete_in_attesa)
+        // As most phones have it: everything is written.
+        val written = inflate(waiting, 344, 176)
+        assertTrue(written.writes(R.id.media_widget_title) && written.writes(R.id.media_widget_artist))
+        assertEquals(open, read(written))
+        // One row high: only the buttons.
+        val low = inflate(waiting, 344, 110)
+        assertFalse(low.writes(R.id.media_widget_title))
+        assertEquals("Marea, $words, $open", read(low))
+        assertEquals("Marea, Luma, $open", read(inflate(song(), 344, 110)))
+        // The title fits and the line under it does not.
+        val halfway = inflate(waiting, 344, 150)
+        assertTrue(halfway.writes(R.id.media_widget_title))
+        assertFalse(halfway.writes(R.id.media_widget_artist))
+        assertEquals("$words, $open", read(halfway))
+    }
+
     /** G2-29: the picker and the first instant, by day and by night. */
     @Test fun thePreviewIsReadByDay() = preview("day")
     @Test @Config(qualifiers = "w412dp-h892dp-night-xhdpi") fun thePreviewIsReadByNight() = preview("night")

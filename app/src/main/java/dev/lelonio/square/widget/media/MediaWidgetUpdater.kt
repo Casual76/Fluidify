@@ -101,6 +101,17 @@ private fun MediaPlaybackSnapshot.on(layout: MediaWidgetLayoutSpec, context: Con
   else copy(artist = context.getString(wait.words))
 
 /**
+ * What TalkBack reads of the card itself: where it leads and, before that, the lines there is no room for. On a low
+ * card, or one with large letters, nothing said which song it was nor what it was waiting for.
+ */
+private fun cardWords(context: Context, snapshot: MediaPlaybackSnapshot, layout: MediaWidgetLayoutSpec): String =
+  listOfNotNull(
+    snapshot.title.takeUnless { layout.showText },
+    snapshot.artist.takeUnless { layout.showText && layout.showArtist },
+    context.getString(R.string.widget_v2_open),
+  ).filter { it.isNotBlank() }.joinToString(", ")
+
+/**
  * A button that has just been pressed, drawn before the player has answered.
  *
  * In the app this came from the coordinator owned this; here there is no coordinator, because the
@@ -456,7 +467,7 @@ object MediaWidgetUpdater {
     views.setOnClickPendingIntent(R.id.media_widget_permission, settingsPendingIntent(context, widgetId))
     val openMediaIntent = openMediaAppPendingIntent(context, snapshot, widgetId)
     views.setOnClickPendingIntent(R.id.media_widget_background, openMediaIntent)
-    views.setContentDescription(R.id.media_widget_background, context.getString(R.string.widget_v2_open))
+    views.setContentDescription(R.id.media_widget_background, cardWords(context, snapshot, layout))
     // The words let the press through to the card under them, which answers it as one piece.
     views.setOnClickPendingIntent(R.id.media_widget_artwork_frame, openMediaIntent)
     views.setOnClickPendingIntent(
