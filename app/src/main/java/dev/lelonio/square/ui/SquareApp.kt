@@ -1726,7 +1726,8 @@ fun SquareApp(
                                     openPlaylist(
                                         CatalogPlaylist(artist.uri, artist.title, artist.artworkUrl))
                                 },
-                                pageMemory = androidx.lifecycle.viewmodel.compose.viewModel<dev.lelonio.square.ui.library.LibraryPageMemory>(),
+                                pageMemory = androidx.lifecycle.viewmodel.compose.viewModel<dev.lelonio.square.ui.library.LibraryPageMemories>()
+                                    .of(searchHistorySession),
                             )
                         }
 

@@ -54,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,9 +122,32 @@ import dev.lelonio.square.ui.components.TileShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 
-/** What is typed in the library's search. In memory only, as in a playlist's; see PlaylistPageMemory. */
-class LibraryPageMemory : androidx.lifecycle.ViewModel() {
+/**
+ * What the library is asked to show: the filter, and the words in its search. In memory only, as a playlist's are; see
+ * PlaylistPageMemory.
+ */
+class LibraryPageMemory {
     var query by mutableStateOf("")
+    internal var filter by mutableStateOf(Filter.ALL)
+}
+
+/**
+ * That memory for as long as the page is in the stack, on screen or under others, and only for who was in when it was
+ * made: somebody else finds it new, even if the library was covered all the while. The network going and coming back is
+ * the same sign-in, and changes nothing.
+ */
+internal class LibraryPageMemories : androidx.lifecycle.ViewModel() {
+    private var owner: String? = null
+    private var memory = LibraryPageMemory()
+
+    /** [session] is the sign-in (`Binding.lineage`), null with nobody in. */
+    fun of(session: String?): LibraryPageMemory {
+        if (session != owner) {
+            owner = session
+            memory = LibraryPageMemory()
+        }
+        return memory
+    }
 }
 
 /** How long one filter dissolves into the next. */
@@ -149,7 +171,7 @@ private enum class Order(val key: String, @StringRes val label: Int) {
  * albums". The sort is a menu now; the chips answer the question a library is
  * actually asked, which is what am I looking at.
  */
-private enum class Filter(@StringRes val label: Int, @PluralsRes val count: Int) {
+internal enum class Filter(@StringRes val label: Int, @PluralsRes val count: Int) {
     ALL(R.string.library_all, R.plurals.item_count),
     PLAYLISTS(R.string.playlists, R.plurals.playlist_count),
     ARTISTS(R.string.artists, R.plurals.artist_count),
@@ -248,12 +270,11 @@ fun LibraryScreen(
     onLeaveOffline: () -> Unit = {},
     /** False when the phone has no network that works: signing in would only fail. */
     network: Boolean = true,
-    /** What was being looked for; the page's own entry keeps it, see [LibraryPageMemory]. */
+    /** What was being looked for; the page's own entry keeps it, see [LibraryPageMemories]. */
     pageMemory: LibraryPageMemory = remember { LibraryPageMemory() },
 ) {
     when (state) {
         MainViewModel.UiState.LoggedOut -> Centered {
-            LaunchedEffect(pageMemory) { pageMemory.query = "" }
             // The name large and the line under it centred, as the page around them
             // is. A `FluidEmptyState` with no illustration set both flush left.
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displayLarge)
@@ -315,7 +336,7 @@ fun LibraryScreen(
             }
             // Kept with the page, like how far it had scrolled: an album opened from an artist takes the library off
             // the composition, and coming back found «All» and nothing in the search.
-            var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+            var filter by pageMemory::filter
             // The downloads' notification asks for this page of the library; see DownloadsPageRequest.
             val downloadsAsked by dev.lelonio.square.ui.downloads.DownloadsPageRequest.pending.collectAsStateWithLifecycle()
             LaunchedEffect(downloadsAsked) {
