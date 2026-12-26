@@ -3288,6 +3288,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun savePlayback() {
         if (showsAnotherDevice) return
+        // Of an account on its way out: signing out has thrown it away already, and the next one would find it.
+        if (accountLifecycle.blocked) return
         // Local files own the active timeline even with Spotify parked behind it.
         // Their original timeline and effective shuffle permutation are saved together.
         val queue = queue ?: return saveTimeline()

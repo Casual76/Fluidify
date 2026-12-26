@@ -5509,6 +5509,20 @@ class PlaybackServiceReviewTest {
         assertEquals(42_000L, store.load()?.positionMs)
     }
 
+    /** Signing out throws the queue away at once; the player still has it, and its last words are not to bring it back. */
+    @Test fun theQueueOfAnAccountOnItsWayOutIsNotSavedAgain() {
+        choose()
+        main.idle()
+        accountLifecycle.invalidate()
+        try {
+            store.clear()
+            ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+            assertNull(store.load())
+        } finally { PlaybackService.authenticatedAccount() }
+        ReflectionHelpers.callInstanceMethod<Unit>(service, "savePlayback")
+        assertEquals("of whoever is in, as ever", tracks.map { it.uri }, store.load()?.tracks?.map { it.uri })
+    }
+
     // ------------------------------------------------------------------ sequences at random
 
     /**

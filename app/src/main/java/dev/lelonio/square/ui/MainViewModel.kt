@@ -2276,6 +2276,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 container.preferences.clearLastProfile()
                 keptLikes.clear()
                 container.recentStore.clear()
+                dev.lelonio.square.data.PlaybackStore(getApplication()).clear()
                 container.recentContexts.clear()
                 container.pinnedPlaylists.clear()
                 container.playlistOrder.clear()
@@ -2333,6 +2334,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // back in with it and signing out would mean nothing.
         dev.lelonio.square.auth.EngineCredentials.clear(getApplication())
         container.recentStore.clear()
+        // The service does it as well when it is taken down; with the app at rest there is no service, and the
+        // next account was given back this one's queue.
+        dev.lelonio.square.data.PlaybackStore(getApplication()).clear()
         container.playlistOrder.clear()
         container.preferences.clearLastProfile()
         keptLikes.clear()
