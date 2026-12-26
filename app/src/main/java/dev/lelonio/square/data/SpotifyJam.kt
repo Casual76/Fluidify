@@ -86,7 +86,11 @@ object SpotifyJam {
         return runCatching {
             accounts.use(access) {
                 synchronized(lock) {
-                    if (owner != null && owner !== access) reset()
+                    // Reconnecting replaces Access, even though the same login still owns the Jam.
+                    // Existing requests keep their original tickets and cannot publish through this one.
+                    owner?.let { previous ->
+                        if (previous.binding == access.binding) owner = access else reset()
+                    }
                     Ticket(access, generation, device, permit).takeIf(::hasDeviceOrSession)
                 }
             }

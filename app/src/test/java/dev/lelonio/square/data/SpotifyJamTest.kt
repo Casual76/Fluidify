@@ -101,6 +101,30 @@ class SpotifyJamTest {
         assertEquals("current GET", asked.last())
     }
 
+    @Test fun reconnectingTheSameLoginKeepsBothWaysOutEvenWithoutSoloist() = runTest {
+        fixture.connect()
+        for (host in listOf(true, false)) {
+            SpotifyJam.confirmedDevice = { true }
+            answer(if (host) session else session.replace("true", "false"))
+            if (host) assertTrue(SpotifyJam.start(fixture.accounts, "device-1"))
+            else assertTrue(SpotifyJam.join(fixture.accounts, "AbCdEf123456", "device-1"))
+            val before = checkNotNull(fixture.accounts.captureOnline())
+            fixture.nativeReady = false
+            assertNull(fixture.accounts.captureOnline())
+            fixture.nativeReady = true
+            assertTrue(fixture.accounts.verifyNativeAccount())
+            val after = checkNotNull(fixture.accounts.captureOnline())
+            assertTrue(before !== after && before.binding == after.binding)
+            SpotifyJam.confirmedDevice = { false }
+            answer(null)
+            SpotifyJam.refresh(fixture.accounts)
+            assertEquals(host, SpotifyJam.session.value?.ownedByMe)
+            answer("")
+            if (host) assertTrue(SpotifyJam.end(fixture.accounts)) else assertTrue(SpotifyJam.leave(fixture.accounts))
+            assertEquals(if (host) "end DELETE" else "leave POST", asked.last())
+        }
+    }
+
     @Test fun anIncompleteRefreshKeepsTheWayOutAfterPlaybackMovesAway() = runTest {
         fixture.connect()
         answer(session)
