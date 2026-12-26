@@ -35,9 +35,10 @@ internal fun File.downloadBytes(): ByteArray? {
     }
 }
 
-private fun File.children(): Array<File> {
-    val attributes = attributesOrNull() ?: return emptyArray()
-    if (!attributes.isDirectory) throw IOException("Expected a download directory")
+private fun File.children(required: Boolean = false): Array<File> {
+    val attributes = attributesOrNull()
+    if (attributes == null && !required) return emptyArray()
+    if (attributes?.isDirectory != true) throw IOException("Expected a download directory")
     return listFiles() ?: throw IOException("Could not list downloads")
 }
 
@@ -45,7 +46,7 @@ private fun File.children(): Array<File> {
 internal fun downloadedAudio(root: File): Map<String, Long> = buildMap {
     for (shard in File(root, "audio").children()) {
         if (shard.name.length != 2) continue
-        for (audio in shard.children()) {
+        for (audio in shard.children(required = true)) {
             if ('.' in audio.name) continue // .part and its identity are not songs
             val size = audio.downloadSize() ?: throw IOException("Audio disappeared during recovery")
             put(shard.name + audio.name, size)
@@ -93,12 +94,16 @@ internal fun survivingDownloadClaims(text: String): Map<String, Set<String>> {
     try {
         reader.fields { field ->
             when (field) {
-                "version" -> if (reader.nextInt() != 1) supported = false
+                "version" -> if (reader.nextLong() != 1L) supported = false
+                "legacy" -> reader.fields { part ->
+                    if (part != "version") reader.skipValue()
+                    else if (reader.nextLong() !in 1L..2L) supported = false
+                }
                 "accounts" -> reader.fields { namespace ->
                     if (!namespace.matches(ACCOUNT_KEY)) reader.skipValue()
                     else reader.fields { part ->
                         when (part) {
-                            "version" -> if (reader.nextInt() !in 1..2) supported = false
+                            "version" -> if (reader.nextLong() !in 1L..2L) supported = false
                             "files" -> reader.fields { uri ->
                                 var id: String? = null
                                 reader.fields { key ->
@@ -128,6 +133,12 @@ internal fun survivingDownloadClaims(text: String): Map<String, Set<String>> {
 }
 
 private inline fun JsonReader.fields(read: (String) -> Unit) {
+    // A later writer may have changed a field's type and put its version *after* that field.
+    // Skip a well-delimited value in full, but never scan past broken JSON syntax.
+    if (peek() != JsonToken.BEGIN_OBJECT) {
+        skipValue()
+        return
+    }
     beginObject()
     while (hasNext()) read(nextName())
     endObject()

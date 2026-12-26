@@ -160,6 +160,37 @@ class DownloadIndexRecoveryTest {
         for (n in 1..7) assertTrue(audio(n).isFile)
     }
 
+    @Test fun neitherThePhysicalLedgerNorAnUnpublishedAccountDocumentProvesOwnership() = runBlocking {
+        fixture.connect()
+        open().keep(1)
+        val good = index.readText()
+        File(root, index.name + ".tmp").writeText(good)
+        index.writeText("""{"assets":""" + good.substringAfter("\"assets\":").dropLast(1) + ",")
+        val store = open()
+        store.checkSongs()
+        fixture.connect("account-b")
+        store.checkSongs()
+        assertTrue(audio(1).isFile && card(1).isFile)
+        assertEquals(Recovery.HIDDEN_SONGS, store.recovery.value)
+    }
+
+    @Test fun revocationDuringPublicationDoesNotHandTheResultToTheNextAccount() = runBlocking {
+        fixture.connect()
+        open().keep(1)
+        tear()
+        val store = open { file, text ->
+            fixture.logout()
+            writeDownloadIndexAtomically(file, text)
+        }
+        assertTrue(store.ready())
+        assertTrue(store.files.value.isEmpty())
+        fixture.connect("account-b")
+        store.checkSongs()
+        fixture.connect()
+        store.checkSongs(1)
+        assertEquals(Recovery.REBUILT, store.recovery.value)
+    }
+
     @Test fun unreadableIndexOrCardIsRetriedWithoutArchivingOrPublishing() = runBlocking {
         fixture.connect()
         open().keep(1)
@@ -202,6 +233,7 @@ class DownloadIndexRecoveryTest {
         assertArrayEquals(raw, archive.listFiles()!!.single().readBytes())
         full = false
         store.checkSongs(1)
+        assertEquals(Recovery.REBUILT, store.recovery.value)
         assertEquals(1, archive.listFiles()!!.size)
     }
 

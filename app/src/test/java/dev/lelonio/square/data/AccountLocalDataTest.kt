@@ -304,7 +304,8 @@ class AccountLocalDataTest {
         before.addSingle(a, t)
         val index = File(before.root, "account-index-v1.json")
         val good = index.readText()
-        for (bad in listOf(good.replaceFirst("{", "{\"version\":9,"), """{"version":9,"accounts":false}""")) {
+        for (bad in listOf(good.replaceFirst("{", "{\"version\":9,"), """{"version":9,"accounts":false}""",
+            """{"accounts":[],"version":9}""", """{"legacy":{"version":8,"files":false}}""")) {
             index.writeText(bad)
             val store = DownloadStore(context, StandardTestDispatcher(testScheduler), ::writeIndex, fixture.accounts)
             assertFalse(store.ready())
@@ -315,6 +316,7 @@ class AccountLocalDataTest {
                 try { change(); fail("Changed an index nobody has read") } catch (_: DownloadStore.Unreadable) { }
             }
             assertEquals(bad, index.readText())
+            assertFalse(File(before.root, "account-index-v1.json.damaged").exists())
             index.writeText(good)
             assertTrue(store.ready())
             assertFalse(store.unreadable.value)
