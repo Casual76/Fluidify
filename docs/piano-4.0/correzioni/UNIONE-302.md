@@ -64,7 +64,7 @@ Due revisori hanno letto l'unione alla punta `b2b371b6`. I loro rapporti sono `u
 - **Prove T1, T2 e T3** (`bafe820f`): corrette. La T3 ora prova la stessa canzone con e senza la dissolvenza tolta.
 - **Telefono 8** (`4c50d965`): si segnano come assenti solo i brani che la pagina non mostra, e il dato si rinnova a ogni lettura. Una riga in più rispetto alla playlist fa sempre rileggere la pagina.
 
-- **Corretto unendo `voce`:** dopo uno spostamento un comando dal polso aspetta la conferma solo se la musica lascia una cassa. Se lascia il telefono la Pausa vale subito: con `WatchDecisions` l'orologio la manda proprio quando lascia perdere il passaggio, e quella conferma può non arrivare mai. Prova in `WatchSelectionTest.kt:383`.
+- **Corretto unendo `voce`:** dopo uno spostamento un comando dal polso aspetta la conferma solo se la musica lascia una cassa. Se lascia il telefono la Pausa vale subito: con `WatchDecisions` l'orologio la manda proprio quando lascia perdere il passaggio, e quella conferma può non arrivare mai. Prova in `WatchSelectionTest.kt:389`.
 
 ### Dopo la terza lettura
 
@@ -186,7 +186,7 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 
 | Difetto | Che cosa chiude | C'è | Dove | Prova |
 |---|---|---|---|---|
-| 1 | Cuffie tolte: pausa anche per la prima musica mandata da un PC | c'è | `AudioFocusController.kt:97` | `I04PlaybackIntentRegressionTest.kt:396` |
+| 1 | Cuffie tolte: pausa anche per la prima musica mandata da un PC | c'è | `AudioFocusController.kt:106` | `I04PlaybackIntentRegressionTest.kt:396` |
 | 2 | «Ascolta qui» senza cuffie non parte dall'altoparlante | c'è | `ActivePlayback.kt:197` | `WatchPlaybackServiceTest.kt:904` |
 | 2 bis | L'altoparlante spento in Altro vale sempre e subito | c'è | `OutputRouter.kt:55` | `WatchPlaybackServiceTest.kt:662` |
 | 3 | Un salto dal PC a un brano tolto non blocca più Connect | c'è | `tracks.rs:173` | `device_tests.rs:233` |
@@ -263,7 +263,7 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | Difetto | Che cosa chiude | C'è | Dove | Prova |
 |---|---|---|---|---|
 | 1 | Pausa del widget mette in pausa e basta | c'è | `NowPlayingWidget.kt:106` | `I06MediaBrowseIngressTest.kt:813` |
-| 2 | «Metti questo brano» cerca le parole | c'è | `MediaBrowseTree.kt:1019` | `SpokenRequestTest.kt:128` |
+| 2 | «Metti questo brano» cerca le parole | c'è | `MediaBrowseTree.kt:1019` | `SpokenRequestTest.kt:136` |
 | 3 | Auto appena accesa: Playlist e il primo titolo aspettano Spotify | c'è | `OnlineWait.kt:16` | `AutoShelvesTest.kt:107` |
 | 4 | Sotto Download ci sono solo i brani che sono sul telefono | c'è | `MediaBrowseTree.kt:779` | `AutoShelvesTest.kt:156` |
 | 5 | Avanti e Precedente del widget chiedono alla cassa | c'è | `PreviousSong.kt:52` | `PlaybackCoherenceTest.kt:523` |
@@ -275,10 +275,10 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | 12 | TalkBack legge brano, artista e attesa | c'è | `MediaWidgetUpdater.kt:110` | `Lettore2112WidgetTest.kt:386` |
 | 13 | Avvisi dell'orologio nella lingua dell'app prima di Android 13 | c'è | `WatchUpdateNotifications.kt:54` | `DownloadNotificationLanguageTest.kt:47` |
 | Rilettura | Ogni elenco dell'auto risponde entro otto secondi | c'è | `SharedReadings.kt:16` | `SharedReadingsTest.kt:23` |
-| Rilettura | Quel che si decide dopo vince sulla ricerca a voce | c'è | `SpokenRequest.kt:41` | `SpokenRequestTest.kt:420` |
-| Rilettura | Una ricerca fallita non è «Nessun risultato» | c'è | `MediaBrowseTree.kt:1333` | `SpokenRequestTest.kt:138` |
+| Rilettura | Quel che si decide dopo vince sulla ricerca a voce | c'è | `SpokenRequest.kt:51` | `SpokenRequestTest.kt:505` |
+| Rilettura | Una ricerca fallita non è «Nessun risultato» | c'è | `MediaBrowseTree.kt:1338` | `SpokenRequestTest.kt:146` |
 | Rilettura | «Aggiungi alla playlist» spento quando Spotify non si raggiunge | c'è | `MainViewModel.kt:2621` | `SharedTrackCardTest.kt:120` |
-| Commit 06afb2d7 | Una pausa durante la ricerca a voce ferma anche il Play arrivato con le parole | rifatto in `voce` | `SpokenRequest.kt:60` | `SpokenRequestTest.kt:359` |
+| Commit 06afb2d7 | Una pausa durante la ricerca a voce ferma anche il Play arrivato con le parole | rifatto in `voce` | `SpokenRequest.kt:90` | `SpokenRequestTest.kt:444` |
 | Commit 7c23620e | Preparare un titolo lascia la musica sulla cassa: passa al telefono solo al Play | rifatto in `voce` | `MediaBrowseTree.kt:1050` | `SpokenOnASpeakerTest.kt:139` |
 | Commit 10ce8d4e | La ricerca in auto ha una sola attesa di circa otto secondi | c'è | `SharedReadings.kt:45` | `SharedReadingsTest.kt:57` |
 | Commit 53b1ea47 | Un brano di Download che c'è ancora si apre anche se la raccolta è cambiata | c'è | `BrowseOccurrence.kt:19` | `I06MediaBrowseIngressTest.kt:391` |
@@ -327,12 +327,16 @@ Il compilatore può comunque trovare errori di tipo che questi controlli non ved
 | Difetto | Che cosa chiude | C'è | Dove | Prova |
 |---|---|---|---|---|
 | Telefono 1 | Le cuffie tolte chiudono la ricerca | c'è | `PlaybackService.kt:143` | `PlaybackServiceReviewTest.kt:5249` |
-| Telefono 2 | Un gesto al polso conta quando arriva, non dopo la fila | c'è | `PhoneWearBridge.kt:771` | `WatchSelectionTest.kt:428` |
+| Telefono 2 | Un gesto al polso conta quando arriva, non dopo la fila | c'è | `PhoneWearBridge.kt:771` | `WatchSelectionTest.kt:434` |
 | Telefono 3 | Preparare un titolo non toglie la musica alla cassa, nemmeno ad app appena aperta | c'è | `MediaBrowseTree.kt:1050` | `SpokenOnASpeakerTest.kt:177` |
-| Telefono 4 | Se il titolo non arriva, la vecchia musica non riparte | c'è | `MediaBrowseTree.kt:1031` | `SpokenRequestTest.kt:150` |
-| Telefono 5 | Salti, cursore, altra scelta e schermata ricreata | c'è | `SpokenRequest.kt:60` | `OldRequestsTest.kt:119` |
+| Telefono 4 | Se il titolo non arriva, la vecchia musica non riparte | c'è | `MediaBrowseTree.kt:1031` | `SpokenRequestTest.kt:158` |
+| Telefono 5 | Salti, cursore, altra scelta e schermata ricreata | c'è | `SpokenRequest.kt:90` | `OldRequestsTest.kt:119` |
 | Telefono 6 | Dopo aver lasciato una cassa un comando non va più a lei | c'è | `PhoneWearBridge.kt:746` | `WatchSelectionTest.kt:312` |
 | Telefono 7 | «Annulla» resta valido se la coda non cambia | c'è | `QueuePutBack.kt:39` | `QueuePutBackTest.kt:121` |
 | Telefono 9 | Download in auto controlla l'account una volta per richiesta | c'è | `MediaBrowseTree.kt:779` | `AutoShelvesTest.kt:203` |
-| Telefono 10 | Il titolo che aspetta si libera alla scadenza e alla chiusura | c'è | `MediaBrowseTree.kt:1050` | `SpokenRequestTest.kt:345` |
-| Ritocco | Il Play di un altro non fa cadere la ricerca | c'è | `SpokenRequest.kt:70` | `SpokenRequestTest.kt:261` |
+| Telefono 10 | Il titolo che aspetta si libera alla scadenza e alla chiusura | c'è | `MediaBrowseTree.kt:1050` | `SpokenRequestTest.kt:353` |
+| Ritocco | Il Play di un altro non fa cadere la ricerca | c'è | `SpokenRequest.kt:100` | `SpokenRequestTest.kt:269` |
+| Ultima lettura 1 | Un titolo trovato prima di sapere dov'è la musica parte col Play di chiunque | c'è | `SpokenRequest.kt:62` | `SpokenRequestTest.kt:381` |
+| Ultima lettura 2 | I 30 secondi passano anche mentre il telefono dorme | c'è | `SpokenRequest.kt:51` | `SpokenRequestTest.kt:367` |
+| Ultima lettura 3 | Se Android nega l'audio a un titolo, l'auto lo dice | c'è | `MediaBrowseTree.kt:1067` | `SpokenRequestTest.kt:413` |
+| Ultima lettura 4 | Il cursore dal polso va alla cassa che ha la musica | c'è | `PhoneWearBridge.kt:927` | `WatchSelectionTest.kt:312` |

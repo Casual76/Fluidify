@@ -366,6 +366,12 @@ class WatchSelectionTest {
                 assertEquals(to, to != "nobody says", answered(2).ok)
                 assertEquals(to, if (to == "kitchen") listOf("kitchen") else emptyList(), sent.toList())
                 assertEquals(to, if (to == "phone" || to == "playlist") 1 else 0, pauses)
+                if (to == "kitchen") {
+                    // The player here has heard nothing of the move, as for a moment on a phone.
+                    press(3, Command.SeekTo(42_000))
+                    assertTrue(answered(3).ok)
+                    assertEquals(listOf("kitchen", "kitchen"), sent.toList())
+                }
             } finally {
                 mover.cancel()
                 phone.bridge.detach()

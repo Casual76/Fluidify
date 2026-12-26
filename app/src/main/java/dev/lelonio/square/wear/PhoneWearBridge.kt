@@ -922,6 +922,13 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             val accepted = dev.lelonio.square.playback.PlaybackTransport.setRemotePlaying(scope, id, playing, lease)
             return if (accepted) null else AckErrors.INTERNAL
         }
+        // As a skip is, sent straight there: the player hears of a move after the account has said it, and until then
+        // it would send this to the speaker that was left.
+        if (remote != null && command is Command.SeekTo) {
+            val id = remote.activeDeviceId ?: return AckErrors.INTERNAL
+            val sent = withContext(Dispatchers.IO) { RemoteConnect.seek(id, command.positionMs.coerceAtLeast(0)) }
+            return if (sent) null else commandFailure(command)
+        }
         when (command) {
             is Command.SetLiked -> {
                 // A write to the account, which needs the engine's session: a phone the watch
@@ -1073,8 +1080,8 @@ class PhoneWearBridge(private val app: SquareApplication, val link: WearLink = W
             else -> return AckErrors.UNSUPPORTED
         }
         // Media3 returns before these operations leave the player's serial Connect executor.
-        if (remote != null && (command is Command.PlayQueueIndex || command is Command.SeekTo ||
-                command is Command.SetShuffle || command is Command.SetRepeat)) {
+        if (remote != null && (command is Command.PlayQueueIndex || command is Command.SetShuffle ||
+                command is Command.SetRepeat)) {
             var backend = player
             while (backend is androidx.media3.common.ForwardingPlayer) backend = backend.wrappedPlayer
             (backend as? dev.lelonio.square.playback.LibrespotPlayer)?.afterRemoteCommands()?.await()
