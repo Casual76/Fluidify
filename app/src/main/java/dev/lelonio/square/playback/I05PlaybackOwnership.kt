@@ -14,27 +14,35 @@ internal class I05PlaybackIntentPlayer(
     private val transport: () -> Unit,
     private val volume: () -> Unit,
 ) : ForwardingPlayer(player) {
+    /** What the listener does to the music itself, and that music still being looked for must not undo; see [SpokenRequest]. */
+    private fun decided() { SpokenRequest.decided(); transport() }
+
     override fun play() { transport(); super.play() }
-    override fun pause() { transport(); super.pause() }
-    override fun setPlayWhenReady(value: Boolean) { transport(); super.setPlayWhenReady(value) }
-    override fun stop() { transport(); super.stop() }
+    override fun pause() { decided(); super.pause() }
+    override fun setPlayWhenReady(value: Boolean) { if (value) transport() else decided(); super.setPlayWhenReady(value) }
+    override fun stop() { decided(); super.stop() }
     override fun setVolume(value: Float) { volume(); super.setVolume(value) }
-    override fun seekTo(positionMs: Long) { transport(); super.seekTo(positionMs) }
-    override fun seekTo(index: Int, positionMs: Long) { transport(); super.seekTo(index, positionMs) }
-    override fun seekBack() { transport(); super.seekBack() }
-    override fun seekForward() { transport(); super.seekForward() }
+    override fun seekTo(positionMs: Long) { decided(); super.seekTo(positionMs) }
+    override fun seekTo(index: Int, positionMs: Long) { decided(); super.seekTo(index, positionMs) }
+    override fun seekBack() { decided(); super.seekBack() }
+    override fun seekForward() { decided(); super.seekForward() }
+    // Not a decision: a Play at the end of the queue goes through here, and it is what the words asked for too.
     override fun seekToDefaultPosition() { transport(); super.seekToDefaultPosition() }
-    override fun seekToDefaultPosition(index: Int) { transport(); super.seekToDefaultPosition(index) }
-    override fun seekToNext() { transport(); super.seekToNext() }
-    override fun seekToPrevious() { transport(); super.seekToPrevious() }
-    override fun seekToNextMediaItem() { transport(); super.seekToNextMediaItem() }
-    override fun seekToPreviousMediaItem() { transport(); super.seekToPreviousMediaItem() }
+    override fun seekToDefaultPosition(index: Int) { decided(); super.seekToDefaultPosition(index) }
+    override fun seekToNext() { decided(); super.seekToNext() }
+    override fun seekToPrevious() { decided(); super.seekToPrevious() }
+    override fun seekToNextMediaItem() { decided(); super.seekToNextMediaItem() }
+    override fun seekToPreviousMediaItem() { decided(); super.seekToPreviousMediaItem() }
     override fun setMediaItem(item: MediaItem) { transport(); super.setMediaItem(item) }
     override fun setMediaItem(item: MediaItem, positionMs: Long) { transport(); super.setMediaItem(item, positionMs) }
     override fun setMediaItem(item: MediaItem, reset: Boolean) { transport(); super.setMediaItem(item, reset) }
     override fun setMediaItems(items: List<MediaItem>) { transport(); super.setMediaItems(items) }
-    override fun setMediaItems(items: List<MediaItem>, reset: Boolean) { transport(); super.setMediaItems(items, reset) }
+    override fun setMediaItems(items: List<MediaItem>, reset: Boolean) {
+        if (items.isQueueAsItIs) return
+        transport(); super.setMediaItems(items, reset)
+    }
     override fun setMediaItems(items: List<MediaItem>, index: Int, positionMs: Long) {
+        if (items.isQueueAsItIs) return
         transport(); super.setMediaItems(items, index, positionMs)
     }
     override fun clearMediaItems() { transport(); super.clearMediaItems() }

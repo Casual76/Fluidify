@@ -1177,6 +1177,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun <T> withOutputSelection(action: suspend () -> T): T {
+        SpokenRequest.decided()
         transportIntent()
         // Once the listener names a device, let that transfer finish before an
         // earlier trial can send its last command or the watcher can start another.

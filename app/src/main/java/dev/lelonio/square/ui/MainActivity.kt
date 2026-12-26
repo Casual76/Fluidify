@@ -22,6 +22,7 @@ import dev.lelonio.square.R
 import dev.lelonio.square.auth.SpotifyLoginBrowser
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.playback.PlaybackService
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.playback.I06PlaybackIntents
 import dev.lelonio.square.playback.i06ForRequest
 import dev.lelonio.square.playback.awaitOnline
@@ -462,6 +463,7 @@ class MainActivity : ComponentActivity() {
         intent.action = android.content.Intent.ACTION_MAIN
         val owner = playbackOwner() ?: return
         val backend = playbackApp.activeBackend
+        val spoken = SpokenRequest()
         connectController()
         playbackIntents.submit(owner, replacesQueue = true) { player, current ->
             if (query.isEmpty()) {
@@ -480,7 +482,7 @@ class MainActivity : ComponentActivity() {
                         artist = getString(R.string.artist), album = getString(R.string.album),
                         playlist = getString(R.string.playlist)))
                 }
-                if (current() && results.tracks.isNotEmpty()) sendPlay(player, owner, results.tracks, 0,
+                if (current() && spoken.stands && results.tracks.isNotEmpty()) sendPlay(player, owner, results.tracks, 0,
                     contextLabel = getString(R.string.search))
             }
         }

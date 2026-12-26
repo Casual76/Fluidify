@@ -886,31 +886,36 @@ class MediaBrowseTree private constructor(
     }
 
     /**
-     * The first song the words find, with the others behind it. With no words at all («play some music») the music
-     * goes on from where it was, as when they come through the app (`MainActivity.takeVoiceRequest`).
+     * The first song the words find, with the others behind it. With no words at all («play some music») it is the
+     * queue that is there, or the one that was left. Whether it is to play or only to get ready is not said here: Media3
+     * knows which of the two was asked, and does it after this.
      */
     private fun playSpoken(session: MediaSession, controller: MediaSession.ControllerInfo, words: String,
         positionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         if (words.isEmpty()) {
             if (session.player.mediaItemCount == 0) return resumePlayback()
-            androidx.media3.common.util.Util.handlePlayButtonAction(session.player)
-            // Nothing to put in its place: refused, Media3 leaves the queue as it is.
-            return Futures.immediateFailedFuture(UnsupportedOperationException("the queue that is there goes on"))
+            SpokenRequest.decided() // A title said before this one is not wanted any more.
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(QueueAsItIs, 0, positionMs))
         }
         val revision = ++playbackSelectionRevision
+        val spoken = SpokenRequest()
         fun tell(why: String) = session.sendError(controller, androidx.media3.session.SessionError(
             androidx.media3.session.SessionError.ERROR_BAD_VALUE, why))
         return accountFuture { access ->
-            val found = try { search(access, words) } catch (offline: NotOnline) {
-                tell(strings.getString(R.string.wf_i06_connection_failed))
-                throw offline
-            }
+            val answer = runCatching { search(access, words) }
+            // Before anything is said of it as well: whoever has decided otherwise is not waiting for this any more.
             requirePlaybackRequest(access, emptyList(), revision)
+            spoken.requireStanding()
+            val found = answer.getOrElse {
+                if (it is NotOnline) tell(strings.getString(R.string.wf_i06_connection_failed))
+                throw it
+            }
             if (found.isEmpty()) {
                 tell(strings.getString(R.string.no_results_for, words))
                 throw UnsupportedOperationException("nothing found")
             }
             resolvePlayback(access, found.map { queueItem(access, it, searchNode(words)) }, 0, positionMs, revision)
+                .also { spoken.requireStanding() }
         }
     }
 

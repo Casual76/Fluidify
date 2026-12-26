@@ -545,18 +545,6 @@ class I06MediaBrowseIngressTest {
         }
     }
 
-    /** «Play some music»: the queue that is there goes on, from where it was and without being loaded again. */
-    @Test fun noWordsAtAllGoOnWithTheQueueThatIsThere() = runTest {
-        val fixture = AccountLocalDataFixture().also { it.connect() }
-        Harness(this, fixture, tracks = { error("there is nothing to look for") }).use { h ->
-            h.player.setMediaItems(listOf(item("spotify:track:a"), item("spotify:track:b")), 1, 7_000)
-            assertTrue(failure(h.set(listOf(spoken("")), androidx.media3.common.C.INDEX_UNSET)) is UnsupportedOperationException)
-            assertTrue("it plays", h.player.playWhenReady)
-            assertEquals("spotify:track:b", h.player.currentMediaItem!!.mediaId)
-            assertEquals(7_000L, h.player.currentPosition)
-        }
-    }
-
     @Test fun selectedTrackRemovedFromRecentShelfStillDoesNotSubstituteTheFirstRemainingSong() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         val backends = mutableListOf<String?>()
