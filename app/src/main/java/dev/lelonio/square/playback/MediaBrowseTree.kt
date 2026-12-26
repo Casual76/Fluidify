@@ -26,6 +26,11 @@ import dev.lelonio.square.ui.EXTRA_CONTEXT_LABEL
 import dev.lelonio.square.ui.EXTRA_CONTEXT_ORDERED
 import dev.lelonio.square.ui.EXTRA_CONTEXT_URI
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.guava.future
@@ -661,7 +666,10 @@ class MediaBrowseTree private constructor(
         val answer = shelves.read(name, ANSWER_MS, late = { came ->
             val late = rows(came)
             if (late.isNotEmpty()) session.notifyChildrenChanged(name, late.size, null)
-        }) { childrenOf(current(access), parentId) }
+        }) {
+            if (parentId == ID_ROOT || parentId == ID_DOWNLOADS || parentId.startsWith(DOWNLOAD_PREFIX)) followDownloads(session, access)
+            childrenOf(current(access), parentId)
+        }
         return answer?.let { rows(it) }.orEmpty()
     }
 
@@ -753,6 +761,53 @@ class MediaBrowseTree private constructor(
 
     /** Whether the audio of a song is on this phone, and not only asked for. */
     private fun onThePhone(uri: String): Boolean = ingressDownloaded?.invoke(uri) ?: app.downloads.isDownloaded(uri)
+
+    /** The collections with songs on this phone, each with those songs: what the shelves of the downloads show. */
+    private fun downloadedNow(): Map<String, List<String>> {
+        val here = app.downloads.files.value
+        return app.downloads.owners.value.mapValues { (_, songs) -> songs.filter(here::containsKey) }.filterValues { it.isNotEmpty() }
+    }
+
+    private var followingDownloads = false
+
+    /**
+     * From the first shelf with downloads in it, the car hears of every song that comes or goes: it keeps the shelf it
+     * was given, and asks for it again only when it is told to. Nothing is told of what has not changed, or a list
+     * would jump under the finger for a song of another.
+     */
+    private suspend fun followDownloads(session: MediaLibrarySession, access: Access) {
+        if (ingressDownloaded != null || followingDownloads) return
+        dropVanished(access)
+        if (!app.downloads.ready() || followingDownloads) return
+        followingDownloads = true
+        var told = downloadedNow()
+        scope.launch {
+            combine(app.downloads.files, app.downloads.owners) { _, _ -> }.conflate().collect {
+                val before = told
+                val now = downloadedNow()
+                val whose = accounts.capture()
+                if (now == before || whose == null) return@collect
+                told = now
+                fun changed(id: String) {
+                    shelves.forget(scoped(whose, id))
+                    session.notifyChildrenChanged(scoped(whose, id), Int.MAX_VALUE, null)
+                }
+                (before.keys + now.keys).filter { before[it] != now[it] }.forEach { changed(DOWNLOAD_PREFIX + it) }
+                if (before.keys != now.keys) changed(ID_DOWNLOADS)
+                if (before.isEmpty() != now.isEmpty()) changed(ID_ROOT)
+                delay(DOWNLOADS_PACE_MS)
+            }
+        }
+    }
+
+    /** The phone's storage is the listener's to clear: a song written as downloaded whose audio is gone is struck out. */
+    private suspend fun dropVanished(access: Access) {
+        if (ingressDownloaded != null) return
+        runCatching { app.downloads.reconcile(current(access)) }.onFailure {
+            currentCoroutineContext().ensureActive()
+            android.util.Log.w(TAG, "downloads not looked through: $it")
+        }
+    }
 
     /**
      * The tracks of a node, resolved once.
@@ -894,15 +949,23 @@ class MediaBrowseTree private constructor(
             }
             if (parts != null) {
                 val parentId = parts.first
+                val downloaded = parentId.startsWith(DOWNLOAD_PREFIX)
+                if (downloaded) dropVanished(access)
                 val tracks = tracksOf(access, parentId)
                 requirePlaybackRequest(access, requested, revision)
                 val index = parts.resolve(tracks.map { it.uri })
                 require(index != null || parts.index == null) { "Selected shelf changed" }
                 if (index != null) {
+                    // Looked at before the queue is touched. Gone from the phone it can still come from Spotify; with no
+                    // Spotify either, the music that is there stays.
+                    if (downloaded && !onThePhone(tracks[index].uri) && !accounts.isOnlineCurrent(current(access))) {
+                        tell(mediaSession, controller, strings.getString(R.string.senza_rete_azione))
+                        throw UnsupportedOperationException("the song is not on the phone any more")
+                    }
                     // The queue of a downloaded collection is what its shelf shows: the music does not stop at a song
                     // that is not here yet.
                     val rows = tracks.indices.filter {
-                        it == index || !parentId.startsWith(DOWNLOAD_PREFIX) || onThePhone(tracks[it].uri)
+                        it == index || !downloaded || onThePhone(tracks[it].uri)
                     }
                     return@accountFuture resolvePlayback(access, rows.map { queueItem(access, tracks[it], parentId) },
                         rows.indexOf(index), startPositionMs, revision)
@@ -926,25 +989,28 @@ class MediaBrowseTree private constructor(
         }
         val revision = ++playbackSelectionRevision
         val spoken = SpokenRequest()
-        fun tell(why: String) = session.sendError(controller, androidx.media3.session.SessionError(
-            androidx.media3.session.SessionError.ERROR_BAD_VALUE, why))
         return accountFuture { access ->
             val answer = runCatching { search(access, words, SPOKEN_MS) }
             // Before anything is said of it as well: whoever has decided otherwise is not waiting for this any more.
             requirePlaybackRequest(access, emptyList(), revision)
             spoken.requireStanding()
             val found = answer.getOrElse {
-                if (it !is kotlinx.coroutines.CancellationException) tell(strings.getString(R.string.cannot_connect))
+                if (it !is kotlinx.coroutines.CancellationException) tell(session, controller, strings.getString(R.string.cannot_connect))
                 throw it
             }
             if (found.isEmpty()) {
-                tell(strings.getString(R.string.no_results_for, words))
+                tell(session, controller, strings.getString(R.string.no_results_for, words))
                 throw UnsupportedOperationException("nothing found")
             }
             resolvePlayback(access, found.map { queueItem(access, it, searchNode(words)) }, 0, positionMs, revision)
                 .also { spoken.requireStanding() }
         }
     }
+
+    /** Why nothing changed, in words that a car can show. */
+    private fun tell(session: MediaSession, controller: MediaSession.ControllerInfo, why: String) =
+        session.sendError(controller, androidx.media3.session.SessionError(
+            androidx.media3.session.SessionError.ERROR_BAD_VALUE, why))
 
     /** Used by set/resume: projection preserves the selected occurrence and its starting second. */
     private suspend fun resolvePlayback(access: Access, items: List<MediaItem>, startIndex: Int,
@@ -1243,5 +1309,7 @@ class MediaBrowseTree private constructor(
         const val SPOKEN_MS = 20_000L
         const val LATE_KEPT_MS = 30_000L
         const val SEARCH_KEPT_MS = 2_000L
+        /** A list that is downloading changes every few seconds: it is not redrawn more often than this. */
+        const val DOWNLOADS_PACE_MS = 3_000L
     }
 }

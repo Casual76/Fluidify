@@ -24,6 +24,7 @@ import dev.lelonio.square.playback.SessionLikedTracks
 import dev.lelonio.square.testing.EnginePages
 import dev.lelonio.square.testing.GatewayPages
 import dev.lelonio.square.testing.MadeUpSpotify
+import dev.lelonio.square.testing.OldDownloads
 import dev.lelonio.square.testing.SignedInApp
 import dev.lelonio.square.testing.StillKeys
 import java.io.File
@@ -35,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +62,9 @@ class AutoShelvesTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var close: () -> Unit = {}
     private lateinit var car: MediaBrowser
+    private lateinit var player: ExoPlayer
+    private val old by lazy { OldDownloads(app) }
+    private val trip = "spotify:playlist:trip"
     /** The shelves the car was told to ask for again, and the messages it was given to show. */
     private val again = CopyOnWriteArrayList<String>()
     private val said = CopyOnWriteArrayList<String>()
@@ -72,7 +77,7 @@ class AutoShelvesTest {
     @After fun clear() { close(); scope.cancel(); phone.dispose() }
 
     private fun carComes() {
-        val player = ExoPlayer.Builder(app).build()
+        player = ExoPlayer.Builder(app).build()
         val tree = MediaBrowseTree(app, scope, object : SessionLikedTracks {
             override suspend fun isLiked(uri: String): Boolean? = null
             override suspend fun set(uri: String, liked: Boolean) = error("not used")
@@ -137,6 +142,60 @@ class AutoShelvesTest {
         phone.until("the car is told") { shelf("sq/playlists") in again }
         assertEquals(playlists, titles(await(ask("sq/playlists"))))
         assertEquals("and it is that one that it is given", 1, MadeUpSpotify.reads("library"))
+    }
+
+    /** A song of the trip has arrived. */
+    private fun comes(n: Int) {
+        old.song(n)
+        runBlocking { app.downloads.onCompleted(checkNotNull(app.accountLocalData.capture()), old.uri(n),
+            DownloadStore.FileRecord(old.id(n), "OGG_VORBIS_320", bytes = 1_000, kbps = 320, downloadedAt = 1)) }
+    }
+
+    /** Asked for in the garage, and arriving one at a time with the list on the car's screen. */
+    @Test fun aSongThatHasArrivedIsShownWithoutGoingBack() {
+        old.twoPointZero(mapOf(trip to listOf(1, 2, 3)), missing = setOf(1, 2, 3))
+        phone.signIn("alba"); phone.drop()
+        carComes()
+        open("sq/root"); open("sq/downloads"); open("sq/d/$trip")
+        assertFalse(app.getString(R.string.downloads) in titles(await(ask("sq/root"))))
+        assertEquals(emptyList<String>(), titles(await(ask("sq/d/$trip"))))
+        comes(2)
+        phone.until("the car is told") { again.size == 3 }
+        assertEquals(setOf(shelf("sq/root"), shelf("sq/downloads"), shelf("sq/d/$trip")), again.toSet())
+        assertEquals(app.getString(R.string.downloads), titles(await(ask("sq/root"))).first())
+        assertEquals(listOf("Playlist trip"), titles(await(ask("sq/downloads"))))
+        assertEquals(listOf("Song 2"), titles(await(ask("sq/d/$trip"))))
+        again.clear()
+        comes(3)
+        phone.until("and of the next one") { again.isNotEmpty() }
+        phone.settle()
+        assertEquals("where something has changed", listOf(shelf("sq/d/$trip")), again.toList())
+        assertEquals(listOf("Song 2", "Song 3"), titles(await(ask("sq/d/$trip"))))
+    }
+
+    /** The audio was taken away behind the app's back, from Android's settings, with the list on the screen. */
+    @Test fun aSongThatIsGoneDoesNotTakeThePlaceOfTheMusic() {
+        old.twoPointZero(mapOf(trip to listOf(1, 2, 3)))
+        phone.signIn("alba"); phone.drop()
+        carComes()
+        open("sq/d/$trip")
+        val rows = await(ask("sq/d/$trip")).value!!
+        fun queue() = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        car.setMediaItem(rows[0])
+        phone.until("the music") { queue() == listOf(1, 2, 3).map(old::uri) }
+        old.remove(old.uri(2))
+        car.setMediaItem(rows[1])
+        phone.until("something is said") { said.isNotEmpty() }
+        assertEquals(listOf(app.getString(R.string.senza_rete_azione)), said.toList())
+        assertEquals("the music is left alone", listOf(1, 2, 3).map(old::uri), queue())
+        assertEquals(0, player.currentMediaItemIndex)
+        phone.until("the car is told") { shelf("sq/d/$trip") in again }
+        assertEquals(listOf("Song 1", "Song 3"), titles(await(ask("sq/d/$trip"))))
+        // With Spotify there it is a song like any other.
+        phone.connect()
+        car.setMediaItem(rows[1])
+        phone.until("it comes from Spotify") { player.currentMediaItem?.mediaId == old.uri(2) }
+        assertEquals(1, said.size)
     }
 
     /** By the app's own search, stopped at the door of the network: neither said to be nothing, nor left unanswered. */
