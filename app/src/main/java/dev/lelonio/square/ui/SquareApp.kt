@@ -823,6 +823,7 @@ fun SquareApp(
     val (lyrics, lyricsLoading) = rememberPlayerLyrics(
         track = playback.lyricsTrack,
         awaitAudio = { uri -> awaitAudible(localState, uri) },
+        online = network && !offlineNow,
         load = { track ->
             (context.applicationContext as dev.lelonio.square.SquareApplication)
                 .activeBackend

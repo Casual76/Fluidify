@@ -29,13 +29,21 @@ internal data class PlayerLyrics(val lyrics: Lyrics?, val loading: Boolean)
 internal fun rememberPlayerLyrics(
     track: LyricsTrack?,
     awaitAudio: suspend (String) -> Unit,
+    /** False with no network, or kept offline: «none» is then not said of the song. */
+    online: Boolean = true,
     load: suspend (LyricsTrack) -> Lyrics?,
 ): PlayerLyrics {
     // Reset at composition time so every consumer loses the old words in the first
     // frame of the new track. A second visit to the same track starts fresh too.
     var result by remember(track) { mutableStateOf(PlayerLyrics(null, loading = track != null)) }
-    LaunchedEffect(track) {
+    // Looked for where nobody could be asked: once there is a network, the same song is looked for again.
+    var unheard by remember(track) { mutableStateOf(false) }
+    LaunchedEffect(track, online) {
         if (track == null) return@LaunchedEffect
+        if (!result.loading) {
+            if (!online || !unheard) return@LaunchedEffect
+            result = PlayerLyrics(null, loading = true)
+        }
         awaitAudio(track.uri)
         val lyrics = try {
             load(track)
@@ -45,6 +53,7 @@ internal fun rememberPlayerLyrics(
             null
         }
         coroutineContext.ensureActive()
+        unheard = lyrics == null && !online
         result = PlayerLyrics(lyrics, loading = false)
     }
     return result
