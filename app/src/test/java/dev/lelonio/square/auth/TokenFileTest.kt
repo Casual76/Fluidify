@@ -3,6 +3,7 @@ package dev.lelonio.square.auth
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
@@ -204,6 +205,49 @@ class TokenFileTest {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
         assertEquals("meanwhile", store.token())
         assertEquals("on the disk too", "meanwhile", store().token())
+    }
+
+    /** The Keystore is back, and the disk does not take the new sign-in the first time: it is not given for written. */
+    @Test fun aSignInThatCouldNotBeWrittenIsWrittenLater() {
+        var refusals = 0
+        val balky = object : android.content.ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) = refusing(super.getSharedPreferences(name, mode)) {
+                (refusals > 0).also { if (it) refusals-- }
+            }
+        }
+        FakeAndroidKeyStore.ill = true
+        val store = TokenStore(balky, own)
+        store.save(tokens("meanwhile"))
+        FakeAndroidKeyStore.ill = false
+        refusals = 1
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertEquals("meanwhile", store.token())
+        assertEquals("it was tried, and refused", 0, refusals)
+        assertFalse("and is not on the disk", store().isLoggedIn)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+        assertEquals("meanwhile", store.token())
+        assertEquals("now it is", "meanwhile", store().token())
+    }
+
+    /** [real], where a writing of tokens (and not of the file's own keys) is not taken when [refuse] says so. */
+    private fun refusing(real: SharedPreferences, refuse: () -> Boolean): SharedPreferences = proxy(real) { call, args, result ->
+        if (call.name != "edit") result() else {
+            val editor = result() as SharedPreferences.Editor
+            var tokens = false
+            proxy(editor) { edit, values, done ->
+                if (edit.name.startsWith("put") && !(values!![0] as String).startsWith("__androidx_security_crypto")) tokens = true
+                if (edit.name == "commit" && tokens && refuse()) false else done()
+            }
+        }
+    }
+    /** What gives back the object itself gives back the stand-in, or the next call would go past it. */
+    private inline fun <reified T : Any> proxy(real: T, crossinline on: (java.lang.reflect.Method, Array<Any?>?, () -> Any?) -> Any?): T {
+        lateinit var made: Any
+        made = java.lang.reflect.Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
+            on(method, args) { if (args == null) method.invoke(real) else method.invoke(real, *args) }.let { if (it === real) made else it }
+        }
+        return made as T
     }
 
     @Test fun whoSignsOutMeanwhileIsOut() {

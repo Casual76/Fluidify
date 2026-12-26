@@ -118,7 +118,8 @@ internal object TokenFile {
 
         @Synchronized private fun now(): SharedPreferences? {
             if (opened == null && SystemClock.elapsedRealtime() - triedAt >= AGAIN_MS) {
-                opened = open()?.also { if (memory.isNotEmpty()) write(it.edit(), memory).commit() }
+                // Open again only with the new sign-in in it: until that is written, the memory is all there is.
+                opened = open()?.takeIf { memory.isEmpty() || write(it.edit(), memory).commit() }
                 triedAt = SystemClock.elapsedRealtime()
             }
             return opened
