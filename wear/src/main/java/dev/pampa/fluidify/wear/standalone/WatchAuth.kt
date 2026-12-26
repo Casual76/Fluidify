@@ -112,7 +112,7 @@ class WatchAuth(
     }
 
     /** The account of the watch's own credential, named as the phone names its own. */
-    private fun own(): String? = dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority.readCredential(
+    internal fun own(): String? = dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority.readCredential(
         credentialsDir.resolve("reusable").resolve("credentials.json"),
     )?.first?.let(dev.pampa.fluidify.wear.downloads.WatchDownloadAuthority::namespace)
 

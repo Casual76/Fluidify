@@ -33,7 +33,8 @@ class I12ActivePlaybackRegressionTest {
         /** A player that never comes up: whatever is asked of it waits. */
         val local = LocalControls(context, scope.backgroundScope, ArtStore(context),
             offlineTracks = { listOf(dev.lelonio.square.data.CatalogTrack(it, "Kept", "Artist", durationMs = 1_000)) },
-            bind = { com.google.common.util.concurrent.SettableFuture.create() })
+            bind = { com.google.common.util.concurrent.SettableFuture.create() },
+            owner = { "a" })
         val active = ActivePlayback(scope.backgroundScope, remote, { local },
             { error("Unconfirmed handback must not start or inspect the standalone engine") })
         val song = PlaybackSnapshot(1, System.currentTimeMillis(), source = PlaybackSource.WATCH,
@@ -89,11 +90,12 @@ class I12ActivePlaybackRegressionTest {
     }
 
     /** The watch looks for the song, the phone takes the music back, and it is not the same account's any more. */
-    private fun TestScope.songLeftToThePhone(meanwhile: (I12CommandHarness) -> Unit): Pair<Fixture, kotlinx.coroutines.Deferred<Boolean>> {
+    private fun TestScope.songLeftToThePhone(before: (I12CommandHarness) -> Unit = {}, meanwhile: (I12CommandHarness) -> Unit): Pair<Fixture, kotlinx.coroutines.Deferred<Boolean>> {
         val f = Fixture(this)
         f.mode().value = PlaybackMode.PHONE
         runCurrent()
         f.mode().value = PlaybackMode.WATCH
+        before(f.h)
         val answer = backgroundScope.async { f.active.addToQueue("spotify:track:x") }
         repeat(200) { runCurrent(); if (!f.local.isConnected) Thread.sleep(5) }
         assertTrue(f.local.isConnected)
@@ -106,6 +108,13 @@ class I12ActivePlaybackRegressionTest {
 
     @Test fun aSongAskedBySomebodyWhoHasGoneIsNotPutInTheNextOnesQueue() = runTest {
         val (f, answer) = songLeftToThePhone { it.account("b", "b-1", 2) }
+        assertTrue(f.h.sent.isEmpty())
+        assertFalse(answer.getCompleted())
+    }
+
+    /** The phone has said that somebody else is in, and the watch's own player, still the last one's, is about to stop. */
+    @Test fun aSongAskedOfThePlayerOfWhoHasGoneIsNotTakenForTheNextOnes() = runTest {
+        val (f, answer) = songLeftToThePhone(before = { it.account("b", "b-1", 2) }) {}
         assertTrue(f.h.sent.isEmpty())
         assertFalse(answer.getCompleted())
     }

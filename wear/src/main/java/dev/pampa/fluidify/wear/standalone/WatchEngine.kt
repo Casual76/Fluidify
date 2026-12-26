@@ -306,7 +306,7 @@ class WatchEngine(
      * have become another account's between the caller's last look and the change.
      */
     suspend fun held(write: () -> Unit) = writing.withLock {
-        check(started) { "the engine is not up" }
+        check(started) { "unsent: the engine is not up" }
         write()
     }
 

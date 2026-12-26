@@ -91,6 +91,8 @@ class LocalControls(
     private val wait: WatchWait = WatchWait(),
     /** Runs a change to the account with the engine held where it is; see [WatchEngine.held]. */
     private val held: suspend (() -> Unit) -> Unit = { it() },
+    /** Whose player this is: the account the watch itself is signed in as, named as the phone names its own; null for nobody's. */
+    val owner: () -> String? = { null },
 ) : PlaybackControls {
 
     /** How the watch appears in its own device row: the same name as in the account's list. */
@@ -322,6 +324,9 @@ class LocalControls(
         memory.forget()
         wait.forget()
         releaseController()
+        // Of whoever was hearing it: whoever plays the same song here next is asked for, and not shown another's heart.
+        likedOverride = null
+        likedAsked = null
         _nowPlaying.value = NowPlaying(null, LinkStatus.CONNECTED)
     }
 
@@ -389,8 +394,10 @@ class LocalControls(
         scope.launch {
             val ok = engineReady(asked) && change(asked) { NativeBridge.setLiked(uri, liked) }.isSuccess
             if (ok) {
-                likedOverride = uri to liked
-                controller?.let(::publish)
+                if (stillMine(asked)) {
+                    likedOverride = uri to liked
+                    controller?.let(::publish)
+                }
             } else {
                 _errors.tryEmit("like")
             }
@@ -428,7 +435,7 @@ class LocalControls(
     private suspend fun change(asked: Int, write: () -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             held {
-                check(stillMine(asked)) { "whoever asked has gone" }
+                check(stillMine(asked)) { "unsent: whoever asked has gone" }
                 write()
             }
             Result.success(Unit)
@@ -689,9 +696,10 @@ class LocalControls(
      */
     private fun askLiked(uri: String) {
         likedAsked = uri
+        val asked = tenure
         scope.launch {
             val liked = runCatching { likedLookup(uri) }.getOrNull() ?: return@launch
-            if (likedOverride?.first == uri) return@launch
+            if (!stillMine(asked) || likedOverride?.first == uri) return@launch
             likedOverride = uri to liked
             controller?.let(::publish)
         }

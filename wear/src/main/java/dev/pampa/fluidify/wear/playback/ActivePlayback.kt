@@ -334,8 +334,9 @@ class ActivePlayback(
     override fun playQueueIndex(index: Int, uri: String) = front.playQueueIndex(index, uri)
     override suspend fun addToQueue(uri: String): Boolean {
         val onWatch = _mode.value == PlaybackMode.WATCH
-        // Taken now: the watch may look for the song for a while, and the phone may be somebody else's by then.
-        val owner = remote.owner()
+        // Of the watch's own player, and not the account the phone has last said: at a sign-out the next one is known a
+        // moment before this player has stopped. And taken now, for the watch may look for the song for a while.
+        val owner = if (onWatch) local.owner() else null
         if (front.addToQueue(uri)) return true
         // The phone took the music back while the watch's player was waking: its queue is the queue now.
         return onWatch && _mode.value == PlaybackMode.PHONE && remote.addToQueueOf(owner, uri)

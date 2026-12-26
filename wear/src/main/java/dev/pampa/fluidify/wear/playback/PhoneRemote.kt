@@ -224,14 +224,11 @@ class PhoneRemote(
 
     override suspend fun addToQueue(uri: String): Boolean = confirmed(prepared(Command.AddToQueue(uri)))
 
-    /** The account the phone has, for what is asked now and may be sent only later; null when it has not said. */
-    internal fun owner(): String? = account()?.takeIf { it.known }?.namespace
-
-    /** [addToQueue], if the phone is still of [owner], who asked. Its session may be another one meanwhile, not its account. */
+    /** [addToQueue], if the phone is of [owner], who asked. Its session may be another one meanwhile, not its account. */
     internal suspend fun addToQueueOf(owner: String?, uri: String): Boolean {
         // Prepared first: the request goes with the account it was prepared under, and that is the one looked at.
         val request = prepared(Command.AddToQueue(uri))
-        return owner != null && owner() == owner && confirmed(request)
+        return owner != null && account()?.namespace == owner && confirmed(request)
     }
 
     override fun startRadio() {

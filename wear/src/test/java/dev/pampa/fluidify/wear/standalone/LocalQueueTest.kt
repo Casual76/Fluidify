@@ -122,6 +122,10 @@ class LocalQueueTest {
     private var turn = CompletableDeferred(Unit)
     private val changes = java.util.concurrent.CopyOnWriteArrayList<Throwable?>()
 
+    /** Each time the phone is asked for a heart: it answers when the test says. */
+    private val hearts = mutableListOf<CompletableDeferred<Boolean?>>()
+    private val heart get() = local.nowPlaying.value.snapshot?.liked
+
     private val local = LocalControls(context, scope, ArtStore(context),
         offlineTracks = { uri -> if (uri == "spotify:playlist:p") list.map(::track) else if (uri == "spotify:track:kept") listOf(track("kept")) else emptyList() },
         fullyKept = { it == "spotify:playlist:p" },
@@ -138,6 +142,7 @@ class LocalQueueTest {
             uris.map { track(it.substringAfterLast(':')) }
         },
         memory = memory,
+        likedLookup = { CompletableDeferred<Boolean?>().also { hearts += it }.await() },
         held = { change ->
             turn.await()
             changes += runCatching { change() }.exceptionOrNull()
@@ -516,6 +521,41 @@ class LocalQueueTest {
         local.setLiked(true)
         settle { changes.size == 1 }
         assertFalse("$changes", stopped(changes.single()))
+    }
+
+    /** A sign-out, and somebody else plays the same song here. */
+    private fun theNextOnePlaysTheSameSong() {
+        local.stop()
+        settle { !local.isConnected }
+        sessions.last().release()
+        player.destroy()
+        val before = players.size
+        local.playContext("spotify:playlist:p", "spotify:track:a", label = "Lista")
+        settle { players.size > before && player.queue.items.isNotEmpty() }
+        player.engineCame()
+        settle { player.playing && hearts.size == 2 }
+    }
+
+    @Test fun theHeartOfWhoeverHasGoneIsNotShownToTheNext() {
+        playTheList(at = "a")
+        settle { hearts.size == 1 }
+        hearts[0].complete(true)
+        settle { heart == true }
+        theNextOnePlaysTheSameSong()
+        assertEquals("not known yet", null, heart)
+        hearts[1].complete(false)
+        settle { heart == false }
+    }
+
+    @Test fun aHeartThatComesAfterWhoeverAskedHasGoneIsDropped() {
+        playTheList(at = "a")
+        settle { hearts.size == 1 }
+        theNextOnePlaysTheSameSong()
+        hearts[0].complete(true)
+        settle()
+        assertEquals(null, heart)
+        hearts[1].complete(false)
+        settle { heart == false }
     }
 
     @Test fun aListStillBeingReadDoesNotTakeTheMusicBackFromThePhone() {
