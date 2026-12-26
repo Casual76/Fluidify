@@ -100,8 +100,9 @@ internal class PlaylistOperations(private val store: OperationStore) {
             // For rename the target is known even if transport dies before its response.
             save(if (create) null else target)
             id = try { dispatch() } catch (e: BridgeFailure) {
-                // Remembered, so that a repeat is refused again instead of read back as a lost write.
-                if (e.code == "invalid_tracks") store.put(key, buildJsonObject {
+                // Remembered, so that a repeat is refused again instead of read back as a lost write. The playlist found
+                // changed is one too: nothing was sent, and what has come into it since is somebody else's doing.
+                if (e.code == "invalid_tracks" || e.code == "precondition_failed") store.put(key, buildJsonObject {
                     put("fingerprint", fingerprint); put("refused", e.code)
                 })
                 throw e

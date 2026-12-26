@@ -80,6 +80,8 @@ class NowPlayingWidget : AppWidgetProvider() {
          * paused, skipped or restarted the music with a broadcast. They travel to a receiver that
          * is not exported, in PendingIntents only this app makes.
          */
+        const val ActionPlay = "dev.lelonio.square.widget.media.action.PLAY"
+        const val ActionPause = "dev.lelonio.square.widget.media.action.PAUSE"
         const val ActionTogglePlayPause = "dev.lelonio.square.widget.media.action.TOGGLE_PLAY_PAUSE"
         const val ActionNext = "dev.lelonio.square.widget.media.action.NEXT"
         const val ActionPrevious = "dev.lelonio.square.widget.media.action.PREVIOUS"
@@ -100,6 +102,8 @@ class NowPlayingWidgetActions : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = when (intent.action) {
+            NowPlayingWidget.ActionPlay -> MediaControlAction.Play
+            NowPlayingWidget.ActionPause -> MediaControlAction.Pause
             NowPlayingWidget.ActionTogglePlayPause -> MediaControlAction.TogglePlayPause
             NowPlayingWidget.ActionNext -> MediaControlAction.Next
             NowPlayingWidget.ActionPrevious -> MediaControlAction.Previous
@@ -210,7 +214,7 @@ object NowPlayingWidgetBridge {
             packageName = context.packageName,
             isPlaying = player.playWhenReady,
             canPlayPause = hasItem && player.isCommandAvailable(Player.COMMAND_PLAY_PAUSE),
-            canSkipNext = hasItem && player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM) && player.hasNextMediaItem(),
+            canSkipNext = hasItem && dev.lelonio.square.playback.NextSong.available(player),
             // On the first song as well, where it starts the song over, as in the app (G2-31).
             canSkipPrevious = hasItem && dev.lelonio.square.playback.PreviousSong.available(player),
             artworkUri = artworkUri,
@@ -451,6 +455,8 @@ object NowPlayingWidgetBridge {
                     val args = Bundle().apply {
                         putLong(I06_WIDGET_ACCOUNT_EPOCH, accountEpoch)
                         putString(I06_WIDGET_ACTION, when (action) {
+                            MediaControlAction.Play -> "play"
+                            MediaControlAction.Pause -> "pause"
                             MediaControlAction.TogglePlayPause -> "toggle"
                             MediaControlAction.Next -> "next"
                             MediaControlAction.Previous -> "previous"
@@ -463,6 +469,9 @@ object NowPlayingWidgetBridge {
                     }
                     // The service pushes its real state when the command lands. A newly connected
                     // controller must not replace the card with its transient empty timeline.
+                    // A Pause that found the music stopped changes nothing there, and nobody would say it: the
+                    // card that offered it is an old one, left by a process that has gone.
+                    if (action == MediaControlAction.Pause) redraw(app)
                 }
             } catch (_: Exception) {
                 val strings = (app as dev.lelonio.square.SquareApplication).language.wrap(app)

@@ -5,12 +5,15 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -30,8 +33,12 @@ import dev.antigravity.fluidengine.ui.fluid.rememberFluidGlassModalHostState
 import dev.antigravity.fluidengine.ui.fluid.rememberGlassBackdrop
 import dev.lelonio.square.R
 import dev.lelonio.square.data.CatalogTrack
+import dev.lelonio.square.ui.RootMenus
+import dev.lelonio.square.ui.RootSharedTrack
 import dev.lelonio.square.ui.theme.SquareTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,15 +58,18 @@ class SharedTrackCardTest {
     private var text by mutableStateOf(1f)
     private val pressed = mutableListOf<String>()
 
-    private fun show() = compose.setContent {
+    private val song = CatalogTrack("spotify:track:1", SHORT, "Artista", album = "Album")
+
+    private fun show(card: @Composable () -> Unit = {
+        SharedTrackCard(true, song.copy(name = title), onPlay = { pressed += "play" }, onAddToPlaylist = { pressed += "add" }, onDismiss = {})
+    }) = compose.setContent {
         SquareTheme(darkTheme = false, amoled = false, systemBars = false) {
             val backdrop = rememberGlassBackdrop()
             val modal = rememberFluidGlassModalHostState()
             CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalFluidGlassModalHostState provides modal,
                 LocalFluidMotionPolicy provides FluidMotionPolicy(0f), LocalDensity provides Density(1f, text)) {
                 Box(Modifier.fillMaxSize()) {
-                    SharedTrackCard(true, CatalogTrack("spotify:track:1", title, "Artista", album = "Album"),
-                        onPlay = { pressed += "play" }, onAddToPlaylist = { pressed += "add" }, onDismiss = {})
+                    card()
                     FluidGlassModalHost(modal, backdrop)
                 }
             }
@@ -104,6 +114,32 @@ class SharedTrackCardTest {
         val button = compose.onNode(hasText(context.getString(R.string.play)) and hasClickAction()).fetchSemanticsNode().size
         assertEquals(button.width, cover.width)
         assertEquals(cover.width, cover.height)
+    }
+
+    /** The link of a downloaded song, opened with no network: it is heard, and the other answer closed the card on nothing. */
+    @Test @Config(qualifiers = "it-w360dp-h780dp-mdpi") fun withNoNetworkItIsHeardAndPutInNoPlaylist() {
+        val menus = RootMenus()
+        val reaches = MutableStateFlow(false)
+        var opens = false
+        show { RootSharedTrack(menus, reaches, onPlay = { pressed += "play" }, onAddToPlaylist = { pressed += "add"; opens }) }
+        fun answer(id: Int) = compose.onNodeWithText(context.getString(id))
+        fun settle() { compose.waitForIdle(); compose.mainClock.advanceTimeBy(1_500); compose.waitForIdle() }
+        compose.runOnIdle { menus.openShared(song) }
+        settle()
+        answer(R.string.play).assertIsEnabled()
+        answer(R.string.add_to_playlist).assertIsNotEnabled().performClick()
+        settle()
+        compose.runOnIdle { assertEquals(emptyList<String>(), pressed); assertEquals(song, menus.shared.value) }
+        // The network comes back with the card open; and goes again a moment before the tap.
+        reaches.value = true
+        settle()
+        answer(R.string.add_to_playlist).assertIsEnabled().performClick()
+        settle()
+        compose.runOnIdle { assertEquals(listOf("add"), pressed); assertEquals("the card stays", song, menus.shared.value) }
+        opens = true
+        answer(R.string.add_to_playlist).performClick()
+        settle()
+        compose.runOnIdle { assertNull("the playlists are in its place", menus.shared.value) }
     }
 
     private companion object {

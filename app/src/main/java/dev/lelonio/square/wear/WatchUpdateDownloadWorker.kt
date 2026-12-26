@@ -19,7 +19,8 @@ class WatchUpdateDownloadWorker(context: Context, parameters: WorkerParameters) 
             version, inputData.getString("changelog").orEmpty(), "", "watch-download.apk", url,
             inputData.getLong("bytes", 0), sha,
         )
-        val done = (applicationContext as SquareApplication).wearBridge.updates.downloadAndOffer(update, node, inputData.getBoolean("user", false))
+        val done = (applicationContext as SquareApplication).wearBridge.updates.downloadAndOffer(update, node,
+            inputData.getBoolean("user", false), inputData.getString(WatchUpdateCoordinator.WORK_LINE))
         return if (done) Result.success() else if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
 }

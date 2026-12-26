@@ -22,8 +22,10 @@ import dev.lelonio.square.R
 import dev.lelonio.square.auth.SpotifyLoginBrowser
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.playback.PlaybackService
+import dev.lelonio.square.playback.SpokenRequest
 import dev.lelonio.square.playback.I06PlaybackIntents
 import dev.lelonio.square.playback.i06ForRequest
+import dev.lelonio.square.playback.awaitOnline
 import dev.lelonio.square.playback.i06CurrentPlaybackAccess
 import dev.lelonio.square.playback.i06PlaybackSelection
 import dev.lelonio.square.playback.I06_ENQUEUE_CONFIRMED
@@ -519,6 +521,7 @@ class MainActivity : ComponentActivity() {
         intent.action = android.content.Intent.ACTION_MAIN
         val owner = playbackOwner() ?: return
         val backend = playbackApp.activeBackend
+        val spoken = SpokenRequest()
         connectController()
         playWaiting = request
         playbackIntents.submit(owner, replacesQueue = true, onFinished = { played(request, it) }) { player, current ->
@@ -531,13 +534,17 @@ class MainActivity : ComponentActivity() {
                         contextLabel = getString(R.string.play_again))
                 }
             } else {
-                playbackApp.accountLocalData.requireOnline(currentPlaybackAccess(owner))
-                val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    backend.search(query, dev.lelonio.square.backend.SearchLabels(
+                // Said with the app closed, the words get here before Spotify does.
+                playbackApp.accountLocalData.awaitOnline { currentPlaybackAccess(owner) } ?: error("Spotify is not connected")
+                val outcome = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    backend.searchOutcome(query, dev.lelonio.square.backend.SearchLabels(
                         artist = getString(R.string.artist), album = getString(R.string.album),
                         playlist = getString(R.string.playlist)))
                 }
-                if (current() && results.tracks.isNotEmpty()) sendPlay(player, owner, results.tracks, 0,
+                // Not answered is not «nothing by that name»: it is said, as any request that did not get through.
+                val results = (outcome as? dev.lelonio.square.backend.SearchOutcome.Success)?.results
+                    ?: error("The search was not answered")
+                if (current() && spoken.stands && results.tracks.isNotEmpty()) sendPlay(player, owner, results.tracks, 0,
                     contextLabel = getString(R.string.search))
             }
         }

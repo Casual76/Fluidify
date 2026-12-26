@@ -101,6 +101,24 @@ private fun MediaPlaybackSnapshot.on(layout: MediaWidgetLayoutSpec, context: Con
   else copy(artist = context.getString(wait.words))
 
 /**
+ * What TalkBack reads of the card itself: where it leads and, before that, the lines there is no room for. On a low
+ * card, or one with large letters, nothing said which song it was nor what it was waiting for.
+ *
+ * [song] is the song as it is, and not as the card tells it ([on]): where a wait has taken the artist's line, it is the
+ * artist that there is no room for.
+ */
+private fun cardWords(context: Context, song: MediaPlaybackSnapshot, layout: MediaWidgetLayoutSpec): String {
+  val wait = song.wait?.takeIf { song.availability == MediaPlaybackAvailability.Active }
+  val secondLine = layout.showText && layout.showArtist
+  return listOfNotNull(
+    song.title.takeUnless { layout.showText },
+    song.artist.takeUnless { secondLine && (wait == null || layout.showMeta) },
+    wait?.let { context.getString(it.words) }.takeUnless { secondLine || layout.showMeta },
+    context.getString(R.string.widget_v2_open),
+  ).filter { it.isNotBlank() }.joinToString(", ")
+}
+
+/**
  * A button that has just been pressed, drawn before the player has answered.
  *
  * In the app this came from the coordinator owned this; here there is no coordinator, because the
@@ -231,6 +249,7 @@ object MediaWidgetUpdater {
       settings = settings,
       fontScale = context.resources.configuration.fontScale,
     )
+    val words = cardWords(context, snapshot, layout)
     @Suppress("NAME_SHADOWING") val snapshot = snapshot.on(layout, context)
     val style = MediaWidgetStyle.from(context, snapshot, settings, layout)
     return buildRemoteViews(
@@ -255,6 +274,7 @@ object MediaWidgetUpdater {
         targetPlayPauseSlot = 0,
       ),
       interaction = null,
+      words = words,
     )
   }
 
@@ -277,10 +297,11 @@ object MediaWidgetUpdater {
           ?.distinct()?.take(4)
       } else null
       fun render(layout: MediaWidgetLayoutSpec): RemoteViews {
+        val words = cardWords(context, snapshot, layout)
         @Suppress("NAME_SHADOWING") val snapshot = snapshot.on(layout, context)
         val style = MediaWidgetStyle.from(context, snapshot, settings, layout)
         val plan = visualPlanFor(widgetId, snapshot, style, animateChanges = false)
-        return buildRemoteViews(context, snapshot, settings, style, layout, plan, interaction, widgetId)
+        return buildRemoteViews(context, snapshot, settings, style, layout, plan, interaction, words, widgetId)
       }
       val views = if (android.os.Build.VERSION.SDK_INT >= 31 && !sizes.isNullOrEmpty()) {
         RemoteViews(sizes.associateWith { size ->
@@ -389,6 +410,8 @@ object MediaWidgetUpdater {
     layout: MediaWidgetLayoutSpec,
     visualPlan: MediaWidgetVisualPlan,
     interaction: MediaWidgetInteraction?,
+    /** What is read out of the card itself: see [cardWords]. */
+    words: String,
     widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
   ): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.widget_media_controls)
@@ -446,14 +469,17 @@ object MediaWidgetUpdater {
     val playIntent = if (snapshot.availability == MediaPlaybackAvailability.PermissionRequired) {
       settingsPendingIntent(context, widgetId)
     } else {
-      broadcastPendingIntent(context, NowPlayingWidget.ActionTogglePlayPause, 1, widgetId)
+      // What the button says, and not «the other of the two»: pressed on a card that had not been drawn again
+      // yet, Pause started the music that somebody else had just stopped.
+      broadcastPendingIntent(context,
+        if (snapshot.isPlaying) NowPlayingWidget.ActionPause else NowPlayingWidget.ActionPlay, 1, widgetId)
     }
     views.setOnClickPendingIntent(R.id.media_widget_play_pause, playIntent)
     // Only the enabled ImageButton owns this hit area.
     views.setOnClickPendingIntent(R.id.media_widget_permission, settingsPendingIntent(context, widgetId))
     val openMediaIntent = openMediaAppPendingIntent(context, snapshot, widgetId)
     views.setOnClickPendingIntent(R.id.media_widget_background, openMediaIntent)
-    views.setContentDescription(R.id.media_widget_background, context.getString(R.string.widget_v2_open))
+    views.setContentDescription(R.id.media_widget_background, words)
     // The words let the press through to the card under them, which answers it as one piece.
     views.setOnClickPendingIntent(R.id.media_widget_artwork_frame, openMediaIntent)
     views.setOnClickPendingIntent(
@@ -674,7 +700,8 @@ object MediaWidgetUpdater {
       "setIndeterminateTintList",
       ColorStateList.valueOf(style.playIconColor),
     )
-    val isTogglePending = commandAction == MediaControlAction.TogglePlayPause && showFeedback
+    val isTogglePending = commandAction in setOf(MediaControlAction.Play, MediaControlAction.Pause,
+      MediaControlAction.TogglePlayPause) && showFeedback
     val isNextPending = commandAction == MediaControlAction.Next && showFeedback
     val isPreviousPending = commandAction == MediaControlAction.Previous && showFeedback
     views.setViewVisibility(
@@ -766,7 +793,8 @@ object MediaWidgetUpdater {
       interaction = null,
       elapsedRealtimeMs = SystemClock.elapsedRealtime(),
     )
-    return buildRemoteViews(context, snapshot, settings, style, layout, visualPlan, interaction = null)
+    return buildRemoteViews(context, snapshot, settings, style, layout, visualPlan, interaction = null,
+      words = cardWords(context, snapshot, layout))
       .also {
         commitVisualState(widgetId, snapshot, style, visualPlan, renderSignature)
       }

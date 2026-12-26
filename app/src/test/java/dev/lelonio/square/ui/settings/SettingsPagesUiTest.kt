@@ -48,10 +48,11 @@ class SettingsPagesUiTest {
     @get:Rule val compose = createComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<SquareApplication>()
     private val asked = mutableListOf<String>()
+    private var found: dev.antigravity.fluidengine.foundation.AvailableAppUpdate? = null
     /** The app's updater, that only notes which version it was asked to compare. */
     private val updater = object : dev.antigravity.fluidengine.foundation.AppUpdater {
         override suspend fun check(currentVersionName: String, channel: dev.antigravity.fluidengine.foundation.UpdateChannel, ignoredVersion: String) =
-            Result.success<dev.antigravity.fluidengine.foundation.AvailableAppUpdate?>(null).also { asked += currentVersionName }
+            Result.success(found).also { asked += currentVersionName }
         override fun install(update: dev.antigravity.fluidengine.foundation.AvailableAppUpdate) =
             kotlinx.coroutines.flow.emptyFlow<dev.antigravity.fluidengine.foundation.AppUpdateInstallState>()
     }
@@ -158,6 +159,27 @@ class SettingsPagesUiTest {
         compose.onNodeWithText(word(R.string.check_for_updates)).performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(listOf(name.removeSuffix("-debug")), asked) }
+    }
+
+    /** Skipped here, it is not on offer any more; and a check asked for by hand still finds it. */
+    @Test fun aVersionThatIsSkippedIsNoLongerOffered() {
+        found = dev.antigravity.fluidengine.foundation.AvailableAppUpdate("99.0.0", "", "", "a.apk",
+            "https://example.invalid/a.apk", 20_000_000, "a".repeat(64))
+        show(SettingsPage.About)
+        val skip = word(R.string.component_update_skip)
+        fun check() {
+            reach(word(R.string.check_for_updates))
+            compose.onNodeWithText(word(R.string.check_for_updates)).performClick()
+            compose.waitForIdle()
+            reach(skip)
+        }
+        check()
+        compose.onNodeWithText(skip).performClick()
+        compose.waitForIdle()
+        assertTrue("still on offer", compose.onAllNodes(hasText(skip)).fetchSemanticsNodes().isEmpty())
+        compose.runOnIdle { assertEquals("99.0.0", app.preferences.skippedUpdate()) }
+        check()
+        compose.runOnIdle { assertEquals(2, asked.size) }
     }
 
     @Test fun leavingTheAccountAsksFirst() {

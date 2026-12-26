@@ -326,6 +326,20 @@ class Lettore2112WidgetTest {
         assertEquals("Luma", card(null, 344, 176).words(R.id.media_widget_artist))
     }
 
+    /** The button asks for what it shows, and not for the other of the two, whatever has happened meanwhile. */
+    @Test fun theButtonAsksForWhatItShows() {
+        fun asked(action: String) = android.app.PendingIntent.getBroadcast(context, 1,
+            android.content.Intent(context, NowPlayingWidgetActions::class.java).setAction(action)
+                .setData(android.net.Uri.parse("fluidify://widget/0/$action")),
+            android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE) != null
+        inflate(song())
+        assertTrue("Pause", asked(NowPlayingWidget.ActionPause))
+        assertFalse("not yet Play", asked(NowPlayingWidget.ActionPlay))
+        inflate(song().copy(isPlaying = false, playbackSpeed = 0f))
+        assertTrue("Play", asked(NowPlayingWidget.ActionPlay))
+        assertFalse("nor the two in one", asked(NowPlayingWidget.ActionTogglePlayPause))
+    }
+
     /** G2-31. */
     @Test fun aButtonThatDoesNothingLooksIt() {
         val root = inflate(song(cover(Color.DKGRAY)).copy(canSkipNext = false))
@@ -366,6 +380,35 @@ class Lettore2112WidgetTest {
         assertTrue(card.foreground is android.graphics.drawable.RippleDrawable)
         assertTrue(card.hasOnClickListeners())
         assertFalse("the words let it through", root.findViewById<View>(R.id.media_widget_text_stack).hasOnClickListeners())
+    }
+
+    /** The song, and what it waits for, are read out where the card has no room to write them; and only there. */
+    @Test fun whatTheCardHasNoRoomForIsReadOut() {
+        fun read(root: View) = root.findViewById<View>(R.id.media_widget_background).contentDescription.toString()
+        fun View.writes(id: Int) = findViewById<TextView>(id).isShown
+        val open = context.getString(R.string.widget_v2_open)
+        val waiting = song().copy(wait = NetworkWait.Line.NETWORK, playbackSpeed = 0f)
+        val words = context.getString(R.string.rete_in_attesa)
+        // As most phones have it: everything is written, and the wait is where the artist was.
+        val written = inflate(waiting, 344, 176)
+        assertTrue(written.writes(R.id.media_widget_title) && written.writes(R.id.media_widget_artist))
+        assertEquals(words, written.findViewById<TextView>(R.id.media_widget_artist).text.toString())
+        assertEquals("Luma, $open", read(written))
+        assertEquals(open, read(inflate(song(), 344, 176)))
+        // With a line of its own for the wait, the artist keeps theirs.
+        val tall = inflate(waiting, 344, 344)
+        assertEquals("Luma", tall.findViewById<TextView>(R.id.media_widget_artist).text.toString())
+        assertEquals(open, read(tall))
+        // One row high: only the buttons.
+        val low = inflate(waiting, 344, 110)
+        assertFalse(low.writes(R.id.media_widget_title))
+        assertEquals("Marea, Luma, $words, $open", read(low))
+        assertEquals("Marea, Luma, $open", read(inflate(song(), 344, 110)))
+        // The title fits and the line under it does not.
+        val halfway = inflate(waiting, 344, 150)
+        assertTrue(halfway.writes(R.id.media_widget_title))
+        assertFalse(halfway.writes(R.id.media_widget_artist))
+        assertEquals("Luma, $words, $open", read(halfway))
     }
 
     /** G2-29: the picker and the first instant, by day and by night. */

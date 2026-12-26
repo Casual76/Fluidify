@@ -517,6 +517,36 @@ class PlaybackCoherenceTest {
     }
 
     /**
+     * A speaker on the second of three songs that says only which one it is on: the card had Next out, and Previous
+     * wound that song back instead of asking the speaker, that knows what came before.
+     */
+    @Test fun theCardAsksTheOtherDeviceForTheSongBeforeAndTheOneAfter() {
+        val asked = mutableListOf<String>()
+        fun recorded(p: Player) = object : androidx.media3.common.ForwardingPlayer(p) {
+            override fun seekToNextMediaItem() { asked += "next" }
+            override fun seekToPreviousMediaItem() { asked += "previous" }
+            override fun seekTo(positionMs: Long) { asked += "from the start" }
+        }
+        val p = producer(tracks.take(1), index = 0)
+        val card = recorded(p.player)
+        // The only song of this phone's own queue: there is no other, and Previous starts it over.
+        assertFalse(NextSong.available(card))
+        assertFalse(NextSong.go(card))
+        assertTrue(PreviousSong.go(card))
+        assertEquals(listOf("from the start"), asked)
+
+        asked.clear()
+        p.player.showRemote(RemotePlayback("speaker", "Speaker", "spotify:track:second", "Second", "Artist", "Album", "", "",
+            40_000, 180_000, playing = true, shuffle = false, repeatContext = false, repeatTrack = false))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, card.mediaItemCount)
+        assertTrue("Next is lit", NextSong.available(card))
+        assertTrue(NextSong.go(card))
+        assertTrue(PreviousSong.go(card))
+        assertEquals(listOf("next", "previous"), asked)
+    }
+
+    /**
      * B-6: «previous» on the card, on the first song of the queue, with the player nearly everybody has. The proof
      * there was asked an ExoPlayer, which declares a command this one does not.
      */

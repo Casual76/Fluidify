@@ -48,7 +48,10 @@ internal object WatchUpdateNotifications {
         channelCreated = true
     }
 
-    fun notification(context: Context, state: WatchUpdateCoordinator.State): Notification {
+    fun notification(app: Context, state: WatchUpdateCoordinator.State): Notification {
+        // In the app's language: both who asks for it here and the worker have the plain application, which below
+        // Android 13 reads in the phone's.
+        val context = (app.applicationContext as? dev.lelonio.square.SquareApplication)?.words ?: app
         ensureChannel(context)
         val text = context.getString(when (state) {
             WatchUpdateCoordinator.State.Idle -> R.string.watch_update_idle
@@ -125,10 +128,27 @@ internal object WatchUpdateNotifications {
             state is WatchUpdateCoordinator.State.Checking || state is WatchUpdateCoordinator.State.Available ||
             // Told on the page, where it can be acted on; a waiting install is not worth a buzz.
             state is WatchUpdateCoordinator.State.WaitingForPlayback || state is WatchUpdateCoordinator.State.AutoUpdateOff
-        ) return
+        ) {
+            withdraw(context, state)
+            return
+        }
         if (!worthShowing(state)) return
         val manager = context.getSystemService(NotificationManager::class.java)
         runCatching { manager.notify(ID, notification(context, state)) }
+    }
+
+    /**
+     * The watch has answered, and it is not one of the answers that are told here: it has that version, it does not
+     * update by itself, or it waits for its music to end. «Waiting for the watch» is over all the same, and it stayed
+     * in the shade for good, as something going on. «Watch updated» is left there to go by itself, and so is a send in
+     * the foreground, which Android does not let anybody take down.
+     */
+    private fun withdraw(context: Context, state: WatchUpdateCoordinator.State) {
+        val answered = state is WatchUpdateCoordinator.State.UpToDate ||
+            state is WatchUpdateCoordinator.State.WaitingForPlayback || state is WatchUpdateCoordinator.State.AutoUpdateOff
+        if (!answered || lastShown?.state == WatchUpdateCoordinator.State.Installed::class.java) return
+        lastShown = null
+        runCatching { context.getSystemService(NotificationManager::class.java).cancel(ID) }
     }
 
     /**

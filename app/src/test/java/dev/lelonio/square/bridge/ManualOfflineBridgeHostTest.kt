@@ -171,6 +171,22 @@ class ManualOfflineBridgeHostTest {
             assertFalse(host.observed.single().writeUncertain)
         } }
     }
+    /** The song Aria was about to add has come from a PC, and the request that was refused is presented again: not «done». */
+    @Test fun aRefusedAppendStaysRefusedWhateverHasComeIntoThePlaylistSince() = runBlocking {
+        for (last in listOf("spotify:track:synthetic", "spotify:track:another")) BridgeLoopback { r -> BridgeLoopback.Reply(when {
+            r.line.startsWith("GET /v1/me ") -> """{"id":"$account"}"""
+            r.line.contains("/items") -> """{"items":[{"item":{"uri":"$last","name":"Synthetic"}}],"total":2}"""
+            r.line.contains("fields=snapshot_id") -> """{"snapshot_id":"changed","tracks":{"total":2}}"""
+            else -> playlist()
+        }) }.use { peer -> Host(peer).use { host ->
+            repeat(2) {
+                assertError(host.run("playlist_append", args("playlistId" to JsonPrimitive("synthetic"),
+                    "expectedSnapshotId" to JsonPrimitive("expected"), "expectedTrackCount" to JsonPrimitive(1),
+                    "uris" to JsonArray(listOf(JsonPrimitive("spotify:track:synthetic"))))), "precondition_failed")
+            }
+            assertTrue(peer.requests.all { it.line.startsWith("GET ") })
+        } }
+    }
     @Test fun admittedRenameIsUncertainAfterRevokeAndExplicitReconciliationNeverReplaysIt() = runBlocking {
         BridgeLoopback { r ->
             if (r.line.startsWith("PUT ")) { SpotifyNetworkPolicy.setManual(true); BridgeLoopback.Reply() }

@@ -75,6 +75,8 @@ fun SharedTrackCard(
     onPlay: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onDismiss: () -> Unit,
+    /** The song may be on this phone and Spotify out of reach: it is heard all the same, and put in no playlist. */
+    canAdd: Boolean = true,
 ) {
     val palette by rememberArtworkPalette(track?.artworkUrl)
     // The engine's pop-up (3.0): the modal host draws the scrim, the panel is
@@ -196,6 +198,7 @@ fun SharedTrackCard(
                         filled = false,
                         onClick = onAddToPlaylist,
                         modifier = each,
+                        enabled = canAdd,
                     )
                 },
             )
@@ -325,11 +328,13 @@ private fun CardButton(
     filled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     FluidButton(
         text = label,
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         style = if (filled) FluidButtonStyle.Filled else FluidButtonStyle.Tinted,
         fillWidth = true,
         leading = {

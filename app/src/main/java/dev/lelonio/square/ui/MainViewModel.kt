@@ -2616,6 +2616,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else -> R.string.senza_rete_azione
     }
 
+    /** Whether [withoutNetwork] has nothing to say, for a button that is on the screen while that changes. */
+    internal val reachesSpotify: StateFlow<Boolean> =
+        combine(SpotifyNetworkPolicy.manual, presence, container.accountLocalData.access) { _, _, _ -> withoutNetwork() == null }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     /**
      * A change, or a download, needs a session and nothing else: a slow network is still one. With no network at all
      * there is none, whatever the engine believes.
@@ -3486,13 +3491,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * One track, resolved from its URI, for a link that names a song rather
-     * than a page.
+     * than a page. With nobody to ask, a song that is on this phone is told
+     * from here: it plays, and its link said that it could not be opened.
      */
     suspend fun resolveTrack(uri: String): CatalogTrack? {
-        if (!awaitEngine()) return null
+        if (!awaitEngine()) return downloadedTrack(uri)
         return runCatching { Catalog.tracks(listOf(uri)).firstOrNull() }
             .onFailure { android.util.Log.e(TAG, "link track failed: ${chain(it)}", it) }
-            .getOrNull()
+            .getOrNull() ?: downloadedTrack(uri)
+    }
+
+    /** What the downloads say of a song, when its audio is here and not only asked for. */
+    private suspend fun downloadedTrack(uri: String): CatalogTrack? {
+        container.downloads.ready()
+        return container.downloads.trackOf(uri)?.takeIf { container.downloads.isDownloaded(uri) }
     }
 
     fun openContext(uri: String, name: String, artworkUrl: String? = null) =

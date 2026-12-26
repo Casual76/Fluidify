@@ -316,6 +316,19 @@ class OldDownloadsPhoneTest {
         assertEquals("Alba", model.legacyRecipientName(question))
     }
 
+    /** A link in a chat, in «offline only»: of a song that is here it said that it could not be opened. */
+    @Test fun aLinkToASongThatIsHereNeedsNobodyToAsk() {
+        old.twoPointZero(lists, missing = setOf(3))
+        phone.signIn("alba"); phone.drop(); phone.open()
+        phone.until("the songs") { old.uri(1) in mine() }
+        app.downloadSettings.setOfflineMode(true)
+        try {
+            assertEquals(old.uri(1), runBlocking { model.resolveTrack(old.uri(1)) }?.uri)
+            assertNull("asked for, and not here", runBlocking { model.resolveTrack(old.uri(3)) })
+            assertNull("never asked for", runBlocking { model.resolveTrack(old.uri(60)) })
+        } finally { app.downloadSettings.setOfflineMode(false) }
+    }
+
     /** Android Auto can be the first thing to be opened after the update: nothing has looked at the downloads yet. */
     @Test fun androidAutoFindsThemWithNoScreenOpen() {
         old.twoPointZero(lists)

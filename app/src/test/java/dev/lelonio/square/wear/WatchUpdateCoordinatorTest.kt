@@ -4,7 +4,21 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkManager
+import dev.antigravity.fluidengine.foundation.AvailableAppUpdate
+import dev.antigravity.fluidengine.foundation.UpdateChannel
+import dev.lelonio.square.update.word
 import dev.pampa.fluidify.wear.protocol.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -62,6 +76,25 @@ class WatchUpdateCoordinatorTest {
         updates.onStatus("watch", UpdateStatus(UpdatePhase.DECLINE, "9.0.0", reason = "busy"))
         assertEquals(WatchUpdateCoordinator.State.Failed("busy"), updates.state.value)
     }
+    /** The watch says no, and «Waiting for the watch» stayed in the shade for good, with a bar that goes round and round. */
+    @Test fun theShadeStopsWaitingWhenTheWatchHasAnswered() = runTest(UnconfinedTestDispatcher()) {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun shown() = org.robolectric.Shadows.shadowOf(manager).getNotification(WatchUpdateNotifications.ID)
+        for (answer in listOf(UpdateStatus(UpdatePhase.DECLINE, "9.0.0", reason = "already-current"),
+            UpdateStatus(UpdatePhase.DECLINE, "9.0.0", reason = "auto-update-off"),
+            UpdateStatus(UpdatePhase.ACCEPT, "9.0.0", reason = UpdateStatus.REASON_WAITING_PLAYBACK))) {
+            setup()
+            val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope)
+            WatchUpdateNotifications.show(context, WatchUpdateCoordinator.State.Offered("9.0.0"))
+            assertNotNull(shown())
+            updates.onStatus("watch", answer)
+            assertNull("$answer", shown())
+        }
+        // The good news is not taken back by the next check, that finds nothing newer: it goes by itself.
+        WatchUpdateNotifications.show(context, WatchUpdateCoordinator.State.Installed("9.0.0"))
+        WatchUpdateNotifications.show(context, WatchUpdateCoordinator.State.UpToDate("9.0.0"))
+        assertNotNull(shown())
+    }
     @Test fun installedCarriesTheNotesAndLeavesAnOutcomeThatSurvivesARestart() = runTest(UnconfinedTestDispatcher()) {
         setup()
         prefs.edit().putString("offer_notes", "Novita: tutto nuovo").commit()
@@ -86,6 +119,123 @@ class WatchUpdateCoordinatorTest {
         assertFalse(prefs.contains("checked_at"))
         assertNull(updates.lastOutcome())
         assertTrue(updates.state.value is WatchUpdateCoordinator.State.Idle)
+    }
+    /** A beta the watch was too far to take is not kept for it by somebody who has gone back to Stable. */
+    @Test fun aBetaThatHasNotLeftDoesNotGoToAWatchOnStable() = runTest(UnconfinedTestDispatcher()) {
+        val stable = UpdateChannel.STABLE
+        val beta = UpdateChannel.BETA
+        for ((kept, chosen, stays) in listOf(Triple(UpdateChannels.BETA, stable, false),
+            Triple(UpdateChannels.BETA, beta, true), Triple(UpdateChannels.STABLE, stable, true))) {
+            setup()
+            val offer = UpdateOffer("9.0.0", sizeBytes = apk.length(), sha256 = "a".repeat(64), channel = kept)
+            prefs.edit().putString("offer", WearCodec.json.encodeToString(UpdateOffer.serializer(), offer)).commit()
+            WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { chosen }).onChannelChanged()
+            assertEquals("$kept, and then $chosen", stays, apk.isFile)
+            assertEquals("$kept, and then $chosen", stays, prefs.contains("offer"))
+        }
+        // One already on its way arrives: it is a newer build all the same.
+        setup()
+        val offer = UpdateOffer("9.0.0", sizeBytes = apk.length(), sha256 = "a".repeat(64), channel = UpdateChannels.BETA)
+        prefs.edit().putString("offer", WearCodec.json.encodeToString(UpdateOffer.serializer(), offer)).commit()
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { stable })
+        updates.onStatus("watch", UpdateStatus(UpdatePhase.RECEIVING, "9.0.0", 0.42f))
+        updates.onChannelChanged()
+        assertTrue(apk.isFile)
+        assertTrue(updates.state.value is WatchUpdateCoordinator.State.Sending)
+    }
+    private val newBuild = AvailableAppUpdate("9.1.0", "", "", "watch-download.apk", "https://example.invalid/a.apk", 3, "a".repeat(64))
+
+    /** With Stable chosen while a beta was still coming down to the phone, it went on to the watch as a stable one. */
+    @Test fun aBetaStillComingDownStopsHereOnceStableIsChosen() = runTest(UnconfinedTestDispatcher()) {
+        for ((line, chosenThen, goesOn) in listOf(Triple(UpdateChannel.BETA, UpdateChannel.STABLE, false),
+            Triple(UpdateChannel.BETA, UpdateChannel.BETA, true), Triple(UpdateChannel.STABLE, UpdateChannel.BETA, true),
+            Triple(UpdateChannel.STABLE, UpdateChannel.STABLE, true))) {
+            val what = "found on $line, and then $chosenThen"
+            prefs.edit().clear().commit()
+            apk.delete()
+            var chosen = line
+            val here = CompletableDeferred<Unit>()
+            val coming = File(context.cacheDir, "coming.apk").apply { writeText("a build") }
+            val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { chosen },
+                fetch = { _, progress -> progress(.5f); here.await(); coming })
+            val job = async { updates.downloadAndOffer(newBuild, "watch", false, line.word) }
+            updates.state.first { it is WatchUpdateCoordinator.State.Downloading }
+            chosen = chosenThen
+            if (chosenThen != line) updates.onChannelChanged()
+            here.complete(Unit)
+            assertEquals(what, !goesOn, job.await())
+            // What goes on is looked at before it is offered, and this one is no build at all.
+            assertEquals(what, if (goesOn) WatchUpdateCoordinator.State.Failed("checksum") else WatchUpdateCoordinator.State.Idle, updates.state.value)
+            assertFalse(what, coming.exists())
+            assertFalse(what, prefs.contains("offer"))
+        }
+    }
+    @Test fun aBetaWaitingForTheWifiIsNotEvenDownloadedOnStable() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().commit()
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, fetch = { _, _ -> error("downloaded") })
+        // Null: the version before did not write it on the job.
+        for (line in listOf(UpdateChannels.BETA, null)) {
+            assertTrue("$line", updates.downloadAndOffer(newBuild, "watch", false, line))
+            assertTrue("$line", updates.state.value is WatchUpdateCoordinator.State.Idle)
+        }
+        assertFalse(updates.downloadAndOffer(newBuild, "watch", false, UpdateChannels.STABLE))
+        assertEquals(WatchUpdateCoordinator.State.Failed("downloaded"), updates.state.value)
+    }
+    @Test fun aDownloadThatIsCalledOffIsNotShownAsGoingOn() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().commit()
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope,
+            fetch = { _, progress -> progress(.5f); awaitCancellation() })
+        val job = launch { updates.downloadAndOffer(newBuild, "watch", false, UpdateChannels.STABLE) }
+        updates.state.first { it is WatchUpdateCoordinator.State.Downloading }
+        job.cancelAndJoin()
+        assertTrue(updates.state.value is WatchUpdateCoordinator.State.Idle)
+    }
+    /** The line is the one the build was found on, whatever is chosen by the time the job runs. */
+    @Test fun theDownloadCarriesTheLineItsBuildWasFoundOn() = runBlocking {
+        runCatching { WorkManager.initialize(context, androidx.work.Configuration.Builder().build()) }
+        prefs.edit().clear().commit()
+        for (line in UpdateChannel.entries) {
+            val updates = WatchUpdateCoordinator(context, WearLink(context), this, channel = { line },
+                newerThan = { _, _ -> Result.success(newBuild) }, nameOf = { "Orologio" })
+            updates.onWatchHello("watch", Hello(Role.WATCH, "1.0.0", 1))
+            updates.helloWork!!.join()
+            val manager = WorkManager.getInstance(context)
+            val job = withContext(Dispatchers.IO) { manager.getWorkInfosForUniqueWork("watch-update-download").get() }.single()
+            val input = withContext(Dispatchers.IO) {
+                (manager as androidx.work.impl.WorkManagerImpl).workDatabase.workSpecDao().getWorkSpec(job.id.toString())!!.input
+            }
+            assertEquals(line.word, input.getString("channel"))
+        }
+        coroutineContext.cancelChildren()
+    }
+    /** Stable is chosen while the manifest is being read: what it said of the beta is not for this watch. */
+    @Test fun aBetaFoundAsStableWasBeingChosenIsLookedForAgain() = runTest(UnconfinedTestDispatcher()) {
+        prefs.edit().clear().putBoolean("auto_update", false).commit()
+        var chosen = UpdateChannel.BETA
+        val asked = mutableListOf<UpdateChannel>()
+        val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { chosen },
+            newerThan = { _, line -> asked += line; chosen = UpdateChannel.STABLE; Result.success(newBuild.takeIf { line == UpdateChannel.BETA }) },
+            nameOf = { "Orologio" })
+        updates.onWatchHello("watch", Hello(Role.WATCH, "1.0.0", 1))
+        updates.helloWork!!.join()
+        assertNull(updates.check())
+        assertEquals(listOf(UpdateChannel.BETA, UpdateChannel.STABLE), asked)
+        assertTrue(updates.state.value is WatchUpdateCoordinator.State.UpToDate)
+    }
+    /** With no network the build kept here is offered again, but not a beta to who has left the betas. */
+    @Test fun aBetaKeptHereIsNotOfferedOnStableWhenTheManifestCannotBeRead() = runTest(UnconfinedTestDispatcher()) {
+        for ((chosen, offered) in listOf(UpdateChannel.STABLE to false, UpdateChannel.BETA to true)) {
+            setup()
+            val offer = UpdateOffer("9.0.0", sizeBytes = apk.length(), sha256 = "a".repeat(64), channel = UpdateChannels.BETA)
+            prefs.edit().putString("offer", WearCodec.json.encodeToString(UpdateOffer.serializer(), offer)).putBoolean("auto_update", false).commit()
+            val updates = WatchUpdateCoordinator(context, WearLink(context), backgroundScope, channel = { chosen },
+                newerThan = { _, _ -> Result.failure(java.io.IOException("no network")) }, nameOf = { "Orologio" })
+            updates.onWatchHello("watch", Hello(Role.WATCH, "1.0.0", 1))
+            updates.helloWork!!.join()
+            updates.checkAndPushAndWait()
+            // Offering begins with a look at the file, which is not what the offer says.
+            assertEquals("$chosen", WatchUpdateCoordinator.State.Failed(if (offered) "checksum" else "no network"), updates.state.value)
+        }
     }
     @Test fun unrelatedWatchCannotChangeProgressOrRemoveTheCachedApk() = runTest(UnconfinedTestDispatcher()) {
         setup()

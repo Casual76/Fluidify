@@ -16,17 +16,21 @@ import androidx.media3.session.SessionError
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import dev.lelonio.square.R
+import dev.lelonio.square.data.AccountLocalDataCoordinator
 import dev.lelonio.square.data.AccountLocalDataFixture
 import dev.lelonio.square.data.CatalogTrack
 import dev.lelonio.square.data.HistoryAccess
+import dev.lelonio.square.data.HistoryAccount
 import dev.lelonio.square.data.RemotePlayback
 import dev.lelonio.square.data.SpotifyNetworkPolicy
 import dev.lelonio.square.ui.EXTRA_PLAY_NEXT
 import dev.lelonio.square.ui.EXTRA_QUEUE_CYCLE_ANCHOR
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -54,10 +58,11 @@ class I06MediaBrowseIngressTest {
     private inner class Harness(scope: CoroutineScope, val fixture: AccountLocalDataFixture,
         ensure: suspend (String?) -> Unit = {},
         tracks: suspend (String) -> List<CatalogTrack> = { emptyList() },
+        downloaded: ((String) -> Boolean)? = null,
     ) : AutoCloseable {
         val context = dev.lelonio.square.data.accountDataTestContext()
         val player = ExoPlayer.Builder(context).build()
-        val tree = MediaBrowseTree(context, scope, sink, fixture.accounts, ensure) { _, node -> tracks(node) }
+        val tree = MediaBrowseTree(context, scope, sink, fixture.accounts, ensure, downloaded) { _, node -> tracks(node) }
         var preparations = 0
         var plays = 0
         var interceptAdd: ((List<MediaItem>) -> Unit)? = null
@@ -362,6 +367,29 @@ class I06MediaBrowseIngressTest {
         }
     }
 
+    /** Two songs asked for in the garage and one of them here: the other was a row like any other, with nothing to play. */
+    @Test fun aDownloadedShelfHasOnlyTheSongsThatAreHere() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val here = mutableSetOf("spotify:track:a")
+        val asked = listOf("a", "waiting", "failed", "a", "waiting").map { track("spotify:track:$it") }
+        Harness(this, fixture, tracks = { asked }, downloaded = { it in here }).use { h ->
+            val shelf = "sq/account/${fixture.accounts.capture()!!.requestSession}/sq/d/spotify:playlist:trip"
+            fun rows() = h.tree.onGetChildren(h.session, h.controller, shelf, 0, 20, null).also { runCurrent() }.get().value!!
+            fun titles() = rows().map { it.mediaMetadata.title.toString().substringAfterLast(':') }
+            assertEquals(listOf("a", "a"), titles())
+            // The second time it comes, and not the first: the queue is what the shelf shows.
+            val second = rows()[1]
+            fun tapped() = h.set(listOf(second)).also { runCurrent() }.get()
+            assertEquals(listOf("spotify:track:a", "spotify:track:a"), tapped().mediaItems.map { it.mediaId })
+            assertEquals(1, tapped().startIndex)
+            // Another arrives with the shelf open: the row tapped is still the one that was read.
+            here += "spotify:track:waiting"
+            assertEquals(listOf("a", "waiting", "a", "waiting"), tapped().mediaItems.map { it.mediaId.substringAfterLast(':') })
+            assertEquals(2, tapped().startIndex)
+            assertEquals(listOf("a", "waiting", "a", "waiting"), titles())
+        }
+    }
+
     @Test fun scopedLocalRecentResolvesBeforeBackendChoiceAndKeepsSelectedTrackIndexAndPosition() = runTest {
         val fixture = AccountLocalDataFixture().also { it.connect() }
         val backends = mutableListOf<String?>()
@@ -405,6 +433,115 @@ class I06MediaBrowseIngressTest {
             assertEquals("second", result.mediaItems[result.startIndex].mediaMetadata.title.toString())
             assertEquals(listOf(false, true), result.mediaItems.map {
                 it.mediaMetadata.extras?.getBoolean(EXTRA_QUEUE_CYCLE_ANCHOR) == true })
+        }
+    }
+
+    /** «Play X» as Media3 hands it over from a car or an assistant: the words, and no id. */
+    private fun spoken(words: String) = MediaItem.Builder().setRequestMetadata(
+        MediaItem.RequestMetadata.Builder().setSearchQuery(words).build()).build()
+
+    @Test fun aSpokenTitlePlaysWhatItFindsWithTheOthersBehindIt() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val searched = mutableListOf<String>()
+        Harness(this, fixture, tracks = { node ->
+            searched += node
+            if (node.endsWith("Marea")) listOf(track("spotify:track:marea"), track("spotify:track:marea-live")) else emptyList()
+        }).use { h ->
+            h.player.setMediaItem(item("spotify:track:before"))
+            val request = h.set(listOf(spoken(" Marea ")), androidx.media3.common.C.INDEX_UNSET, androidx.media3.common.C.TIME_UNSET)
+            runCurrent()
+            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), request.get().mediaItems.map { it.mediaId })
+            assertEquals(0, request.get().startIndex)
+            // Nothing by that name: what is playing is left alone.
+            val nothing = h.set(listOf(spoken("zzz")), androidx.media3.common.C.INDEX_UNSET)
+            runCurrent()
+            assertTrue(failure(nothing) is UnsupportedOperationException)
+            assertEquals("spotify:track:before", h.player.currentMediaItem!!.mediaId)
+            assertEquals("the words, without the spaces around", listOf("sq/q/Marea", "sq/q/zzz"), searched)
+        }
+    }
+
+    @Test fun aSpokenTitleIsNotPlayedOnTheAccountThatCameMeanwhile() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        val barrier = CompletableDeferred<Unit>()
+        val backends = mutableListOf<String?>()
+        Harness(this, fixture, { backends += it }, { barrier.await(); listOf(track("spotify:track:marea")) }).use { h ->
+            val request = h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            runCurrent()
+            assertFalse(request.isDone)
+            fixture.logout(); fixture.connect("account-b")
+            barrier.complete(Unit); runCurrent()
+            assertTrue(failure(request) is kotlinx.coroutines.CancellationException)
+            assertTrue(backends.isEmpty())
+        }
+    }
+
+    /** The same phone with the app closed and opened again by a car: whose it is is known, and Spotify is not there yet. */
+    private suspend fun justStarted(): AccountLocalDataFixture {
+        val before = AccountLocalDataFixture().also { it.connect() }
+        OfflineMode.setManual(false); OfflineMode.setNoSession(false)
+        return AccountLocalDataFixture(before.receipt, before.kept).also {
+            it.nativeReady = false
+            assertEquals(AccountLocalDataCoordinator.Origin.LOCAL, it.accounts.capture()!!.origin)
+        }
+    }
+
+    private suspend fun AccountLocalDataFixture.spotifyComes() {
+        history = HistoryAccess(HistoryAccount("account-a"), 1); epoch = 1; nativeId = "account-a"; nativeReady = true
+        assertTrue(accounts.verifyNativeAccount())
+    }
+
+    @Test fun aTitleSaidBeforeSpotifyIsThereWaitsForIt() = runTest {
+        val fixture = justStarted()
+        Harness(this, fixture, tracks = { listOf(track("spotify:track:marea"), track("spotify:track:marea-live")) }).use { h ->
+            val request = h.set(listOf(spoken("Marea")), androidx.media3.common.C.INDEX_UNSET)
+            advanceTimeBy(500); runCurrent()
+            assertFalse("the first title of the drive was lost", request.isDone)
+            fixture.spotifyComes()
+            advanceTimeBy(300); runCurrent()
+            assertEquals(listOf("spotify:track:marea", "spotify:track:marea-live"), request.get().mediaItems.map { it.mediaId })
+        }
+    }
+
+    /** The list of playlists asked for by a car that has just been started: nothing yet is not the same as nothing. */
+    @Test fun aCarThatComesBeforeSpotifyIsNotToldThereAreNoPlaylists() = runTest {
+        val fixture = justStarted()
+        Harness(this, fixture).use { h ->
+            fun playlists() = h.tree.onGetChildren(h.session, h.controller,
+                "sq/account/${fixture.accounts.capture()!!.requestSession}/sq/playlists", 0, 20, null)
+            try {
+                val asked = playlists()
+                advanceTimeBy(500); runCurrent()
+                assertFalse("an empty shelf, that a car keeps", asked.isDone)
+                // The connection has just failed: there is nothing to wait for, and it is said at once.
+                OfflineMode.setNoSession(true)
+                advanceTimeBy(300); runCurrent()
+                assertEquals(0, asked.get().value!!.size)
+                val again = playlists()
+                runCurrent()
+                assertTrue(again.isDone)
+                // And somebody else's account is not waited for on behalf of this one.
+                OfflineMode.setNoSession(false)
+                val stale = playlists()
+                runCurrent()
+                fixture.logout(); fixture.connect("account-b")
+                advanceTimeBy(300); runCurrent()
+                assertTrue(failure(stale) is kotlinx.coroutines.CancellationException)
+            } finally { OfflineMode.setNoSession(false) }
+        }
+    }
+
+    /** What the car is told again for, minutes later: its own account confirmed, and no other. */
+    @Test fun theShelfIsToldAgainOnlyForItsOwnAccount() = runTest {
+        for (mine in listOf(true, false)) {
+            val fixture = justStarted()
+            val asked = fixture.accounts.capture()!!
+            val told = async { fixture.accounts.onceOnline(asked) }
+            advanceTimeBy(60_000); runCurrent()
+            assertFalse(told.isCompleted)
+            if (mine) fixture.spotifyComes() else { fixture.logout(); fixture.connect("account-b") }
+            runCurrent()
+            assertEquals(mine, told.await())
         }
     }
 
@@ -627,6 +764,30 @@ class I06MediaBrowseIngressTest {
             runCurrent()
             assertEquals(SessionResult.RESULT_SUCCESS, pause.get().resultCode)
             assertFalse(h.player.playWhenReady)
+        }
+    }
+
+    /** The card is drawn after the fact: «Pause» on music that somebody else had just stopped started it again. */
+    @Test fun aButtonPressedLateDoesWhatItSaidAndNotTheOpposite() = runTest {
+        val fixture = AccountLocalDataFixture().also { it.connect() }
+        Harness(this, fixture).use { h ->
+            fun press(action: String) = h.widget(action).also { runCurrent() }.get().resultCode
+            h.player.setMediaItem(item("spotify:track:one"))
+            repeat(2) {
+                assertEquals(SessionResult.RESULT_SUCCESS, press("pause"))
+                assertFalse("the music started again", h.player.playWhenReady)
+            }
+            assertEquals(0, h.plays)
+            repeat(2) {
+                assertEquals(SessionResult.RESULT_SUCCESS, press("play"))
+                assertTrue("the music stopped", h.player.playWhenReady)
+            }
+            assertEquals(1, h.plays)
+            // Nor does it go and get the queue that was left there, to have something to pause.
+            h.player.playWhenReady = false
+            h.player.clearMediaItems()
+            assertEquals(SessionResult.RESULT_SUCCESS, press("pause"))
+            assertEquals(0, h.player.mediaItemCount)
         }
     }
 
