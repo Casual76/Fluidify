@@ -156,12 +156,104 @@ fun Exec.cargoNdk(output: File, features: List<String>) {
     // import libraries when the .def path contains a space, and this checkout
     // may live under one. Cargo's scratch moves somewhere unspaced; the .so
     // still lands in jniLibs via -o above.
-    if (nativeDir.absolutePath.contains(' ')) {
-        environment(
-            "CARGO_TARGET_DIR",
-            File(System.getProperty("user.home"), ".cargo-target/fluidify").absolutePath,
-        )
+    val userHome = File(System.getProperty("user.home"))
+    val explicitTargetDir = System.getenv("CARGO_TARGET_DIR")?.takeIf { it.isNotBlank() }
+        ?: if (nativeDir.absolutePath.contains(' ')) {
+            File(userHome, ".cargo-target/fluidify").absolutePath
+        } else {
+            null
+        }
+    if (explicitTargetDir != null) {
+        environment("CARGO_TARGET_DIR", explicitTargetDir)
     }
+    val effectiveTargetDir = explicitTargetDir?.let(::File) ?: nativeDir.resolve("target")
+
+    // Keep the builder's home directory, Cargo/Rustup/NDK roots and checkout
+    // path out of libsquarecore.so (both Rust panic/source paths and C/C++
+    // crates built through cc-rs, such as ring).
+    //
+    // Rust remap flags go through CARGO_ENCODED_RUSTFLAGS (U+001F-separated, so
+    // Windows paths with spaces work without quoting issues), appending to any
+    // caller-supplied RUSTFLAGS / CARGO_ENCODED_RUSTFLAGS. cargo-ndk passes its
+    // 16 KB page-size linker flags through its own linker wrapper, so this
+    // never overrides them.
+    // C/C++ remap flags go through TARGET_CFLAGS / TARGET_CXXFLAGS with POSIX
+    // shell quoting (CC_SHELL_ESCAPED_FLAGS=1), so cc-rs applies them only to
+    // Android target Clang builds (never host MSVC build scripts) and merges
+    // them with cargo-ndk's per-target CFLAGS_<triple> / CXXFLAGS_<triple>.
+    val cargoHome = System.getenv("CARGO_HOME")?.takeIf { it.isNotBlank() }?.let(::File)
+        ?: File(userHome, ".cargo")
+    val rustupHome = System.getenv("RUSTUP_HOME")?.takeIf { it.isNotBlank() }?.let(::File)
+        ?: File(userHome, ".rustup")
+    val isWindows = File.separatorChar == '\\'
+    val prefixMap = linkedMapOf<String, String>()
+    fun addPrefix(raw: String, alias: String) {
+        val clean = raw.trimEnd('/', '\\')
+        if (clean.isEmpty()) return
+        prefixMap[clean] = alias
+        if (isWindows) {
+            prefixMap[clean.replace('\\', '/')] = alias
+            if (clean.length >= 2 && clean[1] == ':' && clean[0].isLetter()) {
+                val toggled = clean[0].let { if (it.isUpperCase()) it.lowercaseChar() else it.uppercaseChar() }
+                val alt = toggled + clean.substring(1)
+                prefixMap[alt] = alias
+                prefixMap[alt.replace('\\', '/')] = alias
+                prefixMap["\\\\?\\$clean"] = alias
+                prefixMap["\\\\?\\$alt"] = alias
+            }
+        }
+    }
+    listOf(
+        userHome to "/user",
+        cargoHome to "/cargo",
+        rustupHome to "/rustup",
+        ndkDir to "/ndk",
+        effectiveTargetDir to "/target",
+        rootProject.projectDir to "/src",
+    ).forEach { (dir, alias) ->
+        addPrefix(dir.absolutePath, alias)
+        runCatching { dir.canonicalPath }.getOrNull()?.let { addPrefix(it, alias) }
+    }
+    // General (shorter) prefixes first, specific (longer) ones last:
+    // rustc picks the last matching --remap-path-prefix; clang picks the longest -ffile-prefix-map.
+    val remaps = prefixMap.entries.sortedWith(
+        compareBy<Map.Entry<String, String>> { it.key.length }.thenBy { it.key },
+    )
+    inputs.property("pathRemapSpec", "v1:" + remaps.map { it.value }.distinct().joinToString(","))
+
+    val rustFlagSep = "\u001f"
+    val existingRustFlags = System.getenv("CARGO_ENCODED_RUSTFLAGS")
+        ?.takeIf { it.isNotEmpty() }
+        ?.split(rustFlagSep)
+        ?: System.getenv("RUSTFLAGS")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.split(Regex("\\s+"))
+        ?: emptyList()
+    val remapRustFlags = remaps.map { (from, to) -> "--remap-path-prefix=$from=$to" }
+    environment("CARGO_ENCODED_RUSTFLAGS", (existingRustFlags + remapRustFlags).joinToString(rustFlagSep))
+
+    fun shellQuote(arg: String): String =
+        if (arg.any { it.isWhitespace() || it == '\\' || it == '\'' || it == '"' }) {
+            "'" + arg.replace("'", "'\\''") + "'"
+        } else {
+            arg
+        }
+    val remapCFlags = remaps.map { (from, to) -> shellQuote("-ffile-prefix-map=$from=$to") }
+    val alreadyShellEscaped = System.getenv("CC_SHELL_ESCAPED_FLAGS")
+        ?.let { it == "1" || it.equals("true", ignoreCase = true) } == true
+    fun appendTargetCFlags(varName: String) {
+        val existing = System.getenv(varName)?.trim().orEmpty()
+        val existingPart = when {
+            existing.isEmpty() -> emptyList()
+            alreadyShellEscaped -> listOf(existing)
+            else -> existing.split(Regex("\\s+")).map(::shellQuote)
+        }
+        environment(varName, (existingPart + remapCFlags).joinToString(" "))
+    }
+    environment("CC_SHELL_ESCAPED_FLAGS", "1")
+    appendTargetCFlags("TARGET_CFLAGS")
+    appendTargetCFlags("TARGET_CXXFLAGS")
 
     // cargo-ndk re-invokes plain `cargo` for each target, so pointing the task
     // at the rustup binary is not enough on its own: the child would still pick
