@@ -594,7 +594,16 @@ class WatchUpdateCoordinator(
      * With Stable chosen since, that is the end of it, whether it had begun or not: the next check looks for a
      * stable one.
      */
-    suspend fun downloadAndOffer(update: AvailableAppUpdate, nodeId: String, requestedByUser: Boolean, line: String?): Boolean {
+    suspend fun downloadAndOffer(update: AvailableAppUpdate, nodeId: String, requestedByUser: Boolean, line: String?): Boolean =
+        try {
+            bringAndOffer(update, nodeId, requestedByUser, line)
+        } catch (calledOff: CancellationException) {
+            // Whenever it comes: the file is still looked through with the download at a hundred percent.
+            notDownloading()
+            throw calledOff
+        }
+
+    private suspend fun bringAndOffer(update: AvailableAppUpdate, nodeId: String, requestedByUser: Boolean, line: String?): Boolean {
         if (!update.sha256.matches(SHA256_HEX)) {
             _state.value = State.Failed("missing-checksum")
             return false
@@ -608,12 +617,7 @@ class WatchUpdateCoordinator(
         }
         val progress = { fraction: Float -> _state.value = State.Downloading(update.version, fraction.takeIf { it in 0f..1f }) }
         val file = cached?.first ?: catchingNonCancel {
-            try {
-                fetch?.invoke(update, progress) ?: installer.download(update) { progress(it.progress) }
-            } catch (cancelled: CancellationException) {
-                notDownloading()
-                throw cancelled
-            }
+            fetch?.invoke(update, progress) ?: installer.download(update) { progress(it.progress) }
         }.getOrElse {
             _state.value = State.Failed(it.message ?: "download")
             return false
